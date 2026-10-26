@@ -1,0 +1,108 @@
+<UserControl x:Class="PostFree.Desktop.Views.SidebarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:model="clr-namespace:PostFree.Core.Model;assembly=PostFree.Core"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:MainViewModel}">
+    <UserControl.Resources>
+        <ContextMenu x:Key="NodeMenu" x:Shared="False" d:DataContext="{d:DesignInstance vm:TreeNodeViewModel}">
+            <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New request">
+                <MenuItem Header="HTTP" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+            </MenuItem>
+            <MenuItem Header="New folder" Command="{Binding NewFolderCommand}" />
+            <Separator />
+            <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+        </ContextMenu>
+    </UserControl.Resources>
+
+    <Grid Margin="8,0,4,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Workspace switcher -->
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox ItemsSource="{Binding RecentWorkspaces}" SelectedItem="{Binding SelectedRecent}" ToolTip="Recent workspaces">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="New workspace" Command="{Binding NewWorkspaceCommand}" Margin="4,0,0,0" />
+            <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Open workspace folder" Command="{Binding OpenWorkspaceCommand}" Margin="4,0,0,0" />
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,0,0,6" IsEnabled="{Binding HasWorkspace}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:TextBox PlaceholderText="Search" Icon="{ui:SymbolIcon Search24}"
+                        Text="{Binding Workspace.SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Add24}" ToolTip="New collection" Command="{Binding NewCollectionCommand}" Margin="4,0,0,0" />
+        </Grid>
+
+        <TreeView x:Name="Tree" Grid.Row="2" ItemsSource="{Binding Workspace.Roots}" AllowDrop="True"
+                  Background="Transparent" BorderThickness="0"
+                  PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
+                  PreviewMouseMove="Tree_PreviewMouseMove"
+                  DragOver="Tree_DragOver" Drop="Tree_Drop" KeyDown="Tree_KeyDown">
+            <TreeView.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="New collection" Command="{Binding NewCollectionCommand}" />
+                </ContextMenu>
+            </TreeView.ContextMenu>
+            <TreeView.ItemContainerStyle>
+                <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                    <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BoolToVis}}" />
+                    <Setter Property="ContextMenu" Value="{StaticResource NodeMenu}" />
+                </Style>
+            </TreeView.ItemContainerStyle>
+            <TreeView.ItemTemplate>
+                <HierarchicalDataTemplate DataType="{x:Type vm:TreeNodeViewModel}" ItemsSource="{Binding Children}">
+                    <Grid Background="Transparent" MouseLeftButtonUp="Node_MouseLeftButtonUp">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Margin="0,0,6,0"
+                                       Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding Badge}" Width="38" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"
+                                   Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}"
+                                   Visibility="{Binding IsFolder, Converter={StaticResource InverseBoolToVis}}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}" />
+                        <TextBox Grid.Column="1" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MinWidth="140" Padding="4,2"
+                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}"
+                                 IsVisibleChanged="RenameBox_IsVisibleChanged" LostFocus="RenameBox_LostFocus">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                                <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </Grid>
+                </HierarchicalDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </Grid>
+</UserControl>
