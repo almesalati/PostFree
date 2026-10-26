@@ -8,83 +8,392 @@
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
-    <!-- DataContext: RequestTabViewModel. -->
+    <!-- DataContext: RequestTabViewModel. Body, headers and status bind Response.Shown (latest, or a history entry being viewed). -->
+    <UserControl.Resources>
+        <!-- JSON tree value colors: the editor's syntax palette, so they follow the theme. -->
+        <SolidColorBrush x:Key="JsonStringBrush" Color="{DynamicResource SyntaxString}" />
+        <SolidColorBrush x:Key="JsonNumberBrush" Color="{DynamicResource SyntaxNumber}" />
+        <SolidColorBrush x:Key="JsonKeywordBrush" Color="{DynamicResource SyntaxKeyword}" />
+        <SolidColorBrush x:Key="JsonKeyBrush" Color="{DynamicResource SyntaxProperty}" />
+
+        <!-- Status pill: tinted fill + colored text, picked by StatusClass (Success / Attention / Caution / Critical). -->
+        <Style x:Key="StatusPill" TargetType="ContentControl">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid>
+                            <Border Background="{TemplateBinding Foreground}" Opacity="0.15" CornerRadius="{StaticResource RadiusSmall}" />
+                            <TextBlock Text="{TemplateBinding Content}" Margin="8,2" Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusClass}" Value="Success"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding StatusClass}" Value="Attention"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorAttentionBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding StatusClass}" Value="Caution"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="Metric" TargetType="TextBlock">
+            <Setter Property="Margin" Value="12,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="200" />
+        </Style>
+
+        <Style x:Key="BarButton" TargetType="ui:Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+        </Style>
+
+        <!-- Dense rows for log-like lists. -->
+        <Style x:Key="CompactItem" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+
+        <ContextMenu x:Key="TreeMenu">
+            <MenuItem Header="Copy value" Tag="value" Click="TreeMenu_Click" />
+            <MenuItem Header="Copy key" Tag="key" Click="TreeMenu_Click" />
+            <MenuItem Header="Copy JSONPath" Tag="path" Click="TreeMenu_Click" />
+            <MenuItem Header="Filter by this path" Tag="filter" Click="TreeMenu_Click" />
+            <Separator />
+            <MenuItem Header="Expand all children" Tag="expand" Click="TreeMenu_Click" />
+            <MenuItem Header="Collapse" Tag="collapse" Click="TreeMenu_Click" />
+        </ContextMenu>
+    </UserControl.Resources>
+
     <Grid>
-        <TextBlock Text="Send a request to see the response." HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                   Visibility="{Binding Response, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="{Binding Response, Converter={StaticResource NullToVis}, ConverterParameter=invert}">
+            <TextBlock Text="Send a request to see the response." HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <ui:Button Content="Response history" Icon="{ui:SymbolIcon History24}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Center"
+                       Margin="0,4,0,0" ToolTip="Past responses of this request (Ctrl+Shift+H)" Click="ShowHistory_Click" />
+        </StackPanel>
 
         <Grid Visibility="{Binding Response, Converter={StaticResource NullToVis}}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="4,0,0,6">
-                <TextBlock Text="{Binding Response.StatusText}" FontWeight="SemiBold"
-                           Foreground="{Binding Response.StatusCode, Converter={StaticResource StatusBrush}}" />
-                <TextBlock Text="{Binding Response.Time}" Margin="16,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="{Binding Response.Ttfb}" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                           ToolTip="Time to first byte: until the response headers arrived" />
-                <TextBlock Text="{Binding Response.Size}" Margin="16,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <ui:Button Content="Save as example" Icon="{ui:SymbolIcon Save24}" Appearance="Transparent" Padding="8,2" Margin="16,0,0,0"
-                           Command="{Binding SaveResponseAsExampleCommand}"
-                           Visibility="{Binding Response.Data, Converter={StaticResource NullToVis}}" />
-            </StackPanel>
-            <TextBlock Grid.Row="1" Text="{Binding Response.Error}" TextWrapping="Wrap" Margin="4,0,0,6"
-                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                       Visibility="{Binding Response.Error, Converter={StaticResource NullToVis}}" />
 
-            <TabControl Grid.Row="2">
-                <TabItem Header="Pretty">
+            <!-- Header bar: status, time, size, history dropdown | actions. -->
+            <DockPanel Margin="4,0,0,4" LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <ui:Button Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon Filter24}" ToolTip="JSONPath filter (Ctrl+Shift+F)"
+                               Command="{Binding Response.ToggleFilterCommand}" Visibility="{Binding Response.Shown.IsJson, Converter={StaticResource BoolToVis}}" />
+                    <ui:Button Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon Copy24}" ToolTip="Copy body (Ctrl+Shift+Y)" Command="{Binding Response.CopyBodyCommand}" />
+                    <ui:Button Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon Save24}" ToolTip="Save to file…" Command="{Binding Response.SaveBodyCommand}" />
+                    <ui:Button Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon Eraser24}" ToolTip="Clear response" Click="Clear_Click" />
+                    <ui:Button x:Name="MoreButton" Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon MoreHorizontal24}" ToolTip="More actions" Click="More_Click">
+                        <ui:Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Copy as JSON path" Click="CopyJsonPath_Click" />
+                                <MenuItem Header="Open in external editor" Command="{Binding Response.OpenExternalCommand}" />
+                                <MenuItem Header="Save as example" Command="{Binding SaveResponseAsExampleCommand}" />
+                                <Separator />
+                                <MenuItem Header="Response history" InputGestureText="Ctrl+Shift+H" Click="ShowHistory_Click" />
+                            </ContextMenu>
+                        </ui:Button.ContextMenu>
+                    </ui:Button>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" DataContext="{Binding Response.Shown}">
+                    <ContentControl Style="{StaticResource StatusPill}" Content="{Binding StatusText}" />
+                    <TextBlock Style="{StaticResource Metric}" Text="{Binding Time}" ToolTip="{Binding TimeDetails}" />
+                    <TextBlock Style="{StaticResource Metric}" Text="{Binding Size}" ToolTip="{Binding SizeDetails}" />
+                </StackPanel>
+                <ui:Button x:Name="HistoryButton" Margin="12,0,0,0" Padding="8,2" Height="28" Appearance="Transparent" BorderThickness="0"
+                           ToolTip="Past responses of this request" Click="HistoryButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="History24" FontSize="14" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding Response.HistoryLabel}" />
+                        <ui:SymbolIcon Symbol="ChevronDown16" FontSize="10" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <ui:Button.ContextMenu>
+                        <ContextMenu x:Name="HistoryMenu" />
+                    </ui:Button.ContextMenu>
+                </ui:Button>
+            </DockPanel>
+
+            <!-- Viewing a past response. -->
+            <Border Grid.Row="1" Margin="4,0,0,4" Padding="8,4" CornerRadius="{StaticResource RadiusSmall}"
+                    Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}"
+                    Visibility="{Binding Response.IsViewingHistory, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <ui:Button DockPanel.Dock="Right" Content="Back to latest" Icon="{ui:SymbolIcon ArrowHookUpLeft24}" Padding="8,2"
+                               Command="{Binding Response.BackToLatestCommand}" />
+                    <ui:SymbolIcon Symbol="History24" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Text=" (read-only)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </DockPanel>
+            </Border>
+
+            <TextBlock Grid.Row="2" Text="{Binding Response.Shown.Error}" Style="{StaticResource ErrorText}" Margin="4,0,0,4"
+                       Visibility="{Binding Response.Shown.Error, Converter={StaticResource NullToVis}}" />
+
+            <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
+                <TabItem Header="Body">
+                    <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top">
+                        <TabItem Header="Pretty">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <!-- Huge bodies: raw, unhighlighted, no wrap; formatting is opt-in and runs off the UI thread. -->
+                                <StackPanel Orientation="Horizontal" Margin="4,0,0,4" Visibility="{Binding Response.Shown.IsLarge, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Text="{Binding Response.Shown.Size, StringFormat='Large response ({0}): shown raw.'}" />
+                                    <ui:Button Content="Format anyway" Icon="{ui:SymbolIcon Braces24}" Margin="8,0,0,0" Padding="8,2"
+                                               Command="{Binding Response.Shown.FormatAnywayCommand}" />
+                                </StackPanel>
+
+                                <!-- JSONPath filter bar. -->
+                                <Grid Grid.Row="1" Margin="0,0,0,4" Visibility="{Binding Response.IsFilterOpen, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <ui:TextBox x:Name="FilterBox" FontFamily="{StaticResource MonoFont}" Padding="8,4"
+                                                Icon="{ui:SymbolIcon Filter24}" ClearButtonEnabled="True"
+                                                PlaceholderText="JSONPath, e.g. $.items[?@.price &lt; 10].name"
+                                                Text="{Binding Response.FilterText, UpdateSourceTrigger=PropertyChanged}"
+                                                KeyDown="FilterBox_KeyDown" LostKeyboardFocus="FilterBox_LostKeyboardFocus" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0">
+                                        <ui:ProgressRing IsIndeterminate="True" Width="16" Height="16" Margin="4,0"
+                                                         Visibility="{Binding Response.IsFiltering, Converter={StaticResource BoolToVis}}" />
+                                        <ui:Button x:Name="RecentButton" Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon History24}"
+                                                   ToolTip="Recent queries" Click="RecentButton_Click">
+                                            <ui:Button.ContextMenu>
+                                                <ContextMenu ItemsSource="{Binding Response.RecentQueries}">
+                                                    <ContextMenu.ItemContainerStyle>
+                                                        <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                            <Setter Property="Header" Value="{Binding}" />
+                                                            <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+                                                            <Setter Property="Command" Value="{Binding DataContext.Response.UseRecentQueryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                            <Setter Property="CommandParameter" Value="{Binding}" />
+                                                        </Style>
+                                                    </ContextMenu.ItemContainerStyle>
+                                                </ContextMenu>
+                                            </ui:Button.ContextMenu>
+                                        </ui:Button>
+                                        <ui:Button Content="Copy result" Icon="{ui:SymbolIcon Copy24}" Padding="8,2" Height="28" Margin="4,0,0,0"
+                                                   Command="{Binding Response.CopyFilterResultCommand}" Click="CopyResult_Click" />
+                                        <ui:Button Style="{StaticResource BarButton}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="Close filter"
+                                                   Command="{Binding Response.ToggleFilterCommand}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource ErrorText}" Margin="4,4,0,0" FontSize="12"
+                                               Text="{Binding Response.FilterError}"
+                                               Visibility="{Binding Response.FilterError, Converter={StaticResource NullToVis}}" />
+                                </Grid>
+
+                                <views:CodeEditor x:Name="PrettyEditor" Grid.Row="2" IsReadOnly="True"
+                                                  Document="{Binding Response.Shown.PrettyDocument}" Syntax="{Binding Response.Shown.Language}"
+                                                  views:ResponseFolding.Syntax="{Binding Response.Shown.Language}"
+                                                  Visibility="{Binding Response.IsFiltered, Converter={StaticResource InverseBoolToVis}}" />
+                                <views:CodeEditor x:Name="FilterEditor" Grid.Row="2" IsReadOnly="True" Syntax="Json" views:ResponseFolding.Syntax="Json"
+                                                  Document="{Binding Response.FilterDocument}"
+                                                  Visibility="{Binding Response.IsFiltered, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                        </TabItem>
+                        <TabItem Header="Raw">
+                            <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
+                        </TabItem>
+                        <TabItem Header="Tree">
+                            <Grid>
+                                <TextBlock Text="{Binding Response.Shown.TreeStatus}" Margin="8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" Visibility="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToVis}}" />
+                                <!-- Flat, virtualized list of the visible rows (JsonTree.Rows); nodes are created as levels expand. -->
+                                <ListBox x:Name="JsonTree" ItemsSource="{Binding Response.Shown.Tree.Rows}" Background="Transparent" BorderThickness="0"
+                                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                         VirtualizingPanel.ScrollUnit="Item" ScrollViewer.CanContentScroll="True"
+                                         KeyDown="JsonTree_KeyDown" MouseDoubleClick="JsonTree_MouseDoubleClick">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource TreeMenu}" />
+                                            <Setter Property="Padding" Value="4,0" />
+                                            <Setter Property="Margin" Value="0" />
+                                            <Setter Property="MinHeight" Value="0" />
+                                            <Setter Property="Height" Value="24" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:JsonTreeNode}">
+                                            <StackPanel Orientation="Horizontal" Margin="{Binding Indent}" TextElement.FontFamily="{StaticResource MonoFont}"
+                                                        TextElement.FontSize="12.5">
+                                                <ToggleButton x:Name="Expander" IsChecked="{Binding IsExpanded}" Width="18" Height="18" Margin="0,0,2,0" Focusable="False"
+                                                              Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border Background="Transparent">
+                                                                <ui:SymbolIcon x:Name="Chevron" Symbol="ChevronRight16" FontSize="12"
+                                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Symbol" Value="ChevronDown16" /></Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <TextBlock Text="{Binding Key}" Foreground="{DynamicResource JsonKeyBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text=": " Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="Value" Text="{Binding Value}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding HasChildren}" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="string"><Setter TargetName="Value" Property="Foreground" Value="{DynamicResource JsonStringBrush}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="number"><Setter TargetName="Value" Property="Foreground" Value="{DynamicResource JsonNumberBrush}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="bool"><Setter TargetName="Value" Property="Foreground" Value="{DynamicResource JsonKeywordBrush}" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="null"><Setter TargetName="Value" Property="Foreground" Value="{DynamicResource JsonKeywordBrush}" /></DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </TabItem>
+                        <TabItem Header="Preview">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{Binding Response.Shown.PreviewMessage}" Margin="8,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                    <Image Source="{Binding Response.Shown.PreviewImage}" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" />
+                                </ScrollViewer>
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
+                </TabItem>
+
+                <TabItem Header="{Binding Response.Shown.HeadersHeader}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <!-- Huge bodies: raw, unhighlighted, no wrap; formatting is opt-in and runs off the UI thread. -->
-                        <StackPanel Orientation="Horizontal" Margin="4,0,0,6" Visibility="{Binding Response.IsLarge, Converter={StaticResource BoolToVis}}">
-                            <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       Text="{Binding Response.Size, StringFormat='Large response ({0}): shown raw.'}" />
-                            <ui:Button Content="Format anyway" Icon="{ui:SymbolIcon Braces24}" Margin="8,0,0,0" Padding="8,2"
-                                       Command="{Binding Response.FormatAnywayCommand}" />
-                        </StackPanel>
-                        <views:CodeEditor Grid.Row="1" IsReadOnly="True" Document="{Binding Response.PrettyDocument}" Syntax="{Binding Response.Language}" />
+                        <DockPanel Margin="0,0,0,4">
+                            <ui:Button DockPanel.Dock="Right" Content="Copy all" Icon="{ui:SymbolIcon Copy24}" Padding="8,2" Height="28" Margin="4,0,0,0"
+                                       Command="{Binding Response.CopyHeadersCommand}" />
+                            <ui:TextBox PlaceholderText="Filter headers" Icon="{ui:SymbolIcon Search24}" Padding="8,4" ClearButtonEnabled="True"
+                                        Text="{Binding Response.HeaderFilter, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding Response.FilteredHeaders}" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HeadersVisibility="Column" SelectionMode="Extended" SelectionUnit="FullRow" ClipboardCopyMode="ExcludeHeader"
+                                  EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Copy row" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" />
+                                    <MenuItem Header="Copy all" Command="{Binding Response.CopyHeadersCommand}" />
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
                     </Grid>
                 </TabItem>
-                <TabItem Header="Raw">
-                    <views:CodeEditor IsReadOnly="True" Document="{Binding Response.RawDocument}" />
+
+                <TabItem Header="{Binding Response.Shown.CookiesHeader}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="This response set no cookies." Margin="8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Visibility="{Binding Response.Shown.Cookies.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0}" />
+                        <DataGrid ItemsSource="{Binding Response.Shown.Cookies}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                                  ClipboardCopyMode="ExcludeHeader" EnableRowVirtualization="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*" />
+                                <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="Auto" />
+                                <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="*" />
+                                <DataGridCheckBoxColumn Header="HttpOnly" Binding="{Binding HttpOnly}" Width="Auto" />
+                                <DataGridCheckBoxColumn Header="Secure" Binding="{Binding Secure}" Width="Auto" />
+                                <DataGridTextColumn Header="SameSite" Binding="{Binding SameSite}" Width="Auto" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
                 </TabItem>
-                <TabItem Header="Headers">
-                    <DataGrid ItemsSource="{Binding Response.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
-                              EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
-                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </TabItem>
+
                 <TabItem Header="{Binding Response.TestsHeader}">
-                    <ListBox ItemsSource="{Binding Response.Tests}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Width="44" FontWeight="Bold" Text="PASS" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
-                                               Visibility="{Binding Passed, Converter={StaticResource BoolToVis}}" />
-                                    <TextBlock Width="44" FontWeight="Bold" Text="FAIL" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                                               Visibility="{Binding Passed, Converter={StaticResource InverseBoolToVis}}" />
-                                    <TextBlock Text="{Binding Name}" />
-                                    <TextBlock Text="{Binding Error, StringFormat=' — {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               Visibility="{Binding Error, Converter={StaticResource NullToVis}}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <ComboBox SelectedIndex="{Binding Response.TestFilter}" HorizontalAlignment="Left" MinWidth="120" Margin="0,0,0,4">
+                            <ComboBoxItem Content="All" />
+                            <ComboBoxItem Content="Passed" />
+                            <ComboBoxItem Content="Failed" />
+                        </ComboBox>
+                        <TextBlock Grid.Row="1" Text="No tests ran. Add pm.test(…) calls to the request's test script." Margin="8"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   Visibility="{Binding Response.Tests.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0}" />
+                        <ListBox Grid.Row="1" ItemsSource="{Binding Response.FilteredTests}" ItemContainerStyle="{StaticResource CompactItem}"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="CheckmarkCircle16" Filled="True" FontSize="16" Margin="0,0,8,0"
+                                                       Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                                       Visibility="{Binding Passed, Converter={StaticResource BoolToVis}}" />
+                                        <ui:SymbolIcon Symbol="DismissCircle16" Filled="True" FontSize="16" Margin="0,0,8,0"
+                                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                       Visibility="{Binding Passed, Converter={StaticResource InverseBoolToVis}}" />
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Error, StringFormat=' — {0}'}" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                   Visibility="{Binding Error, Converter={StaticResource NullToVis}}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
                 </TabItem>
+
                 <TabItem Header="Console">
-                    <ListBox ItemsSource="{Binding Response.Console}" FontFamily="Cascadia Mono, Consolas"
-                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" />
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,4">
+                            <ui:Button Content="Copy" Icon="{ui:SymbolIcon Copy24}" Padding="8,2" Height="28" Command="{Binding Response.CopyConsoleCommand}" />
+                            <ui:Button Content="Clear" Icon="{ui:SymbolIcon Eraser24}" Padding="8,2" Height="28" Margin="4,0,0,0" Command="{Binding Response.ClearConsoleCommand}" />
+                        </StackPanel>
+                        <ListBox Grid.Row="1" ItemsSource="{Binding Response.ConsoleLines}" ItemContainerStyle="{StaticResource CompactItem}" FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="Line" Text="{Binding Text}" TextWrapping="Wrap" />
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Level}" Value="error"><Setter TargetName="Line" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding Level}" Value="warn"><Setter TargetName="Line" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding Level}" Value="info"><Setter TargetName="Line" Property="Foreground" Value="{DynamicResource SystemFillColorAttentionBrush}" /></DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="History">
+                    <views:ResponseHistoryView DataContext="{Binding Response}" />
                 </TabItem>
             </TabControl>
         </Grid>
