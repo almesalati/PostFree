@@ -1,0 +1,157 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace PostFree.Core.Server;
+
+/// <summary>
+/// Thin typed client for the PostFree server. Tokens live in memory only; the access token is refreshed
+/// when it is within a minute of expiry or a call returns 401. Failures throw <see cref="HttpRequestException"/>
+/// with <see cref="HttpRequestException.StatusCode"/> set and the ProblemDetails title/detail as the message.
+/// </summary>
+public sealed class PostFreeClient(HttpClient http)
+{
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly TimeSpan RefreshSkew = TimeSpan.FromMinutes(1);
+
+    string? _refreshToken;
+    DateTimeOffset _expiresAt;
+
+    /// <summary>Current bearer access token; also the password for git HTTPS (any username).</summary>
+    public string AccessToken { get; private set; } = "";
+
+    public bool IsLoggedIn => _refreshToken is not null;
+
+    public Uri GitUrl(Guid workspaceId) => new(http.BaseAddress!, $"git/{workspaceId}.git");
+
+    /// <summary>Returns an access token valid for at least another minute, refreshing if needed.</summary>
+    public async Task<string> GetAccessTokenAsync(CancellationToken ct = default)
+    {
+        if (_refreshToken is not null && DateTimeOffset.UtcNow >= _expiresAt - RefreshSkew) await RefreshAsync(ct);
+        return AccessToken;
+    }
+
+    // Auth
+
+    public async Task RegisterAsync(string email, string password, CancellationToken ct = default) =>
+        (await SendAsync(HttpMethod.Post, "auth/register", new Credentials(email, password), ct, auth: false)).Dispose();
+
+    public async Task<AuthTokens> LoginAsync(string email, string password, CancellationToken ct = default) =>
+        Store(await ReadAsync<AuthTokens>(await SendAsync(HttpMethod.Post, "auth/login", new Credentials(email, password), ct, auth: false), ct));
+
+    public async Task<AuthTokens> RefreshAsync(CancellationToken ct = default)
+    {
+        var refresh = _refreshToken ?? throw new InvalidOperationException("Not logged in.");
+        return Store(await ReadAsync<AuthTokens>(await SendAsync(HttpMethod.Post, "auth/refresh", new RefreshRequest(refresh), ct, auth: false), ct));
+    }
+
+    public void Logout() => (_refreshToken, AccessToken) = (null, "");
+
+    public Task<MeResponse> MeAsync(CancellationToken ct = default) => GetAsync<MeResponse>("me", ct);
+
+    public Task<MeResponse> UpdateMeAsync(string? displayName, CancellationToken ct = default) =>
+        CallAsync<MeResponse>(HttpMethod.Patch, "me", new UpdateMeRequest(displayName), ct);
+
+    // Workspaces
+
+    public Task<List<WorkspaceDto>> ListWorkspacesAsync(CancellationToken ct = default) => GetAsync<List<WorkspaceDto>>("workspaces", ct);
+
+    public Task<WorkspaceDto> GetWorkspaceAsync(Guid id, CancellationToken ct = default) => GetAsync<WorkspaceDto>($"workspaces/{id}", ct);
+
+    public Task<WorkspaceDto> CreateWorkspaceAsync(string name, CancellationToken ct = default) =>
+        CallAsync<WorkspaceDto>(HttpMethod.Post, "workspaces", new WorkspaceNameRequest(name), ct);
+
+    public Task<WorkspaceDto> RenameWorkspaceAsync(Guid id, string name, CancellationToken ct = default) =>
+        CallAsync<WorkspaceDto>(HttpMethod.Patch, $"workspaces/{id}", new WorkspaceNameRequest(name), ct);
+
+    public Task DeleteWorkspaceAsync(Guid id, CancellationToken ct = default) => CallAsync(HttpMethod.Delete, $"workspaces/{id}", null, ct);
+
+    // Members
+
+    public Task<List<MemberDto>> ListMembersAsync(Guid workspaceId, CancellationToken ct = default) =>
+        GetAsync<List<MemberDto>>($"workspaces/{workspaceId}/members", ct);
+
+    public Task SetMemberRoleAsync(Guid workspaceId, string userId, WorkspaceRole role, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Put, $"workspaces/{workspaceId}/members/{Uri.EscapeDataString(userId)}", new RoleRequest(role), ct);
+
+    /// <summary>Removes a member (Owner), or leaves the workspace when <paramref name="userId"/> is yourself.</summary>
+    public Task RemoveMemberAsync(Guid workspaceId, string userId, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Delete, $"workspaces/{workspaceId}/members/{Uri.EscapeDataString(userId)}", null, ct);
+
+    // Invites
+
+    public Task<InviteDto> CreateInviteAsync(Guid workspaceId, WorkspaceRole role, CancellationToken ct = default) =>
+        CallAsync<InviteDto>(HttpMethod.Post, $"workspaces/{workspaceId}/invites", new RoleRequest(role), ct);
+
+    public Task<List<InviteDto>> ListInvitesAsync(Guid workspaceId, CancellationToken ct = default) =>
+        GetAsync<List<InviteDto>>($"workspaces/{workspaceId}/invites", ct);
+
+    public Task RevokeInviteAsync(Guid workspaceId, string code, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Delete, $"workspaces/{workspaceId}/invites/{Uri.EscapeDataString(code)}", null, ct);
+
+    public Task<WorkspaceDto> RedeemInviteAsync(string code, CancellationToken ct = default) =>
+        CallAsync<WorkspaceDto>(HttpMethod.Post, $"invites/{Uri.EscapeDataString(code)}/redeem", null, ct);
+
+    // Plumbing
+
+    AuthTokens Store(AuthTokens t)
+    {
+        (AccessToken, _refreshToken, _expiresAt) = (t.AccessToken, t.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(t.ExpiresIn));
+        return t;
+    }
+
+    Task<T> GetAsync<T>(string url, CancellationToken ct) => CallAsync<T>(HttpMethod.Get, url, null, ct);
+
+    async Task<T> CallAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct) =>
+        await ReadAsync<T>(await SendAsync(method, url, body, ct), ct);
+
+    async Task CallAsync(HttpMethod method, string url, object? body, CancellationToken ct) =>
+        (await SendAsync(method, url, body, ct)).Dispose();
+
+    static async Task<T> ReadAsync<T>(HttpResponseMessage res, CancellationToken ct)
+    {
+        using (res) return (await res.Content.ReadFromJsonAsync<T>(Json, ct))!;
+    }
+
+    async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body, CancellationToken ct, bool auth = true)
+    {
+        if (auth) await GetAccessTokenAsync(ct);
+        var res = await http.SendAsync(Build(), ct);
+        if (auth && res.StatusCode == HttpStatusCode.Unauthorized && _refreshToken is not null)
+        {
+            res.Dispose();
+            await RefreshAsync(ct);
+            res = await http.SendAsync(Build(), ct);
+        }
+        if (res.IsSuccessStatusCode) return res;
+
+        using (res) throw new HttpRequestException(await DescribeAsync(res, ct), null, res.StatusCode);
+
+        HttpRequestMessage Build()
+        {
+            var req = new HttpRequestMessage(method, url) { Content = body is null ? null : JsonContent.Create(body, options: Json) };
+            if (auth && AccessToken.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", AccessToken);
+            return req;
+        }
+    }
+
+    static async Task<string> DescribeAsync(HttpResponseMessage res, CancellationToken ct)
+    {
+        var status = $"{(int)res.StatusCode} {res.ReasonPhrase}";
+        try
+        {
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            var p = doc.RootElement;
+            string? Get(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var errors = p.TryGetProperty("errors", out var e) && e.ValueKind == JsonValueKind.Object
+                ? string.Join("; ", e.EnumerateObject().SelectMany(x => x.Value.EnumerateArray().Select(m => m.GetString())))
+                : null;
+            return string.Join(": ", new[] { status, Get("title"), Get("detail"), errors }.Where(s => !string.IsNullOrEmpty(s)));
+        }
+        catch (JsonException)
+        {
+            return status;
+        }
+    }
+}
