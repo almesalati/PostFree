@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Win32;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
@@ -12,14 +13,33 @@ using PostFree.Core.Scripting;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>Collection runner for a collection or folder, against the workspace's active environment.</summary>
-public sealed partial class CollectionRunnerViewModel(WorkspaceViewModel owner, Folder folder) : ObservableObject
+public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecipient<WorkspaceChanged>
 {
+    readonly WorkspaceViewModel owner;
+    readonly Folder folder;
+
+    public CollectionRunnerViewModel(WorkspaceViewModel owner, Folder folder)
+    {
+        (this.owner, this.folder) = (owner, folder);
+        RequestCount = CollectionRunner.Order(folder).Count;
+        WeakReferenceMessenger.Default.Register(this);
+    }
+
+    /// <summary>Keeps the header current while the window is open; a run in progress uses what it started with.</summary>
+    public void Receive(WorkspaceChanged m)
+    {
+        if (m.Workspace != owner) return;
+        if (m.Kind == ChangeKind.Deleted && m.Item == folder) { Cancel(); return; }
+        if (m.Item is TreeItem or null) RequestCount = CollectionRunner.Order(folder).Count;
+        OnPropertyChanged(nameof(Title));
+    }
+
     IReadOnlyList<IReadOnlyDictionary<string, string>>? _data;
     CancellationTokenSource? _cts;
 
     public string Title => $"Run \"{folder.Name}\"";
     public string EnvironmentName => owner.ActiveEnvironment?.Name ?? "No environment";
-    public int RequestCount { get; } = CollectionRunner.Order(folder).Count;
+    [ObservableProperty] public partial int RequestCount { get; private set; }
 
     /// <summary>0 = one iteration per data row (or 1 without data).</summary>
     [ObservableProperty] public partial int Iterations { get; set; } = 1;

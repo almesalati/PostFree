@@ -9,7 +9,7 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
     <!-- Http / GraphQL request editor + response. DataContext: RequestTabViewModel. -->
-    <Grid Margin="8">
+    <Grid Margin="8" views:Splits.Key="request">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" MinHeight="120" />
@@ -35,7 +35,7 @@
             <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
         </Grid>
 
-        <TabControl Grid.Row="1">
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
             <TabItem Header="Params">
                 <views:KeyValueGrid DataContext="{Binding Params}" />
             </TabItem>
@@ -76,7 +76,7 @@
                         <ui:TextBox PlaceholderText="File path" Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" />
                         <ui:Button Grid.Column="1" Content="Browse" Icon="{ui:SymbolIcon FolderOpen24}" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" />
                     </Grid>
-                    <Grid Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=GraphQL}">
+                    <Grid Grid.Row="1" views:Splits.Key="graphql" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=GraphQL}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="3*" />
                             <ColumnDefinition Width="Auto" />

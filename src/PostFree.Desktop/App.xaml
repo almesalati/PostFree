@@ -16,6 +16,7 @@
             <conv:MethodBrushConverter x:Key="MethodBrush" />
             <conv:StatusBrushConverter x:Key="StatusBrush" />
             <conv:EqualsToVisibilityConverter x:Key="EqualsToVis" />
+            <conv:EqualsToBoolConverter x:Key="EqualsToBool" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

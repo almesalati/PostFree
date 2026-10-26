@@ -65,8 +65,11 @@
             <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Add24}" ToolTip="New collection" Command="{Binding NewCollectionCommand}" Margin="4,0,0,0" />
         </Grid>
 
-        <TreeView x:Name="Tree" Grid.Row="2" ItemsSource="{Binding Workspace.Roots}" AllowDrop="True"
+        <!-- UI virtualization: only visible rows get containers (5,000+ items stay cheap). -->
+        <TreeView x:Name="Tree" Grid.Row="2" ItemsSource="{Binding Workspace.VisibleRoots}" AllowDrop="True"
                   Background="Transparent" BorderThickness="0"
+                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                  VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
                   PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
                   PreviewMouseMove="Tree_PreviewMouseMove"
                   DragOver="Tree_DragOver" Drop="Tree_Drop" KeyDown="Tree_KeyDown">
@@ -80,12 +83,11 @@
                 <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
                     <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
-                    <Setter Property="Visibility" Value="{Binding IsVisible, Converter={StaticResource BoolToVis}}" />
                     <Setter Property="ContextMenu" Value="{StaticResource NodeMenu}" />
                 </Style>
             </TreeView.ItemContainerStyle>
             <TreeView.ItemTemplate>
-                <HierarchicalDataTemplate DataType="{x:Type vm:TreeNodeViewModel}" ItemsSource="{Binding Children}">
+                <HierarchicalDataTemplate DataType="{x:Type vm:TreeNodeViewModel}" ItemsSource="{Binding Items}">
                     <Grid Background="Transparent" MouseLeftButtonUp="Node_MouseLeftButtonUp">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

@@ -2,6 +2,7 @@ using System.Net;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Mocks;
 using PostFree.Core.Model;
 using PostFree.Desktop.Views;
@@ -9,9 +10,24 @@ using PostFree.Desktop.Views;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>Serves one collection's saved examples on localhost. Lives as long as the workspace, so the server survives closing the dialog.</summary>
-public sealed partial class MockServerViewModel(WorkspaceViewModel owner) : ObservableObject
+public sealed partial class MockServerViewModel : ObservableObject, IRecipient<WorkspaceChanged>
 {
+    readonly WorkspaceViewModel owner;
     LocalMockServer? _server;
+
+    public MockServerViewModel(WorkspaceViewModel owner)
+    {
+        this.owner = owner;
+        WeakReferenceMessenger.Default.Register(this);
+    }
+
+    /// <summary>Rebuild the matcher only when the served collection changed (it's precomputed, so reuse it otherwise).</summary>
+    public void Receive(WorkspaceChanged m)
+    {
+        if (m.Workspace != owner || Collection is null) return;
+        if (m.Kind == ChangeKind.Deleted && m.Item == Collection) { Stop(); Collection = null; return; }
+        if (m.Kind == ChangeKind.Reloaded || (m.Item is TreeItem t && t.Collection == Collection)) Refresh();
+    }
 
     /// <summary>Snapshot of the workspace's collections; refreshed each time the dialog opens.</summary>
     [ObservableProperty] public partial IReadOnlyList<Folder> Collections { get; private set; } = [];

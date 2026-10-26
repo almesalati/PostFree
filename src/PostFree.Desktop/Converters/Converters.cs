@@ -36,6 +36,15 @@ public sealed class EqualsToVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>True when value.ToString() equals one of the '|'-separated names in ConverterParameter.</summary>
+public sealed class EqualsToBoolConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        (parameter as string ?? "").Split('|').Contains(value?.ToString());
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>Method / kind badge ("GET", "WS", "GQL", "gRPC") → badge color.</summary>
 public sealed class MethodBrushConverter : IValueConverter
 {

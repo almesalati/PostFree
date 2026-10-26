@@ -24,6 +24,8 @@
                 <TextBlock Text="{Binding Response.StatusText}" FontWeight="SemiBold"
                            Foreground="{Binding Response.StatusCode, Converter={StaticResource StatusBrush}}" />
                 <TextBlock Text="{Binding Response.Time}" Margin="16,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{Binding Response.Ttfb}" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           ToolTip="Time to first byte: until the response headers arrived" />
                 <TextBlock Text="{Binding Response.Size}" Margin="16,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <ui:Button Content="Save as example" Icon="{ui:SymbolIcon Save24}" Appearance="Transparent" Padding="8,2" Margin="16,0,0,0"
                            Command="{Binding SaveResponseAsExampleCommand}"
@@ -35,14 +37,28 @@
 
             <TabControl Grid.Row="2">
                 <TabItem Header="Pretty">
-                    <views:CodeEditor Code="{Binding Response.Pretty, Mode=OneWay}" Syntax="{Binding Response.Language}" IsReadOnly="True" />
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <!-- Huge bodies: raw, unhighlighted, no wrap; formatting is opt-in and runs off the UI thread. -->
+                        <StackPanel Orientation="Horizontal" Margin="4,0,0,6" Visibility="{Binding Response.IsLarge, Converter={StaticResource BoolToVis}}">
+                            <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Text="{Binding Response.Size, StringFormat='Large response ({0}): shown raw.'}" />
+                            <ui:Button Content="Format anyway" Icon="{ui:SymbolIcon Braces24}" Margin="8,0,0,0" Padding="8,2"
+                                       Command="{Binding Response.FormatAnywayCommand}" />
+                        </StackPanel>
+                        <views:CodeEditor Grid.Row="1" IsReadOnly="True" Document="{Binding Response.PrettyDocument}" Syntax="{Binding Response.Language}" />
+                    </Grid>
                 </TabItem>
                 <TabItem Header="Raw">
-                    <TextBox Text="{Binding Response.Raw, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
-                             VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" />
+                    <views:CodeEditor IsReadOnly="True" Document="{Binding Response.RawDocument}" />
                 </TabItem>
                 <TabItem Header="Headers">
-                    <DataGrid ItemsSource="{Binding Response.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid ItemsSource="{Binding Response.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                              EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
                             <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
@@ -50,7 +66,7 @@
                     </DataGrid>
                 </TabItem>
                 <TabItem Header="{Binding Response.TestsHeader}">
-                    <ListBox ItemsSource="{Binding Response.Tests}">
+                    <ListBox ItemsSource="{Binding Response.Tests}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
@@ -67,7 +83,8 @@
                     </ListBox>
                 </TabItem>
                 <TabItem Header="Console">
-                    <ListBox ItemsSource="{Binding Response.Console}" FontFamily="Cascadia Mono, Consolas" />
+                    <ListBox ItemsSource="{Binding Response.Console}" FontFamily="Cascadia Mono, Consolas"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" />
                 </TabItem>
             </TabControl>
         </Grid>

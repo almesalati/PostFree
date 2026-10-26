@@ -62,8 +62,12 @@ public sealed partial class WorkspaceViewModel
     {
         var git = Git ?? throw new InvalidOperationException("This workspace is not a git repository.");
         await _gitLock.WaitAsync();
-        try { return await Task.Run(() => operation(git)); }
-        finally { _gitLock.Release(); }
+        // Released on the pool thread, so a synchronous wait on the UI thread (exit flush) can't deadlock with it.
+        return await Task.Run(() =>
+        {
+            try { return operation(git); }
+            finally { _gitLock.Release(); }
+        });
     }
 
     // ---- Auto-commit ----
@@ -84,16 +88,9 @@ public sealed partial class WorkspaceViewModel
         await FlushCommitAsync();
     }
 
-    // NOTE: changes made in the last ~2s before the app closes are committed by the next commit or sync, not on exit.
     async Task FlushCommitAsync()
     {
-        _commitDelay?.Cancel();
-        if (Git is null || _session is null || _pendingChanges.Count == 0) return;
-        var message = _pendingChanges.Count == 1
-            ? _pendingChanges[0]
-            : $"{_pendingChanges[0]} and {_pendingChanges.Count - 1} more\n\n{string.Join('\n', _pendingChanges.Select(m => "- " + m))}";
-        _pendingChanges.Clear();
-        var author = _session.Author;
+        if (TakePendingCommit() is not var (message, author)) return;
         try
         {
             await RunGitAsync(g => g.CommitAll(message, author)); // null while mid-merge: nothing is committed
@@ -102,6 +99,31 @@ public sealed partial class WorkspaceViewModel
         {
             SyncStatus = $"Auto-commit failed: {ex.Message}";
         }
+    }
+
+    (string Message, Core.Git.GitAuthor Author)? TakePendingCommit()
+    {
+        _commitDelay?.Cancel();
+        if (Git is null || _session is null || _pendingChanges.Count == 0) return null;
+        var message = _pendingChanges.Count == 1
+            ? _pendingChanges[0]
+            : $"{_pendingChanges[0]} and {_pendingChanges.Count - 1} more\n\n{string.Join('\n', _pendingChanges.Select(m => "- " + m))}";
+        _pendingChanges.Clear();
+        return (message, _session.Author);
+    }
+
+    /// <summary>
+    /// Window closing / workspace switch: writes the session and commits pending changes synchronously, so the ~2s debounces lose nothing.
+    /// </summary>
+    public void FlushOnExit()
+    {
+        SaveSessionNow();
+        if (TakePendingCommit() is not var (message, author) || Git is not { } git) return;
+        // NOTE: waits up to 10s for a running git operation (e.g. a sync); after that the change is left for the next commit.
+        if (!_gitLock.Wait(TimeSpan.FromSeconds(10))) return;
+        try { git.CommitAll(message, author); }
+        catch (Exception ex) when (ex is LibGit2SharpException or IOException or UnauthorizedAccessException) { /* next commit picks it up */ }
+        finally { _gitLock.Release(); }
     }
 
     // ---- Sync ----
@@ -155,7 +177,7 @@ public sealed partial class WorkspaceViewModel
         {
             if (!quiet) await ResolveConflictsAsync(result.Conflicts);
         }
-        else if (pulled) ReloadFromDisk();
+        else if (pulled) await ReloadFromDiskAsync();
     }
 
     static bool IsForbidden(Exception ex) => ex is LibGit2SharpException && ex.Message.Contains("403", StringComparison.Ordinal);
@@ -169,56 +191,35 @@ public sealed partial class WorkspaceViewModel
         try { window.ShowDialog(); }
         finally { IsSyncing = false; }
         if (vm.Status.Length > 0) SyncStatus = vm.Status;
-        if ((await RunGitAsync(g => g.Conflicts())).Count == 0) ReloadFromDisk();
+        if ((await RunGitAsync(g => g.Conflicts())).Count == 0) await ReloadFromDiskAsync();
     }
 
     // ---- Reload ----
 
     /// <summary>
-    /// Re-reads the workspace after git changed files: rebuilds the tree and re-binds clean tabs by item Id
-    /// (closing those whose item is gone). <paramref name="force"/> re-binds that item's tab even if it has unsaved edits.
+    /// Re-reads the workspace (off the UI thread) after git changed files and reconciles it into the live model: items keep their
+    /// identity, clean tabs refresh in place, dirty tabs get a conflict bar instead of being overwritten.
+    /// <paramref name="force"/> replaces that item's tab even if it has unsaved edits (history restore).
     /// </summary>
-    // NOTE: tabs with unsaved edits stay bound to their pre-pull item; saving them overwrites the pulled version (last writer wins).
-    public void ReloadFromDisk(Guid? force = null)
+    public async Task ReloadFromDiskAsync(Guid? force = null)
     {
         Workspace fresh;
-        try { fresh = Store.Load(); }
+        int seen;
+        try
+        {
+            // A local edit during the read could be reverted by a stale copy: read again until none happened.
+            do
+            {
+                seen = _mutations;
+                fresh = await Task.Run(Store.Load);
+            } while (seen != _mutations);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             SyncStatus = $"Reload failed: {ex.Message}";
             return;
         }
-        Workspace.Info = fresh.Info;
-        Workspace.Collections.Clear();
-        Workspace.Collections.AddRange(fresh.Collections);
-        Workspace.Environments.Clear();
-        Workspace.Environments.AddRange(fresh.Environments);
-        Workspace.Monitors.Clear();
-        Workspace.Monitors.AddRange(fresh.Monitors);
-        OnPropertyChanged(nameof(Name));
-
-        var byId = Workspace.AllItems().DistinctBy(i => i.Id).ToDictionary(i => i.Id);
-        var selected = SelectedTab;
-        for (var i = Tabs.Count - 1; i >= 0; i--)
-        {
-            var tab = Tabs[i];
-            var id = (tab.Item as TreeItem)?.Id;
-            if (tab.IsDirty && id != force) continue;
-            TabViewModel? replacement = tab switch
-            {
-                RequestTabViewModel r => byId.GetValueOrDefault(id!.Value) is RequestItem item
-                    ? new RequestTabViewModel(this, item) { Response = r.Response } : null,
-                FolderTabViewModel => byId.GetValueOrDefault(id!.Value) is Folder folder ? new FolderTabViewModel(this, folder) : null,
-                EnvironmentsTabViewModel => new EnvironmentsTabViewModel(this),
-                _ => tab,
-            };
-            if (replacement is null) Tabs.RemoveAt(i);
-            else if (replacement != tab) Tabs[i] = replacement;
-            if (tab == selected) selected = replacement;
-        }
-        SelectedTab = selected is not null && Tabs.Contains(selected) ? selected : Tabs.FirstOrDefault();
-        RebuildTree();
-        RefreshEnvironments();
+        Reconcile(fresh, force);
     }
 
     // ---- History ----

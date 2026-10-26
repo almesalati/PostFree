@@ -32,8 +32,21 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial bool IsSelected { get; set; }
     [ObservableProperty] public partial bool IsVisible { get; set; } = true;
+
+    /// <summary>
+    /// What the tree shows: <see cref="Children"/>, or the matching subset while searching. Filtering swaps lists instead of
+    /// collapsing containers, which would make the virtualizing panel realize every hidden row.
+    /// </summary>
+    public IList<TreeNodeViewModel> Items
+    {
+        get => field ?? Children;
+        set => SetProperty(ref field, value);
+    }
     [ObservableProperty] public partial bool IsEditing { get; set; }
     [ObservableProperty] public partial string EditName { get; set; } = "";
+
+    partial void OnIsExpandedChanged(bool value) => owner.SessionChanged();
+    partial void OnIsSelectedChanged(bool value) => owner.SessionChanged();
 
     /// <summary>Where "new folder/request" goes when invoked on this node.</summary>
     Folder TargetFolder => Item as Folder ?? Item.Parent!;
@@ -70,7 +83,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
             Filter = "Postman collection (*.json)|*.json",
         };
         if (dlg.ShowDialog() != true) return;
-        try { await File.WriteAllTextAsync(dlg.FileName, PostmanConverter.ExportCollection(f)); }
+        try { await File.WriteAllTextAsync(dlg.FileName, await Task.Run(() => PostmanConverter.ExportCollection(f))); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             await Dialogs.ErrorAsync($"Could not export: {ex.Message}");

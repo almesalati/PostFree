@@ -4,7 +4,9 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <!-- DataContext: a collection of KeyValueViewModel. Delete key or the trash button removes a row. -->
     <DataGrid x:Name="Rows" ItemsSource="{Binding}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
-              HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionUnit="FullRow" Background="Transparent">
+              HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionUnit="FullRow" Background="Transparent"
+              EnableRowVirtualization="True" EnableColumnVirtualization="True"
+              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
         <DataGrid.Columns>
             <DataGridCheckBoxColumn Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="44" />
             <DataGridTextColumn Header="Key" Binding="{Binding Key, UpdateSourceTrigger=PropertyChanged}" Width="*" />

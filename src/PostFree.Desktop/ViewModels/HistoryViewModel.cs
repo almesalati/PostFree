@@ -66,7 +66,7 @@ public sealed partial class HistoryViewModel(WorkspaceViewModel owner, string? p
         try
         {
             await owner.RunGitAsync(g => { g.Restore(commit.Sha, path!); return true; });
-            owner.ReloadFromDisk(force: item?.Id);
+            await owner.ReloadFromDiskAsync(force: item?.Id);
             if (item is not null && owner.Workspace.AllItems().FirstOrDefault(i => i.Id == item.Id) is { } restored) owner.Open(restored);
             owner.Changed($"Restore {item?.Name} to {commit.Sha[..7]}");
             Status = $"Restored the version from {commit.When:g}.";
