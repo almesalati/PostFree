@@ -13,10 +13,12 @@ public sealed class MockMatcher
 {
     public const string NameHeader = "x-mock-response-name", CodeHeader = "x-mock-response-code";
 
-    readonly List<(RequestItem Request, string[] Segments)> _routes;
+    /// <summary>Template segments; null marks a parameter (":id" or "{{var}}"), precomputed once.</summary>
+    readonly List<(RequestItem Request, string?[] Segments)> _routes;
 
     public MockMatcher(Folder collection) =>
-        _routes = [.. All(collection).Where(r => r.Examples.Count > 0).Select(r => (r, Segments(PathOf(r.Url))))];
+        _routes = [.. All(collection).Where(r => r.Examples.Count > 0)
+            .Select(r => (r, Segments(PathOf(r.Url)).Select(s => IsParam(s) ? null : s).ToArray()))];
 
     /// <param name="path">Request path, optionally with query (ignored).</param>
     /// <param name="header">Case-insensitive request header lookup.</param>
@@ -26,17 +28,22 @@ public sealed class MockMatcher
         var name = header(NameHeader);
         int? code = int.TryParse(header(CodeHeader), out var c) ? c : null;
 
-        var best = (
-            from route in _routes
-            let literals = Literals(route.Segments, segments)
-            where literals >= 0
-            from example in route.Request.Examples
-            where (name is null || string.Equals(example.Name, name, StringComparison.OrdinalIgnoreCase))
-               && (code is null || example.Status == code)
-            orderby string.Equals(route.Request.Method, method, StringComparison.OrdinalIgnoreCase) descending,
-                literals descending,
-                example.Status is >= 200 and < 300 descending
-            select example).FirstOrDefault();
+        // Best by (method matches, literal segments, 2xx), first wins ties: one pass, no sorting.
+        ResponseExample? best = null;
+        (bool, int, bool) bestRank = default;
+        foreach (var (request, template) in _routes)
+        {
+            var literals = Literals(template, segments);
+            if (literals < 0) continue;
+            var methodMatch = string.Equals(request.Method, method, StringComparison.OrdinalIgnoreCase);
+            foreach (var example in request.Examples)
+            {
+                if (name is not null && !string.Equals(example.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (code is not null && example.Status != code) continue;
+                var rank = (methodMatch, literals, example.Status is >= 200 and < 300);
+                if (best is null || rank.CompareTo(bestRank) > 0) (best, bestRank) = (example, rank);
+            }
+        }
 
         if (best is null)
             return new(404, [new KeyValue { Key = "Content-Type", Value = "application/json" }],
@@ -45,19 +52,21 @@ public sealed class MockMatcher
     }
 
     /// <summary>Number of literal segment matches, or -1 if the template doesn't match.</summary>
-    static int Literals(string[] template, string[] path)
+    static int Literals(string?[] template, string[] path)
     {
         if (template.Length != path.Length) return -1;
         var literals = 0;
         for (var i = 0; i < template.Length; i++)
         {
-            var t = template[i];
-            if (t.StartsWith(':') || (t.StartsWith("{{") && t.EndsWith("}}"))) continue;
+            if (template[i] is not { } t) continue;
             if (!string.Equals(t, path[i], StringComparison.OrdinalIgnoreCase)) return -1;
             literals++;
         }
         return literals;
     }
+
+    static bool IsParam(string segment) =>
+        segment.StartsWith(':') || (segment.StartsWith("{{", StringComparison.Ordinal) && segment.EndsWith("}}", StringComparison.Ordinal));
 
     /// <summary>"https://host/a", "{{baseUrl}}/a", "host.com:80/a?q" → "/a".</summary>
     internal static string PathOf(string url)

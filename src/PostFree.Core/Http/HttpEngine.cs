@@ -22,6 +22,8 @@ public sealed record ResponseData(
     string? ContentType)
 {
     public string BodyText => Encoding.UTF8.GetString(Body);
+    /// <summary>Time until the response headers arrived (server think time + network); <see cref="Elapsed"/> includes the body download.</summary>
+    public TimeSpan? TimeToFirstByte { get; init; }
 }
 
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
@@ -41,6 +43,8 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         UseCookies = true,
         AllowAutoRedirect = true,
         AutomaticDecompression = DecompressionMethods.All,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5), // long-lived client: pick up DNS changes
+        EnableMultipleHttp2Connections = true,
     };
 
     public async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
@@ -86,12 +90,17 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         try
         {
             var sw = Stopwatch.StartNew();
-            using var res = await client.SendAsync(msg, ct);
+            using var res = await client.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, ct);
+            var ttfb = sw.Elapsed;
+            // Buffers through a pooled stream internally and returns an exactly-sized array (Body must be a byte[]).
             var body = await res.Content.ReadAsByteArrayAsync(ct);
             sw.Stop();
             var headers = res.Headers.Concat(res.Content.Headers)
                 .SelectMany(h => h.Value.Select(v => KeyValuePair.Create(h.Key, v))).ToList();
-            return new ResponseData((int)res.StatusCode, res.ReasonPhrase ?? "", headers, body, sw.Elapsed, res.Content.Headers.ContentType?.ToString());
+            return new ResponseData((int)res.StatusCode, res.ReasonPhrase ?? "", headers, body, sw.Elapsed, res.Content.Headers.ContentType?.ToString())
+            {
+                TimeToFirstByte = ttfb,
+            };
         }
         finally { perRequest?.Dispose(); }
     }
