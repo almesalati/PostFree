@@ -1,0 +1,201 @@
+using System.Text.Json.Serialization;
+
+namespace PostFree.Core.Model;
+
+public enum RequestKind { Http, GraphQL, WebSocket, Grpc }
+
+public enum BodyMode { None, Raw, Json, FormUrlEncoded, FormData, Binary, GraphQL }
+
+public enum AuthType { Inherit, None, Basic, Bearer, ApiKey, Digest, Ntlm, OAuth2 }
+
+public sealed class KeyValue
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    /// <summary>FormData only: Value is a file path.</summary>
+    public bool IsFile { get; set; }
+    public string? Description { get; set; }
+}
+
+public sealed class RequestBody
+{
+    public BodyMode Mode { get; set; }
+    /// <summary>Raw/Json text, or the GraphQL query.</summary>
+    public string? Raw { get; set; }
+    /// <summary>GraphQL variables as JSON text.</summary>
+    public string? GraphQLVariables { get; set; }
+    /// <summary>Overrides the Content-Type for Raw/Binary.</summary>
+    public string? ContentType { get; set; }
+    /// <summary>FormUrlEncoded/FormData fields.</summary>
+    public List<KeyValue> Form { get; set; } = [];
+    /// <summary>Binary: file path.</summary>
+    public string? FilePath { get; set; }
+}
+
+/// <summary>Keys in <see cref="Values"/> depend on <see cref="Type"/>; see <see cref="AuthKeys"/>.</summary>
+public sealed class AuthConfig
+{
+    public AuthType Type { get; set; } = AuthType.Inherit;
+    public Dictionary<string, string> Values { get; set; } = [];
+
+    public string? Get(string key) => Values.GetValueOrDefault(key);
+}
+
+public static class AuthKeys
+{
+    public const string Username = "username", Password = "password";        // Basic, Digest, Ntlm
+    public const string Domain = "domain";                                     // Ntlm
+    public const string Token = "token";                                       // Bearer
+    public const string Key = "key", Value = "value", In = "in";               // ApiKey (In: header|query)
+    public const string GrantType = "grantType";                               // OAuth2: client_credentials|authorization_code|password
+    public const string AuthUrl = "authUrl", TokenUrl = "tokenUrl", ClientId = "clientId",
+        ClientSecret = "clientSecret", Scope = "scope", RedirectUri = "redirectUri", AccessToken = "accessToken";
+}
+
+public sealed class ScriptSet
+{
+    public string? PreRequest { get; set; }
+    public string? Test { get; set; }
+}
+
+/// <summary>Saved response; also what mock servers return.</summary>
+public sealed class ResponseExample
+{
+    public string Name { get; set; } = "";
+    public int Status { get; set; } = 200;
+    public List<KeyValue> Headers { get; set; } = [];
+    public string? Body { get; set; }
+}
+
+public sealed class WebSocketSettings
+{
+    /// <summary>Saved messages the user can (re)send.</summary>
+    public List<string> Messages { get; set; } = [];
+    public List<string> Subprotocols { get; set; } = [];
+}
+
+public sealed class GrpcSettings
+{
+    /// <summary>Fully qualified, e.g. "greet.Greeter".</summary>
+    public string Service { get; set; } = "";
+    public string Method { get; set; } = "";
+    /// <summary>True: discover via server reflection. False: use <see cref="ProtoFiles"/>.</summary>
+    public bool UseReflection { get; set; } = true;
+    /// <summary>.proto paths, relative to the workspace root or absolute.</summary>
+    public List<string> ProtoFiles { get; set; } = [];
+    /// <summary>Request message as JSON (streaming: one JSON message per line).</summary>
+    public string Message { get; set; } = "{}";
+    public bool Plaintext { get; set; }
+}
+
+public abstract class TreeItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public int Seq { get; set; }
+    public string? Description { get; set; }
+    public AuthConfig Auth { get; set; } = new();
+    public ScriptSet Scripts { get; set; } = new();
+
+    [JsonIgnore] public Folder? Parent { get; set; }
+    /// <summary>Folder: its directory. Request: its .req.json file.</summary>
+    [JsonIgnore] public string Path { get; set; } = "";
+
+    /// <summary>Walks up through Inherit to the effective auth (None if nothing set).</summary>
+    public AuthConfig EffectiveAuth()
+    {
+        for (TreeItem? i = this; i is not null; i = i.Parent)
+            if (i.Auth.Type != AuthType.Inherit) return i.Auth;
+        return new AuthConfig { Type = AuthType.None };
+    }
+
+    /// <summary>Root collection → ... → this.</summary>
+    public IReadOnlyList<TreeItem> Chain()
+    {
+        var chain = new List<TreeItem>();
+        for (TreeItem? i = this; i is not null; i = i.Parent) chain.Add(i);
+        chain.Reverse();
+        return chain;
+    }
+
+    [JsonIgnore] public Folder Collection => Parent is null ? (Folder)this : Parent.Collection;
+}
+
+/// <summary>A collection is a root folder (Parent == null). Stored as folder.json in its directory.</summary>
+public sealed class Folder : TreeItem
+{
+    /// <summary>Collection variables (root only).</summary>
+    public List<KeyValue> Variables { get; set; } = [];
+
+    [JsonIgnore] public List<Folder> Folders { get; } = [];
+    [JsonIgnore] public List<RequestItem> Requests { get; } = [];
+}
+
+public sealed class RequestItem : TreeItem
+{
+    public RequestKind Kind { get; set; } = RequestKind.Http;
+    public string Method { get; set; } = "GET";
+    /// <summary>Http/GraphQL: URL. WebSocket: ws(s):// URL. Grpc: host address, e.g. https://localhost:5001.</summary>
+    public string Url { get; set; } = "";
+    /// <summary>Http headers, WebSocket handshake headers, or gRPC metadata.</summary>
+    public List<KeyValue> Headers { get; set; } = [];
+    public RequestBody Body { get; set; } = new();
+    public List<ResponseExample> Examples { get; set; } = [];
+    public WebSocketSettings? WebSocket { get; set; }
+    public GrpcSettings? Grpc { get; set; }
+}
+
+public sealed class EnvVariable
+{
+    public string Key { get; set; } = "";
+    /// <summary>Shared (committed) value. Empty for secrets; real value lives in local state.</summary>
+    public string Value { get; set; } = "";
+    public bool Secret { get; set; }
+    public bool Enabled { get; set; } = true;
+}
+
+public sealed class EnvironmentModel
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public List<EnvVariable> Variables { get; set; } = [];
+
+    [JsonIgnore] public string Path { get; set; } = "";
+}
+
+/// <summary>Scheduled collection run. Stored in monitors/&lt;name&gt;.monitor.json; run by the server (and the desktop app while open).</summary>
+public sealed class MonitorModel
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public Guid CollectionId { get; set; }
+    /// <summary>Optional: run only this folder.</summary>
+    public Guid? FolderId { get; set; }
+    public Guid? EnvironmentId { get; set; }
+    public int IntervalMinutes { get; set; } = 60;
+    public bool Enabled { get; set; } = true;
+
+    [JsonIgnore] public string Path { get; set; } = "";
+}
+
+public sealed class WorkspaceInfo
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public List<KeyValue> Globals { get; set; } = [];
+}
+
+public sealed class Workspace
+{
+    public required string Root { get; init; }
+    public required WorkspaceInfo Info { get; set; }
+    public List<Folder> Collections { get; } = [];
+    public List<EnvironmentModel> Environments { get; } = [];
+    public List<MonitorModel> Monitors { get; } = [];
+
+    public IEnumerable<TreeItem> AllItems() => Collections.SelectMany(Flatten);
+
+    static IEnumerable<TreeItem> Flatten(Folder f) =>
+        new TreeItem[] { f }.Concat(f.Requests).Concat(f.Folders.SelectMany(Flatten));
+}

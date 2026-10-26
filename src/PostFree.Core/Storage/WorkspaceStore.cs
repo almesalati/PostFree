@@ -1,0 +1,288 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PostFree.Core.Model;
+
+namespace PostFree.Core.Storage;
+
+/// <summary>
+/// Git-friendly on-disk layout, one file per item:
+/// workspace.json, collections/&lt;name&gt;/folder.json, .../&lt;name&gt;.req.json,
+/// environments/&lt;name&gt;.env.json, monitors/&lt;name&gt;.monitor.json. .postfree/ is local-only (gitignored).
+/// Directory/file names are for humans; identity is the Id inside each file.
+/// </summary>
+public sealed class WorkspaceStore(string root)
+{
+    public const string WorkspaceFile = "workspace.json", FolderFile = "folder.json", RequestExt = ".req.json",
+        EnvExt = ".env.json", MonitorExt = ".monitor.json", LocalDir = ".postfree";
+
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public string Root { get; } = System.IO.Path.GetFullPath(root);
+    public string LocalPath => System.IO.Path.Combine(Root, LocalDir);
+    string CollectionsDir => System.IO.Path.Combine(Root, "collections");
+    string EnvironmentsDir => System.IO.Path.Combine(Root, "environments");
+    string MonitorsDir => System.IO.Path.Combine(Root, "monitors");
+
+    /// <summary>Creates the layout (and .gitignore) if missing, then loads.</summary>
+    public static Workspace Create(string root, string name)
+    {
+        var store = new WorkspaceStore(root);
+        Directory.CreateDirectory(store.CollectionsDir);
+        Directory.CreateDirectory(store.EnvironmentsDir);
+        var gitignore = System.IO.Path.Combine(store.Root, ".gitignore");
+        if (!File.Exists(gitignore)) File.WriteAllText(gitignore, LocalDir + "/\n");
+        if (!File.Exists(System.IO.Path.Combine(store.Root, WorkspaceFile)))
+            store.SaveInfo(new WorkspaceInfo { Name = name });
+        return store.Load();
+    }
+
+    public Workspace Load()
+    {
+        var ws = new Workspace { Root = Root, Info = Read<WorkspaceInfo>(System.IO.Path.Combine(Root, WorkspaceFile)) };
+        if (Directory.Exists(CollectionsDir))
+            foreach (var dir in Directory.EnumerateDirectories(CollectionsDir))
+                if (File.Exists(System.IO.Path.Combine(dir, FolderFile)))
+                    ws.Collections.Add(LoadFolder(dir, null));
+        ws.Collections.Sort(BySeq);
+        ws.Environments.AddRange(ReadAll<EnvironmentModel>(EnvironmentsDir, EnvExt, (e, p) => e.Path = p).OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase));
+        ws.Monitors.AddRange(ReadAll<MonitorModel>(MonitorsDir, MonitorExt, (m, p) => m.Path = p).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase));
+        return ws;
+    }
+
+    /// <summary>Reloads a single item file after an external change (git pull, realtime edit). Null if it no longer exists.</summary>
+    public static T? ReadFile<T>(string path) => File.Exists(path) ? Read<T>(path) : default;
+
+    Folder LoadFolder(string dir, Folder? parent)
+    {
+        var folder = Read<Folder>(System.IO.Path.Combine(dir, FolderFile));
+        folder.Path = dir;
+        folder.Parent = parent;
+        foreach (var sub in Directory.EnumerateDirectories(dir))
+            if (File.Exists(System.IO.Path.Combine(sub, FolderFile)))
+                folder.Folders.Add(LoadFolder(sub, folder));
+        foreach (var file in Directory.EnumerateFiles(dir, "*" + RequestExt))
+        {
+            var req = Read<RequestItem>(file);
+            req.Path = file;
+            req.Parent = folder;
+            folder.Requests.Add(req);
+        }
+        folder.Folders.Sort(BySeq);
+        folder.Requests.Sort(BySeq);
+        return folder;
+    }
+
+    public void SaveInfo(WorkspaceInfo info) => Write(System.IO.Path.Combine(Root, WorkspaceFile), info);
+
+    public Folder CreateCollection(Workspace ws, string name)
+    {
+        var folder = new Folder { Name = name, Seq = NextSeq(ws.Collections) };
+        folder.Path = UniquePath(CollectionsDir, name, "");
+        Save(folder);
+        ws.Collections.Add(folder);
+        return folder;
+    }
+
+    public Folder CreateFolder(Folder parent, string name)
+    {
+        var folder = new Folder { Name = name, Parent = parent, Seq = NextSeq(parent.Folders) };
+        folder.Path = UniquePath(parent.Path, name, "");
+        Save(folder);
+        parent.Folders.Add(folder);
+        return folder;
+    }
+
+    public RequestItem CreateRequest(Folder parent, string name, RequestKind kind = RequestKind.Http)
+    {
+        var req = new RequestItem { Name = name, Kind = kind, Parent = parent, Seq = NextSeq(parent.Requests) };
+        if (kind == RequestKind.WebSocket) req.WebSocket = new();
+        if (kind == RequestKind.Grpc) req.Grpc = new();
+        if (kind == RequestKind.GraphQL) { req.Method = "POST"; req.Body.Mode = BodyMode.GraphQL; }
+        req.Path = UniquePath(parent.Path, name, RequestExt);
+        Save(req);
+        parent.Requests.Add(req);
+        return req;
+    }
+
+    public void Save(Folder folder)
+    {
+        Directory.CreateDirectory(folder.Path);
+        Write(System.IO.Path.Combine(folder.Path, FolderFile), folder);
+    }
+
+    public void Save(RequestItem request) => Write(request.Path, request);
+
+    public EnvironmentModel CreateEnvironment(Workspace ws, string name)
+    {
+        Directory.CreateDirectory(EnvironmentsDir);
+        var env = new EnvironmentModel { Name = name, Path = UniquePath(EnvironmentsDir, name, EnvExt) };
+        Save(env);
+        ws.Environments.Add(env);
+        return env;
+    }
+
+    public void Save(EnvironmentModel env) => Write(env.Path, env);
+
+    public void Delete(Workspace ws, EnvironmentModel env)
+    {
+        File.Delete(env.Path);
+        ws.Environments.Remove(env);
+    }
+
+    public MonitorModel CreateMonitor(Workspace ws, string name, Guid collectionId)
+    {
+        Directory.CreateDirectory(MonitorsDir);
+        var monitor = new MonitorModel { Name = name, CollectionId = collectionId, Path = UniquePath(MonitorsDir, name, MonitorExt) };
+        Save(monitor);
+        ws.Monitors.Add(monitor);
+        return monitor;
+    }
+
+    public void Save(MonitorModel monitor) => Write(monitor.Path, monitor);
+
+    public void Delete(Workspace ws, MonitorModel monitor)
+    {
+        File.Delete(monitor.Path);
+        ws.Monitors.Remove(monitor);
+    }
+
+    /// <summary>Renames the item and its file/directory.</summary>
+    public void Rename(TreeItem item, string newName)
+    {
+        item.Name = newName;
+        MoveOnDisk(item, System.IO.Path.GetDirectoryName(item.Path)!);
+    }
+
+    /// <summary>Moves a request or folder under <paramref name="target"/>, appended last.</summary>
+    public void Move(TreeItem item, Folder target)
+    {
+        if (item is Folder f && target.Chain().Contains(f))
+            throw new InvalidOperationException("Cannot move a folder into itself.");
+        Detach(item);
+        item.Parent = target;
+        switch (item)
+        {
+            case Folder folder: folder.Seq = NextSeq(target.Folders); target.Folders.Add(folder); break;
+            case RequestItem req: req.Seq = NextSeq(target.Requests); target.Requests.Add(req); break;
+        }
+        MoveOnDisk(item, target.Path);
+    }
+
+    /// <summary>Rewrites Seq of <paramref name="siblings"/> to match their list order.</summary>
+    public void Reorder<T>(List<T> siblings) where T : TreeItem
+    {
+        for (var i = 0; i < siblings.Count; i++)
+        {
+            if (siblings[i].Seq == i) continue;
+            siblings[i].Seq = i;
+            SaveItem(siblings[i]);
+        }
+    }
+
+    public void Delete(Workspace ws, TreeItem item)
+    {
+        if (item is Folder) Directory.Delete(item.Path, recursive: true);
+        else File.Delete(item.Path);
+        if (item.Parent is null) ws.Collections.Remove((Folder)item);
+        else Detach(item);
+    }
+
+    void MoveOnDisk(TreeItem item, string targetDir)
+    {
+        var old = item.Path;
+        var isFolder = item is Folder;
+        var newPath = UniquePath(targetDir, item.Name, isFolder ? "" : RequestExt, except: old);
+        if (!string.Equals(old, newPath, StringComparison.Ordinal))
+        {
+            if (isFolder) MoveDirectory(old, newPath);
+            else File.Move(old, newPath);
+            item.Path = newPath;
+            if (item is Folder folder) RebasePaths(folder);
+        }
+        SaveItem(item);
+    }
+
+    /// <summary>Directory.Move fails on case-only renames on Windows; hop through a temp name.</summary>
+    static void MoveDirectory(string from, string to)
+    {
+        if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) { Directory.Move(from, to); return; }
+        var tmp = from + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
+        Directory.Move(from, tmp);
+        Directory.Move(tmp, to);
+    }
+
+    static void RebasePaths(Folder folder)
+    {
+        foreach (var r in folder.Requests) r.Path = System.IO.Path.Combine(folder.Path, System.IO.Path.GetFileName(r.Path));
+        foreach (var f in folder.Folders)
+        {
+            f.Path = System.IO.Path.Combine(folder.Path, System.IO.Path.GetFileName(f.Path));
+            RebasePaths(f);
+        }
+    }
+
+    void SaveItem(TreeItem item)
+    {
+        if (item is Folder f) Save(f);
+        else Save((RequestItem)item);
+    }
+
+    static void Detach(TreeItem item)
+    {
+        switch (item)
+        {
+            case Folder f: f.Parent?.Folders.Remove(f); break;
+            case RequestItem r: r.Parent?.Requests.Remove(r); break;
+        }
+    }
+
+    static int NextSeq<T>(List<T> items) where T : TreeItem => items.Count == 0 ? 0 : items.Max(i => i.Seq) + 1;
+
+    static int BySeq(TreeItem a, TreeItem b) =>
+        a.Seq != b.Seq ? a.Seq.CompareTo(b.Seq) : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Filesystem-safe name, de-duplicated with " (n)". <paramref name="except"/> is the item's current path (counts as free).</summary>
+    internal static string UniquePath(string dir, string name, string ext, string? except = null)
+    {
+        var safe = SafeName(name);
+        var path = System.IO.Path.Combine(dir, safe + ext);
+        for (var n = 2; Exists(path) && !SamePath(path, except); n++)
+            path = System.IO.Path.Combine(dir, $"{safe} ({n}){ext}");
+        return path;
+
+        static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
+        static bool SamePath(string p, string? other) =>
+            other is not null && string.Equals(System.IO.Path.GetFullPath(p), System.IO.Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
+    }
+
+    static readonly HashSet<char> Invalid = [.. System.IO.Path.GetInvalidFileNameChars(), .. "<>:\"/\\|?*"];
+
+    internal static string SafeName(string name)
+    {
+        var safe = new string(name.Select(c => Invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        if (safe.Length > 80) safe = safe[..80].TrimEnd();
+        return safe.Length == 0 ? "untitled" : safe;
+    }
+
+    static IEnumerable<T> ReadAll<T>(string dir, string ext, Action<T, string> setPath)
+    {
+        if (!Directory.Exists(dir)) yield break;
+        foreach (var file in Directory.EnumerateFiles(dir, "*" + ext))
+        {
+            var item = Read<T>(file);
+            setPath(item, file);
+            yield return item;
+        }
+    }
+
+    static T Read<T>(string path) =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"Empty file: {path}");
+
+    static void Write<T>(string path, T value) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(value, Json) + "\n");
+}
