@@ -78,9 +78,9 @@
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
                 <!-- wave 2: Postman importer, GitSync, mock server and server login/sync plug in behind these. -->
-                <ui:Button Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" IsEnabled="False" ToolTip="Postman import (coming soon)" Margin="0,0,6,0" />
+                <ui:Button Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip="Import a Postman collection or environment" Margin="0,0,6,0" />
                 <ui:Button Content="Sync" Icon="{ui:SymbolIcon ArrowSync24}" IsEnabled="False" ToolTip="Git sync (coming soon)" Margin="0,0,6,0" />
-                <ui:Button Content="Mocks" Icon="{ui:SymbolIcon Server24}" IsEnabled="False" ToolTip="Mock server (coming soon)" Margin="0,0,6,0" />
+                <ui:Button Content="Mocks" Icon="{ui:SymbolIcon Server24}" Command="{Binding OpenMocksCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip="Local mock server" Margin="0,0,6,0" />
                 <ui:Button Content="Sign in" Icon="{ui:SymbolIcon CloudSync24}" IsEnabled="False" ToolTip="Server login and sync (coming soon)" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding HasWorkspace}">

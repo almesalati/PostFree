@@ -59,7 +59,11 @@ public abstract partial class TabViewModel(WorkspaceViewModel owner) : Observabl
     {
         SaveCore();
         MarkClean();
+        Owner.OnSaved(Item);
     }
+
+    /// <summary>The tab left the workspace (closed, its item deleted, or the workspace switched): release live sessions.</summary>
+    public virtual void OnClosed() { }
 
     [RelayCommand]
     async Task Close() => await Owner.CloseTabAsync(this);

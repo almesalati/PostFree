@@ -40,7 +40,7 @@
                 <DataGrid.Columns>
                     <DataGridCheckBoxColumn Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="44" />
                     <DataGridTextColumn Header="Variable" Binding="{Binding Key, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-                    <DataGridTemplateColumn Header="Value" Width="2*">
+                    <DataGridTemplateColumn Header="Initial value (shared)" Width="2*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" Margin="6,0" />
@@ -52,12 +52,23 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellEditingTemplate>
                     </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Current value (local)" Width="2*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayCurrent}" VerticalAlignment="Center" Margin="6,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <TextBox Text="{Binding Current, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridCheckBoxColumn Header="Secret" Binding="{Binding Secret, UpdateSourceTrigger=PropertyChanged}" Width="70" />
                 </DataGrid.Columns>
             </DataGrid>
-            <!-- wave 2: LocalState persists secret / current values under .postfree/. -->
             <TextBlock Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                       Text="Secret values are never written to the shared environment file. For now they are kept in memory until the app closes." />
+                       Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
         </Grid>
     </Grid>
 </UserControl>

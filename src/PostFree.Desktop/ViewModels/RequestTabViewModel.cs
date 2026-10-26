@@ -8,7 +8,7 @@ using PostFree.Core.Model;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>Editor for any request kind. Http/GraphQL can be sent; WebSocket/gRPC are layout-only in wave 1.</summary>
+/// <summary>Editor for any request kind. Http/GraphQL are sent here; WebSocket/gRPC sessions live in RequestTabViewModel.Sessions.cs.</summary>
 public sealed partial class RequestTabViewModel : TabViewModel
 {
     readonly RequestItem _item;
@@ -30,7 +30,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         ContentType = item.Body.ContentType ?? "";
         Form.ReplaceAll(item.Body.Form.Select(KeyValueViewModel.From));
         FilePath = item.Body.FilePath ?? "";
-        Auth = new AuthViewModel(item);
+        Auth = new AuthViewModel(item, owner);
         PreRequestScript = item.Scripts.PreRequest ?? "";
         TestScript = item.Scripts.Test ?? "";
         Description = item.Description ?? "";
@@ -94,7 +94,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public TrackedCollection<TextItemViewModel> WsMessages { get; } = [];
     [ObservableProperty] public partial string Subprotocols { get; set; } = "";
     [ObservableProperty] public partial string Composer { get; set; } = "";
-    /// <summary>Sent/received frames. wave 2: WebSocketSession appends here.</summary>
+    /// <summary>Sent/received frames: "time  direction  text".</summary>
     public ObservableCollection<string> WsLog { get; } = [];
 
     // gRPC
@@ -104,10 +104,10 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [ObservableProperty] public partial bool Plaintext { get; set; }
     [ObservableProperty] public partial string GrpcMessage { get; set; } = "{}";
     public TrackedCollection<TextItemViewModel> ProtoFiles { get; } = [];
-    /// <summary>wave 2: the gRPC invoker fills these from reflection / .proto files.</summary>
+    /// <summary>Filled by "Load schema" from reflection or .proto files.</summary>
     public ObservableCollection<string> GrpcServices { get; } = [];
     public ObservableCollection<string> GrpcMethods { get; } = [];
-    /// <summary>Responses / stream messages. wave 2: the gRPC invoker appends here.</summary>
+    /// <summary>Sent and received messages of the current / last call.</summary>
     public ObservableCollection<string> GrpcLog { get; } = [];
 
     // ---- Params <-> URL ----
@@ -196,10 +196,11 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [RelayCommand]
     async Task Send()
     {
-        // wave 2: WebSocket (WebSocketSession) and gRPC (gRPC invoker) get their own Connect/Invoke paths.
+        // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
         if (!IsHttpLike || IsSending) return;
         var request = BuildRequest();
         var vars = Owner.CreateVariableContext(request);
+        var before = new Dictionary<string, string>(vars.Environment);
         using var cts = _cts = new CancellationTokenSource();
         IsSending = true;
         try
@@ -219,6 +220,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             IsSending = false;
             _cts = null;
+            Owner.PersistEnvironmentChanges(vars, before);
+            Owner.SaveCookies();
         }
     }
 

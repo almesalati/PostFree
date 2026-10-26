@@ -28,24 +28,35 @@
             <TextBlock Text="gRPC" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,8,0" Foreground="{Binding Converter={StaticResource MethodBrush}, Source=gRPC}" />
             <ui:TextBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
                         FontFamily="Cascadia Mono, Consolas" />
-            <!-- wave 2: the gRPC invoker (Core.Grpc) runs the call here and writes to GrpcLog. -->
-            <ui:Button Grid.Column="2" Content="Invoke" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" Margin="6,0,0,0"
-                       IsEnabled="False" ToolTip="gRPC calls are coming soon" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                <ui:Button Content="Invoke" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" Command="{Binding InvokeGrpcCommand}"
+                           ToolTip="Unary / server streaming: runs the call. Client / bidi streaming: opens the stream." />
+                <ui:Button Content="Send" Icon="{ui:SymbolIcon ArrowUp24}" Margin="6,0,0,0" Command="{Binding SendGrpcCommand}"
+                           ToolTip="Send the Message editor's content on the open stream"
+                           Visibility="{Binding IsStreamOpen, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Content="Complete" Icon="{ui:SymbolIcon Checkmark24}" Margin="6,0,0,0" Command="{Binding CompleteGrpcCommand}"
+                           ToolTip="End the request stream" Visibility="{Binding IsStreamOpen, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Stop24}" Margin="6,0,0,0" Command="{Binding CancelGrpcCommand}"
+                           Visibility="{Binding IsInvoking, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
             <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- wave 2: GrpcServices/GrpcMethods are filled by reflection or .proto parsing. Free text works meanwhile. -->
-            <ComboBox IsEditable="True" ItemsSource="{Binding GrpcServices}" Text="{Binding GrpcService, UpdateSourceTrigger=PropertyChanged}"
+            <ui:Button Content="Load schema" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,6,0" Command="{Binding LoadSchemaCommand}"
+                       ToolTip="Fill the service and method lists from server reflection or the .proto files" />
+            <!-- Filled by Load schema; free text works too. -->
+            <ComboBox Grid.Column="1" IsEditable="True" ItemsSource="{Binding GrpcServices}" Text="{Binding GrpcService, UpdateSourceTrigger=PropertyChanged}"
                       ToolTip="Service, e.g. greet.Greeter" />
-            <ComboBox Grid.Column="1" IsEditable="True" ItemsSource="{Binding GrpcMethods}" Text="{Binding GrpcMethod, UpdateSourceTrigger=PropertyChanged}"
+            <ComboBox Grid.Column="2" IsEditable="True" ItemsSource="{Binding GrpcMethods}" Text="{Binding GrpcMethod, UpdateSourceTrigger=PropertyChanged}"
                       ToolTip="Method, e.g. SayHello" Margin="6,0,0,0" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="12,0,0,0">
                 <ui:ToggleSwitch Content="Server reflection" IsChecked="{Binding UseReflection}" />
                 <ui:ToggleSwitch Content="Plaintext" IsChecked="{Binding Plaintext}" Margin="12,0,0,0" />
             </StackPanel>
@@ -90,8 +101,36 @@
 
         <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
-        <GroupBox Grid.Row="4" Header="Response / stream">
-            <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="Cascadia Mono, Consolas" />
-        </GroupBox>
+        <Grid Grid.Row="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="4,0,0,6">
+                <TextBlock Text="{Binding GrpcMethodKind}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,16,0" />
+                <TextBlock Text="{Binding GrpcStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </StackPanel>
+            <TabControl Grid.Row="1">
+                <TabItem Header="Messages">
+                    <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="Cascadia Mono, Consolas" />
+                </TabItem>
+                <TabItem Header="Headers">
+                    <DataGrid ItemsSource="{Binding LastGrpcResult.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
+                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+                <TabItem Header="Trailers">
+                    <DataGrid ItemsSource="{Binding LastGrpcResult.Trailers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
+                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+            </TabControl>
+        </Grid>
     </Grid>
 </UserControl>

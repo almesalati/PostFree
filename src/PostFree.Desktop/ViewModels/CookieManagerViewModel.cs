@@ -1,27 +1,29 @@
 using System.Collections.ObjectModel;
 using System.Net;
 using CommunityToolkit.Mvvm.Input;
+using PostFree.Core.Http;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>Lists the workspace HttpEngine's cookies. Expiring a Cookie instance makes the container drop it.</summary>
-// wave 2: CookieJar persistence; deletes/clears here should then be saved to .postfree/.
-public sealed partial class CookieManagerViewModel(CookieContainer jar)
+/// <summary>Lists the workspace HttpEngine's cookies; deletes and clears are saved to .postfree/ via <paramref name="save"/>.</summary>
+public sealed partial class CookieManagerViewModel(CookieContainer jar, Action save)
 {
-    public ObservableCollection<Cookie> Cookies { get; } = [.. jar.GetAllCookies().Cast<Cookie>()];
+    public ObservableCollection<Cookie> Cookies { get; } = [.. CookieJar.List(jar)];
 
     [RelayCommand]
     void Delete(Cookie? cookie)
     {
         if (cookie is null) return;
-        cookie.Expired = true;
+        CookieJar.Delete(jar, cookie);
         Cookies.Remove(cookie);
+        save();
     }
 
     [RelayCommand]
     void Clear()
     {
-        foreach (Cookie c in jar.GetAllCookies()) c.Expired = true;
+        CookieJar.Clear(jar);
         Cookies.Clear();
+        save();
     }
 }

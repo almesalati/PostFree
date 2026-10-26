@@ -52,8 +52,12 @@
                 <ui:TextBox PlaceholderText="Scope" Text="{Binding [scope], UpdateSourceTrigger=PropertyChanged}" />
                 <ui:TextBox PlaceholderText="Callback URL" Text="{Binding [redirectUri], UpdateSourceTrigger=PropertyChanged}" />
                 <ui:TextBox PlaceholderText="Access token" Text="{Binding [accessToken], UpdateSourceTrigger=PropertyChanged}" />
-                <!-- wave 2: OAuth2 "get token" flow (Core.Http) fills [accessToken]; enable this button then. -->
-                <ui:Button Content="Get new access token" Icon="{ui:SymbolIcon Key24}" IsEnabled="False" ToolTip="Coming soon" />
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Content="Get new access token" Icon="{ui:SymbolIcon Key24}" Command="{Binding GetAccessTokenCommand}"
+                               ToolTip="Requests a token from the access token URL (authorization code opens the browser)" />
+                    <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Dismiss24}" Margin="6,0,0,0" Command="{Binding GetAccessTokenCancelCommand}"
+                               Visibility="{Binding GetAccessTokenCommand.IsRunning, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

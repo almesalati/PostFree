@@ -1,0 +1,44 @@
+<ui:FluentWindow x:Class="PostFree.Desktop.Views.MockServerWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+                 mc:Ignorable="d"
+                 d:DataContext="{d:DesignInstance vm:MockServerViewModel}"
+                 Title="Mock server" Width="520" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+                 WindowBackdropType="Mica" ExtendsContentIntoTitleBar="True">
+    <StackPanel>
+        <ui:TitleBar Title="Mock server" ShowMinimize="False" ShowMaximize="False" />
+        <StackPanel Margin="16,0,16,16">
+            <TextBlock Text="Collection" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding Collections}" SelectedItem="{Binding Collection}" DisplayMemberPath="Name"
+                      IsEnabled="{Binding CanEdit}" />
+            <TextBlock Text="Port" Margin="0,10,0,4" />
+            <ui:TextBox Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left"
+                        IsEnabled="{Binding CanEdit}" />
+
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <ui:Button Content="Start" Icon="{ui:SymbolIcon Play24}" Appearance="Primary" Command="{Binding StartCommand}" />
+                <ui:Button Content="Stop" Icon="{ui:SymbolIcon Stop24}" Margin="6,0,0,0" Command="{Binding StopCommand}" />
+                <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <Grid Margin="0,12,0,0" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBox Text="{Binding Url, Mode=OneWay}" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" />
+                <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Copy24}" ToolTip="Copy URL" Margin="6,0,0,0" Command="{Binding CopyUrlCommand}" />
+            </Grid>
+
+            <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Text="Saved examples are what get served: requests are matched by method and path (:id and {{var}} segments match anything). Pick a specific example with the x-mock-response-name or x-mock-response-code header. Saving a request updates the mock right away." />
+
+            <ui:Button Content="Close" IsCancel="True" HorizontalAlignment="Right" Margin="0,12,0,0" />
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

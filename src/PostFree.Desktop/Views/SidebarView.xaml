@@ -18,6 +18,8 @@
                 <MenuItem Header="gRPC" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
             </MenuItem>
             <MenuItem Header="New folder" Command="{Binding NewFolderCommand}" />
+            <MenuItem Header="Run…" Command="{Binding RunCommand}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
+            <MenuItem Header="Export…" Command="{Binding ExportCommand}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
             <Separator />
             <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />

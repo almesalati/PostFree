@@ -13,7 +13,7 @@ public sealed partial class FolderTabViewModel : TabViewModel
         _folder = folder;
         Title = folder.Name;
         Description = folder.Description ?? "";
-        Auth = new AuthViewModel(folder);
+        Auth = new AuthViewModel(folder, owner);
         PreRequestScript = folder.Scripts.PreRequest ?? "";
         TestScript = folder.Scripts.Test ?? "";
         Variables.ReplaceAll(folder.Variables.Select(KeyValueViewModel.From));

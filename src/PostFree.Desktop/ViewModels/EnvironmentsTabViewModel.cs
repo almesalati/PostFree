@@ -7,15 +7,14 @@ namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// Environment manager. Create/delete hit disk immediately; names and variables are saved with Ctrl+S.
-/// Secret values never go into the shared .env.json: they're kept in <see cref="WorkspaceViewModel.CurrentValues"/>.
+/// Initial values go to the shared .env.json; current values (and every secret) go to <see cref="WorkspaceViewModel.State"/>.
 /// </summary>
 public sealed partial class EnvironmentsTabViewModel : TabViewModel
 {
     public EnvironmentsTabViewModel(WorkspaceViewModel owner) : base(owner)
     {
         Title = "Environments";
-        Environments.ReplaceAll(owner.Workspace.Environments.Select(e => new EnvironmentViewModel(e, owner.CurrentValues.GetValueOrDefault(e.Id))));
-        Selected = Owner.ActiveEnvironment is { } active ? Environments.FirstOrDefault(e => e.Model == active) : Environments.FirstOrDefault();
+        Load(Owner.ActiveEnvironment?.Id);
         Environments.Changed += Recompute;
         MarkClean();
     }
@@ -23,8 +22,22 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     public TrackedCollection<EnvironmentViewModel> Environments { get; } = [];
     [ObservableProperty] public partial EnvironmentViewModel? Selected { get; set; }
 
+    void Load(Guid? selectId)
+    {
+        Environments.ReplaceAll(Owner.Workspace.Environments.Select(e => new EnvironmentViewModel(e, Owner.State.CurrentValues(e.Id))));
+        Selected = Environments.FirstOrDefault(e => e.Model.Id == selectId) ?? Environments.FirstOrDefault();
+    }
+
+    /// <summary>Current values changed outside the editor (script run, import): show them unless the user has pending edits.</summary>
+    public void ReloadIfClean()
+    {
+        if (IsDirty) return;
+        Load(Selected?.Model.Id);
+        MarkClean();
+    }
+
     protected override object SnapshotModel() =>
-        Environments.Select(e => new { e.Model.Id, e.Name, Variables = e.ToModel(), Secrets = e.SecretValues() }).ToList();
+        Environments.Select(e => new { e.Model.Id, e.Name, Variables = e.ToModel(), Current = e.CurrentValues() }).ToList();
 
     protected override void SaveCore()
     {
@@ -38,18 +51,26 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
                 Owner.Store.Delete(Owner.Workspace, env.Model);
                 env.Model = renamed;
             }
+            env.NormalizeSecrets();
             env.Model.Variables = env.ToModel();
             Owner.Store.Save(env.Model);
-            Owner.CurrentValues[env.Model.Id] = env.SecretValues();
+            ClearState(env.Model.Id);
+            foreach (var (key, (value, secret)) in env.CurrentValues()) Owner.State.Set(env.Model.Id, key, value, secret);
         }
+        Owner.SaveState();
         Owner.RefreshEnvironments();
+    }
+
+    void ClearState(Guid envId)
+    {
+        foreach (var key in Owner.State.CurrentValues(envId).Keys) Owner.State.Remove(envId, key);
     }
 
     [RelayCommand]
     void Create()
     {
         var model = Owner.Store.CreateEnvironment(Owner.Workspace, "New Environment");
-        var vm = new EnvironmentViewModel(model, null);
+        var vm = new EnvironmentViewModel(model, new Dictionary<string, string>());
         Environments.Add(vm);
         Selected = vm;
         Owner.RefreshEnvironments();
@@ -60,7 +81,8 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     {
         if (env is null || !await Dialogs.ConfirmAsync("Delete environment", $"Delete \"{env.Name}\"?", "Delete")) return;
         Owner.Store.Delete(Owner.Workspace, env.Model);
-        Owner.CurrentValues.Remove(env.Model.Id);
+        ClearState(env.Model.Id);
+        Owner.SaveState();
         Environments.Remove(env);
         Selected = Environments.FirstOrDefault();
         Owner.RefreshEnvironments();
@@ -69,7 +91,8 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
 
 public sealed partial class EnvironmentViewModel : ObservableObject
 {
-    public EnvironmentViewModel(EnvironmentModel model, Dictionary<string, string>? currentValues)
+    /// <param name="currentValues">Local current values (secrets included) from <see cref="PostFree.Core.Http.LocalState"/>.</param>
+    public EnvironmentViewModel(EnvironmentModel model, IReadOnlyDictionary<string, string> currentValues)
     {
         Model = model;
         Name = model.Name;
@@ -78,8 +101,12 @@ public sealed partial class EnvironmentViewModel : ObservableObject
             Enabled = v.Enabled,
             Key = v.Key,
             Secret = v.Secret,
-            Value = v.Secret ? currentValues?.GetValueOrDefault(v.Key) ?? "" : v.Value,
+            Value = v.Secret ? "" : v.Value,
+            Current = currentValues.GetValueOrDefault(v.Key) ?? "",
         }));
+        // Keys a script set that the environment doesn't define yet (pm.environment.set) show up as local-only rows.
+        foreach (var (key, value) in currentValues.Where(kv => model.Variables.All(v => v.Key != kv.Key)))
+            Variables.Add(new EnvVarViewModel { Key = key, Current = value });
         Variables.Changed += (_, _) => OnPropertyChanged(nameof(Variables));
     }
 
@@ -87,12 +114,23 @@ public sealed partial class EnvironmentViewModel : ObservableObject
     [ObservableProperty] public partial string Name { get; set; } = "";
     public TrackedCollection<EnvVarViewModel> Variables { get; } = [];
 
-    /// <summary>What's written to the shared file: secret values blanked.</summary>
+    /// <summary>What's written to the shared file: initial values, secrets blanked.</summary>
     public List<EnvVariable> ToModel() =>
         [.. Variables.Where(v => v.Key.Length > 0).Select(v => new EnvVariable { Key = v.Key, Enabled = v.Enabled, Secret = v.Secret, Value = v.Secret ? "" : v.Value })];
 
-    public Dictionary<string, string> SecretValues() =>
-        Variables.Where(v => v.Secret && v.Key.Length > 0).GroupBy(v => v.Key).ToDictionary(g => g.Key, g => g.Last().Value);
+    /// <summary>What goes to local state: non-empty current values by key.</summary>
+    public Dictionary<string, (string Value, bool Secret)> CurrentValues() =>
+        Variables.Where(v => v.Key.Length > 0 && v.Current.Length > 0).GroupBy(v => v.Key).ToDictionary(g => g.Key, g => (g.Last().Current, g.Last().Secret));
+
+    /// <summary>A secret's initial value is never shared: one typed there moves to the (local) current value.</summary>
+    public void NormalizeSecrets()
+    {
+        foreach (var v in Variables.Where(v => v.Secret && v.Value.Length > 0))
+        {
+            if (v.Current.Length == 0) v.Current = v.Value;
+            v.Value = "";
+        }
+    }
 }
 
 public sealed partial class EnvVarViewModel : ObservableObject
@@ -100,14 +138,23 @@ public sealed partial class EnvVarViewModel : ObservableObject
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty] public partial string Key { get; set; } = "";
 
+    /// <summary>Initial value: shared through the workspace files.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayValue))]
     public partial string Value { get; set; } = "";
 
+    /// <summary>Current value: local only; overrides <see cref="Value"/> when set.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayValue))]
+    [NotifyPropertyChangedFor(nameof(DisplayCurrent))]
+    public partial string Current { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(DisplayCurrent))]
     public partial bool Secret { get; set; }
 
     /// <summary>Masked when <see cref="Secret"/>; the real value shows only while editing the cell.</summary>
-    public string DisplayValue => Secret && Value.Length > 0 ? "••••••••" : Value;
+    public string DisplayValue => Mask(Value);
+    public string DisplayCurrent => Mask(Current);
+
+    string Mask(string value) => Secret && value.Length > 0 ? "••••••••" : value;
 }

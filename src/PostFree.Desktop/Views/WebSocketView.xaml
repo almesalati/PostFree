@@ -27,9 +27,14 @@
             <TextBlock Text="WS" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,8,0" Foreground="{Binding Converter={StaticResource MethodBrush}, Source=WS}" />
             <ui:TextBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
                         FontFamily="Cascadia Mono, Consolas" />
-            <!-- wave 2: WebSocketSession (Core.Http) connects here and streams frames into WsLog. -->
-            <ui:Button Grid.Column="2" Content="Connect" Icon="{ui:SymbolIcon PlugConnected24}" Appearance="Primary" Margin="6,0,0,0"
-                       IsEnabled="False" ToolTip="WebSocket connections are coming soon" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                <ui:Button Content="Connect" Icon="{ui:SymbolIcon PlugConnected24}" Appearance="Primary" Command="{Binding ConnectCommand}"
+                           Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}" />
+                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Dismiss24}" Margin="6,0,0,0" Command="{Binding ConnectCancelCommand}"
+                           Visibility="{Binding ConnectCommand.IsRunning, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Content="Disconnect" Icon="{ui:SymbolIcon PlugDisconnected24}" Command="{Binding DisconnectCommand}"
+                           Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
             <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
         </Grid>
 
@@ -46,7 +51,7 @@
                     </Grid.RowDefinitions>
                     <views:CodeEditor Code="{Binding Composer}" Syntax="Json" />
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
-                        <ui:Button Content="Send" Icon="{ui:SymbolIcon Send24}" IsEnabled="False" ToolTip="Connect first (coming soon)" />
+                        <ui:Button Content="Send" Icon="{ui:SymbolIcon Send24}" Command="{Binding SendWsCommand}" ToolTip="Send ({{variables}} are resolved)" />
                         <ui:Button Content="Save message" Icon="{ui:SymbolIcon Save24}" Margin="6,0,0,0" Command="{Binding SaveMessageCommand}" />
                     </StackPanel>
                     <GroupBox Grid.Column="1" Grid.RowSpan="2" Header="Saved messages" Margin="8,0,0,0">
@@ -58,11 +63,14 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Edit24}" Appearance="Transparent" Padding="4" ToolTip="Load into composer"
+                                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Send24}" Appearance="Transparent" Padding="4" ToolTip="Send"
+                                                   Command="{Binding DataContext.SendSavedCommand, ElementName=Saved}" CommandParameter="{Binding}" />
+                                        <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Edit24}" Appearance="Transparent" Padding="4" ToolTip="Load into composer"
                                                    Command="{Binding DataContext.UseMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
-                                        <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="4" ToolTip="Remove"
+                                        <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="4" ToolTip="Remove"
                                                    Command="{Binding DataContext.RemoveMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
                                     </Grid>
                                 </DataTemplate>
@@ -88,7 +96,13 @@
 
         <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
-        <GroupBox Grid.Row="3" Header="Messages">
+        <GroupBox Grid.Row="3">
+            <GroupBox.Header>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Messages" />
+                    <TextBlock Text="{Binding WsState, StringFormat=' · {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </GroupBox.Header>
             <ListBox ItemsSource="{Binding WsLog}" FontFamily="Cascadia Mono, Consolas" />
         </GroupBox>
     </Grid>

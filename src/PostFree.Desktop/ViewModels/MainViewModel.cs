@@ -79,7 +79,9 @@ public sealed partial class MainViewModel(AppSettings settings) : ObservableObje
         }
         try
         {
-            Workspace = new WorkspaceViewModel(new WorkspaceStore(root).Load());
+            var next = new WorkspaceViewModel(new WorkspaceStore(root).Load());
+            Workspace?.Close();
+            Workspace = next;
             settings.AddRecent(Workspace.Workspace.Root);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
@@ -112,8 +114,11 @@ public sealed partial class MainViewModel(AppSettings settings) : ObservableObje
     void OpenCookies()
     {
         if (Workspace is null) return;
-        new CookieManagerWindow { DataContext = new CookieManagerViewModel(Workspace.Engine.Cookies), Owner = Application.Current.MainWindow }.ShowDialog();
+        new CookieManagerWindow { DataContext = new CookieManagerViewModel(Workspace.Engine.Cookies, Workspace.SaveCookies), Owner = Application.Current.MainWindow }.ShowDialog();
     }
+
+    [RelayCommand] async Task Import() { if (Workspace is not null) await Workspace.ImportAsync(); }
+    [RelayCommand] void OpenMocks() { if (Workspace is not null) MockServerWindow.ShowFor(Workspace.GetMocks()); }
 
     // ---- Theme ----
 
