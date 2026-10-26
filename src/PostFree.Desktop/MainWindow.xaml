@@ -99,6 +99,7 @@
                            ToolTip="{Binding Workspace.SyncStatus}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <TextBlock Text="{Binding Session.Status}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="280" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Session.Status}" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                <views:PresenceBar DataContext="{Binding Realtime}" Margin="12,0,0,0" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding HasWorkspace}">
                 <ComboBox Width="220" Margin="0,0,6,0"
@@ -137,12 +138,14 @@
                                     <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     <TextBlock Text=" ●" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"
                                                Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" ToolTip="Unsaved changes" />
+                                    <views:PresenceAvatars ItemId="{Binding Item.Id, FallbackValue={x:Null}}" Margin="6,0,0,0" />
                                     <ui:Button Icon="{ui:SymbolIcon Dismiss12}" Appearance="Transparent" Padding="4" Margin="6,0,0,0"
                                                Command="{Binding CloseCommand}" ToolTip="Close" />
                                 </StackPanel>
                             </DataTemplate>
                         </TabControl.ItemTemplate>
                     </TabControl>
+                    <views:PresenceBanner Item="{Binding Workspace.SelectedTab.Item}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" />
                 </Grid>
             </Border>
         </Grid>

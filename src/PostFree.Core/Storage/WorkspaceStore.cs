@@ -14,6 +14,9 @@ namespace PostFree.Core.Storage;
 /// </summary>
 public sealed class WorkspaceStore(string root)
 {
+    /// <summary>After this store changed the disk: (kind, full path, old full path for moves). Unchanged rewrites don't raise it.</summary>
+    public event Action<StoreMutation, string, string?>? Mutated;
+
     public const string WorkspaceFile = "workspace.json", FolderFile = "folder.json", RequestExt = ".req.json",
         EnvExt = ".env.json", MonitorExt = ".monitor.json", LocalDir = ".postfree";
 
@@ -148,6 +151,7 @@ public sealed class WorkspaceStore(string root)
     {
         File.Delete(env.Path);
         ws.Environments.Remove(env);
+        Mutated?.Invoke(StoreMutation.Deleted, env.Path, null);
     }
 
     public MonitorModel CreateMonitor(Workspace ws, string name, Guid collectionId)
@@ -165,6 +169,7 @@ public sealed class WorkspaceStore(string root)
     {
         File.Delete(monitor.Path);
         ws.Monitors.Remove(monitor);
+        Mutated?.Invoke(StoreMutation.Deleted, monitor.Path, null);
     }
 
     /// <summary>Renames the item and its file/directory.</summary>
@@ -204,6 +209,7 @@ public sealed class WorkspaceStore(string root)
     {
         if (item is Folder) Directory.Delete(item.Path, recursive: true);
         else File.Delete(item.Path);
+        Mutated?.Invoke(StoreMutation.Deleted, item.Path, null);
         if (item.Parent is null) ws.Collections.Remove((Folder)item);
         else Detach(item);
     }
@@ -218,6 +224,7 @@ public sealed class WorkspaceStore(string root)
             if (isFolder) MoveDirectory(old, newPath);
             else File.Move(old, newPath);
             item.Path = newPath;
+            Mutated?.Invoke(StoreMutation.Moved, newPath, old);
             if (item is Folder folder) RebasePaths(folder);
         }
         SaveItem(item);
@@ -303,16 +310,22 @@ public sealed class WorkspaceStore(string root)
         return JsonSerializer.Deserialize<T>(bytes, Json) ?? throw new InvalidDataException($"Empty file: {path}");
     }
 
-    static void Write<T>(string path, T value) => WriteAtomic(path, [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n']);
+    void Write<T>(string path, T value)
+    {
+        if (WriteAtomic(path, [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n'])) Mutated?.Invoke(StoreMutation.Written, path, null);
+    }
 
     /// <summary>Crash-safe: writes path.tmp then renames over the target. Skipped when the file already has these bytes
     /// (no disk write, no mtime change for watchers or git).</summary>
-    internal static void WriteAtomic(string path, byte[] bytes)
+    internal static bool WriteAtomic(string path, byte[] bytes)
     {
         var existing = new FileInfo(path);
-        if (existing.Exists && existing.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return;
+        if (existing.Exists && existing.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return false;
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, bytes);
         File.Move(tmp, path, overwrite: true);
+        return true;
     }
 }
+
+public enum StoreMutation { Written, Deleted, Moved }
