@@ -39,13 +39,13 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
         var chain = request.Chain();
 
         // Scripts can block up to the timeout; keep them off the caller's (UI) thread.
-        var error = await Task.Run(() => RunScripts(chain, s => s.PreRequest, "Pre-request", ctx, ct), ct);
+        var error = await Task.Run(() => RunScripts(chain, s => s.PreRequest, "Pre-request", ctx, ct), ct).ConfigureAwait(false);
         if (error is null)
         {
             try
             {
-                ctx.Response = await engine.SendAsync(clone, vars, ct);
-                error = await Task.Run(() => RunScripts(chain, s => s.Test, "Test", ctx, ct), ct);
+                ctx.Response = await engine.SendAsync(clone, vars, ct).ConfigureAwait(false);
+                error = await Task.Run(() => RunScripts(chain, s => s.Test, "Test", ctx, ct), ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException)
             {

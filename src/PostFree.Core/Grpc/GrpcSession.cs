@@ -48,9 +48,12 @@ public sealed class GrpcSession : IAsyncDisposable
     /// <summary>Sends, waits for and returns the whole call. Client/bidi streams send every JSON value in the message, then complete.</summary>
     public static async Task<GrpcResult> InvokeAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default)
     {
-        await using var session = await StartAsync(schema, req, vars, timeout, ct);
-        if (session._writer is not null) await session.CompleteAsync();
-        return await session.ResultAsync();
+        var session = await StartAsync(schema, req, vars, timeout, ct).ConfigureAwait(false);
+        await using (session.ConfigureAwait(false))
+        {
+            if (session._writer is not null) await session.CompleteAsync().ConfigureAwait(false);
+            return await session.ResultAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Starts the call. Unary/server-streaming send the message; client/bidi send each JSON value in it (may be none) and stay open.</summary>
@@ -96,7 +99,7 @@ public sealed class GrpcSession : IAsyncDisposable
                 break;
         }
         if (session._writer is not null)
-            foreach (var r in requests) await session._writer.WriteAsync(r, ct);
+            foreach (var r in requests) await session._writer.WriteAsync(r, ct).ConfigureAwait(false);
         return session;
     }
 
@@ -115,8 +118,8 @@ public sealed class GrpcSession : IAsyncDisposable
             byte[]? next;
             try
             {
-                if (_single is not null) { next = await _single.WaitAsync(ct); _single = null; }
-                else next = _stream is not null && await _stream.MoveNext(ct) ? _stream.Current : null;
+                if (_single is not null) { next = await _single.WaitAsync(ct).ConfigureAwait(false); _single = null; }
+                else next = _stream is not null && await _stream.MoveNext(ct).ConfigureAwait(false) ? _stream.Current : null;
             }
             catch (RpcException) { _single = null; next = null; }
             if (next is null) yield break;
@@ -129,9 +132,9 @@ public sealed class GrpcSession : IAsyncDisposable
     /// <summary>Drains remaining responses and returns status, metadata and all received messages. Complete client streams first.</summary>
     public async Task<GrpcResult> ResultAsync(CancellationToken ct = default)
     {
-        await foreach (var _ in ReadAllAsync(ct)) { }
+        await foreach (var _ in ReadAllAsync(ct).ConfigureAwait(false)) { }
         Metadata headers;
-        try { headers = await _headers; }
+        try { headers = await _headers.ConfigureAwait(false); }
         catch (RpcException) { headers = []; }
         Metadata trailers;
         try { trailers = _trailers(); }

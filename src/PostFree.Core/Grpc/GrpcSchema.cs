@@ -35,7 +35,7 @@ public sealed class GrpcSchema
     {
         var g = req.Grpc ?? throw new ArgumentException("Request has no gRPC settings.", nameof(req));
         return g.UseReflection
-            ? await FromReflectionAsync(req, vars, ct)
+            ? await FromReflectionAsync(req, vars, ct).ConfigureAwait(false)
             : FromProtoFiles(g.ProtoFiles.Select(p => Path.Combine(baseDir ?? "", vars.Resolve(p))));
     }
 
@@ -63,10 +63,10 @@ public sealed class GrpcSchema
     {
         using var channel = GrpcSession.CreateChannel(req, vars);
         var opts = new CallOptions(GrpcSession.CreateMetadata(req, vars), cancellationToken: ct);
-        try { return Build(await ReflectAsync(channel.CreateCallInvoker(), opts, "grpc.reflection.v1.ServerReflection")); }
+        try { return Build(await ReflectAsync(channel.CreateCallInvoker(), opts, "grpc.reflection.v1.ServerReflection").ConfigureAwait(false)); }
         catch (RpcException e) when (e.StatusCode == StatusCode.Unimplemented)
         {
-            return Build(await ReflectAsync(channel.CreateCallInvoker(), opts, "grpc.reflection.v1alpha.ServerReflection"));
+            return Build(await ReflectAsync(channel.CreateCallInvoker(), opts, "grpc.reflection.v1alpha.ServerReflection").ConfigureAwait(false));
         }
     }
 
@@ -80,8 +80,8 @@ public sealed class GrpcSchema
 
         async Task<ServerReflectionResponse> Ask(ServerReflectionRequest request)
         {
-            await call.RequestStream.WriteAsync(request, opts.CancellationToken);
-            if (!await call.ResponseStream.MoveNext(opts.CancellationToken)) throw new RpcException(call.GetStatus());
+            await call.RequestStream.WriteAsync(request, opts.CancellationToken).ConfigureAwait(false);
+            if (!await call.ResponseStream.MoveNext(opts.CancellationToken).ConfigureAwait(false)) throw new RpcException(call.GetStatus());
             var res = call.ResponseStream.Current;
             return res.ErrorResponse is { } err ? throw new InvalidOperationException($"Server reflection: {err.ErrorMessage}") : res;
         }
@@ -93,15 +93,15 @@ public sealed class GrpcSchema
                 if (FileDescriptorProto.Parser.ParseFrom(bytes) is var p) files.TryAdd(p.Name, p);
         }
 
-        var services = (await Ask(new() { ListServices = "" })).ListServicesResponse.Service
+        var services = (await Ask(new() { ListServices = "" }).ConfigureAwait(false)).ListServicesResponse.Service
             .Select(s => s.Name).Where(n => !n.StartsWith("grpc.reflection.", StringComparison.Ordinal)).ToList();
-        foreach (var s in services) Add(await Ask(new() { FileContainingSymbol = s }));
+        foreach (var s in services) Add(await Ask(new() { FileContainingSymbol = s }).ConfigureAwait(false));
         while (files.Values.SelectMany(f => f.Dependency).FirstOrDefault(d => !files.ContainsKey(d)) is { } missing)
         {
-            Add(await Ask(new() { FileByFilename = missing }));
+            Add(await Ask(new() { FileByFilename = missing }).ConfigureAwait(false));
             if (!files.ContainsKey(missing)) throw new InvalidOperationException($"Server reflection did not return '{missing}'.");
         }
-        await call.RequestStream.CompleteAsync();
+        await call.RequestStream.CompleteAsync().ConfigureAwait(false);
         return [.. files.Values];
     }
 

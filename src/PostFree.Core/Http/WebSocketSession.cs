@@ -31,20 +31,20 @@ public sealed class WebSocketSession : IAsyncDisposable
         if (auth.Type is AuthType.Digest or AuthType.Ntlm)
             _ws.Options.Credentials = new NetworkCredential(vars.Resolve(auth.Get(AuthKeys.Username)), vars.Resolve(auth.Get(AuthKeys.Password)), vars.Resolve(auth.Get(AuthKeys.Domain)));
 
-        await _ws.ConnectAsync(new Uri(HttpEngine.WithQueryAuth(vars.Resolve(request.Url), auth, vars)), ct);
+        await _ws.ConnectAsync(new Uri(HttpEngine.WithQueryAuth(vars.Resolve(request.Url), auth, vars)), ct).ConfigureAwait(false);
         _receiveLoop = Task.Run(ReceiveLoopAsync, CancellationToken.None);
     }
 
     public async Task SendAsync(string text, CancellationToken ct = default)
     {
-        await _ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
+        await _ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
         Raise(WsDirection.Sent, text);
     }
 
     public async Task CloseAsync(CancellationToken ct = default)
     {
-        if (_ws.State == WebSocketState.Open) await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct);
-        await _receiveLoop.WaitAsync(ct);
+        if (_ws.State == WebSocketState.Open) await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct).ConfigureAwait(false);
+        await _receiveLoop.WaitAsync(ct).ConfigureAwait(false);
     }
 
     async Task ReceiveLoopAsync()
@@ -55,11 +55,11 @@ public sealed class WebSocketSession : IAsyncDisposable
         {
             while (true)
             {
-                var r = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                var r = await _ws.ReceiveAsync(buffer, CancellationToken.None).ConfigureAwait(false);
                 if (r.MessageType == WebSocketMessageType.Close)
                 {
                     if (_ws.State == WebSocketState.CloseReceived)
-                        await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+                        await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).ConfigureAwait(false);
                     Raise(WsDirection.Closed, $"{(int?)r.CloseStatus} {r.CloseStatusDescription}".Trim());
                     return;
                 }

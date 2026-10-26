@@ -66,7 +66,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         }
 
         var token = auth.Type == AuthType.OAuth2
-            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, ct)
+            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, ct).ConfigureAwait(false)
             : null;
         if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
             msg.Headers.TryAddWithoutValidation(name, val);
@@ -90,10 +90,10 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         try
         {
             var sw = Stopwatch.StartNew();
-            using var res = await client.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var res = await client.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             var ttfb = sw.Elapsed;
             // Buffers through a pooled stream internally and returns an exactly-sized array (Body must be a byte[]).
-            var body = await res.Content.ReadAsByteArrayAsync(ct);
+            var body = await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
             sw.Stop();
             var headers = res.Headers.Concat(res.Content.Headers)
                 .SelectMany(h => h.Value.Select(v => KeyValuePair.Create(h.Key, v))).ToList();
@@ -190,7 +190,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
                 form["password"] = V(AuthKeys.Password);
                 break;
             case "authorization_code":
-                var (code, verifier, redirect) = await AuthorizeInBrowserAsync(V(AuthKeys.AuthUrl), cacheKey.Item2, cacheKey.Item3, V(AuthKeys.RedirectUri), ct);
+                var (code, verifier, redirect) = await AuthorizeInBrowserAsync(V(AuthKeys.AuthUrl), cacheKey.Item2, cacheKey.Item3, V(AuthKeys.RedirectUri), ct).ConfigureAwait(false);
                 form["code"] = code;
                 form["code_verifier"] = verifier;
                 form["redirect_uri"] = redirect;
@@ -199,8 +199,8 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
         using var req = new HttpRequestMessage(HttpMethod.Post, cacheKey.Item1) { Content = new FormUrlEncodedContent(form) };
         req.Headers.Accept.ParseAdd("application/json");
-        using var res = await _client.SendAsync(req, ct);
-        var text = await res.Content.ReadAsStringAsync(ct);
+        using var res = await _client.SendAsync(req, ct).ConfigureAwait(false);
+        var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Token request failed ({(int)res.StatusCode}): {text}", null, res.StatusCode);
 
         using var doc = JsonDocument.Parse(text);
@@ -235,14 +235,14 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
         while (true)
         {
-            var ctx = await listener.GetContextAsync().WaitAsync(ct);
+            var ctx = await listener.GetContextAsync().WaitAsync(ct).ConfigureAwait(false);
             var q = HttpUtility.ParseQueryString(ctx.Request.Url?.Query ?? "");
             var (code, error) = (q["code"], q["error"]);
             if (code is null && error is null) { ctx.Response.StatusCode = 404; ctx.Response.Close(); continue; } // favicon etc.
 
             var page = Encoding.UTF8.GetBytes(error is null ? "Signed in. You can close this window." : $"Authorization failed: {error}");
             ctx.Response.ContentType = "text/plain; charset=utf-8";
-            await ctx.Response.OutputStream.WriteAsync(page, ct);
+            await ctx.Response.OutputStream.WriteAsync(page, ct).ConfigureAwait(false);
             ctx.Response.Close();
             if (error is not null) throw new HttpRequestException($"OAuth2 authorization failed: {error} {q["error_description"]}");
             if (q["state"] != state) throw new HttpRequestException("OAuth2 state mismatch.");

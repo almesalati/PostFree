@@ -39,7 +39,7 @@ public sealed class LocalMockServer(MockMatcher matcher, int port) : IDisposable
         while (listener.IsListening)
         {
             HttpListenerContext ctx;
-            try { ctx = await listener.GetContextAsync(); }
+            try { ctx = await listener.GetContextAsync().ConfigureAwait(false); }
             catch (Exception e) when (e is HttpListenerException or ObjectDisposedException) { return; } // stopped
             _ = Task.Run(() => Serve(ctx));
         }

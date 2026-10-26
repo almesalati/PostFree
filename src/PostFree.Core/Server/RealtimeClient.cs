@@ -35,8 +35,8 @@ public sealed class RealtimeClient : IAsyncDisposable
         {
             // A new connection has no group membership or presence on the server.
             if (_workspaceId is not { } id) return;
-            await _hub.InvokeAsync<List<PresenceDto>>(H.JoinWorkspace, id);
-            if (_itemId is not null) await _hub.InvokeAsync(H.SetPresence, id, _itemId);
+            await _hub.InvokeAsync<List<PresenceDto>>(H.JoinWorkspace, id).ConfigureAwait(false);
+            if (_itemId is not null) await _hub.InvokeAsync(H.SetPresence, id, _itemId).ConfigureAwait(false);
         };
     }
 
@@ -49,8 +49,8 @@ public sealed class RealtimeClient : IAsyncDisposable
     /// <summary>Joins (leaving any previous workspace) and returns who else is there. Throws <c>HubException</c> if not a member.</summary>
     public async Task<IReadOnlyList<PresenceDto>> JoinAsync(Guid workspaceId, CancellationToken ct = default)
     {
-        if (_workspaceId is { } current && current != workspaceId) await LeaveAsync(ct);
-        var present = await _hub.InvokeAsync<List<PresenceDto>>(H.JoinWorkspace, workspaceId, ct);
+        if (_workspaceId is { } current && current != workspaceId) await LeaveAsync(ct).ConfigureAwait(false);
+        var present = await _hub.InvokeAsync<List<PresenceDto>>(H.JoinWorkspace, workspaceId, ct).ConfigureAwait(false);
         (_workspaceId, _itemId) = (workspaceId, null);
         return present;
     }
@@ -59,13 +59,13 @@ public sealed class RealtimeClient : IAsyncDisposable
     {
         if (_workspaceId is not { } id) return;
         (_workspaceId, _itemId) = (null, null);
-        await _hub.InvokeAsync(H.LeaveWorkspace, id, ct);
+        await _hub.InvokeAsync(H.LeaveWorkspace, id, ct).ConfigureAwait(false);
     }
 
     /// <summary>What this user is viewing/editing now (null: nothing).</summary>
     public async Task SetPresenceAsync(Guid? itemId, CancellationToken ct = default)
     {
-        await _hub.InvokeAsync(H.SetPresence, Current, itemId, ct);
+        await _hub.InvokeAsync(H.SetPresence, Current, itemId, ct).ConfigureAwait(false);
         _itemId = itemId;
     }
 

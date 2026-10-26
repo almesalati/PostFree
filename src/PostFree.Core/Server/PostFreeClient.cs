@@ -34,22 +34,22 @@ public sealed class PostFreeClient(HttpClient http)
     /// <summary>Returns an access token valid for at least another minute, refreshing if needed.</summary>
     public async Task<string> GetAccessTokenAsync(CancellationToken ct = default)
     {
-        if (_refreshToken is not null && DateTimeOffset.UtcNow >= _expiresAt - RefreshSkew) await RefreshAsync(ct);
+        if (_refreshToken is not null && DateTimeOffset.UtcNow >= _expiresAt - RefreshSkew) await RefreshAsync(ct).ConfigureAwait(false);
         return AccessToken;
     }
 
     // Auth
 
     public async Task RegisterAsync(string email, string password, CancellationToken ct = default) =>
-        (await SendAsync(HttpMethod.Post, "auth/register", new Credentials(email, password), ct, auth: false)).Dispose();
+        (await SendAsync(HttpMethod.Post, "auth/register", new Credentials(email, password), ct, auth: false).ConfigureAwait(false)).Dispose();
 
     public async Task<AuthTokens> LoginAsync(string email, string password, CancellationToken ct = default) =>
-        Store(await ReadAsync<AuthTokens>(await SendAsync(HttpMethod.Post, "auth/login", new Credentials(email, password), ct, auth: false), ct));
+        Store(await ReadAsync<AuthTokens>(await SendAsync(HttpMethod.Post, "auth/login", new Credentials(email, password), ct, auth: false).ConfigureAwait(false), ct).ConfigureAwait(false));
 
     public async Task<AuthTokens> RefreshAsync(CancellationToken ct = default)
     {
         var refresh = _refreshToken ?? throw new InvalidOperationException("Not logged in.");
-        return Store(await ReadAsync<AuthTokens>(await SendAsync(HttpMethod.Post, "auth/refresh", new RefreshRequest(refresh), ct, auth: false), ct));
+        return Store(await ReadAsync<AuthTokens>(await SendAsync(HttpMethod.Post, "auth/refresh", new RefreshRequest(refresh), ct, auth: false).ConfigureAwait(false), ct).ConfigureAwait(false));
     }
 
     public void Logout() => (_refreshToken, AccessToken) = (null, "");
@@ -131,29 +131,29 @@ public sealed class PostFreeClient(HttpClient http)
     Task<T> GetAsync<T>(string url, CancellationToken ct) => CallAsync<T>(HttpMethod.Get, url, null, ct);
 
     async Task<T> CallAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct) =>
-        await ReadAsync<T>(await SendAsync(method, url, body, ct), ct);
+        await ReadAsync<T>(await SendAsync(method, url, body, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
     async Task CallAsync(HttpMethod method, string url, object? body, CancellationToken ct) =>
-        (await SendAsync(method, url, body, ct)).Dispose();
+        (await SendAsync(method, url, body, ct).ConfigureAwait(false)).Dispose();
 
     static async Task<T> ReadAsync<T>(HttpResponseMessage res, CancellationToken ct)
     {
-        using (res) return (await res.Content.ReadFromJsonAsync<T>(Json, ct))!;
+        using (res) return (await res.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false))!;
     }
 
     async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body, CancellationToken ct, bool auth = true)
     {
-        if (auth) await GetAccessTokenAsync(ct);
-        var res = await http.SendAsync(Build(), ct);
+        if (auth) await GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var res = await http.SendAsync(Build(), ct).ConfigureAwait(false);
         if (auth && res.StatusCode == HttpStatusCode.Unauthorized && _refreshToken is not null)
         {
             res.Dispose();
-            await RefreshAsync(ct);
-            res = await http.SendAsync(Build(), ct);
+            await RefreshAsync(ct).ConfigureAwait(false);
+            res = await http.SendAsync(Build(), ct).ConfigureAwait(false);
         }
         if (res.IsSuccessStatusCode) return res;
 
-        using (res) throw new HttpRequestException(await DescribeAsync(res, ct), null, res.StatusCode);
+        using (res) throw new HttpRequestException(await DescribeAsync(res, ct).ConfigureAwait(false), null, res.StatusCode);
 
         HttpRequestMessage Build()
         {
@@ -168,7 +168,7 @@ public sealed class PostFreeClient(HttpClient http)
         var status = $"{(int)res.StatusCode} {res.ReasonPhrase}";
         try
         {
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             var p = doc.RootElement;
             string? Get(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             var errors = p.TryGetProperty("errors", out var e) && e.ValueKind == JsonValueKind.Object

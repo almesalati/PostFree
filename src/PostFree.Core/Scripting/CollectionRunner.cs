@@ -43,8 +43,8 @@ public sealed class CollectionRunner(RequestRunner runner)
             for (var i = 0; i < order.Count;)
             {
                 ct.ThrowIfCancellationRequested();
-                if (results.Count > 0 && options.DelayMs > 0) await Task.Delay(options.DelayMs, ct);
-                var r = await runner.RunAsync(order[i], vars, ct) with { Iteration = it };
+                if (results.Count > 0 && options.DelayMs > 0) await Task.Delay(options.DelayMs, ct).ConfigureAwait(false);
+                var r = await runner.RunAsync(order[i], vars, ct).ConfigureAwait(false) with { Iteration = it };
                 results.Add(r);
                 progress?.Report(r);
                 if (options.StopOnError && r.Error is not null) return new(results, sw.Elapsed);
@@ -129,6 +129,6 @@ public static class MonitorRunner
               ?? throw new InvalidOperationException($"Monitor '{monitor.Name}': folder {folderId} not found.");
         var env = ws.Environments.FirstOrDefault(e => e.Id == monitor.EnvironmentId);
         var vars = VariableContext.For(ws, folder, env, env is null ? null : envValues(env.Id));
-        return await new CollectionRunner(new RequestRunner(http)).RunAsync(folder, vars, ct: ct);
+        return await new CollectionRunner(new RequestRunner(http)).RunAsync(folder, vars, ct: ct).ConfigureAwait(false);
     }
 }

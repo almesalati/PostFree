@@ -1,0 +1,5 @@
+root = false
+
+[*.cs]
+# Core is a library used by the UI: never resume on the caller's (UI) thread.
+dotnet_diagnostic.CA2007.severity = error
