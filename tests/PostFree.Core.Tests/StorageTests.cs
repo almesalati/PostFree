@@ -40,16 +40,17 @@ public sealed class StorageTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => store.Move(la, la));
     }
 
-    /// <summary>The options as they were before the source-generated context: the on-disk bytes must not change.</summary>
+    /// <summary>The on-disk format, spelled out without the source-generated context: the bytes must not drift.</summary>
     static readonly JsonSerializerOptions Reference = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
+        NewLine = "\n",
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
     };
 
     [Fact]
-    public void On_disk_json_is_byte_identical_to_the_reflection_format()
+    public void On_disk_json_is_pinned_and_uses_lf_line_endings()
     {
         var store = new WorkspaceStore(_root);
         var ws = WorkspaceStore.Create(_root, "Wörkspace <&>");
@@ -82,6 +83,7 @@ public sealed class StorageTests : IDisposable
         Pin(req.Path, req);
         Pin(env.Path, env);
         Pin(monitor.Path, monitor);
+        Assert.DoesNotContain((byte)'\r', File.ReadAllBytes(req.Path)); // LF on every OS
         Assert.Contains("\"kind\": \"Grpc\"", File.ReadAllText(req.Path)); // camelCase + string enums
         Assert.DoesNotContain("\"description\"", File.ReadAllText(req.Path)); // nulls omitted
 

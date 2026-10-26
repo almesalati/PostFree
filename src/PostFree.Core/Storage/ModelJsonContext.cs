@@ -6,7 +6,7 @@ namespace PostFree.Core.Storage;
 
 /// <summary>Compile-time JSON metadata for the on-disk model (no reflection warm-up on first load).
 /// Chained in front of the reflection resolver in <see cref="WorkspaceStore.Json"/>, so other types still work.</summary>
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true,
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true, NewLine = "\n",
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(WorkspaceInfo))]
 [JsonSerializable(typeof(Folder))]
