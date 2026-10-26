@@ -11,6 +11,8 @@
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageVersion Include="Dirkster.AvalonDock" Version="5.0.1" />
+    <PackageVersion Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
     <!-- Server -->
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.14" />
