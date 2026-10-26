@@ -3,6 +3,7 @@
     <PackageReference Include="LibGit2Sharp" />
     <PackageReference Include="Jint" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PostFree.Core.Tests" />

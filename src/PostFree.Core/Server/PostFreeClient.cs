@@ -93,6 +93,27 @@ public sealed class PostFreeClient(HttpClient http)
     public Task<WorkspaceDto> RedeemInviteAsync(string code, CancellationToken ct = default) =>
         CallAsync<WorkspaceDto>(HttpMethod.Post, $"invites/{Uri.EscapeDataString(code)}/redeem", null, ct);
 
+    // Hosted mocks
+
+    /// <summary>Base URL of a collection's hosted mock; append the request path.</summary>
+    public Uri MockUrl(Guid workspaceId, Guid collectionId) => new(http.BaseAddress!, $"mock/{workspaceId}/{collectionId}/");
+
+    public Task<MockSettingsDto> GetMockSettingsAsync(Guid workspaceId, Guid collectionId, CancellationToken ct = default) =>
+        GetAsync<MockSettingsDto>($"workspaces/{workspaceId}/mocks/{collectionId}", ct);
+
+    public Task<MockSettingsDto> SetMockSettingsAsync(Guid workspaceId, Guid collectionId, bool isPublic, bool enabled, CancellationToken ct = default) =>
+        CallAsync<MockSettingsDto>(HttpMethod.Put, $"workspaces/{workspaceId}/mocks/{collectionId}", new MockSettingsRequest(isPublic, enabled), ct);
+
+    // Monitors
+
+    /// <summary>Newest first; all monitors of the workspace unless <paramref name="monitorId"/> is set.</summary>
+    public Task<List<MonitorRunDto>> ListMonitorRunsAsync(Guid workspaceId, Guid? monitorId = null, int take = 20, CancellationToken ct = default) =>
+        GetAsync<List<MonitorRunDto>>($"workspaces/{workspaceId}/monitors/runs?take={take}{(monitorId is { } m ? $"&monitorId={m}" : "")}", ct);
+
+    /// <summary>Runs a monitor (as pushed to the server) now and returns the persisted run.</summary>
+    public Task<MonitorRunDto> RunMonitorAsync(Guid workspaceId, Guid monitorId, CancellationToken ct = default) =>
+        CallAsync<MonitorRunDto>(HttpMethod.Post, $"workspaces/{workspaceId}/monitors/{monitorId}/run", null, ct);
+
     // Plumbing
 
     AuthTokens Store(AuthTokens t)

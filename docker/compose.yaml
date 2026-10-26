@@ -25,11 +25,14 @@ services:
     image: postfree-server
     environment:
       ConnectionStrings__Postgres: Host=postgres;Database=postfree;Username=postfree;Password=${POSTGRES_PASSWORD:-postfree}
+      # Working copies of the repos for hosted mocks and monitors; rebuilt from repos if lost.
+      Storage__MirrorsPath: /data/mirrors
     ports:
       - "8080:8080"
     volumes:
       - repos:/data/repos
       - keys:/data/keys
+      - mirrors:/data/mirrors
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,3 +42,4 @@ volumes:
   pgdata:
   repos:
   keys:
+  mirrors:

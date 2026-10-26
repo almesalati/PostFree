@@ -1,11 +1,15 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PostFree.Server.Common;
 using PostFree.Server.Data;
 using PostFree.Server.Features.Git;
+using PostFree.Server.Features.Monitors;
+using PostFree.Server.Features.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -17,6 +21,20 @@ builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectio
 builder.Services.AddIdentityApiEndpoints<User>().AddEntityFrameworkStores<AppDbContext>();
 builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, GitBasicHandler>(GitBasicHandler.SchemeName, null);
 builder.Services.AddAuthorization();
+// Browsers can't put an Authorization header on a WebSocket; SignalR then sends the bearer token as ?access_token=.
+builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, o => o.Events.OnMessageReceived = ctx =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/hubs") && ctx.Request.Query["access_token"].ToString() is { Length: > 0 } token)
+        ctx.Token = token;
+    return Task.CompletedTask;
+});
+
+// NOTE: 1 MB per hub message so whole item files fit; raise it if items carry huge bodies.
+builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024 * 1024);
+builder.Services.AddSingleton<PresenceTracker>();
+builder.Services.AddSingleton<WorkspaceMirrors>();
+builder.Services.AddSingleton<MonitorScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<MonitorScheduler>());
 
 // Bearer tokens are DataProtection-encrypted: the key ring must survive container restarts.
 builder.Services.AddDataProtection()

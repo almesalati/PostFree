@@ -17,7 +17,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git curl \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /data/repos /data/keys \
+    && mkdir -p /data/repos /data/keys /data/mirrors \
     && chown -R app:app /data
 
 WORKDIR /app
@@ -25,8 +25,9 @@ COPY --from=build /app .
 
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Storage__ReposPath=/data/repos \
-    Storage__KeysPath=/data/keys
-VOLUME ["/data/repos", "/data/keys"]
+    Storage__KeysPath=/data/keys \
+    Storage__MirrorsPath=/data/mirrors
+VOLUME ["/data/repos", "/data/keys", "/data/mirrors"]
 EXPOSE 8080
 USER app
 

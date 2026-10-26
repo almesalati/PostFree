@@ -55,13 +55,14 @@ public sealed class WorkspaceEndpoints : IEndpointGroup
     }
 
     static async Task<Results<NoContent, NotFound, ProblemHttpResult>> Delete(
-        Guid id, ClaimsPrincipal user, AppDbContext db, IOptions<StorageOptions> storage, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, AppDbContext db, IOptions<StorageOptions> storage, WorkspaceMirrors mirrors, CancellationToken ct)
     {
         var role = await db.RoleOfAsync(id, user.Id(), ct);
         if (role is null) return TypedResults.NotFound();
         if (role != WorkspaceRole.Owner) return Problems.Forbidden("Only owners can delete a workspace.");
         await db.Workspaces.Where(w => w.Id == id).ExecuteDeleteAsync(ct); // members + invites cascade
         Repos.Delete(storage.Value.RepoPath(id));
+        await mirrors.DeleteAsync(id);
         return TypedResults.NoContent();
     }
 

@@ -39,11 +39,39 @@ public sealed class Invite
     public DateTimeOffset? RedeemedAt { get; set; }
 }
 
+public sealed class MockSettings
+{
+    public Guid WorkspaceId { get; init; }
+    public Guid CollectionId { get; init; }
+    public bool IsPublic { get; set; }
+    public bool Enabled { get; set; }
+}
+
+public sealed class MonitorRun
+{
+    public const int Keep = 100;
+
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; init; }
+    /// <summary>Id from the monitor file in git; not a foreign key.</summary>
+    public Guid MonitorId { get; init; }
+    public DateTimeOffset StartedAt { get; init; }
+    public TimeSpan Duration { get; init; }
+    public int TotalTests { get; init; }
+    public int PassedTests { get; init; }
+    public int FailedTests { get; init; }
+    public int Errors { get; init; }
+    /// <summary>JSON array of <see cref="MonitorRequestResult"/>.</summary>
+    public required string Results { get; init; }
+}
+
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<User>(options)
 {
     public DbSet<Workspace> Workspaces => Set<Workspace>();
     public DbSet<WorkspaceMember> Members => Set<WorkspaceMember>();
     public DbSet<Invite> Invites => Set<Invite>();
+    public DbSet<MockSettings> MockSettings => Set<MockSettings>();
+    public DbSet<MonitorRun> MonitorRuns => Set<MonitorRun>();
 
     /// <summary>The user's role in the workspace, or null if not a member (or no such workspace).</summary>
     public Task<WorkspaceRole?> RoleOfAsync(Guid workspaceId, string userId, CancellationToken ct) =>
@@ -69,6 +97,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
             e.HasIndex(i => i.WorkspaceId);
             e.HasOne<Workspace>().WithMany().HasForeignKey(i => i.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             e.Property(i => i.Role).HasConversion<string>().HasMaxLength(16);
+        });
+
+        b.Entity<MockSettings>(e =>
+        {
+            e.HasKey(m => new { m.WorkspaceId, m.CollectionId });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(m => m.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<MonitorRun>(e =>
+        {
+            e.HasIndex(r => new { r.WorkspaceId, r.MonitorId, r.StartedAt });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(r => r.Results).HasColumnType("jsonb");
         });
     }
 }

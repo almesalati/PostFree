@@ -21,7 +21,7 @@ public sealed class GitEndpoints : IEndpointGroup
 
     static async Task<Results<EmptyHttpResult, NotFound, ProblemHttpResult>> Proxy(
         Guid workspaceId, string? path, HttpContext ctx, ClaimsPrincipal user, AppDbContext db,
-        IOptions<StorageOptions> storage, IConfiguration config, ILogger<GitEndpoints> log, CancellationToken ct)
+        IOptions<StorageOptions> storage, WorkspaceMirrors mirrors, IConfiguration config, ILogger<GitEndpoints> log, CancellationToken ct)
     {
         var userId = user.Id();
         var role = await db.RoleOfAsync(workspaceId, userId, ct);
@@ -71,6 +71,13 @@ public sealed class GitEndpoints : IEndpointGroup
         await stdin;
         await git.WaitForExitAsync(ct);
         if (await stderr is { Length: > 0 } err) log.LogWarning("git http-backend {Path}: {Error}", path, err.Trim());
+
+        if (path == "git-receive-pack" && git.ExitCode == 0 && status == StatusCodes.Status200OK)
+        {
+            // Warm the mirror now so the next mock/monitor read doesn't pay for the fetch; a failure must not fail the push.
+            try { await mirrors.RefreshAsync(workspaceId, CancellationToken.None); }
+            catch (Exception ex) { log.LogError(ex, "Refreshing mirror of {WorkspaceId} failed", workspaceId); }
+        }
         return TypedResults.Empty;
     }
 

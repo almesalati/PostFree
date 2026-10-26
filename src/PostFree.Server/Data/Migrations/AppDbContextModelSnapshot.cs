@@ -188,6 +188,66 @@ namespace PostFree.Server.Data.Migrations
                     b.ToTable("Invites");
                 });
 
+            modelBuilder.Entity("PostFree.Server.Data.MockSettings", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("WorkspaceId", "CollectionId");
+
+                    b.ToTable("MockSettings");
+                });
+
+            modelBuilder.Entity("PostFree.Server.Data.MonitorRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeSpan>("Duration")
+                        .HasColumnType("interval");
+
+                    b.Property<int>("Errors")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("FailedTests")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MonitorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PassedTests")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Results")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TotalTests")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "MonitorId", "StartedAt");
+
+                    b.ToTable("MonitorRuns");
+                });
+
             modelBuilder.Entity("PostFree.Server.Data.User", b =>
                 {
                     b.Property<string>("Id")
@@ -351,6 +411,24 @@ namespace PostFree.Server.Data.Migrations
                 });
 
             modelBuilder.Entity("PostFree.Server.Data.Invite", b =>
+                {
+                    b.HasOne("PostFree.Server.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PostFree.Server.Data.MockSettings", b =>
+                {
+                    b.HasOne("PostFree.Server.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PostFree.Server.Data.MonitorRun", b =>
                 {
                     b.HasOne("PostFree.Server.Data.Workspace", null)
                         .WithMany()

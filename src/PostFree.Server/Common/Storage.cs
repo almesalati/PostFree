@@ -13,8 +13,12 @@ public sealed class StorageOptions
     /// <summary>DataProtection key ring; must persist or every issued token dies on restart.</summary>
     [Required] public string KeysPath { get; set; } = "";
 
+    /// <summary>Server-side working clones of the repos (<c>{MirrorsPath}/{id}</c>), read by mocks and monitors.</summary>
+    public string MirrorsPath { get; set; } = "/data/mirrors";
+
     public string ReposRoot => Path.GetFullPath(ReposPath);
     public string RepoPath(Guid workspaceId) => Path.Combine(ReposRoot, $"{workspaceId}.git");
+    public string MirrorPath(Guid workspaceId) => Path.Combine(Path.GetFullPath(MirrorsPath), workspaceId.ToString());
 }
 
 public static class Repos
