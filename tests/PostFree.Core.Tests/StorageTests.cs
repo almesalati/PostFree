@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
@@ -37,6 +40,88 @@ public sealed class StorageTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => store.Move(la, la));
     }
 
+    /// <summary>The options as they were before the source-generated context: the on-disk bytes must not change.</summary>
+    static readonly JsonSerializerOptions Reference = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    [Fact]
+    public void On_disk_json_is_byte_identical_to_the_reflection_format()
+    {
+        var store = new WorkspaceStore(_root);
+        var ws = WorkspaceStore.Create(_root, "Wörkspace <&>");
+        ws.Info.Globals.Add(new KeyValue { Key = "g", Value = "\"quoted\" é", Enabled = false, Description = "d" });
+        store.SaveInfo(ws.Info);
+        var col = store.CreateCollection(ws, "C");
+        col.Description = "desc";
+        col.Auth = new AuthConfig { Type = AuthType.OAuth2, Values = { [AuthKeys.ClientId] = "id", [AuthKeys.Scope] = "a b" } };
+        col.Scripts = new ScriptSet { PreRequest = "pm.environment.set('x', 1);\n// ünïcode" };
+        col.Variables.Add(new KeyValue { Key = "base", Value = "http://x" });
+        store.Save(col);
+        var req = store.CreateRequest(col, "R", RequestKind.Grpc);
+        req.Headers.Add(new KeyValue { Key = "Accept", Value = "*/*", IsFile = true });
+        req.Body = new RequestBody { Mode = BodyMode.FormData, Raw = "{\n  \"a\": 1\n}", Form = [new() { Key = "f", Value = "C:\\file.bin", IsFile = true }] };
+        req.Examples.Add(new ResponseExample { Name = "OK", Status = 201, Headers = [new() { Key = "Content-Type", Value = "application/json" }], Body = "{}" });
+        req.WebSocket = new WebSocketSettings { Messages = ["hi"], Subprotocols = ["chat"] };
+        req.Grpc!.ProtoFiles.Add("a.proto");
+        store.Save(req);
+        var env = store.CreateEnvironment(ws, "Dev");
+        env.Variables.Add(new EnvVariable { Key = "k", Value = "v", Secret = true });
+        store.Save(env);
+        var monitor = store.CreateMonitor(ws, "M", col.Id);
+        monitor.FolderId = Guid.NewGuid();
+        store.Save(monitor);
+
+        void Pin<T>(string path, T value) =>
+            Assert.Equal(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Reference) + "\n"), File.ReadAllBytes(path));
+        Pin(Path.Combine(_root, WorkspaceStore.WorkspaceFile), ws.Info);
+        Pin(Path.Combine(col.Path, WorkspaceStore.FolderFile), col);
+        Pin(req.Path, req);
+        Pin(env.Path, env);
+        Pin(monitor.Path, monitor);
+        Assert.Contains("\"kind\": \"Grpc\"", File.ReadAllText(req.Path)); // camelCase + string enums
+        Assert.DoesNotContain("\"description\"", File.ReadAllText(req.Path)); // nulls omitted
+
+        var loaded = store.Load().Collections.Single().Requests.Single();
+        Assert.Equal(JsonSerializer.Serialize(req, Reference), JsonSerializer.Serialize(loaded, Reference));
+    }
+
+    [Fact]
+    public void Saves_are_atomic_and_skip_unchanged_files()
+    {
+        var store = new WorkspaceStore(_root);
+        var ws = WorkspaceStore.Create(_root, "Test");
+        var req = store.CreateRequest(store.CreateCollection(ws, "C"), "R");
+        var stamp = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(req.Path, stamp);
+
+        store.Save(req);
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(req.Path)); // same bytes: not rewritten
+
+        req.Url = "http://changed";
+        store.Save(req);
+        Assert.NotEqual(stamp, File.GetLastWriteTimeUtc(req.Path));
+        Assert.Equal("http://changed", WorkspaceStore.ReadFile<RequestItem>(req.Path)!.Url);
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp", SearchOption.AllDirectories));
+
+        File.WriteAllText(req.Path, File.ReadAllText(req.Path), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        Assert.Equal("http://changed", WorkspaceStore.ReadFile<RequestItem>(req.Path)!.Url); // hand-edited with a BOM
+    }
+
+    [Fact]
+    public void Load_reports_a_corrupt_file_as_json_error()
+    {
+        var store = new WorkspaceStore(_root);
+        var ws = WorkspaceStore.Create(_root, "Test");
+        var req = store.CreateRequest(store.CreateCollection(ws, "C"), "R");
+        File.WriteAllText(req.Path, "{ not json");
+
+        Assert.ThrowsAny<JsonException>(store.Load);
+    }
+
     [Fact]
     public void Variables_resolve_narrowest_scope_first_and_auth_inherits()
     {
@@ -52,6 +137,9 @@ public sealed class StorageTests : IDisposable
 
         var vars = VariableContext.For(ws, req, env, new Dictionary<string, string> { ["host"] = "current" });
         Assert.Equal("current/x/{{missing}}", vars.Resolve("{{host}}/x/{{missing}}"));
+        Assert.Equal("{current} current {{ }}", vars.Resolve("{{{host}}} {{ host }} {{ }}"));
+        const string untouched = "no {{vars}} here";
+        Assert.Same(untouched, vars.Resolve(untouched));
         Assert.Equal("g-current", vars.Resolve(req.EffectiveAuth().Get(AuthKeys.Token)));
         Assert.Matches("^[0-9a-f-]{36}$", vars.Resolve("{{$guid}}"));
     }

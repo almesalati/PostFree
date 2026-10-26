@@ -1,0 +1,16 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PostFree.Core.Model;
+
+namespace PostFree.Core.Storage;
+
+/// <summary>Compile-time JSON metadata for the on-disk model (no reflection warm-up on first load).
+/// Chained in front of the reflection resolver in <see cref="WorkspaceStore.Json"/>, so other types still work.</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(WorkspaceInfo))]
+[JsonSerializable(typeof(Folder))]
+[JsonSerializable(typeof(RequestItem))]
+[JsonSerializable(typeof(EnvironmentModel))]
+[JsonSerializable(typeof(MonitorModel))]
+internal sealed partial class ModelJsonContext : JsonSerializerContext;

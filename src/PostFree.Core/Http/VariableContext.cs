@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using PostFree.Core.Model;
 
@@ -35,13 +36,28 @@ public sealed partial class VariableContext
     public string Resolve(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
-        for (var depth = 0; depth < 10 && text.Contains("{{"); depth++)
+        for (var depth = 0; depth < 10 && text.Contains("{{", StringComparison.Ordinal); depth++)
         {
-            var next = VarPattern().Replace(text, m => Dynamic(m.Groups[1].Value) ?? Get(m.Groups[1].Value) ?? m.Value);
-            if (next == text) break;
+            var next = ResolveOnce(text);
+            if (ReferenceEquals(next, text)) break;
             text = next;
         }
         return text;
+    }
+
+    /// <summary>One substitution pass; returns <paramref name="text"/> itself (no allocation) when nothing resolves.</summary>
+    string ResolveOnce(string text)
+    {
+        StringBuilder? sb = null;
+        var copied = 0;
+        foreach (var m in VarPattern().EnumerateMatches(text))
+        {
+            var name = text.AsSpan(m.Index + 2, m.Length - 4).Trim().ToString();
+            if ((Dynamic(name) ?? Get(name)) is not { } value) continue;
+            (sb ??= new StringBuilder(text.Length + 32)).Append(text, copied, m.Index - copied).Append(value);
+            copied = m.Index + m.Length;
+        }
+        return sb is null ? text : sb.Append(text, copied, text.Length - copied).ToString();
     }
 
     static string? Dynamic(string name) => name switch

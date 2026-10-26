@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using Acornima.Ast;
@@ -30,7 +31,20 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
     const long MemoryLimit = 256_000_000;
     const int RecursionLimit = 256;
 
-    static readonly Prepared<Script> Prelude = Engine.PrepareScript(PreludeJs, "prelude");
+    const int MaxCachedScripts = 500;
+
+    /// <summary>Parsed on first run, not at type load (keeps app startup free of Jint parsing).</summary>
+    static readonly Lazy<Prepared<Script>> Prelude = new(() => Engine.PrepareScript(PreludeJs, "prelude"));
+    /// <summary>Parsed user scripts by source text. Prepared scripts are immutable and shareable across engines.</summary>
+    static readonly ConcurrentDictionary<string, Prepared<Script>> Parsed = new();
+
+    static Prepared<Script> Prepare(string script)
+    {
+        if (Parsed.TryGetValue(script, out var prepared)) return prepared;
+        // NOTE: crude bound: clears the whole cache when full instead of evicting LRU. Fine below ~500 distinct scripts.
+        if (Parsed.Count >= MaxCachedScripts) Parsed.Clear();
+        return Parsed[script] = Engine.PrepareScript(script, "script");
+    }
 
     /// <returns>Null on success, else the error message. Tests/console/request changes up to the error are kept in <paramref name="ctx"/>.</returns>
     public string? Run(string? script, ScriptContext ctx, CancellationToken ct = default)
@@ -63,9 +77,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 
         try
         {
-            engine.Execute(Prelude);
-            engine.Execute(script, "script");
-            ApplyJson(ctx.Request, engine.Evaluate("__pf_export()").AsString());
+            engine.Execute(Prelude.Value);
+            engine.Execute(Prepare(script));
+            ApplyJson(ctx.Request, engine.Invoke("__pf_export").AsString());
             return null;
         }
         catch (TimeoutException)
@@ -164,6 +178,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 
           class AssertionError extends Error { constructor(m) { super(m); this.name = 'AssertionError'; } }
 
+          // Built on first pm.expect: ~40% of the prelude's cost, and most pre-request scripts never assert.
+          let assertionClass;
+          const defineAssertion = () => {
           class Assertion {
             constructor(obj) { this._obj = obj; this._not = false; }
             _assert(ok, msg) {
@@ -216,6 +233,8 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             P[alias] = P[target];
           for (const w of ['to', 'be', 'been', 'is', 'that', 'which', 'and', 'has', 'have', 'with', 'at', 'of', 'same', 'does', 'deep'])
             Object.defineProperty(P, w, { get() { return this; } });
+          return Assertion;
+          };
 
           const norm = h => {
             if (typeof h === 'string') { const i = h.indexOf(':'); return { key: h.slice(0, i).trim(), value: h.slice(i + 1).trim(), enabled: true }; }
@@ -267,7 +286,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             replaceIn(t) { return __pf_resolve(str(t)); }
           }
 
-          const rq = JSON.parse(__pf_request);
+          const rq = JSON.parse(__pf_request), rs = JSON.parse(__pf_response);
           const request = { url: rq.url, method: rq.method, headers: new HeaderList(rq.headers), body: rq.body || {} };
           globalThis.__pf_export = () => JSON.stringify({
             url: String(request.url), method: String(request.method).toUpperCase(), headers: request.headers._h,
@@ -282,12 +301,12 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             globals: new Scope('globals'),
             iterationData: new Scope('iterationData'),
             request,
-            response: JSON.parse(__pf_response) === null ? undefined : makeResponse(JSON.parse(__pf_response)),
+            response: rs === null ? undefined : makeResponse(rs),
             test(name, fn) {
               try { fn(); __pf_test(String(name), true, null); }
               catch (e) { __pf_test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
             },
-            expect: v => new Assertion(v),
+            expect: v => new (assertionClass ??= defineAssertion())(v),
             sendRequest(req, cb) {
               const spec = typeof req === 'string' ? { url: req } : req;
               let hs = spec.header || spec.headers || [];

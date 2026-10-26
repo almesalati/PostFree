@@ -44,6 +44,7 @@ public sealed class HttpEngineTests : IDisposable
     {
         var res = await _engine.SendAsync(req, _vars, TestContext.Current.CancellationToken);
         Assert.Equal(200, res.StatusCode);
+        Assert.InRange(res.TimeToFirstByte!.Value, TimeSpan.Zero, res.Elapsed);
         return _server.Requests[^1];
     }
 

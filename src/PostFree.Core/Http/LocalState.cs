@@ -51,7 +51,7 @@ public sealed class LocalState
             Values = _values,
             Secrets = _secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => Protect(kv.Value))),
         };
-        File.WriteAllText(_path, JsonSerializer.Serialize(file, WorkspaceStore.Json));
+        WorkspaceStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(file, WorkspaceStore.Json)); // a torn write would lose the secrets
     }
 
     /// <summary>Current values (secrets included, decrypted) for <c>VariableContext.For(..., envValues)</c>.</summary>

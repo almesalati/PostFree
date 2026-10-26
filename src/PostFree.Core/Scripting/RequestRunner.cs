@@ -32,7 +32,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
         if (request.Kind is not (RequestKind.Http or RequestKind.GraphQL))
             return new RunResult(request, null, [], [], "Use the WebSocket/gRPC session for this request.");
 
-        var clone = JsonSerializer.Deserialize<RequestItem>(JsonSerializer.Serialize(request, WorkspaceStore.Json), WorkspaceStore.Json)!;
+        var clone = JsonSerializer.Deserialize<RequestItem>(JsonSerializer.SerializeToUtf8Bytes(request, WorkspaceStore.Json), WorkspaceStore.Json)!;
         clone.Parent = request.Parent;
         clone.Path = request.Path;
         var ctx = new ScriptContext(vars, clone);

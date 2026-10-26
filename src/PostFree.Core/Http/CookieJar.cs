@@ -26,7 +26,7 @@ public static class CookieJar
         var path = FilePath(workspaceRoot);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var cookies = List(container).Select(c => new StoredCookie(c.Name, c.Value, c.Domain, c.Path, c.Expires, c.Secure, c.HttpOnly));
-        File.WriteAllText(path, JsonSerializer.Serialize(cookies, WorkspaceStore.Json));
+        WorkspaceStore.WriteAtomic(path, JsonSerializer.SerializeToUtf8Bytes(cookies, WorkspaceStore.Json));
     }
 
     public static IReadOnlyList<Cookie> List(CookieContainer container) => [.. container.GetAllCookies().Where(c => !c.Expired)];

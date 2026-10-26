@@ -1,5 +1,7 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using PostFree.Core.Model;
 
 namespace PostFree.Core.Storage;
@@ -20,6 +22,7 @@ public sealed class WorkspaceStore(string root)
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(ModelJsonContext.Default, new DefaultJsonTypeInfoResolver()),
     };
 
     public string Root { get; } = System.IO.Path.GetFullPath(root);
@@ -44,11 +47,27 @@ public sealed class WorkspaceStore(string root)
     public Workspace Load()
     {
         var ws = new Workspace { Root = Root, Info = Read<WorkspaceInfo>(System.IO.Path.Combine(Root, WorkspaceFile)) };
+        List<Folder> folders = [];
+        List<(Folder Folder, string File)> requestFiles = [];
         if (Directory.Exists(CollectionsDir))
             foreach (var dir in Directory.EnumerateDirectories(CollectionsDir))
                 if (File.Exists(System.IO.Path.Combine(dir, FolderFile)))
-                    ws.Collections.Add(LoadFolder(dir, null));
+                    ws.Collections.Add(LoadFolder(dir, null, folders, requestFiles));
         ws.Collections.Sort(BySeq);
+
+        // Requests are ~all of the files: deserialize them in parallel, then attach in enumeration order (deterministic).
+        var requests = new RequestItem[requestFiles.Count];
+        try { Parallel.For(0, requests.Length, i => requests[i] = Read<RequestItem>(requestFiles[i].File)); }
+        catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]); } // callers catch JsonException/IOException
+        for (var i = 0; i < requests.Length; i++)
+        {
+            var (folder, file) = requestFiles[i];
+            requests[i].Path = file;
+            requests[i].Parent = folder;
+            folder.Requests.Add(requests[i]);
+        }
+        foreach (var folder in folders) folder.Requests.Sort(BySeq);
+
         ws.Environments.AddRange(ReadAll<EnvironmentModel>(EnvironmentsDir, EnvExt, (e, p) => e.Path = p).OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase));
         ws.Monitors.AddRange(ReadAll<MonitorModel>(MonitorsDir, MonitorExt, (m, p) => m.Path = p).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase));
         return ws;
@@ -57,23 +76,19 @@ public sealed class WorkspaceStore(string root)
     /// <summary>Reloads a single item file after an external change (git pull, realtime edit). Null if it no longer exists.</summary>
     public static T? ReadFile<T>(string path) => File.Exists(path) ? Read<T>(path) : default;
 
-    Folder LoadFolder(string dir, Folder? parent)
+    /// <summary>Builds the folder tree; request files are only collected (loaded by the caller).</summary>
+    static Folder LoadFolder(string dir, Folder? parent, List<Folder> folders, List<(Folder, string)> requestFiles)
     {
         var folder = Read<Folder>(System.IO.Path.Combine(dir, FolderFile));
         folder.Path = dir;
         folder.Parent = parent;
+        folders.Add(folder);
         foreach (var sub in Directory.EnumerateDirectories(dir))
             if (File.Exists(System.IO.Path.Combine(sub, FolderFile)))
-                folder.Folders.Add(LoadFolder(sub, folder));
+                folder.Folders.Add(LoadFolder(sub, folder, folders, requestFiles));
         foreach (var file in Directory.EnumerateFiles(dir, "*" + RequestExt))
-        {
-            var req = Read<RequestItem>(file);
-            req.Path = file;
-            req.Parent = folder;
-            folder.Requests.Add(req);
-        }
+            requestFiles.Add((folder, file));
         folder.Folders.Sort(BySeq);
-        folder.Requests.Sort(BySeq);
         return folder;
     }
 
@@ -280,9 +295,23 @@ public sealed class WorkspaceStore(string root)
         }
     }
 
-    static T Read<T>(string path) =>
-        JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? throw new InvalidDataException($"Empty file: {path}");
+    static T Read<T>(string path)
+    {
+        ReadOnlySpan<byte> bytes = File.ReadAllBytes(path);
+        if (bytes.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) bytes = bytes[3..]; // hand-edited files may carry a UTF-8 BOM
+        return JsonSerializer.Deserialize<T>(bytes, Json) ?? throw new InvalidDataException($"Empty file: {path}");
+    }
 
-    static void Write<T>(string path, T value) =>
-        File.WriteAllText(path, JsonSerializer.Serialize(value, Json) + "\n");
+    static void Write<T>(string path, T value) => WriteAtomic(path, [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n']);
+
+    /// <summary>Crash-safe: writes path.tmp then renames over the target. Skipped when the file already has these bytes
+    /// (no disk write, no mtime change for watchers or git).</summary>
+    internal static void WriteAtomic(string path, byte[] bytes)
+    {
+        var existing = new FileInfo(path);
+        if (existing.Exists && existing.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return;
+        var tmp = path + ".tmp";
+        File.WriteAllBytes(tmp, bytes);
+        File.Move(tmp, path, overwrite: true);
+    }
 }
