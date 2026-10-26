@@ -16,17 +16,25 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// <summary>Sentinel for "no environment" in the selector.</summary>
     public static readonly EnvironmentModel NoEnvironment = new() { Name = "No environment" };
 
-    public WorkspaceViewModel(Workspace workspace)
+    /// <summary>Builds the workspace from files already read by <see cref="Load"/>. Call on the UI thread.</summary>
+    public WorkspaceViewModel(LoadedWorkspace loaded)
     {
-        Workspace = workspace;
-        Store = new WorkspaceStore(workspace.Root);
-        State = LocalState.Load(workspace.Root);
-        Engine = new HttpEngine(LoadCookies(workspace.Root));
+        Workspace = loaded.Workspace;
+        Store = new WorkspaceStore(Workspace.Root);
+        State = loaded.State;
+        Engine = new HttpEngine(loaded.Cookies);
         Runner = new RequestRunner(Engine);
-        SelectedEnvironment = workspace.Environments.FirstOrDefault(e => e.Id == State.ActiveEnvironmentId) ?? NoEnvironment;
-        Tabs.CollectionChanged += (_, e) => { foreach (TabViewModel t in e.OldItems ?? Array.Empty<TabViewModel>()) t.OnClosed(); };
+        SelectedEnvironment = Workspace.Environments.FirstOrDefault(e => e.Id == State.ActiveEnvironmentId) ?? NoEnvironment;
+        Tabs.CollectionChanged += (_, e) =>
+        {
+            foreach (TabViewModel t in e.OldItems ?? Array.Empty<TabViewModel>()) t.OnClosed();
+            SessionChanged();
+        };
+        VisibleRoots = Roots;
         RebuildTree();
         RefreshEnvironments();
+        if (loaded.Notices.Count > 0) Notice = string.Join(" ", loaded.Notices);
+        RestoreSession(loaded.Session);
     }
 
     public Workspace Workspace { get; }
@@ -36,6 +44,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public string Name => Workspace.Info.Name;
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
+
+    /// <summary>What the tree shows: <see cref="Roots"/>, or the matching subset while searching.</summary>
+    [ObservableProperty] public partial IList<TreeNodeViewModel> VisibleRoots { get; private set; } = [];
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
     public ObservableCollection<EnvironmentModel> EnvironmentOptions { get; } = [];
 
@@ -46,15 +57,27 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty] public partial string SearchText { get; set; } = "";
     [ObservableProperty] public partial EnvironmentModel SelectedEnvironment { get; set; }
 
+    /// <summary>Non-blocking message (e.g. a corrupt local file was set aside).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotice))]
+    public partial string Notice { get; set; } = "";
+
+    public bool HasNotice
+    {
+        get => Notice.Length > 0;
+        set { if (!value) Notice = ""; }
+    }
+
     public EnvironmentModel? ActiveEnvironment => SelectedEnvironment == NoEnvironment ? null : SelectedEnvironment;
 
     public VariableContext CreateVariableContext(TreeItem item) =>
         VariableContext.For(Workspace, item, ActiveEnvironment,
             ActiveEnvironment is { } env ? State.CurrentValues(env.Id) : null);
 
-    partial void OnSearchTextChanged(string value)
+    partial void OnSelectedTabChanged(TabViewModel? value)
     {
-        foreach (var r in Roots) r.ApplyFilter(value.Trim());
+        _ = Perf.Rendered("tab switch → rendered", Perf.Now);
+        SessionChanged();
     }
 
     public void RefreshEnvironments()
@@ -66,32 +89,51 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         SelectedEnvironment = EnvironmentOptions.FirstOrDefault(e => e.Id == selectedId) ?? NoEnvironment;
     }
 
-    // ---- Tree ----
+    // ---- Search: debounced, matched off the UI thread, applied in one pass ----
 
-    /// <summary>Rebuilds the tree from the model, keeping expansion; <paramref name="reveal"/>'s ancestors get expanded.</summary>
-    public void RebuildTree(TreeItem? reveal = null)
+    CancellationTokenSource? _filter;
+
+    partial void OnSearchTextChanged(string value)
     {
-        HashSet<Guid> expanded = [.. Roots.SelectMany(r => r.SelfAndDescendants()).Where(n => n.IsExpanded).Select(n => n.Item.Id)];
-        if (reveal?.Parent is { } p) expanded.UnionWith(p.Chain().Select(i => i.Id));
-        Roots.Clear();
-        foreach (var c in Workspace.Collections) Roots.Add(BuildNode(c, expanded));
-        if (SearchText.Length > 0) OnSearchTextChanged(SearchText);
-        Mocks?.Refresh();
+        ScheduleFilter(value, immediate: false);
+        SessionChanged();
     }
 
-    TreeNodeViewModel BuildNode(TreeItem item, HashSet<Guid> expanded)
+    async void ScheduleFilter(string text, bool immediate)
     {
-        var node = new TreeNodeViewModel(item, this) { IsExpanded = expanded.Contains(item.Id) };
-        if (item is Folder f)
+        _filter?.Cancel();
+        var cts = _filter = new CancellationTokenSource();
+        try
         {
-            foreach (var sub in f.Folders) node.Children.Add(BuildNode(sub, expanded));
-            foreach (var req in f.Requests) node.Children.Add(BuildNode(req, expanded));
+            if (!immediate) await Task.Delay(150, cts.Token);
+            var t = Perf.Now;
+            // Snapshot on the UI thread (DFS order, parent index), match on the pool, apply back here.
+            var flat = new List<(TreeNodeViewModel Node, string Name, int Parent)>();
+            void Walk(TreeNodeViewModel n, int parent)
+            {
+                var index = flat.Count;
+                flat.Add((n, n.Name, parent));
+                foreach (var c in n.Children) Walk(c, index);
+            }
+            foreach (var r in Roots) Walk(r, -1);
+            var query = text.Trim();
+            var (visible, expand) = await Task.Run(() => TreeFilter.Compute(flat.ConvertAll(f => (f.Name, f.Parent)), query), cts.Token);
+            if (cts.IsCancellationRequested) return;
+            for (var i = 0; i < flat.Count; i++)
+            {
+                var node = flat[i].Node;
+                node.IsVisible = visible[i];
+                if (expand[i]) node.IsExpanded = true;
+                if (query.Length == 0) { if (node.Items != node.Children) node.Items = node.Children; }
+                else if (node.Children.Count > 0) node.Items = [.. node.Children.Where(c => c.IsVisible)];
+            }
+            VisibleRoots = query.Length == 0 ? Roots : [.. Roots.Where(r => r.IsVisible)];
+            _ = Perf.Rendered("search filter → rendered", t);
         }
-        return node;
+        catch (OperationCanceledException) { }
     }
 
-    public TreeNodeViewModel? FindNode(TreeItem item) =>
-        Roots.SelectMany(r => r.SelfAndDescendants()).FirstOrDefault(n => n.Item == item);
+    // ---- Tree operations ----
 
     void RevealAndRename(TreeItem item)
     {
@@ -101,9 +143,19 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         node.BeginRenameCommand.Execute(null);
     }
 
-    public void NewCollection() => Try(() => RevealAndRename(Store.CreateCollection(Workspace, "New Collection")), "Add collection");
+    public void NewCollection() => Try(() =>
+    {
+        var c = Store.CreateCollection(Workspace, "New Collection");
+        Committed(c, ChangeKind.Created, "Add collection");
+        RevealAndRename(c);
+    });
 
-    public void NewFolder(Folder parent) => Try(() => RevealAndRename(Store.CreateFolder(parent, "New Folder")), $"Add folder to {parent.Name}");
+    public void NewFolder(Folder parent) => Try(() =>
+    {
+        var f = Store.CreateFolder(parent, "New Folder");
+        Committed(f, ChangeKind.Created, $"Add folder to {parent.Name}");
+        RevealAndRename(f);
+    });
 
     public void NewRequest(Folder parent, RequestKind kind) => Try(() =>
     {
@@ -114,16 +166,16 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             RequestKind.Grpc => "New gRPC Request",
             _ => "New Request",
         }, kind);
+        Committed(req, ChangeKind.Created, $"Add request to {parent.Name}");
         RevealAndRename(req);
         Open(req);
-    }, $"Add request to {parent.Name}");
+    });
 
     public void Rename(TreeNodeViewModel node, string name) => Try(() =>
     {
         Store.Rename(node.Item, name);
-        node.Refresh();
-        foreach (var tab in Tabs.Where(t => t.Item == node.Item)) tab.Retitle(name);
-    }, $"Rename {name}");
+        Committed(node.Item, ChangeKind.Renamed, $"Rename {name}");
+    });
 
     public void Duplicate(TreeItem item) => Try(() =>
     {
@@ -134,8 +186,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             RequestItem r => CopyRequest(r, r.Parent!, r.Name + " Copy"),
             _ => throw new InvalidOperationException(),
         };
+        Committed(copy, ChangeKind.Created, $"Duplicate {item.Name}");
         RebuildTree(copy);
-    }, $"Duplicate {item.Name}");
+    });
 
     Folder CopyFolder(Folder source, Folder target)
     {
@@ -169,11 +222,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             return;
         Try(() =>
         {
-            var doomed = FindNode(item)?.SelfAndDescendants().Select(n => n.Item).ToHashSet() ?? [item];
-            foreach (var tab in Tabs.Where(t => t.Item is TreeItem i && doomed.Contains(i)).ToList()) Tabs.Remove(tab);
             Store.Delete(Workspace, item);
-            RebuildTree();
-        }, $"Delete {item.Name}");
+            Committed(item, ChangeKind.Deleted, $"Delete {item.Name}");
+        });
     }
 
     /// <summary>
@@ -205,8 +256,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
                 }
             }
         }
+        Committed(dragged, ChangeKind.Moved, $"Move {dragged.Name}");
         RebuildTree(dragged);
-    }, $"Move {dragged.Name}");
+    });
 
     static void PlaceBefore<T>(List<T> list, T item, T target)
     {
@@ -218,7 +270,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public void Open(TreeItem item)
     {
-        var tab = Tabs.FirstOrDefault(t => t.Item is TreeItem i && i.Id == item.Id); // by Id: tabs survive reloads after a pull
+        _ = Perf.Rendered("tab open → rendered", Perf.Now);
+        var tab = Tabs.FirstOrDefault(t => t.Item is TreeItem i && i.Id == item.Id);
         if (tab is null)
         {
             tab = item switch
@@ -250,17 +303,60 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Tabs.Remove(tab);
     }
 
-    /// <summary>Store operations hit the file system; surface failures instead of crashing. Success queues an auto-commit (none for local-only state).</summary>
-    void Try(Action action, string? commitMessage = null)
+    /// <summary>
+    /// A tab whose item was deleted remotely keeps its edits as a new item: in the old parent if it still exists,
+    /// else the first collection, else a new "Recovered" collection.
+    /// </summary>
+    internal T Recreate<T>(T detached) where T : TreeItem
     {
-        try
+        var parent = detached.Parent is { } p && FindItem(p.Id) is Folder live ? live : null;
+        TreeItem created = detached switch
         {
-            action();
-            if (commitMessage is not null) Changed(commitMessage);
-        }
+            RequestItem r => Store.CreateRequest(parent ?? Workspace.Collections.FirstOrDefault() ?? Store.CreateCollection(Workspace, "Recovered"), r.Name, r.Kind),
+            Folder when parent is null => Store.CreateCollection(Workspace, detached.Name),
+            Folder => Store.CreateFolder(parent!, detached.Name),
+            _ => throw new InvalidOperationException(),
+        };
+        Committed(created, ChangeKind.Created, $"Recreate {detached.Name}");
+        return (T)created;
+    }
+
+    /// <summary>Store operations hit the file system; surface failures instead of crashing.</summary>
+    void Try(Action action)
+    {
+        try { action(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _ = Dialogs.ErrorAsync(ex.Message);
         }
+    }
+}
+
+/// <summary>Sidebar search over a flattened tree (DFS order; each entry's parent index, -1 for roots).</summary>
+public static class TreeFilter
+{
+    /// <summary>
+    /// A node shows if it matches, an ancestor matches (a matching folder shows all its children), or a descendant shows.
+    /// Non-matching folders with a visible descendant get expanded.
+    /// </summary>
+    public static (bool[] Visible, bool[] Expand) Compute(IReadOnlyList<(string Name, int Parent)> nodes, string text)
+    {
+        var n = nodes.Count;
+        var matched = new bool[n];
+        var descendant = new bool[n];
+        var visible = new bool[n];
+        var expand = new bool[n];
+        for (var i = 0; i < n; i++)
+        {
+            var parent = nodes[i].Parent;
+            matched[i] = text.Length == 0 || (parent >= 0 && matched[parent]) || nodes[i].Name.Contains(text, StringComparison.OrdinalIgnoreCase);
+        }
+        for (var i = n - 1; i >= 0; i--)
+        {
+            visible[i] = matched[i] || descendant[i];
+            expand[i] = !matched[i] && descendant[i];
+            if (visible[i] && nodes[i].Parent >= 0) descendant[nodes[i].Parent] = true;
+        }
+        return (visible, expand);
     }
 }

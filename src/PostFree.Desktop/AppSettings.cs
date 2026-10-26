@@ -16,6 +16,12 @@ public sealed class AppSettings
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 
+    /// <summary>Main window bounds (restored size when maximized) and state.</summary>
+    public WindowPlacement? Window { get; set; }
+
+    /// <summary>GridSplitter positions by <c>Splits.Key</c> (":c" columns, ":r" rows).</summary>
+    public Dictionary<string, double[]> Splits { get; set; } = [];
+
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
     /// <summary>Commit author when signed out.</summary>
@@ -39,8 +45,12 @@ public sealed class AppSettings
 
     public void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, JsonSerializer.Serialize(this, Json));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* settings are best effort */ }
     }
 
     public void AddRecent(string root)
@@ -51,3 +61,5 @@ public sealed class AppSettings
         Save();
     }
 }
+
+public sealed record WindowPlacement(double Left, double Top, double Width, double Height, bool Maximized);

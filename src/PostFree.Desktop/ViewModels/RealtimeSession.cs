@@ -55,7 +55,7 @@ public sealed record Peer(string ConnectionId, string UserId, string DisplayName
 /// </summary>
 public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
 {
-    static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(250), ReloadDelay = TimeSpan.FromMilliseconds(300),
+    static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(250),
         EchoWindow = TimeSpan.FromSeconds(2), Poll = TimeSpan.FromSeconds(1), MaxBackoff = TimeSpan.FromSeconds(30);
     static readonly string[] ItemRoots = ["collections/", "environments/", "monitors/"];
 
@@ -67,9 +67,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
     readonly Lock _gate = new();
     readonly Dictionary<string, CancellationTokenSource> _pendingWrites = [];
     readonly Dictionary<string, DateTime> _echo = []; // workspace-relative path → ignore local writes there until (UTC)
-    readonly HashSet<string> _appliedBy = [];
     readonly ConcurrentDictionary<string, string> _names = new();
-    CancellationTokenSource? _reloadDelay;
     volatile string? _joinedConnection;
     volatile bool _readOnly = true;
     Guid? _viewing;
@@ -369,91 +367,44 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
 
     void ApplyIncomingChange(string path, string json, string userId)
     {
-        if (Resolve(path) is not { } full || !IsValidItem(path, json)) return;
+        if (Resolve(path) is null || !IsValidItem(path, json)) return;
         Suppress(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        var tmp = full + ".tmp";
-        File.WriteAllText(tmp, json);
-        File.Move(tmp, full, overwrite: true);
-        // NOTE: switch to WorkspaceViewModel.ApplyRemoteChange/Delete/Move once available
-        QueueReload(userId);
+        Apply(userId, () => Owner.ApplyRemoteChange(path, json));
     }
 
     void ApplyIncomingDelete(string path, string userId)
     {
-        if (path == WorkspaceStore.WorkspaceFile || Resolve(path) is not { } full) return;
+        if (path == WorkspaceStore.WorkspaceFile || Resolve(path) is null) return;
         Suppress(path);
-        if (Directory.Exists(full)) Directory.Delete(full, recursive: true);
-        else if (File.Exists(full)) File.Delete(full);
-        else return;
-        // NOTE: switch to WorkspaceViewModel.ApplyRemoteChange/Delete/Move once available
-        QueueReload(userId);
+        Apply(userId, () => Owner.ApplyRemoteDelete(path));
     }
 
     void ApplyIncomingMove(string oldPath, string newPath, string userId)
     {
-        if (Resolve(oldPath) is not { } from || Resolve(newPath) is not { } to) return;
+        if (Resolve(oldPath) is null || Resolve(newPath) is null) return;
         Suppress(oldPath);
         Suppress(newPath);
-        if (Directory.Exists(from) && !newPath.EndsWith(".json", StringComparison.Ordinal))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
-            {
-                var hop = from + ".tmp-" + Guid.NewGuid().ToString("N")[..8]; // case-only rename on Windows
-                Directory.Move(from, hop);
-                from = hop;
-            }
-            Directory.Move(from, to);
-        }
-        else if (File.Exists(from) && ItemType(oldPath) is { } type && type == ItemType(newPath))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            File.Move(from, to, overwrite: true);
-        }
-        else return;
-        // NOTE: switch to WorkspaceViewModel.ApplyRemoteChange/Delete/Move once available
-        QueueReload(userId);
+        Apply(userId, () => Owner.ApplyRemoteMove(oldPath, newPath));
     }
 
-    /// <summary>Coalesces a burst of teammates' changes into one reload: parsed off-thread, re-bound on the UI thread.</summary>
-    void QueueReload(string userId)
+    /// <summary>
+    /// The workspace applies the change on the UI thread (one small file write; clean tabs refresh, dirty tabs get the conflict bar).
+    /// A change it can't place falls back to a full reload, which reads off-thread.
+    /// </summary>
+    void Apply(string userId, Func<bool> apply)
     {
         Interlocked.Increment(ref _received);
-        lock (_gate)
-        {
-            _appliedBy.Add(_names.GetValueOrDefault(userId, "a teammate"));
-            _reloadDelay?.Cancel();
-            _reloadDelay = new();
-            _ = ReloadAfterDelayAsync(_reloadDelay.Token);
-        }
+        var name = _names.GetValueOrDefault(userId, "a teammate");
+        _post(() => _ = ApplyOnUiAsync(apply, name));
     }
 
-    async Task ReloadAfterDelayAsync(CancellationToken ct)
+    async Task ApplyOnUiAsync(Func<bool> apply, string name)
     {
-        try { await Task.Delay(ReloadDelay, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) { return; }
-        string[] names;
-        lock (_gate)
-        {
-            names = [.. _appliedBy];
-            _appliedBy.Clear();
-        }
-        Workspace fresh;
-        try { fresh = Owner.Store.Load(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-        {
-            Trace.TraceWarning($"Realtime: reload failed ({ex.Message})");
-            return;
-        }
-        _post(() =>
-        {
-            if (_stop.IsCancellationRequested) return;
-            Owner.ReloadFromDisk(loaded: fresh);
-            // NOTE: both clients now hold the same file content and each auto-commits it, so the next git sync
-            // merges two identical changes cleanly instead of conflicting.
-            foreach (var name in names) Owner.Changed($"Apply change from {name}");
-        });
+        if (_stop.IsCancellationRequested) return;
+        if (!apply()) await Owner.ReloadFromDiskAsync();
+        // NOTE: both clients now hold the same file content and each auto-commits it, so the next git sync
+        // merges two identical changes cleanly instead of conflicting.
+        Owner.Changed($"Apply change from {name}");
     }
 
     /// <summary>Server-validated already; re-checked here because the path decides where we write.</summary>

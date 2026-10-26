@@ -1,38 +1,35 @@
 ﻿using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using PostFree.Desktop.ViewModels;
+using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop;
 
 public partial class App : Application
 {
-    readonly IHost _host = CreateHost();
+    // A plain container: the generic host's configuration, logging and lifetime setup cost startup time and nothing here uses them.
+    readonly ServiceProvider _services = new ServiceCollection()
+        .AddSingleton(_ => AppSettings.Load())
+        .AddSingleton<ServerSession>()
+        .AddSingleton<MainViewModel>()
+        .AddSingleton<MainWindow>()
+        .BuildServiceProvider();
 
-    static IHost CreateHost()
+    protected override void OnStartup(StartupEventArgs e)
     {
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton(_ => AppSettings.Load());
-        builder.Services.AddSingleton<ServerSession>();
-        builder.Services.AddSingleton<MainViewModel>();
-        builder.Services.AddSingleton<MainWindow>();
-        return builder.Build();
-    }
-
-    protected override async void OnStartup(StartupEventArgs e)
-    {
+        Perf.Init(e.Args);
         base.OnStartup(e);
         Themes.ThemeResources.Initialize();
-        await _host.StartAsync();
-        var window = _host.Services.GetRequiredService<MainWindow>();
+        CodeEditor.Preload();
+        Splits.Settings = _services.GetRequiredService<AppSettings>();
+        var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
-        await _host.StopAsync();
-        _host.Dispose();
+        _services.Dispose();
         base.OnExit(e);
     }
 }

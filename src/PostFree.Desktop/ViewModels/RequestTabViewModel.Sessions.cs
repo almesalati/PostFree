@@ -16,11 +16,24 @@ public sealed partial class RequestTabViewModel
 
     public override void OnClosed()
     {
+        base.OnClosed();
         _cts?.Cancel();
         _grpcCts?.Cancel();
         if (_ws is { } ws) _ = ws.DisposeAsync();
         _ws = null;
         IsConnected = false;
+    }
+
+    /// <summary>Ctrl+Enter: send (Http/GraphQL), connect or send the composer (WebSocket), invoke or send on the open stream (gRPC).</summary>
+    public void ExecutePrimary()
+    {
+        System.Windows.Input.ICommand command = Kind switch
+        {
+            RequestKind.WebSocket => IsConnected ? SendWsCommand : ConnectCommand,
+            RequestKind.Grpc => IsStreamOpen ? SendGrpcCommand : InvokeGrpcCommand,
+            _ => SendCommand,
+        };
+        if (command.CanExecute(null)) command.Execute(null);
     }
 
     static string Stamp(DateTimeOffset t) => t.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
@@ -120,6 +133,9 @@ public sealed partial class RequestTabViewModel
     public partial bool IsStreamOpen { get; private set; }
 
     [ObservableProperty] public partial string GrpcStatus { get; private set; } = "";
+
+    /// <summary>Deadline for unary and server-streaming calls; 0 = none. Client/bidi streams stay open until completed.</summary>
+    [ObservableProperty] public partial int GrpcTimeoutSeconds { get; set; } = 30;
     [ObservableProperty] public partial string GrpcMethodKind { get; private set; } = "";
     [ObservableProperty] public partial GrpcResult? LastGrpcResult { get; private set; }
 
@@ -213,7 +229,8 @@ public sealed partial class RequestTabViewModel
             if (md.IsClientStreaming) request.Grpc.Message = "";
             else GrpcLog.Add($"{Stamp(DateTimeOffset.Now)}  →  {vars.Resolve(request.Grpc.Message)}");
 
-            await using var session = _grpc = await Task.Run(() => GrpcSession.StartAsync(schema, request, vars, null, cts.Token), cts.Token);
+            TimeSpan? deadline = md.IsClientStreaming || GrpcTimeoutSeconds <= 0 ? null : TimeSpan.FromSeconds(GrpcTimeoutSeconds);
+            await using var session = _grpc = await Task.Run(() => GrpcSession.StartAsync(schema, request, vars, deadline, cts.Token), cts.Token);
             IsStreamOpen = md.IsClientStreaming;
             if (IsStreamOpen) GrpcStatus = "Stream open: Send messages, then Complete.";
             await foreach (var m in session.ReadAllAsync(cts.Token)) GrpcLog.Add($"{Stamp(m.Time)}  ←  {m.Json}");

@@ -55,6 +55,15 @@ public sealed partial class AuthViewModel : ObservableObject
 
     public AuthConfig ToModel() => new() { Type = Type, Values = new(_values) };
 
+    /// <summary>Replaces the edited values (tab reload or draft restore).</summary>
+    public void Load(AuthConfig config)
+    {
+        Type = config.Type;
+        _values.Clear();
+        foreach (var (k, v) in config.Values) _values[k] = v;
+        OnPropertyChanged("Item[]");
+    }
+
     /// <summary>OAuth2: fetches a token with the current (unsaved) settings into the access token field, which marks the tab dirty.</summary>
     [RelayCommand(IncludeCancelCommand = true)]
     async Task GetAccessToken(CancellationToken ct)

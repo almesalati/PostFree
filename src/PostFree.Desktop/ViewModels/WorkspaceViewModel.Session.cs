@@ -1,0 +1,183 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Windows.Threading;
+using PostFree.Core.Http;
+using PostFree.Core.Model;
+using PostFree.Core.Scripting;
+using PostFree.Core.Storage;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>
+/// Local session state in .postfree/session.json (gitignored): open tabs with their unsaved drafts, sub-tab and last response,
+/// the active tab, tree expansion/selection and the sidebar search. Written atomically ~2s after the last change and on exit.
+/// </summary>
+public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> Expanded, Guid? Selected, string Search)
+{
+    const string FileName = "session.json";
+    public const int MaxResponseBody = 256 * 1024;
+
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static string PathFor(string root) => Path.Combine(root, WorkspaceStore.LocalDir, FileName);
+
+    /// <summary>Null when there is no session yet; throws JsonException when the file is corrupt.</summary>
+    public static SessionFile? Read(string root) =>
+        File.Exists(PathFor(root)) ? JsonSerializer.Deserialize<SessionFile>(File.ReadAllText(PathFor(root)), Json) : null;
+
+    public void Write(string root)
+    {
+        var path = PathFor(root);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        WorkspaceViewModel.WriteAtomic(path, JsonSerializer.Serialize(this, Json));
+    }
+}
+
+/// <param name="Kind">"request", "folder" or "environments".</param>
+/// <param name="Draft">Unsaved edits as item JSON (dirty tabs only).</param>
+/// <param name="BaseHash">Hash of the saved item the draft was made on: a different saved version on restore means it changed meanwhile.</param>
+public sealed record SessionTab(string Kind, Guid? Id, Guid? ParentId, int SubTab, string? Draft, string? BaseHash, SavedResponse? Response, int? GrpcTimeoutSeconds);
+
+public sealed record SavedResponse(int StatusCode, string ReasonPhrase, List<KeyValuePair<string, string>> Headers, byte[] Body,
+    double ElapsedMs, double? TimeToFirstByteMs, string? ContentType, List<TestResult> Tests, List<string> Console, string? Error)
+{
+    /// <summary>Null when there is nothing to keep or the body is over <see cref="SessionFile.MaxResponseBody"/>.</summary>
+    public static SavedResponse? From(ResponseViewModel? r)
+    {
+        if (r is null || r.Data?.Body.Length > SessionFile.MaxResponseBody) return null;
+        var d = r.Data;
+        return new(d?.StatusCode ?? 0, d?.ReasonPhrase ?? "", [.. d?.Headers ?? []], d?.Body ?? [], d?.Elapsed.TotalMilliseconds ?? 0,
+            d?.TimeToFirstByte?.TotalMilliseconds, d?.ContentType, [.. r.Tests], [.. r.Console], r.Error);
+    }
+
+    public ResponseViewModel ToViewModel()
+    {
+        var data = Error is not null && Body.Length == 0 && StatusCode == 0 ? null
+            : new ResponseData(StatusCode, ReasonPhrase, Headers, Body, TimeSpan.FromMilliseconds(ElapsedMs), ContentType)
+            {
+                TimeToFirstByte = TimeToFirstByteMs is { } t ? TimeSpan.FromMilliseconds(t) : null,
+            };
+        return new ResponseViewModel(data, Error, Tests, Console);
+    }
+}
+
+public sealed partial class WorkspaceViewModel
+{
+    static readonly TimeSpan SessionDelay = TimeSpan.FromSeconds(2);
+
+    DispatcherTimer? _sessionTimer;
+    bool _restoring;
+
+    /// <summary>Something the session file captures changed: write it ~2s after the last such change.</summary>
+    public void SessionChanged()
+    {
+        if (_restoring) return;
+        if (_sessionTimer is null)
+        {
+            _sessionTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = SessionDelay };
+            _sessionTimer.Tick += (_, _) => SaveSessionNow();
+        }
+        _sessionTimer.Stop();
+        _sessionTimer.Start();
+    }
+
+    public SessionFile CaptureSession()
+    {
+        List<SessionTab> tabs = [];
+        var active = -1;
+        foreach (var tab in Tabs)
+        {
+            if (CaptureTab(tab) is not { } saved) continue;
+            if (tab == SelectedTab) active = tabs.Count;
+            tabs.Add(saved);
+        }
+        return new(tabs, active, [.. _nodes.Values.Where(n => n.IsExpanded).Select(n => n.Item.Id)],
+            _nodes.Values.FirstOrDefault(n => n.IsSelected)?.Item.Id, SearchText);
+    }
+
+    static SessionTab? CaptureTab(TabViewModel tab) => tab switch
+    {
+        RequestTabViewModel r => new("request", r.ItemModel.Id, r.ItemModel.Parent?.Id, r.SubTab, r.DraftJson(), BaseHash(r.ItemModel),
+            SavedResponse.From(r.Response), r.GrpcTimeoutSeconds),
+        FolderTabViewModel f => new("folder", f.ItemModel.Id, f.ItemModel.Parent?.Id, f.SubTab, f.DraftJson(), BaseHash(f.ItemModel), null, null),
+        // NOTE: environment drafts are not persisted: they hold secret current values in plain text.
+        EnvironmentsTabViewModel e => new("environments", null, null, e.SubTab, null, null, null, null),
+        _ => null,
+    };
+
+    static string BaseHash(TreeItem item) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson(item))))[..16];
+
+    /// <summary>Writes .postfree/session.json now (atomically). Failures only set a notice.</summary>
+    public void SaveSessionNow()
+    {
+        _sessionTimer?.Stop();
+        var t = Perf.Now;
+        try { CaptureSession().Write(Workspace.Root); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notice = $"Could not save the session: {ex.Message}";
+        }
+        Perf.Log("session saved", t);
+    }
+
+    void RestoreSession(SessionFile? session)
+    {
+        if (session is null) return;
+        _restoring = true;
+        try
+        {
+            foreach (var id in session.Expanded) if (FindItem(id) is { } i && FindNode(i) is { } n) n.IsExpanded = true;
+            if (session.Selected is { } sel && FindItem(sel) is { } s && FindNode(s) is { } sn) sn.IsSelected = true;
+            SearchText = session.Search ?? "";
+            foreach (var saved in session.Tabs)
+                if (RestoreTab(saved) is { } tab) Tabs.Add(tab);
+            SelectedTab = session.Active >= 0 && session.Active < Tabs.Count ? Tabs[session.Active] : Tabs.FirstOrDefault();
+        }
+        finally { _restoring = false; }
+    }
+
+    TabViewModel? RestoreTab(SessionTab saved)
+    {
+        TabViewModel? tab;
+        switch (saved.Kind)
+        {
+            case "request":
+                var request = saved.Id is { } rid ? FindItem(rid) as RequestItem : null;
+                var orphan = request is null;
+                if (orphan)
+                {
+                    // Deleted while the app was closed: keep the draft as a detached item the user can save as new.
+                    if (saved.Draft is null || DetachedParent(saved.ParentId) is not { } parent) return null;
+                    request = JsonSerializer.Deserialize<RequestItem>(saved.Draft, WorkspaceStore.Json)!;
+                    request.Parent = parent;
+                }
+                var r = new RequestTabViewModel(this, request!);
+                if (saved.GrpcTimeoutSeconds is { } timeout) r.GrpcTimeoutSeconds = timeout;
+                if (saved.Response is { } response) r.Response = response.ToViewModel();
+                tab = r;
+                if (orphan) { r.LoadDraft(saved.Draft!); r.Remote = RemoteState.Deleted; }
+                break;
+            case "folder":
+                if (saved.Id is not { } fid || FindItem(fid) is not Folder folder) return null;
+                tab = new FolderTabViewModel(this, folder);
+                break;
+            case "environments":
+                tab = new EnvironmentsTabViewModel(this);
+                break;
+            default:
+                return null;
+        }
+        tab.SubTab = saved.SubTab;
+        if (tab.Remote == RemoteState.None && saved.Draft is not null)
+        {
+            tab.LoadDraft(saved.Draft);
+            if (tab.Item is TreeItem item && saved.BaseHash is { } hash && hash != BaseHash(item)) tab.Remote = RemoteState.Changed;
+        }
+        return tab;
+    }
+
+    Folder? DetachedParent(Guid? parentId) =>
+        parentId is { } id && FindItem(id) is Folder f ? f : Workspace.Collections.FirstOrDefault();
+}

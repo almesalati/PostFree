@@ -11,7 +11,14 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>Editor for any request kind. Http/GraphQL are sent here; WebSocket/gRPC sessions live in RequestTabViewModel.Sessions.cs.</summary>
 public sealed partial class RequestTabViewModel : TabViewModel
 {
-    readonly RequestItem _item;
+    static readonly HashSet<string> ModelProperties =
+    [
+        nameof(Method), nameof(Url), nameof(BodyMode), nameof(BodyRaw), nameof(GraphQLVariables), nameof(ContentType), nameof(FilePath),
+        nameof(PreRequestScript), nameof(TestScript), nameof(Description), nameof(Subprotocols),
+        nameof(GrpcService), nameof(GrpcMethod), nameof(UseReflection), nameof(Plaintext), nameof(GrpcMessage),
+    ];
+
+    RequestItem _item;
     bool _syncingParams;
     CancellationTokenSource? _cts;
 
@@ -20,9 +27,31 @@ public sealed partial class RequestTabViewModel : TabViewModel
         _item = item;
         Title = item.Name;
         Kind = item.Kind;
+        Auth = new AuthViewModel(item, owner);
+        LoadFields(item);
+
+        Params.Changed += OnParamsChanged;
+        Headers.Changed += MarkDirty;
+        Form.Changed += MarkDirty;
+        Examples.Changed += MarkDirty;
+        WsMessages.Changed += MarkDirty;
+        ProtoFiles.Changed += MarkDirty;
+        Auth.PropertyChanged += MarkDirty;
+    }
+
+    protected override bool IsModelProperty(string? name) => name is not null && ModelProperties.Contains(name);
+
+    protected override object ParseDraft(string json) =>
+        System.Text.Json.JsonSerializer.Deserialize<RequestItem>(json, PostFree.Core.Storage.WorkspaceStore.Json)!;
+
+    protected override void Fill(object source)
+    {
+        var item = (RequestItem)source;
         Method = item.Method;
+        _syncingParams = true;
         Url = item.Url;
         Params.ReplaceAll(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }));
+        _syncingParams = false;
         Headers.ReplaceAll(item.Headers.Select(KeyValueViewModel.From));
         BodyMode = item.Body.Mode;
         BodyRaw = item.Body.Raw ?? "";
@@ -30,12 +59,13 @@ public sealed partial class RequestTabViewModel : TabViewModel
         ContentType = item.Body.ContentType ?? "";
         Form.ReplaceAll(item.Body.Form.Select(KeyValueViewModel.From));
         FilePath = item.Body.FilePath ?? "";
-        Auth = new AuthViewModel(item, owner);
+        Auth.Load(item.Auth);
         PreRequestScript = item.Scripts.PreRequest ?? "";
         TestScript = item.Scripts.Test ?? "";
         Description = item.Description ?? "";
+        var selected = SelectedExample is null ? 0 : Examples.IndexOf(SelectedExample);
         Examples.ReplaceAll(item.Examples.Select(ExampleViewModel.From));
-        SelectedExample = Examples.FirstOrDefault();
+        SelectedExample = selected >= 0 && selected < Examples.Count ? Examples[selected] : Examples.FirstOrDefault();
 
         var ws = item.WebSocket ?? new();
         WsMessages.ReplaceAll(ws.Messages.Select(m => new TextItemViewModel { Text = m }));
@@ -48,18 +78,12 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Plaintext = grpc.Plaintext;
         GrpcMessage = grpc.Message;
         ProtoFiles.ReplaceAll(grpc.ProtoFiles.Select(p => new TextItemViewModel { Text = p }));
-
-        Params.Changed += OnParamsChanged;
-        Headers.Changed += Recompute;
-        Form.Changed += Recompute;
-        Examples.Changed += Recompute;
-        WsMessages.Changed += Recompute;
-        ProtoFiles.Changed += Recompute;
-        Auth.PropertyChanged += Recompute;
-        MarkClean();
     }
 
     public override object Item => _item;
+    public RequestItem ItemModel => _item;
+
+    protected override void RecreateItem() => _item = Owner.Recreate(_item);
 
     public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
     public static BodyMode[] BodyModes { get; } = Enum.GetValues<BodyMode>();
@@ -116,13 +140,24 @@ public sealed partial class RequestTabViewModel : TabViewModel
     {
         if (_syncingParams) return;
         _syncingParams = true;
-        var disabled = Params.Where(p => !p.Enabled).ToList();
-        Params.ReplaceAll(QueryString.Parse(value).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }).Concat(disabled));
+        // Per keystroke: update rows in place when the shape is unchanged (no grid row churn); rebuild only when it isn't.
+        var parsed = QueryString.Parse(value);
+        var enabled = Params.Where(p => p.Enabled).ToList();
+        if (parsed.Count == enabled.Count)
+        {
+            for (var i = 0; i < parsed.Count; i++) (enabled[i].Key, enabled[i].Value) = parsed[i];
+        }
+        else
+        {
+            var disabled = Params.Where(p => !p.Enabled).ToList();
+            Params.ReplaceAll(parsed.Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }).Concat(disabled));
+        }
         _syncingParams = false;
     }
 
     void OnParamsChanged(object? sender, EventArgs e)
     {
+        MarkDirty();
         if (_syncingParams) return;
         _syncingParams = true;
         Url = QueryString.Build(Url, Params.Where(p => p.Enabled).Select(p => (p.Key, p.Value)));
@@ -188,7 +223,6 @@ public sealed partial class RequestTabViewModel : TabViewModel
         _item.WebSocket = r.WebSocket;
         _item.Grpc = r.Grpc;
         Owner.Store.Save(_item);
-        Owner.FindNode(_item)?.Refresh();
     }
 
     // ---- Send ----
@@ -205,8 +239,16 @@ public sealed partial class RequestTabViewModel : TabViewModel
         IsSending = true;
         try
         {
-            var result = await Task.Run(() => Owner.Runner.RunAsync(request, vars, cts.Token), cts.Token);
-            Response = new ResponseViewModel(result);
+            // Run and shape the response (pretty-print, editor documents) on the pool; only the swap happens here.
+            var ui = Thread.CurrentThread;
+            var (response, t) = await Task.Run(async () =>
+            {
+                var result = await Owner.Runner.RunAsync(request, vars, cts.Token);
+                var received = Perf.Now;
+                return (new ResponseViewModel(result, ui), received);
+            }, cts.Token);
+            Response = response;
+            _ = Perf.Rendered("response received → rendered", t);
         }
         catch (OperationCanceledException)
         {
@@ -222,6 +264,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             _cts = null;
             Owner.PersistEnvironmentChanges(vars, before);
             Owner.SaveCookies();
+            Owner.SessionChanged();
         }
     }
 
@@ -236,9 +279,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
         else BodyRaw = PrettyJson(BodyRaw) ?? BodyRaw;
     }
 
-    static readonly JsonSerializerOptions Indented = new()
+    static readonly JsonWriterOptions Indented = new()
     {
-        WriteIndented = true,
+        Indented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
@@ -246,7 +289,14 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public static string? PrettyJson(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        try { return JsonNode.Parse(text)?.ToJsonString(Indented); }
+        try
+        {
+            // JsonDocument (pooled, no DOM of nodes) is several times cheaper than JsonNode on multi-MB bodies.
+            using var doc = JsonDocument.Parse(text);
+            var buffer = new System.Buffers.ArrayBufferWriter<byte>(text.Length * 2);
+            using (var writer = new Utf8JsonWriter(buffer, Indented)) doc.WriteTo(writer);
+            return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+        }
         catch (JsonException) { return null; }
     }
 

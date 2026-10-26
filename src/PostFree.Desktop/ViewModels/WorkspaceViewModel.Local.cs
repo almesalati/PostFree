@@ -6,11 +6,15 @@ using Microsoft.Win32;
 using PostFree.Core.Http;
 using PostFree.Core.Import;
 using PostFree.Core.Model;
+using PostFree.Core.Storage;
 using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>Local-only state (.postfree/: current values, active environment, cookies), Postman import and the mock server.</summary>
+/// <summary>Everything read from disk to open a workspace; built off the UI thread by <see cref="WorkspaceViewModel.Load"/>.</summary>
+public sealed record LoadedWorkspace(Workspace Workspace, LocalState State, CookieContainer Cookies, SessionFile? Session, IReadOnlyList<string> Notices);
+
+/// <summary>Local-only state (.postfree/: current values, active environment, cookies, session), Postman import and the mock server.</summary>
 public sealed partial class WorkspaceViewModel
 {
     /// <summary>The local mock server panel, created on first use; its server outlives the dialog.</summary>
@@ -18,15 +22,51 @@ public sealed partial class WorkspaceViewModel
 
     public MockServerViewModel GetMocks() => Mocks ??= new MockServerViewModel(this);
 
-    static CookieContainer LoadCookies(string root)
+    /// <summary>
+    /// Reads the workspace and its local files. Safe on any thread. Unreadable local files (state, cookies, session) are renamed
+    /// to .bak and replaced by empty ones, with a notice: they never block opening the workspace.
+    /// </summary>
+    public static LoadedWorkspace Load(string root)
     {
-        try { return CookieJar.Load(root); }
-        catch (JsonException) { return new CookieContainer(); } // NOTE: a corrupt cookies.json is dropped rather than blocking the workspace
+        var t = Perf.Now;
+        var workspace = new WorkspaceStore(root).Load();
+        Perf.Log("workspace files read", t);
+        List<string> notices = [];
+        var state = Recover(() => LocalState.Load(workspace.Root), Path.Combine(workspace.Root, WorkspaceStore.LocalDir, "state.json"), notices);
+        var cookies = Recover(() => CookieJar.Load(workspace.Root), CookieJar.FilePath(workspace.Root), notices);
+        // The scripted perf scenario starts from an empty session so runs compare.
+        var session = Perf.Auto ? null : Recover(() => SessionFile.Read(workspace.Root), SessionFile.PathFor(workspace.Root), notices);
+        return new LoadedWorkspace(workspace, state, cookies, session, notices);
     }
 
-    public void SaveCookies() => Try(() => CookieJar.Save(Engine.Cookies, Workspace.Root));
+    static T Recover<T>(Func<T> read, string path, List<string> notices)
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException or CookieException)
+        {
+            try { File.Move(path, path + ".bak", overwrite: true); }
+            catch (Exception io) when (io is IOException or UnauthorizedAccessException) { /* read() below retries the same file */ }
+            notices.Add($"{Path.GetFileName(path)} was unreadable and was moved to {Path.GetFileName(path)}.bak.");
+            try { return read(); }
+            catch (Exception again) when (again is JsonException or InvalidDataException or NotSupportedException or CookieException or IOException)
+            {
+                throw new IOException($"{path} is unreadable and could not be set aside.", again);
+            }
+        }
+    }
 
-    public void SaveState() => Try(State.Save);
+    public void SaveCookies() => TryLocal(() => CookieJar.Save(Engine.Cookies, Workspace.Root));
+
+    public void SaveState() => TryLocal(State.Save);
+
+    void TryLocal(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notice = $"Could not save local state: {ex.Message}";
+        }
+    }
 
     partial void OnSelectedEnvironmentChanged(EnvironmentModel value)
     {
@@ -56,18 +96,13 @@ public sealed partial class WorkspaceViewModel
         }
         if (!changed) return;
         SaveState();
-        Tabs.OfType<EnvironmentsTabViewModel>().FirstOrDefault()?.ReloadIfClean();
+        Publish(env, ChangeKind.Updated, remote: false);
     }
 
-    /// <summary>A tab saved <paramref name="item"/>: keep the mock server's matcher current.</summary>
-    public void OnSaved(object? item)
-    {
-        if (item is TreeItem) Mocks?.Refresh();
-    }
-
-    /// <summary>Workspace is being replaced: end live sessions and stop the mock server.</summary>
+    /// <summary>Workspace is being replaced or the app exits: persist the session, commit pending changes, end live sessions.</summary>
     public void Close()
     {
+        FlushOnExit();
         foreach (var tab in Tabs) tab.OnClosed();
         Mocks?.Stop();
     }
@@ -87,31 +122,49 @@ public sealed partial class WorkspaceViewModel
         TreeItem? reveal = null;
         foreach (var file in dlg.FileNames)
         {
+            // Parse and write files on the pool against a scratch copy of the lists; adopt the new items here on the UI thread.
+            var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
+            scratch.Collections.AddRange(Workspace.Collections);
+            scratch.Environments.AddRange(Workspace.Environments);
             try
             {
-                var json = await File.ReadAllTextAsync(file);
-                switch (JsonNode.Parse(json))
+                var (collection, env, secrets) = await Task.Run(async () =>
                 {
-                    case JsonObject o when o["info"] is JsonObject && o["item"] is JsonArray:
-                        reveal = PostmanConverter.ImportCollection(Store, Workspace, json);
-                        break;
-                    case JsonObject o when o["values"] is JsonArray:
-                        var (env, secrets) = PostmanConverter.ImportEnvironment(Store, Workspace, json);
-                        foreach (var (key, value) in secrets) State.Set(env.Id, key, value, secret: true);
-                        if (secrets.Count > 0) SaveState();
-                        break;
-                    default:
-                        throw new InvalidDataException("Not a Postman v2.1 collection or environment export.");
+                    var json = await File.ReadAllTextAsync(file);
+                    return JsonNode.Parse(json) switch
+                    {
+                        JsonObject o when o["info"] is JsonObject && o["item"] is JsonArray =>
+                            (PostmanConverter.ImportCollection(Store, scratch, json), (EnvironmentModel?)null, (IReadOnlyDictionary<string, string>?)null),
+                        JsonObject o when o["values"] is JsonArray => ImportEnvironment(json),
+                        _ => throw new InvalidDataException("Not a Postman v2.1 collection or environment export."),
+                    };
+                    (Folder?, EnvironmentModel?, IReadOnlyDictionary<string, string>?) ImportEnvironment(string json)
+                    {
+                        var (e, s) = PostmanConverter.ImportEnvironment(Store, scratch, json);
+                        return (null, e, s);
+                    }
+                });
+                if (collection is not null)
+                {
+                    Workspace.Collections.Add(collection);
+                    Committed(collection, ChangeKind.Created, $"Import {Path.GetFileName(file)}");
+                    reveal = collection;
                 }
-                Changed($"Import {Path.GetFileName(file)}");
+                if (env is not null)
+                {
+                    Workspace.Environments.Add(env);
+                    foreach (var (key, value) in secrets ?? new Dictionary<string, string>()) State.Set(env.Id, key, value, secret: true);
+                    if (secrets?.Count > 0) SaveState();
+                    RefreshEnvironments();
+                    Publish(env, ChangeKind.Created, remote: false);
+                    Changed($"Import {Path.GetFileName(file)}");
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
             {
                 await Dialogs.ErrorAsync($"Could not import \"{Path.GetFileName(file)}\": {ex.Message}");
             }
         }
-        RebuildTree(reveal);
-        RefreshEnvironments();
-        Tabs.OfType<EnvironmentsTabViewModel>().FirstOrDefault()?.ReloadIfClean();
+        if (reveal is not null) RebuildTree(reveal);
     }
 }

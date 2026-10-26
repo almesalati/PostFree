@@ -55,6 +55,7 @@
         <DataTemplate DataType="{x:Type vm:EnvironmentsTabViewModel}">
             <views:EnvironmentsView />
         </DataTemplate>
+        <DataTemplate x:Key="NoContent" />
     </Window.Resources>
 
     <Grid>
@@ -108,11 +109,11 @@
                           DisplayMemberPath="Name" ToolTip="Active environment" />
                 <ui:Button Icon="{ui:SymbolIcon Globe24}" ToolTip="Manage environments" Command="{Binding OpenEnvironmentsCommand}" Margin="0,0,6,0" />
                 <ui:Button Icon="{ui:SymbolIcon Cookies24}" ToolTip="Cookies" Command="{Binding OpenCookiesCommand}" Margin="0,0,6,0" />
-                <ui:Button Icon="{ui:SymbolIcon DarkTheme24}" ToolTip="Toggle light/dark theme" Command="{Binding ToggleThemeCommand}" />
+                <ui:Button Icon="{ui:SymbolIcon DarkTheme24}" ToolTip="{Binding ThemeLabel}" Command="{Binding ToggleThemeCommand}" />
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="2" views:Splits.Key="main">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300" MinWidth="200" />
                 <ColumnDefinition Width="Auto" />
@@ -126,11 +127,24 @@
                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                 <Grid>
-                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="Open or create a workspace, then pick a request from the sidebar."
                                Visibility="{Binding Workspace.SelectedTab, Converter={StaticResource NullToVis}, ConverterParameter=invert, FallbackValue=Visible}" />
-                    <TabControl ItemsSource="{Binding Workspace.Tabs}" SelectedItem="{Binding Workspace.SelectedTab}"
+
+                    <!-- Non-blocking workspace notice (e.g. a corrupt local file was set aside). -->
+                    <ui:InfoBar Grid.Row="0" Margin="8,8,8,0" Title="Workspace" Severity="Warning" IsClosable="True"
+                                Message="{Binding Workspace.Notice}" IsOpen="{Binding Workspace.HasNotice, Mode=TwoWay, FallbackValue=False}" />
+
+                    <!-- Tab strip only: content lives in the keep-alive TabHost below. -->
+                    <TabControl Grid.Row="1" ItemsSource="{Binding Workspace.Tabs}" SelectedItem="{Binding Workspace.SelectedTab}"
+                                ContentTemplate="{StaticResource NoContent}"
                                 Visibility="{Binding Workspace.SelectedTab, Converter={StaticResource NullToVis}, FallbackValue=Collapsed}">
                         <TabControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:TabViewModel}">
@@ -145,7 +159,36 @@
                             </DataTemplate>
                         </TabControl.ItemTemplate>
                     </TabControl>
-                    <views:PresenceBanner Item="{Binding Workspace.SelectedTab.Item}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" />
+
+                    <!-- Remote change to the item behind a dirty tab. -->
+                    <ui:InfoBar Grid.Row="2" Margin="8,0,8,4" IsClosable="False" Severity="Warning" DataContext="{Binding Workspace.SelectedTab}"
+                                Title="{Binding RemoteMessage}"
+                                IsOpen="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed|Deleted, Mode=OneWay, FallbackValue=False}">
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <ui:Button Content="Reload (discard mine)" Command="{Binding TakeRemoteCommand}" Margin="0,0,6,0"
+                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
+                            <ui:Button Content="Keep mine (overwrite on save)" Command="{Binding KeepMineCommand}" Margin="0,0,6,0"
+                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
+                            <ui:Button Content="Compare" Command="{Binding CompareCommand}"
+                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
+                            <ui:Button Content="Save as new" Appearance="Primary" Command="{Binding SaveAsNewCommand}" Margin="0,0,6,0"
+                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Deleted}" />
+                            <ui:Button Content="Close" Command="{Binding DiscardCommand}"
+                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Deleted}" />
+                        </StackPanel>
+                    </ui:InfoBar>
+
+                    <views:TabHost Grid.Row="3" ItemsSource="{Binding Workspace.Tabs}" SelectedItem="{Binding Workspace.SelectedTab}" />
+
+                    <views:PresenceBanner Grid.Row="3" Item="{Binding Workspace.SelectedTab.Item}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" />
+
+                    <!-- Opening a workspace: files load off the UI thread. -->
+                    <StackPanel Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Visibility="{Binding LoadingText, Converter={StaticResource NullToVis}}">
+                        <ui:ProgressRing IsIndeterminate="True" />
+                        <TextBlock Text="{Binding LoadingText}" Margin="0,12,0,0" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>

@@ -14,10 +14,15 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     public EnvironmentsTabViewModel(WorkspaceViewModel owner) : base(owner)
     {
         Title = "Environments";
-        Load(Owner.ActiveEnvironment?.Id);
-        Environments.Changed += Recompute;
-        MarkClean();
+        LoadFields(Owner.ActiveEnvironment?.Id ?? Guid.Empty);
+        Environments.Changed += MarkDirty;
     }
+
+    protected override bool IsModelProperty(string? name) => false;
+
+    protected override object ParseDraft(string json) => throw new NotSupportedException();
+
+    protected override void Fill(object source) => Load(source as Guid?);
 
     public TrackedCollection<EnvironmentViewModel> Environments { get; } = [];
     [ObservableProperty] public partial EnvironmentViewModel? Selected { get; set; }
@@ -28,12 +33,18 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Selected = Environments.FirstOrDefault(e => e.Model.Id == selectId) ?? Environments.FirstOrDefault();
     }
 
-    /// <summary>Current values changed outside the editor (script run, import): show them unless the user has pending edits.</summary>
+    /// <summary>Environments or current values changed outside the editor (script run, import, sync): show them unless the user has pending edits.</summary>
+    // NOTE: a dirty environments tab keeps its edits without a conflict bar; saving overwrites the shared files (last writer wins).
     public void ReloadIfClean()
     {
         if (IsDirty) return;
-        Load(Selected?.Model.Id);
-        MarkClean();
+        LoadFields(Selected?.Model.Id ?? Guid.Empty);
+        IsDirty = false;
+    }
+
+    protected override void OnOtherChange(WorkspaceChanged m)
+    {
+        if (m.Workspace == Owner && m.Item is EnvironmentModel or null) ReloadIfClean();
     }
 
     protected override object SnapshotModel() =>
@@ -59,6 +70,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         }
         Owner.SaveState();
         Owner.RefreshEnvironments();
+        Owner.Changed("Update environments");
     }
 
     void ClearState(Guid envId)

@@ -29,7 +29,8 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     /// <summary>Reopens the most recent workspace that still exists.</summary>
     public void OpenLastWorkspace()
     {
-        var last = settings.RecentWorkspaces.FirstOrDefault(r => File.Exists(Path.Combine(r, WorkspaceStore.WorkspaceFile)));
+        var last = Environment.GetCommandLineArgs().Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal))
+            .Concat(settings.RecentWorkspaces).FirstOrDefault(r => File.Exists(Path.Combine(r, WorkspaceStore.WorkspaceFile)));
         if (last is not null) _ = LoadAsync(last);
     }
 
@@ -69,25 +70,32 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
         await LoadAsync(dlg.FolderName);
     }
 
+    /// <summary>"Opening workspace…" overlay while files are read off the UI thread.</summary>
+    [ObservableProperty] public partial string? LoadingText { get; private set; }
+
+    /// <summary>Opens a workspace: files are read on the pool, the view-models built here. Unsaved tabs of the previous one stay as session drafts.</summary>
     async Task LoadAsync(string root)
     {
-        if (Workspace?.Tabs.Any(t => t.IsDirty) == true
-            && !await Dialogs.ConfirmAsync("Unsaved changes", "Switching workspaces discards unsaved changes in open tabs.", "Discard"))
-        {
-            SyncRecentSelection();
-            return;
-        }
+        LoadingText = $"Opening {Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar))}…";
         try
         {
-            var next = new WorkspaceViewModel(new WorkspaceStore(root).Load());
+            var loaded = await Task.Run(() => WorkspaceViewModel.Load(root));
+            var t = Perf.Now;
+            var next = new WorkspaceViewModel(loaded);
+            Perf.Log("workspace view-models built", t);
             Workspace?.Close();
             Workspace = next;
             _ = Workspace.AttachGitAsync(session);
             settings.AddRecent(Workspace.Workspace.Root);
+            _ = Perf.OnWorkspaceInteractiveAsync(this);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             await Dialogs.ErrorAsync($"Could not open workspace: {ex.Message}");
+        }
+        finally
+        {
+            LoadingText = null;
         }
         RecentWorkspaces.Clear();
         foreach (var r in settings.RecentWorkspaces) RecentWorkspaces.Add(r);
@@ -105,10 +113,15 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     [RelayCommand] void OpenEnvironments() => Workspace?.OpenEnvironments();
     [RelayCommand] void Save() => Workspace?.SelectedTab?.Save();
 
+    /// <summary>Ctrl+Enter.</summary>
     [RelayCommand]
-    void Send()
+    void Send() => (Workspace?.SelectedTab as RequestTabViewModel)?.ExecutePrimary();
+
+    /// <summary>Window closing: persist everything synchronously.</summary>
+    public void Shutdown()
     {
-        if (Workspace?.SelectedTab is RequestTabViewModel tab) tab.SendCommand.Execute(null);
+        Workspace?.Close();
+        settings.Save();
     }
 
     [RelayCommand]
@@ -123,10 +136,19 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
 
     // ---- Theme ----
 
-    public void ApplyStartupTheme(Window window)
+    public string ThemeLabel => $"Theme: {settings.Theme} (click for {NextTheme(settings.Theme)})";
+
+    static string NextTheme(string theme) => theme switch { "System" => "Light", "Light" => "Dark", _ => "System" };
+
+    public void ApplyStartupTheme(Window window) => ApplyTheme(window, settings.Theme);
+
+    static void ApplyTheme(Window window, string theme)
     {
-        if (Enum.TryParse<ApplicationTheme>(settings.Theme, out var theme) && theme is ApplicationTheme.Light or ApplicationTheme.Dark)
-            ApplicationThemeManager.Apply(theme, WindowBackdropType.Mica);
+        if (Enum.TryParse<ApplicationTheme>(theme, out var t) && t is ApplicationTheme.Light or ApplicationTheme.Dark)
+        {
+            SystemThemeWatcher.UnWatch(window);
+            ApplicationThemeManager.Apply(t, WindowBackdropType.Mica);
+        }
         else
         {
             ApplicationThemeManager.ApplySystemTheme();
@@ -134,13 +156,13 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
         }
     }
 
+    /// <summary>Cycles System → Light → Dark → System.</summary>
     [RelayCommand]
     void ToggleTheme()
     {
-        var next = ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark ? ApplicationTheme.Light : ApplicationTheme.Dark;
-        if (Application.Current.MainWindow is { } w) SystemThemeWatcher.UnWatch(w);
-        ApplicationThemeManager.Apply(next, WindowBackdropType.Mica);
-        settings.Theme = next.ToString();
+        settings.Theme = NextTheme(settings.Theme);
+        if (Application.Current.MainWindow is { } w) ApplyTheme(w, settings.Theme);
         settings.Save();
+        OnPropertyChanged(nameof(ThemeLabel));
     }
 }
