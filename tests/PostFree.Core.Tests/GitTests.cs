@@ -11,7 +11,12 @@ public sealed class GitTests : IDisposable
     readonly string _dir = Path.Combine(Path.GetTempPath(), "pf-git-" + Guid.NewGuid().ToString("N"));
     string Remote => Path.Combine(_dir, "remote.git");
 
-    public GitTests() => LibGit2Sharp.Repository.Init(Remote, isBare: true);
+    public GitTests()
+    {
+        LibGit2Sharp.Repository.Init(Remote, isBare: true);
+        using var bare = new LibGit2Sharp.Repository(Remote);
+        bare.Refs.UpdateTarget("HEAD", "refs/heads/main"); // same as server-created repos
+    }
 
     public void Dispose()
     {
@@ -34,6 +39,7 @@ public sealed class GitTests : IDisposable
         git.SetRemote(Remote);
         var result = git.Sync(Alice);
         Assert.True(result.Pushed);
+        using (var bare = new LibGit2Sharp.Repository(Remote)) Assert.NotNull(bare.Branches["main"]); // server repos expect main
         return (git, root);
     }
 

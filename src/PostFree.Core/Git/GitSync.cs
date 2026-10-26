@@ -34,6 +34,7 @@ public sealed class GitSync(string root)
         if (IsRepo(git.Root)) return git;
         Repository.Init(git.Root);
         using var repo = new Repository(git.Root);
+        repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // server repos use main
         Commands.Stage(repo, "*");
         var sig = Sig(author);
         repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
