@@ -11,6 +11,7 @@ public sealed partial class MainViewModel
 {
     partial void OnWorkspaceChanged(WorkspaceViewModel? oldValue, WorkspaceViewModel? newValue)
     {
+        SwitchRealtime(oldValue, newValue);
         if (oldValue is not null)
         {
             MonitorsWindow.CloseFor(oldValue);

@@ -179,10 +179,10 @@ public sealed partial class WorkspaceViewModel
     /// (closing those whose item is gone). <paramref name="force"/> re-binds that item's tab even if it has unsaved edits.
     /// </summary>
     // NOTE: tabs with unsaved edits stay bound to their pre-pull item; saving them overwrites the pulled version (last writer wins).
-    public void ReloadFromDisk(Guid? force = null)
+    public void ReloadFromDisk(Guid? force = null, Workspace? loaded = null)
     {
         Workspace fresh;
-        try { fresh = Store.Load(); }
+        try { fresh = loaded ?? Store.Load(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             SyncStatus = $"Reload failed: {ex.Message}";

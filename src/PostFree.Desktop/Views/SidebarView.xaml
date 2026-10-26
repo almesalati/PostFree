@@ -5,6 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
              xmlns:model="clr-namespace:PostFree.Core.Model;assembly=PostFree.Core"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:MainViewModel}">
@@ -106,6 +107,7 @@
                                 <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
                             </TextBox.InputBindings>
                         </TextBox>
+                        <views:PresenceAvatars Grid.Column="1" HorizontalAlignment="Right" ItemId="{Binding Item.Id}" />
                     </Grid>
                 </HierarchicalDataTemplate>
             </TreeView.ItemTemplate>
