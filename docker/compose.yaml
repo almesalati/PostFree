@@ -1,0 +1,41 @@
+# docker compose -f docker/compose.yaml up -d --build
+# Put a TLS-terminating reverse proxy in front for anything beyond localhost; it must send X-Forwarded-* headers.
+name: postfree
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: postfree
+      POSTGRES_USER: postfree
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postfree}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postfree -d postfree"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: postfree-server
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Database=postfree;Username=postfree;Password=${POSTGRES_PASSWORD:-postfree}
+    ports:
+      - "8080:8080"
+    volumes:
+      - repos:/data/repos
+      - keys:/data/keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  repos:
+  keys:

@@ -1,0 +1,8 @@
+# Allow-list: the server image only needs the build props and the Core + Server sources.
+*
+!Directory.Build.props
+!Directory.Packages.props
+!src/PostFree.Core/
+!src/PostFree.Server/
+**/bin
+**/obj

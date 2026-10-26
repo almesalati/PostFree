@@ -1,6 +1,55 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
+using PostFree.Server.Common;
+using PostFree.Server.Data;
+using PostFree.Server.Features.Git;
+
 var builder = WebApplication.CreateBuilder(args);
+var config = builder.Configuration;
+
+builder.Services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+// Lambda reads the connection string lazily so test hosts can override it.
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectionString("Postgres")));
+
+builder.Services.AddIdentityApiEndpoints<User>().AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, GitBasicHandler>(GitBasicHandler.SchemeName, null);
+builder.Services.AddAuthorization();
+
+// Bearer tokens are DataProtection-encrypted: the key ring must survive container restarts.
+builder.Services.AddDataProtection()
+    .SetApplicationName("PostFree")
+    .PersistKeysToFileSystem(new DirectoryInfo(config[$"{StorageOptions.Section}:KeysPath"] ?? throw new InvalidOperationException("Storage:KeysPath is required.")));
+
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    // NOTE: trusts any proxy (container network address isn't known up front). Pin KnownProxies if the port is exposed directly.
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
+builder.Services.AddOpenApi();
+
 var app = builder.Build();
-app.MapGet("/health", () => Results.Ok());
+
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+if (app.Environment.IsDevelopment()) app.MapOpenApi();
+app.MapHealthChecks("/health");
+app.MapGroup("/auth").WithTags("Auth").MapIdentityApi<User>();
+app.MapEndpoints();
+
 app.Run();
 
 public partial class Program;
