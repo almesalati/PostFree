@@ -75,6 +75,17 @@ public sealed class GitTests : IDisposable
     }
 
     [Fact]
+    public void Cloning_an_empty_remote_then_creating_a_workspace_publishes_main()
+    {
+        var git = GitSync.Clone(Remote, Path.Combine(_dir, "empty"));
+        WorkspaceStore.Create(git.Root, "Fresh");
+        Assert.NotNull(git.CommitAll("Create workspace", Alice));
+        Assert.True(git.Sync(Alice).Pushed);
+        using var bare = new LibGit2Sharp.Repository(Remote);
+        Assert.NotNull(bare.Branches["main"]);
+    }
+
+    [Fact]
     public void Two_clones_editing_different_files_both_see_each_others_changes()
     {
         var (a, rootA) = Publish();

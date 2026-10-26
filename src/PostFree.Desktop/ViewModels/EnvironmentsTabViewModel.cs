@@ -53,6 +53,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Environments.Add(vm);
         Selected = vm;
         Owner.RefreshEnvironments();
+        Owner.Changed("Add environment");
     }
 
     [RelayCommand]
@@ -64,6 +65,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Environments.Remove(env);
         Selected = Environments.FirstOrDefault();
         Owner.RefreshEnvironments();
+        Owner.Changed($"Delete environment {env.Name}");
     }
 }
 

@@ -46,6 +46,8 @@ public sealed class GitSync(string root)
         var options = new CloneOptions();
         options.FetchOptions.CredentialsProvider = Provider(credentials);
         Repository.Clone(url, path, options);
+        using (var repo = new Repository(path))
+            if (repo.Head.Tip is null) repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // empty remote: first commit goes to main
         return new GitSync(path);
     }
 

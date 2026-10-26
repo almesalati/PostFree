@@ -59,6 +59,7 @@ public abstract partial class TabViewModel(WorkspaceViewModel owner) : Observabl
     {
         SaveCore();
         MarkClean();
+        Owner.Changed($"Update {Title}");
     }
 
     [RelayCommand]

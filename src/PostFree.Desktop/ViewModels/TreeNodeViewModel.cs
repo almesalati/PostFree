@@ -45,6 +45,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void NewRequest(RequestKind kind) => owner.NewRequest(TargetFolder, kind);
     [RelayCommand] void Duplicate() => owner.Duplicate(Item);
     [RelayCommand] async Task Delete() => await owner.DeleteAsync(Item);
+    [RelayCommand] void History() => owner.ShowHistory(Item);
 
     [RelayCommand]
     void BeginRename()

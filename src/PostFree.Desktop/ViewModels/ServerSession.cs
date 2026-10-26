@@ -1,0 +1,152 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using PostFree.Core.Git;
+using PostFree.Core.Server;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>
+/// Optional server account. The refresh token (and last known profile, so the UI can show who is signed in while
+/// offline) is persisted DPAPI-encrypted for the current Windows user. Nothing here ever blocks startup.
+/// </summary>
+public sealed partial class ServerSession(AppSettings settings) : ObservableObject
+{
+    static readonly string SessionPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "session.bin");
+
+    sealed record Saved(string ServerUrl, string RefreshToken, MeResponse Me);
+
+    public PostFreeClient? Client { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSignedIn), nameof(IsSignedOut), nameof(UserLabel))]
+    public partial MeResponse? Me { get; private set; }
+
+    [ObservableProperty] public partial bool IsOnline { get; private set; }
+    /// <summary>Non-blocking connection status, e.g. "Server unreachable".</summary>
+    [ObservableProperty] public partial string Status { get; private set; } = "";
+
+    public bool IsSignedIn => Me is not null;
+    public bool IsSignedOut => Me is null;
+    public string UserLabel => Me is null ? "" : Me.DisplayName is { Length: > 0 } name ? name : Me.Email;
+    public string ServerUrl => settings.ServerUrl;
+
+    /// <summary>Commit author: the signed-in user, else the local name/email from settings.</summary>
+    public GitAuthor Author => Me is { } me ? new(UserLabel, me.Email) : new(settings.GitName, settings.GitEmail);
+
+    /// <summary>Resumes the persisted session, if any. Offline or failing server: keep the session, report status.</summary>
+    public async Task StartAsync()
+    {
+        if (Read() is not { } saved) return;
+        Client = NewClient(saved.ServerUrl);
+        Client.Resume(saved.RefreshToken);
+        Me = saved.Me;
+        await EnsureOnlineAsync();
+    }
+
+    /// <summary>Re-checks the server; true when reachable and the session is valid.</summary>
+    public async Task<bool> EnsureOnlineAsync()
+    {
+        if (Client is null) return false;
+        try
+        {
+            Me = await Client.MeAsync();
+            SetOnline();
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Fail(ex);
+            return false;
+        }
+    }
+
+    public async Task SignInAsync(string serverUrl, string email, string password, bool register, string? displayName)
+    {
+        var client = NewClient(serverUrl);
+        if (register) await client.RegisterAsync(email, password);
+        await client.LoginAsync(email, password);
+        var me = register && !string.IsNullOrWhiteSpace(displayName)
+            ? await client.UpdateMeAsync(displayName.Trim())
+            : await client.MeAsync();
+        (Client, Me) = (client, me);
+        settings.ServerUrl = serverUrl;
+        settings.Save();
+        SetOnline();
+    }
+
+    public void SignOut()
+    {
+        Client?.Logout();
+        (Client, Me, IsOnline, Status) = (null, null, false, "");
+        try { File.Delete(SessionPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort */ }
+    }
+
+    /// <summary>Git credentials with a fresh access token; null when signed out. Throws when the server is unreachable.</summary>
+    public async Task<GitCredentials?> GitCredentialsAsync()
+    {
+        if (Client is not { } client) return null;
+        try
+        {
+            var token = await client.GetAccessTokenAsync();
+            SetOnline();
+            return () => ("postfree", token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Fail(ex);
+            throw;
+        }
+    }
+
+    void SetOnline()
+    {
+        (IsOnline, Status) = (true, "");
+        Persist(); // refresh tokens rotate; keep the newest
+    }
+
+    void Fail(Exception ex)
+    {
+        IsOnline = false;
+        if (ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+        {
+            SignOut();
+            Status = "Session expired: sign in again";
+        }
+        else Status = ex is HttpRequestException { StatusCode: not null } ? ex.Message : "Server unreachable: working offline";
+    }
+
+    static PostFreeClient NewClient(string url) =>
+        new(new HttpClient { BaseAddress = new Uri(url.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(20) });
+
+    void Persist()
+    {
+        if (Client?.RefreshToken is not { } token || Me is null) return;
+        try
+        {
+            var json = JsonSerializer.SerializeToUtf8Bytes(new Saved(settings.ServerUrl, token, Me));
+            Directory.CreateDirectory(Path.GetDirectoryName(SessionPath)!);
+            File.WriteAllBytes(SessionPath, ProtectedData.Protect(json, null, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { /* stays signed in for this run */ }
+    }
+
+    static Saved? Read()
+    {
+        try
+        {
+            return File.Exists(SessionPath)
+                ? JsonSerializer.Deserialize<Saved>(ProtectedData.Unprotect(File.ReadAllBytes(SessionPath), null, DataProtectionScope.CurrentUser))
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
+        {
+            return null; // unreadable (other user/machine): just start signed out
+        }
+    }
+}

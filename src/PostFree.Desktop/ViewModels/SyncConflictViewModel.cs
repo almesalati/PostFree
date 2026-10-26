@@ -1,0 +1,107 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Net.Http;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LibGit2SharpException = LibGit2Sharp.LibGit2SharpException;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>Mid-merge conflict resolution: pick a side per file, then complete (commit + push) or abort the merge.</summary>
+public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, ServerSession session, IReadOnlyList<string> conflicts) : ObservableObject
+{
+    const string Missing = "(deleted on this side)";
+
+    public ObservableCollection<string> Files { get; } = [.. conflicts];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(KeepMineCommand), nameof(TakeTheirsCommand))]
+    public partial string? SelectedFile { get; set; }
+
+    [ObservableProperty] public partial string Mine { get; set; } = "";
+    [ObservableProperty] public partial string Theirs { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(KeepMineCommand), nameof(TakeTheirsCommand), nameof(CompleteMergeCommand), nameof(AbortCommand))]
+    public partial bool IsBusy { get; set; }
+
+    [ObservableProperty] public partial string Error { get; set; } = "";
+
+    /// <summary>Outcome for the workspace status line.</summary>
+    public string Status { get; private set; } = "";
+
+    public event Action? CloseRequested;
+
+    async partial void OnSelectedFileChanged(string? value)
+    {
+        if (value is null) { (Mine, Theirs) = ("", ""); return; }
+        await RunAsync(async () =>
+        {
+            var (mine, theirs) = await owner.RunGitAsync(g => (g.FileAt("HEAD", value), g.FileAt("MERGE_HEAD", value)));
+            if (SelectedFile == value) (Mine, Theirs) = (mine ?? Missing, theirs ?? Missing);
+        });
+    }
+
+    bool CanResolve() => SelectedFile is not null && !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanResolve))]
+    Task KeepMine() => ResolveAsync(keepMine: true);
+
+    [RelayCommand(CanExecute = nameof(CanResolve))]
+    Task TakeTheirs() => ResolveAsync(keepMine: false);
+
+    async Task ResolveAsync(bool keepMine)
+    {
+        var file = SelectedFile!;
+        await RunAsync(async () =>
+        {
+            await owner.RunGitAsync(g => { g.ResolveConflict(file, keepMine); return true; });
+            Files.Remove(file);
+            SelectedFile = Files.FirstOrDefault();
+            CompleteMergeCommand.NotifyCanExecuteChanged();
+        });
+    }
+
+    bool CanComplete() => Files.Count == 0 && !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanComplete))]
+    Task CompleteMerge() => RunAsync(async () =>
+    {
+        var credentials = await session.GitCredentialsAsync();
+        var author = session.Author;
+        var result = await owner.RunGitAsync(g => g.CompleteMerge(author, credentials));
+        if (result.HasConflicts)
+        {
+            // Someone pushed conflicting changes meanwhile: resolve the new round.
+            foreach (var f in result.Conflicts) Files.Add(f);
+            SelectedFile = Files.FirstOrDefault();
+            Error = "New conflicting changes arrived; resolve them too.";
+            return;
+        }
+        Status = $"Merged and synced {DateTime.Now:t}";
+        CloseRequested?.Invoke();
+    });
+
+    bool CanAbort() => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanAbort))]
+    Task Abort() => RunAsync(async () =>
+    {
+        await owner.RunGitAsync(g => { g.AbortMerge(); return true; });
+        Status = "Merge aborted: local version kept, not synced";
+        CloseRequested?.Invoke();
+    });
+
+    async Task RunAsync(Func<Task> action)
+    {
+        IsBusy = true;
+        Error = "";
+        try { await action(); }
+        catch (Exception ex) when (ex is LibGit2SharpException or HttpRequestException or TaskCanceledException
+                                       or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            Error = ex.Message;
+        }
+        finally { IsBusy = false; }
+    }
+}
