@@ -13,6 +13,7 @@ public partial class MainWindow : FluentWindow
         {
             viewModel.ApplyStartupTheme(this);
             viewModel.OpenLastWorkspace();
+            _ = viewModel.StartServerAsync();
         };
     }
 }

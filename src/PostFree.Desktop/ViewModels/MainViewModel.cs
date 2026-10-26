@@ -13,7 +13,7 @@ using Wpf.Ui.Controls;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>Shell: workspace switching, recents, theme, and window-level shortcuts.</summary>
-public sealed partial class MainViewModel(AppSettings settings) : ObservableObject
+public sealed partial class MainViewModel(AppSettings settings, ServerSession session) : ObservableObject
 {
     bool _switching;
 
@@ -80,6 +80,7 @@ public sealed partial class MainViewModel(AppSettings settings) : ObservableObje
         try
         {
             Workspace = new WorkspaceViewModel(new WorkspaceStore(root).Load());
+            _ = Workspace.AttachGitAsync(session);
             settings.AddRecent(Workspace.Workspace.Root);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)

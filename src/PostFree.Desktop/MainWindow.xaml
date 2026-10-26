@@ -79,9 +79,26 @@
             <StackPanel Orientation="Horizontal">
                 <!-- wave 2: Postman importer, GitSync, mock server and server login/sync plug in behind these. -->
                 <ui:Button Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" IsEnabled="False" ToolTip="Postman import (coming soon)" Margin="0,0,6,0" />
-                <ui:Button Content="Sync" Icon="{ui:SymbolIcon ArrowSync24}" IsEnabled="False" ToolTip="Git sync (coming soon)" Margin="0,0,6,0" />
+                <ui:Button Content="Sync" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding Workspace.SyncCommand}" IsEnabled="{Binding HasWorkspace}"
+                           ToolTip="Commit, pull and push this workspace (needs a server remote)" Margin="0,0,6,0" />
                 <ui:Button Content="Mocks" Icon="{ui:SymbolIcon Server24}" IsEnabled="False" ToolTip="Mock server (coming soon)" Margin="0,0,6,0" />
-                <ui:Button Content="Sign in" Icon="{ui:SymbolIcon CloudSync24}" IsEnabled="False" ToolTip="Server login and sync (coming soon)" />
+                <ui:Button Content="Sign in" Icon="{ui:SymbolIcon CloudSync24}" Command="{Binding SignInCommand}" ToolTip="Sign in to a PostFree server"
+                           Visibility="{Binding Session.IsSignedOut, Converter={StaticResource BoolToVis}}" />
+                <!-- Account menu (signed in), sync spinner and non-blocking status. -->
+                <Menu Visibility="{Binding Session.IsSignedIn, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
+                    <MenuItem Header="{Binding Session.UserLabel}" Icon="{ui:SymbolIcon Person24}" ToolTip="{Binding Session.ServerUrl}">
+                        <MenuItem Header="Server workspaces…" Icon="{ui:SymbolIcon CloudSync24}" Command="{Binding OpenServerWorkspacesCommand}" />
+                        <MenuItem Header="Workspace history…" Icon="{ui:SymbolIcon History24}" Command="{Binding ShowWorkspaceHistoryCommand}" />
+                        <Separator />
+                        <MenuItem Header="Sign out" Icon="{ui:SymbolIcon SignOut24}" Command="{Binding SignOutCommand}" />
+                    </MenuItem>
+                </Menu>
+                <ui:ProgressRing IsIndeterminate="True" Width="16" Height="16" Margin="8,0,0,0"
+                                 Visibility="{Binding Workspace.IsSyncing, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                <TextBlock Text="{Binding Workspace.SyncStatus}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="360" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Workspace.SyncStatus}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{Binding Session.Status}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="280" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Session.Status}" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding HasWorkspace}">
                 <ComboBox Width="220" Margin="0,0,6,0"

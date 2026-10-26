@@ -13,6 +13,7 @@ public partial class App : Application
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddSingleton(_ => AppSettings.Load());
+        builder.Services.AddSingleton<ServerSession>();
         builder.Services.AddSingleton<MainViewModel>();
         builder.Services.AddSingleton<MainWindow>();
         return builder.Build();

@@ -22,6 +22,8 @@
             <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Delete" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Command="{Binding HistoryCommand}" />
         </ContextMenu>
     </UserControl.Resources>
 
@@ -68,6 +70,7 @@
             <TreeView.ContextMenu>
                 <ContextMenu>
                     <MenuItem Header="New collection" Command="{Binding NewCollectionCommand}" />
+                    <MenuItem Header="Workspace history…" Command="{Binding ShowWorkspaceHistoryCommand}" />
                 </ContextMenu>
             </TreeView.ContextMenu>
             <TreeView.ItemContainerStyle>

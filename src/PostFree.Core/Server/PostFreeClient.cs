@@ -23,6 +23,12 @@ public sealed class PostFreeClient(HttpClient http)
 
     public bool IsLoggedIn => _refreshToken is not null;
 
+    /// <summary>Current refresh token, for callers that persist the session across launches.</summary>
+    public string? RefreshToken => _refreshToken;
+
+    /// <summary>Resumes a persisted session; the next authenticated call refreshes the access token.</summary>
+    public void Resume(string refreshToken) => (_refreshToken, AccessToken, _expiresAt) = (refreshToken, "", DateTimeOffset.UtcNow);
+
     public Uri GitUrl(Guid workspaceId) => new(http.BaseAddress!, $"git/{workspaceId}.git");
 
     /// <summary>Returns an access token valid for at least another minute, refreshing if needed.</summary>

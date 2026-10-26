@@ -101,9 +101,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         node.BeginRenameCommand.Execute(null);
     }
 
-    public void NewCollection() => Try(() => RevealAndRename(Store.CreateCollection(Workspace, "New Collection")));
+    public void NewCollection() => Try(() => RevealAndRename(Store.CreateCollection(Workspace, "New Collection")), "Add collection");
 
-    public void NewFolder(Folder parent) => Try(() => RevealAndRename(Store.CreateFolder(parent, "New Folder")));
+    public void NewFolder(Folder parent) => Try(() => RevealAndRename(Store.CreateFolder(parent, "New Folder")), $"Add folder to {parent.Name}");
 
     public void NewRequest(Folder parent, RequestKind kind) => Try(() =>
     {
@@ -116,14 +116,14 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }, kind);
         RevealAndRename(req);
         Open(req);
-    });
+    }, $"Add request to {parent.Name}");
 
     public void Rename(TreeNodeViewModel node, string name) => Try(() =>
     {
         Store.Rename(node.Item, name);
         node.Refresh();
         foreach (var tab in Tabs.Where(t => t.Item == node.Item)) tab.Retitle(name);
-    });
+    }, $"Rename {name}");
 
     public void Duplicate(TreeItem item) => Try(() =>
     {
@@ -135,7 +135,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             _ => throw new InvalidOperationException(),
         };
         RebuildTree(copy);
-    });
+    }, $"Duplicate {item.Name}");
 
     Folder CopyFolder(Folder source, Folder target)
     {
@@ -173,7 +173,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             foreach (var tab in Tabs.Where(t => t.Item is TreeItem i && doomed.Contains(i)).ToList()) Tabs.Remove(tab);
             Store.Delete(Workspace, item);
             RebuildTree();
-        });
+        }, $"Delete {item.Name}");
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             }
         }
         RebuildTree(dragged);
-    });
+    }, $"Move {dragged.Name}");
 
     static void PlaceBefore<T>(List<T> list, T item, T target)
     {
@@ -218,7 +218,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public void Open(TreeItem item)
     {
-        var tab = Tabs.FirstOrDefault(t => t.Item == item);
+        var tab = Tabs.FirstOrDefault(t => t.Item is TreeItem i && i.Id == item.Id); // by Id: tabs survive reloads after a pull
         if (tab is null)
         {
             tab = item switch
@@ -250,10 +250,14 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Tabs.Remove(tab);
     }
 
-    /// <summary>Store operations hit the file system; surface failures instead of crashing.</summary>
-    static void Try(Action action)
+    /// <summary>Store operations hit the file system; surface failures instead of crashing. Success queues an auto-commit.</summary>
+    void Try(Action action, string commitMessage)
     {
-        try { action(); }
+        try
+        {
+            action();
+            Changed(commitMessage);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _ = Dialogs.ErrorAsync(ex.Message);

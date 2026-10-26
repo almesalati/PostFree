@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PostFree.Desktop;
 
@@ -14,6 +15,15 @@ public sealed class AppSettings
     public List<string> RecentWorkspaces { get; set; } = [];
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
+
+    // Collaboration
+    public string ServerUrl { get; set; } = "http://localhost:8080";
+    /// <summary>Commit author when signed out.</summary>
+    public string GitName { get; set; } = Environment.UserName;
+    public string GitEmail { get; set; } = $"{Environment.UserName}@localhost";
+    /// <summary>Local workspace root → server workspace id, for workspaces opened from or published to the server.</summary>
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] // keeps the case-insensitive comparer
+    public Dictionary<string, Guid> ServerWorkspaces { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static AppSettings Load()
     {
