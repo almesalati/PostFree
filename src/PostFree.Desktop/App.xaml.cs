@@ -22,6 +22,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Themes.ThemeResources.Initialize();
         await _host.StartAsync();
         var window = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = window;

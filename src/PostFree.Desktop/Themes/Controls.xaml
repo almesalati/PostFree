@@ -1,0 +1,136 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!--
+        Shared styles. Colors come from WPF-UI theme brushes (DynamicResource) or Colors.{Light|Dark}.xaml,
+        so light, dark and high contrast all follow the active theme. No effects or custom animations here:
+        these styles are used in virtualized rows.
+    -->
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Tokens.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- ===== Typography (WPF-UI text ramp) ===== -->
+    <Style x:Key="TitleText" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}" />
+    <Style x:Key="SubtitleText" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}" />
+    <Style x:Key="BodyText" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}" />
+    <Style x:Key="BodyStrongText" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}" />
+    <Style x:Key="CaptionText" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}" />
+    <!-- Section label above a field or list. -->
+    <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Margin" Value="{StaticResource Gap4B}" />
+    </Style>
+    <!-- Secondary explanatory text. -->
+    <Style x:Key="HintText" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="ErrorText" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="MonoText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    </Style>
+
+    <!-- ===== Icons ===== -->
+    <!-- Default size for inline icons; set Filled="True" for active / selected states. -->
+    <Style x:Key="InlineIcon" TargetType="ui:SymbolIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- ===== Buttons ===== -->
+    <!-- Main call to action of a view or dialog (one per surface). -->
+    <Style x:Key="PrimaryButton" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
+        <Setter Property="Appearance" Value="Primary" />
+        <Setter Property="MinWidth" Value="88" />
+    </Style>
+    <!-- Secondary dialog action (Cancel, Close). -->
+    <Style x:Key="SecondaryButton" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
+        <Setter Property="MinWidth" Value="88" />
+    </Style>
+    <!-- Chrome / toolbar action with a label. -->
+    <Style x:Key="SubtleButton" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
+        <Setter Property="Appearance" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <!-- Icon-only action: square, transparent, named for screen readers from its tooltip. -->
+    <Style x:Key="IconButton" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
+        <Setter Property="Appearance" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="{StaticResource ControlHeight}" />
+        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+    </Style>
+    <!-- Small icon action inside list / grid rows. -->
+    <Style x:Key="RowIconButton" TargetType="ui:Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+    </Style>
+
+    <!-- Thin vertical divider between toolbar groups. -->
+    <Style x:Key="ToolbarSeparator" TargetType="Border">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Margin" Value="6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- ===== Surfaces ===== -->
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Padding" Value="{StaticResource Space16}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Bottom button bar of dialogs and tool windows: buttons right-aligned, primary first. -->
+    <Style x:Key="DialogFooter" TargetType="Border">
+        <Setter Property="Padding" Value="{StaticResource FooterPadding}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+    </Style>
+
+    <!-- ===== Method badge =====
+         <ContentControl Style="{StaticResource MethodBadge}" Content="{Binding Badge}" />
+         Content: GET, POST, PUT, PATCH, DELETE/DEL, HEAD, OPTIONS, WS, GQL, gRPC (anything else is gray). -->
+    <Style x:Key="MethodBadge" TargetType="ContentControl">
+        <Setter Property="Foreground" Value="{DynamicResource MethodOtherBrush}" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="MinWidth" Value="38" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid MinWidth="{TemplateBinding MinWidth}">
+                        <!-- Tinted pill: the method color at low opacity, so one brush serves text and fill. -->
+                        <Border Background="{TemplateBinding Foreground}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
+                        <TextBlock Text="{TemplateBinding Content}" Margin="5,1" HorizontalAlignment="Center"
+                                   Foreground="{TemplateBinding Foreground}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Content" Value="GET"><Setter Property="Foreground" Value="{DynamicResource MethodGetBrush}" /></Trigger>
+            <Trigger Property="Content" Value="POST"><Setter Property="Foreground" Value="{DynamicResource MethodPostBrush}" /></Trigger>
+            <Trigger Property="Content" Value="PUT"><Setter Property="Foreground" Value="{DynamicResource MethodPutBrush}" /></Trigger>
+            <Trigger Property="Content" Value="PATCH"><Setter Property="Foreground" Value="{DynamicResource MethodPatchBrush}" /></Trigger>
+            <Trigger Property="Content" Value="DELETE"><Setter Property="Foreground" Value="{DynamicResource MethodDeleteBrush}" /></Trigger>
+            <Trigger Property="Content" Value="DEL"><Setter Property="Foreground" Value="{DynamicResource MethodDeleteBrush}" /></Trigger>
+            <Trigger Property="Content" Value="WS"><Setter Property="Foreground" Value="{DynamicResource MethodWsBrush}" /></Trigger>
+            <Trigger Property="Content" Value="GQL"><Setter Property="Foreground" Value="{DynamicResource MethodGqlBrush}" /></Trigger>
+            <Trigger Property="Content" Value="gRPC"><Setter Property="Foreground" Value="{DynamicResource MethodGrpcBrush}" /></Trigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>
