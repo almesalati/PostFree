@@ -50,6 +50,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void Duplicate() => owner.Duplicate(Item);
     [RelayCommand] async Task Delete() => await owner.DeleteAsync(Item);
     [RelayCommand] void History() => owner.ShowHistory(Item);
+    [RelayCommand] void Monitor() { if (Item is Folder { Parent: null } c) MonitorsWindow.Open(owner, c); }
 
     [RelayCommand]
     void Run()

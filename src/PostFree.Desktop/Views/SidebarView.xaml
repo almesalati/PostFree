@@ -20,6 +20,7 @@
             <MenuItem Header="New folder" Command="{Binding NewFolderCommand}" />
             <MenuItem Header="Run…" Command="{Binding RunCommand}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
             <MenuItem Header="Export…" Command="{Binding ExportCommand}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
+            <MenuItem Header="Monitor…" Command="{Binding MonitorCommand}" Visibility="{Binding IsCollection, Converter={StaticResource BoolToVis}}" />
             <Separator />
             <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />
