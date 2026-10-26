@@ -1,0 +1,251 @@
+using LibGit2Sharp;
+
+namespace PostFree.Core.Git;
+
+public sealed record GitAuthor(string Name, string Email);
+
+public sealed record GitCommitInfo(string Sha, string Message, string Author, DateTimeOffset When);
+
+/// <summary>Conflicts non-empty: the repo is left mid-merge; call ResolveConflict per path then CompleteMerge (or AbortMerge).</summary>
+public sealed record SyncResult(IReadOnlyList<string> Conflicts, bool Pulled, bool Pushed)
+{
+    public bool HasConflicts => Conflicts.Count > 0;
+}
+
+/// <summary>Returns (user, password) for the remote; the PostFree server takes the access token as the password.</summary>
+public delegate (string User, string Password) GitCredentials();
+
+/// <summary>
+/// All git access for a workspace. Each call opens the repo briefly (no long-lived handles/locks).
+/// Paths are workspace-relative; either slash works.
+/// </summary>
+public sealed class GitSync(string root)
+{
+    const string Origin = "origin";
+
+    public string Root { get; } = Path.GetFullPath(root);
+
+    public static bool IsRepo(string root) => Repository.IsValid(root);
+
+    /// <summary>Creates the repo and an initial commit of everything present. No-op if already a repo.</summary>
+    public static GitSync Init(string root, GitAuthor author)
+    {
+        var git = new GitSync(root);
+        if (IsRepo(git.Root)) return git;
+        Repository.Init(git.Root);
+        using var repo = new Repository(git.Root);
+        Commands.Stage(repo, "*");
+        var sig = Sig(author);
+        repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
+        return git;
+    }
+
+    public static GitSync Clone(string url, string path, GitCredentials? credentials = null)
+    {
+        var options = new CloneOptions();
+        options.FetchOptions.CredentialsProvider = Provider(credentials);
+        Repository.Clone(url, path, options);
+        return new GitSync(path);
+    }
+
+    /// <summary>Stages everything and commits; null (no commit) when nothing changed or a merge is in progress.</summary>
+    public string? CommitAll(string message, GitAuthor author)
+    {
+        using var repo = Open();
+        // Never auto-commit over an unfinished merge: staging would bake conflict markers in.
+        if (repo.Info.CurrentOperation != CurrentOperation.None) return null;
+        Commands.Stage(repo, "*");
+        if (repo.Head.Tip is { } tip && repo.Diff.Compare<TreeChanges>(tip.Tree, DiffTargets.Index).Count == 0) return null;
+        var sig = Sig(author);
+        return repo.Commit(message, sig, sig).Sha;
+    }
+
+    /// <summary>Newest first. With a path, only commits touching it (following renames).</summary>
+    public IReadOnlyList<GitCommitInfo> History(string? relativePath = null, int max = 100)
+    {
+        using var repo = Open();
+        if (repo.Head.Tip is null) return [];
+        var filter = new CommitFilter { SortBy = CommitSortStrategies.Topological | CommitSortStrategies.Time };
+        var commits = relativePath is null
+            ? repo.Commits.QueryBy(filter)
+            : repo.Commits.QueryBy(Rel(relativePath), filter).Select(e => e.Commit);
+        return [.. commits.Take(max).Select(c => new GitCommitInfo(c.Sha, c.Message.TrimEnd(), c.Author.Name, c.Author.When))];
+    }
+
+    /// <summary>File content at a commit; null if the file did not exist there.</summary>
+    public string? FileAt(string sha, string relativePath)
+    {
+        using var repo = Open();
+        return BlobAt(repo, sha, relativePath)?.GetContentText();
+    }
+
+    /// <summary>Overwrites the working file with its version at <paramref name="sha"/> (not committed).</summary>
+    public void Restore(string sha, string relativePath)
+    {
+        using var repo = Open();
+        var blob = BlobAt(repo, sha, relativePath)
+            ?? throw new FileNotFoundException($"{relativePath} does not exist at {sha}.");
+        WriteBlob(blob, Full(relativePath));
+    }
+
+    public bool HasRemote
+    {
+        get { using var repo = Open(); return repo.Network.Remotes[Origin] is not null; }
+    }
+
+    /// <summary>Sets origin and makes it the upstream of the current branch.</summary>
+    public void SetRemote(string url)
+    {
+        using var repo = Open();
+        if (repo.Network.Remotes[Origin] is null) repo.Network.Remotes.Add(Origin, url);
+        else repo.Network.Remotes.Update(Origin, r => r.Url = url);
+        SetUpstream(repo);
+    }
+
+    public Task<SyncResult> SyncAsync(GitAuthor author, GitCredentials? credentials = null, CancellationToken ct = default) =>
+        Task.Run(() => Sync(author, credentials), ct);
+
+    /// <summary>Commits pending changes, fetches + merges origin, pushes. Stops (mid-merge) on conflicts.</summary>
+    public SyncResult Sync(GitAuthor author, GitCredentials? credentials = null)
+    {
+        if (!HasRemote) throw new InvalidOperationException("No remote configured.");
+        using (var repo = Open())
+            if (repo.Info.CurrentOperation == CurrentOperation.Merge)
+                return CompleteMerge(author, credentials);
+        CommitAll("Local changes", author);
+
+        var pulled = false;
+        for (var attempt = 0; ; attempt++)
+        {
+            using var repo = Open();
+            var merge = FetchAndMerge(repo, author, credentials);
+            if (merge.Conflicts.Count > 0) return merge with { Pulled = pulled };
+            pulled |= merge.Pulled;
+            var remote = RemoteBranch(repo);
+            if (remote?.Tip == repo.Head.Tip) return new([], pulled, false);
+            // Non-fast-forward means someone pushed between our fetch and push: merge again, retry once.
+            if (TryPush(repo, credentials)) return new([], pulled, true);
+            if (attempt == 1) throw new InvalidOperationException("Push rejected twice (non-fast-forward).");
+        }
+    }
+
+    /// <summary>Paths still in conflict (empty when not merging).</summary>
+    public IReadOnlyList<string> Conflicts()
+    {
+        using var repo = Open();
+        return ConflictPaths(repo);
+    }
+
+    /// <summary>Takes our (keepMine) or their version of a conflicted file, deleting it if that side deleted it.</summary>
+    public void ResolveConflict(string relativePath, bool keepMine)
+    {
+        using var repo = Open();
+        var path = Rel(relativePath);
+        var conflict = repo.Index.Conflicts[path] ?? throw new InvalidOperationException($"{path} is not in conflict.");
+        var side = keepMine ? conflict.Ours : conflict.Theirs;
+        var full = Full(path);
+        if (side is null) { File.Delete(full); repo.Index.Remove(path); }
+        else { WriteBlob(repo.Lookup<Blob>(side.Id), full); repo.Index.Add(path); }
+        repo.Index.Write();
+    }
+
+    /// <summary>Commits the merge and pushes. Returns the remaining conflicts instead if any are unresolved.</summary>
+    public SyncResult CompleteMerge(GitAuthor author, GitCredentials? credentials = null)
+    {
+        using (var repo = Open())
+        {
+            if (ConflictPaths(repo) is { Count: > 0 } left) return new(left, false, false);
+            if (repo.Info.CurrentOperation == CurrentOperation.Merge)
+            {
+                Commands.Stage(repo, "*");
+                var sig = Sig(author);
+                repo.Commit("Merge remote changes", sig, sig, new CommitOptions { AllowEmptyCommit = true });
+            }
+        }
+        return Sync(author, credentials) with { Pulled = true };
+    }
+
+    /// <summary>Drops the in-progress merge and returns to the last local commit.</summary>
+    public void AbortMerge()
+    {
+        using var repo = Open();
+        repo.Reset(ResetMode.Hard, repo.Head.Tip);
+    }
+
+    // ---- internals ----
+
+    Repository Open() => new(Root);
+
+    SyncResult FetchAndMerge(Repository repo, GitAuthor author, GitCredentials? credentials)
+    {
+        var fetch = new FetchOptions { CredentialsProvider = Provider(credentials) };
+        Commands.Fetch(repo, Origin, [], fetch, null);
+        var remote = RemoteBranch(repo);
+        if (remote?.Tip is null) return new([], false, false); // empty remote / branch not published yet
+        var result = repo.Merge(remote.Tip, Sig(author), new MergeOptions
+        {
+            FastForwardStrategy = FastForwardStrategy.Default,
+            FileConflictStrategy = CheckoutFileConflictStrategy.Normal,
+            CommitOnSuccess = true,
+        });
+        return result.Status switch
+        {
+            MergeStatus.Conflicts => new(ConflictPaths(repo), false, false),
+            MergeStatus.UpToDate => new([], false, false),
+            _ => new([], true, false),
+        };
+    }
+
+    static bool TryPush(Repository repo, GitCredentials? credentials)
+    {
+        var rejected = false;
+        var options = new PushOptions
+        {
+            CredentialsProvider = Provider(credentials),
+            OnPushStatusError = _ => rejected = true,
+        };
+        try
+        {
+            repo.Network.Push(repo.Network.Remotes[Origin], $"{repo.Head.CanonicalName}:{repo.Head.CanonicalName}", options);
+        }
+        catch (NonFastForwardException) { return false; }
+        if (rejected) return false;
+        SetUpstream(repo);
+        return true;
+    }
+
+    static void SetUpstream(Repository repo)
+    {
+        if (repo.Head.Tip is null) return; // unborn branch: nothing to track yet
+        repo.Branches.Update(repo.Head, b => b.Remote = Origin, b => b.UpstreamBranch = repo.Head.CanonicalName);
+    }
+
+    static Branch? RemoteBranch(Repository repo) => repo.Branches[$"{Origin}/{repo.Head.FriendlyName}"];
+
+    static IReadOnlyList<string> ConflictPaths(Repository repo) =>
+        [.. repo.Index.Conflicts.Select(c => (c.Ours ?? c.Theirs ?? c.Ancestor).Path.Replace('\\', '/')).Distinct()];
+
+    static Blob? BlobAt(Repository repo, string sha, string relativePath) =>
+        repo.Lookup<Commit>(sha)?[Rel(relativePath)]?.Target as Blob;
+
+    static void WriteBlob(Blob blob, string fullPath)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        using var src = blob.GetContentStream();
+        using var dst = File.Create(fullPath);
+        src.CopyTo(dst);
+    }
+
+    string Full(string relativePath) => Path.Combine(Root, Rel(relativePath));
+
+    static string Rel(string path) => path.Replace('\\', '/').TrimStart('/');
+
+    static Signature Sig(GitAuthor a) => new(a.Name, a.Email, DateTimeOffset.Now);
+
+    static LibGit2Sharp.Handlers.CredentialsHandler? Provider(GitCredentials? credentials) =>
+        credentials is null ? null : (_, _, _) =>
+        {
+            var (user, password) = credentials();
+            return new UsernamePasswordCredentials { Username = user, Password = password };
+        };
+}
