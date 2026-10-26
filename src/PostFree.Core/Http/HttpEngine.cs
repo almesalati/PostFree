@@ -1,6 +1,14 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Web;
 using PostFree.Core.Model;
 
 namespace PostFree.Core.Http;
@@ -19,27 +27,226 @@ public sealed record ResponseData(
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
 public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? handler = null)
 {
-    // NOTE: minimal stub (method/url/headers/raw body). Auth, forms, GraphQL, cookies persistence land in the HTTP-engine work.
-    readonly HttpClient _client = new(handler ?? new SocketsHttpHandler { CookieContainer = cookies, UseCookies = true }) { Timeout = Timeout.InfiniteTimeSpan };
+    public const string DefaultUserAgent = "PostFree/1.0";
+
+    readonly HttpClient _client = new(handler ?? CreateHandler(cookies)) { Timeout = Timeout.InfiniteTimeSpan };
+    readonly bool _customHandler = handler is not null;
+    readonly ConcurrentDictionary<(string TokenUrl, string ClientId, string Scope), (string Token, DateTimeOffset Expires)> _tokens = new();
 
     public CookieContainer Cookies { get; } = cookies;
 
+    static SocketsHttpHandler CreateHandler(CookieContainer cookies) => new()
+    {
+        CookieContainer = cookies,
+        UseCookies = true,
+        AllowAutoRedirect = true,
+        AutomaticDecompression = DecompressionMethods.All,
+    };
+
     public async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
     {
-        using var msg = new HttpRequestMessage(new HttpMethod(request.Method), vars.Resolve(request.Url));
-        if (request.Body.Mode is BodyMode.Raw or BodyMode.Json)
-            msg.Content = new StringContent(vars.Resolve(request.Body.Raw), Encoding.UTF8,
-                request.Body.ContentType ?? (request.Body.Mode == BodyMode.Json ? "application/json" : "text/plain"));
-        foreach (var h in request.Headers.Where(h => h.Enabled))
-            if (!msg.Headers.TryAddWithoutValidation(vars.Resolve(h.Key), vars.Resolve(h.Value)))
-                msg.Content?.Headers.TryAddWithoutValidation(vars.Resolve(h.Key), vars.Resolve(h.Value));
+        var auth = request.EffectiveAuth();
+        var url = WithQueryAuth(vars.Resolve(request.Url), auth, vars);
+        var graphQL = request.Kind == RequestKind.GraphQL || request.Body.Mode == BodyMode.GraphQL;
+        using var msg = new HttpRequestMessage(graphQL ? HttpMethod.Post : new HttpMethod(request.Method), url)
+        {
+            Content = BuildContent(request.Body, graphQL, vars),
+        };
 
-        var sw = Stopwatch.StartNew();
-        using var res = await _client.SendAsync(msg, ct);
-        var body = await res.Content.ReadAsByteArrayAsync(ct);
-        sw.Stop();
-        var headers = res.Headers.Concat(res.Content.Headers)
-            .SelectMany(h => h.Value.Select(v => KeyValuePair.Create(h.Key, v))).ToList();
-        return new ResponseData((int)res.StatusCode, res.ReasonPhrase ?? "", headers, body, sw.Elapsed, res.Content.Headers.ContentType?.ToString());
+        foreach (var h in request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)))
+        {
+            string key = vars.Resolve(h.Key), value = vars.Resolve(h.Value);
+            if (msg.Headers.TryAddWithoutValidation(key, value) || msg.Content is null) continue;
+            msg.Content.Headers.Remove(key); // user's Content-Type etc. wins over the body default
+            msg.Content.Headers.TryAddWithoutValidation(key, value);
+        }
+
+        var token = auth.Type == AuthType.OAuth2
+            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, ct)
+            : null;
+        if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
+            msg.Headers.TryAddWithoutValidation(name, val);
+        if (!msg.Headers.Contains("User-Agent")) msg.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+
+        var client = _client;
+        HttpClient? perRequest = null;
+        if (!_customHandler && auth.Type is AuthType.Digest or AuthType.Ntlm)
+        {
+            // NOTE: Credentials live on the handler, so Digest/NTLM get a throwaway handler per request (no connection reuse).
+            var h = CreateHandler(Cookies);
+            var prefix = new Uri(msg.RequestUri!.GetLeftPart(UriPartial.Authority));
+            h.Credentials = new CredentialCache
+            {
+                { prefix, auth.Type == AuthType.Digest ? "Digest" : "NTLM", new NetworkCredential(
+                    vars.Resolve(auth.Get(AuthKeys.Username)), vars.Resolve(auth.Get(AuthKeys.Password)), vars.Resolve(auth.Get(AuthKeys.Domain))) },
+            };
+            client = perRequest = new HttpClient(h) { Timeout = Timeout.InfiniteTimeSpan };
+        }
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            using var res = await client.SendAsync(msg, ct);
+            var body = await res.Content.ReadAsByteArrayAsync(ct);
+            sw.Stop();
+            var headers = res.Headers.Concat(res.Content.Headers)
+                .SelectMany(h => h.Value.Select(v => KeyValuePair.Create(h.Key, v))).ToList();
+            return new ResponseData((int)res.StatusCode, res.ReasonPhrase ?? "", headers, body, sw.Elapsed, res.Content.Headers.ContentType?.ToString());
+        }
+        finally { perRequest?.Dispose(); }
     }
+
+    static HttpContent? BuildContent(RequestBody body, bool graphQL, VariableContext vars)
+    {
+        if (graphQL)
+        {
+            var variables = vars.Resolve(body.GraphQLVariables);
+            var json = new JsonObject
+            {
+                ["query"] = vars.Resolve(body.Raw),
+                ["variables"] = string.IsNullOrWhiteSpace(variables) ? null : JsonNode.Parse(variables),
+            };
+            return new StringContent(json.ToJsonString(), Encoding.UTF8, "application/json");
+        }
+
+        var form = body.Form.Where(f => f.Enabled && !string.IsNullOrEmpty(f.Key)).ToList();
+        HttpContent? content = body.Mode switch
+        {
+            BodyMode.Raw => new StringContent(vars.Resolve(body.Raw), Encoding.UTF8, "text/plain"),
+            BodyMode.Json => new StringContent(vars.Resolve(body.Raw), Encoding.UTF8, "application/json"),
+            BodyMode.FormUrlEncoded => new FormUrlEncodedContent(form.Select(f => KeyValuePair.Create(vars.Resolve(f.Key), vars.Resolve(f.Value)))),
+            BodyMode.FormData => Multipart(form, vars),
+            BodyMode.Binary => new StreamContent(File.OpenRead(vars.Resolve(body.FilePath))) { Headers = { ContentType = new("application/octet-stream") } },
+            _ => null,
+        };
+        if (content is not null && !string.IsNullOrWhiteSpace(body.ContentType) && body.Mode is BodyMode.Raw or BodyMode.Json or BodyMode.Binary)
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse(vars.Resolve(body.ContentType));
+        return content;
+    }
+
+    static MultipartFormDataContent Multipart(List<KeyValue> form, VariableContext vars)
+    {
+        var mp = new MultipartFormDataContent();
+        foreach (var f in form)
+        {
+            var value = vars.Resolve(f.Value);
+            if (!f.IsFile) { mp.Add(new StringContent(value), vars.Resolve(f.Key)); continue; }
+            var file = new StreamContent(File.OpenRead(value)) { Headers = { ContentType = new("application/octet-stream") } };
+            mp.Add(file, vars.Resolve(f.Key), Path.GetFileName(value));
+        }
+        return mp;
+    }
+
+    /// <summary>Header-style auth (Basic, Bearer, ApiKey-in-header, OAuth2 with a token). Null for none/handler-based auth.</summary>
+    internal static (string Name, string Value)? AuthHeader(AuthConfig auth, VariableContext vars, string? oauthToken)
+    {
+        string V(string key) => vars.Resolve(auth.Get(key));
+        return auth.Type switch
+        {
+            AuthType.Basic => ("Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{V(AuthKeys.Username)}:{V(AuthKeys.Password)}"))),
+            AuthType.Bearer => ("Authorization", "Bearer " + V(AuthKeys.Token)),
+            AuthType.ApiKey when !IsQueryApiKey(auth) && V(AuthKeys.Key) is { Length: > 0 } key => (key, V(AuthKeys.Value)),
+            AuthType.OAuth2 when !string.IsNullOrEmpty(oauthToken) => ("Authorization", "Bearer " + oauthToken),
+            _ => null,
+        };
+    }
+
+    internal static string WithQueryAuth(string url, AuthConfig auth, VariableContext vars)
+    {
+        if (auth.Type != AuthType.ApiKey || !IsQueryApiKey(auth) || vars.Resolve(auth.Get(AuthKeys.Key)) is not { Length: > 0 } key) return url;
+        var pair = Uri.EscapeDataString(key) + "=" + Uri.EscapeDataString(vars.Resolve(auth.Get(AuthKeys.Value)));
+        var hash = url.IndexOf('#');
+        var (head, fragment) = hash < 0 ? (url, "") : (url[..hash], url[hash..]);
+        return head + (head.Contains('?') ? "&" : "?") + pair + fragment;
+    }
+
+    static bool IsQueryApiKey(AuthConfig auth) => string.Equals(auth.Get(AuthKeys.In), "query", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Fetches an OAuth2 access token (client_credentials, password, or authorization_code + PKCE via the system browser).
+    /// Tokens are cached in memory per (tokenUrl, clientId, scope) until they expire.</summary>
+    public async Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, CancellationToken ct = default)
+    {
+        string V(string key) => vars.Resolve(auth.Get(key));
+        var cacheKey = (V(AuthKeys.TokenUrl), V(AuthKeys.ClientId), V(AuthKeys.Scope));
+        if (_tokens.TryGetValue(cacheKey, out var cached) && cached.Expires > DateTimeOffset.UtcNow) return cached.Token;
+
+        var grant = V(AuthKeys.GrantType) is { Length: > 0 } g ? g : "client_credentials";
+        var form = new Dictionary<string, string> { ["grant_type"] = grant, ["client_id"] = cacheKey.Item2 };
+        if (V(AuthKeys.ClientSecret) is { Length: > 0 } secret) form["client_secret"] = secret;
+        if (cacheKey.Item3.Length > 0) form["scope"] = cacheKey.Item3;
+        switch (grant)
+        {
+            case "password":
+                form["username"] = V(AuthKeys.Username);
+                form["password"] = V(AuthKeys.Password);
+                break;
+            case "authorization_code":
+                var (code, verifier, redirect) = await AuthorizeInBrowserAsync(V(AuthKeys.AuthUrl), cacheKey.Item2, cacheKey.Item3, V(AuthKeys.RedirectUri), ct);
+                form["code"] = code;
+                form["code_verifier"] = verifier;
+                form["redirect_uri"] = redirect;
+                break;
+        }
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, cacheKey.Item1) { Content = new FormUrlEncodedContent(form) };
+        req.Headers.Accept.ParseAdd("application/json");
+        using var res = await _client.SendAsync(req, ct);
+        var text = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Token request failed ({(int)res.StatusCode}): {text}", null, res.StatusCode);
+
+        using var doc = JsonDocument.Parse(text);
+        var token = doc.RootElement.TryGetProperty("access_token", out var at) ? at.GetString() : null;
+        if (string.IsNullOrEmpty(token)) throw new HttpRequestException($"Token response has no access_token: {text}");
+        var seconds = doc.RootElement.TryGetProperty("expires_in", out var ei)
+            ? ei.ValueKind == JsonValueKind.Number ? ei.GetDouble() : double.TryParse(ei.GetString(), CultureInfo.InvariantCulture, out var s) ? s : 3600
+            : 3600;
+        _tokens[cacheKey] = (token, DateTimeOffset.UtcNow.AddSeconds(seconds - 30));
+        return token;
+    }
+
+    static async Task<(string Code, string Verifier, string RedirectUri)> AuthorizeInBrowserAsync(
+        string authUrl, string clientId, string scope, string redirectUri, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(redirectUri)) redirectUri = $"http://127.0.0.1:{FreePort()}/callback";
+        var redirect = new Uri(redirectUri);
+        var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var state = Base64Url(RandomNumberGenerator.GetBytes(16));
+        var query = new Dictionary<string, string>
+        {
+            ["response_type"] = "code", ["client_id"] = clientId, ["redirect_uri"] = redirectUri, ["state"] = state,
+            ["code_challenge"] = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))), ["code_challenge_method"] = "S256",
+        };
+        if (scope.Length > 0) query["scope"] = scope;
+
+        using var listener = new HttpListener();
+        listener.Prefixes.Add($"{redirect.Scheme}://{redirect.Authority}/");
+        listener.Start();
+        var url = authUrl + (authUrl.Contains('?') ? "&" : "?") + string.Join("&", query.Select(kv => $"{kv.Key}={Uri.EscapeDataString(kv.Value)}"));
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+
+        while (true)
+        {
+            var ctx = await listener.GetContextAsync().WaitAsync(ct);
+            var q = HttpUtility.ParseQueryString(ctx.Request.Url?.Query ?? "");
+            var (code, error) = (q["code"], q["error"]);
+            if (code is null && error is null) { ctx.Response.StatusCode = 404; ctx.Response.Close(); continue; } // favicon etc.
+
+            var page = Encoding.UTF8.GetBytes(error is null ? "Signed in. You can close this window." : $"Authorization failed: {error}");
+            ctx.Response.ContentType = "text/plain; charset=utf-8";
+            await ctx.Response.OutputStream.WriteAsync(page, ct);
+            ctx.Response.Close();
+            if (error is not null) throw new HttpRequestException($"OAuth2 authorization failed: {error} {q["error_description"]}");
+            if (q["state"] != state) throw new HttpRequestException("OAuth2 state mismatch.");
+            return (code!, verifier, redirectUri);
+        }
+    }
+
+    static int FreePort()
+    {
+        using var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        return ((IPEndPoint)l.LocalEndpoint).Port;
+    }
+
+    static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
