@@ -6,6 +6,7 @@
     <!-- Core -->
     <PackageVersion Include="LibGit2Sharp" Version="0.32.0" />
     <PackageVersion Include="Jint" Version="4.17.0" />
+    <PackageVersion Include="JsonPath.Net" Version="3.0.3" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
     <!-- Desktop -->
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
