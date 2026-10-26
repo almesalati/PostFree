@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package pftest;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "PostFree.Core.Tests.GrpcProto";
+
+service Tester {
+  rpc Echo (Sample) returns (Sample);
+  rpc Count (CountRequest) returns (stream CountReply);
+  rpc Sum (stream CountRequest) returns (CountReply);
+  rpc Chat (stream ChatMessage) returns (stream ChatMessage);
+}
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  RED = 1;
+  GREEN = 2;
+}
+
+message Inner {
+  string name = 1;
+  int64 big = 2;
+}
+
+message Sample {
+  string text = 1;
+  int32 num = 2;
+  int64 big_num = 3;
+  bytes data = 4;
+  Color color = 5;
+  Inner inner = 6;
+  repeated int32 values = 7;
+  repeated Inner items = 8;
+  map<string, int32> counts = 9;
+  oneof choice {
+    string choice_text = 10;
+    Inner choice_inner = 11;
+  }
+  google.protobuf.Timestamp when = 12;
+  double ratio = 13;
+  bool flag = 14;
+  repeated string tags = 15;
+  map<int64, Inner> by_id = 16;
+}
+
+message CountRequest { int32 n = 1; }
+message CountReply { int32 value = 1; }
+message ChatMessage { string text = 1; }

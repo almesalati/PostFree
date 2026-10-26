@@ -6,4 +6,11 @@
   <ItemGroup>
     <InternalsVisibleTo Include="PostFree.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- gRPC -->
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Reflection" />
+    <PackageReference Include="protobuf-net.Reflection" Aliases="pbnet" />
+  </ItemGroup>
 </Project>

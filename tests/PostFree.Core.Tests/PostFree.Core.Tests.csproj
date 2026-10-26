@@ -12,4 +12,13 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PostFree.Core\PostFree.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- gRPC -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <Protobuf Include="GrpcTests.proto" GrpcServices="Server" />
+    <None Update="GrpcTests.proto" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
