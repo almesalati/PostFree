@@ -1,0 +1,127 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ICSharpCode.AvalonEdit.Document;
+using PostFree.Core.Storage;
+using PostFree.Core.Text;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>
+/// JSONPath filter over the shown body: debounced, evaluated off the UI thread through <see cref="JsonFilter.Apply"/>.
+/// Recent queries are kept per request in .postfree/json-filters/&lt;requestId&gt;.txt.
+/// </summary>
+public sealed partial class ResponseViewModel
+{
+    const int MaxRecentQueries = 10;
+    static readonly TimeSpan FilterDelay = TimeSpan.FromMilliseconds(250);
+
+    CancellationTokenSource? _filterCts;
+    string? _filterResult;
+
+    [ObservableProperty] public partial bool IsFilterOpen { get; set; }
+    [ObservableProperty] public partial string FilterText { get; set; } = "";
+    [ObservableProperty] public partial string? FilterError { get; private set; }
+    [ObservableProperty] public partial bool IsFiltering { get; private set; }
+    /// <summary>The filter result; null while no filter applies.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFiltered))]
+    public partial TextDocument? FilterDocument { get; private set; }
+    public bool IsFiltered => IsFilterOpen && FilterDocument is not null;
+    public ObservableCollection<string> RecentQueries { get; } = [];
+
+    partial void OnIsFilterOpenChanged(bool value) => OnPropertyChanged(nameof(IsFiltered));
+    partial void OnFilterTextChanged(string value) => _ = RunFilterAsync(value);
+
+    async Task RunFilterAsync(string query)
+    {
+        _filterCts?.Cancel();
+        var cts = _filterCts = new CancellationTokenSource();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            (FilterDocument, FilterError, _filterResult, IsFiltering) = (null, null, null, false);
+            return;
+        }
+        try { await Task.Delay(FilterDelay, cts.Token); }
+        catch (OperationCanceledException) { return; }
+
+        var raw = Shown._raw;
+        var ui = Thread.CurrentThread;
+        IsFiltering = true;
+        try
+        {
+            var t = Perf.Now;
+            var (text, doc) = await Task.Run(() =>
+            {
+                var result = JsonFilter.Apply(raw, query);
+                return (result, Document(result, ui));
+            });
+            if (cts.IsCancellationRequested) return;
+            (FilterDocument, FilterError, _filterResult) = (doc, null, text);
+            _ = Perf.Rendered("json filter → rendered", t);
+        }
+        catch (FormatException ex)
+        {
+            if (!cts.IsCancellationRequested) FilterError = ex.Message;
+        }
+        finally
+        {
+            if (!cts.IsCancellationRequested) IsFiltering = false;
+        }
+    }
+
+    [RelayCommand]
+    void ToggleFilter()
+    {
+        IsFilterOpen = !IsFilterOpen;
+        if (IsFilterOpen) (Section, BodyView) = (BodySection, PrettyView);
+    }
+
+    /// <summary>Puts <paramref name="path"/> into the filter bar and shows it (tree "Filter by this path").</summary>
+    public void FilterBy(string path)
+    {
+        (Section, BodyView, IsFilterOpen) = (BodySection, PrettyView, true);
+        FilterText = path;
+    }
+
+    [RelayCommand] void CopyFilterResult() => Copy(_filterResult ?? "");
+
+    [RelayCommand] void UseRecentQuery(string? query) { if (query is not null) FilterText = query; }
+
+    /// <summary>Remembers the current query once it produced a result (Enter, focus leaving the box, Copy result).</summary>
+    public void RememberQuery()
+    {
+        var q = FilterText.Trim();
+        if (q.Length == 0 || FilterError is not null || FilterDocument is null) return;
+        if (RecentQueries.IndexOf(q) is var i && i == 0) return;
+        if (i > 0) RecentQueries.RemoveAt(i);
+        RecentQueries.Insert(0, q);
+        while (RecentQueries.Count > MaxRecentQueries) RecentQueries.RemoveAt(RecentQueries.Count - 1);
+        if (QueriesFile() is not { } file) return;
+        var lines = RecentQueries.ToArray();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllLines(file, lines);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // NOTE: recent queries are a convenience
+        });
+    }
+
+    async Task LoadRecentQueriesAsync()
+    {
+        if (QueriesFile() is not { } file) return;
+        try
+        {
+            var lines = await Task.Run(() => File.Exists(file) ? File.ReadAllLines(file) : []);
+            RecentQueries.Clear();
+            foreach (var line in lines.Where(l => l.Length > 0).Take(MaxRecentQueries)) RecentQueries.Add(line);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    string? QueriesFile() => _root is null ? null : Path.Combine(_root, WorkspaceStore.LocalDir, "json-filters", _requestId.ToString("N") + ".txt");
+}

@@ -6,7 +6,6 @@ namespace PostFree.Desktop.Views;
 // Views with no logic of their own: XAML + bindings only.
 
 public partial class RequestView : UserControl { public RequestView() => InitializeComponent(); }
-public partial class ResponseView : UserControl { public ResponseView() => InitializeComponent(); }
 public partial class WebSocketView : UserControl { public WebSocketView() => InitializeComponent(); }
 public partial class GrpcView : UserControl { public GrpcView() => InitializeComponent(); }
 public partial class FolderView : UserControl { public FolderView() => InitializeComponent(); }
