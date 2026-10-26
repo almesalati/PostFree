@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Net;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PostFree.Core.Http;
@@ -21,10 +20,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     {
         Workspace = workspace;
         Store = new WorkspaceStore(workspace.Root);
-        // wave 2: CookieJar persistence loads/saves this container under .postfree/.
-        Engine = new HttpEngine(new CookieContainer());
+        State = LocalState.Load(workspace.Root);
+        Engine = new HttpEngine(LoadCookies(workspace.Root));
         Runner = new RequestRunner(Engine);
-        SelectedEnvironment = NoEnvironment;
+        SelectedEnvironment = workspace.Environments.FirstOrDefault(e => e.Id == State.ActiveEnvironmentId) ?? NoEnvironment;
+        Tabs.CollectionChanged += (_, e) => { foreach (TabViewModel t in e.OldItems ?? Array.Empty<TabViewModel>()) t.OnClosed(); };
         RebuildTree();
         RefreshEnvironments();
     }
@@ -39,9 +39,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
     public ObservableCollection<EnvironmentModel> EnvironmentOptions { get; } = [];
 
-    /// <summary>Env "current values" (incl. secrets), by environment id. In memory only.</summary>
-    // wave 2: LocalState persists these under .postfree/ and loads them on open.
-    public Dictionary<Guid, Dictionary<string, string>> CurrentValues { get; } = [];
+    /// <summary>Active environment and env "current values" (incl. secrets), persisted in .postfree/state.json.</summary>
+    public LocalState State { get; }
 
     [ObservableProperty] public partial TabViewModel? SelectedTab { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = "";
@@ -51,7 +50,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public VariableContext CreateVariableContext(TreeItem item) =>
         VariableContext.For(Workspace, item, ActiveEnvironment,
-            ActiveEnvironment is { } env ? CurrentValues.GetValueOrDefault(env.Id) : null);
+            ActiveEnvironment is { } env ? State.CurrentValues(env.Id) : null);
 
     partial void OnSearchTextChanged(string value)
     {
@@ -77,6 +76,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Roots.Clear();
         foreach (var c in Workspace.Collections) Roots.Add(BuildNode(c, expanded));
         if (SearchText.Length > 0) OnSearchTextChanged(SearchText);
+        Mocks?.Refresh();
     }
 
     TreeNodeViewModel BuildNode(TreeItem item, HashSet<Guid> expanded)
@@ -250,13 +250,13 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Tabs.Remove(tab);
     }
 
-    /// <summary>Store operations hit the file system; surface failures instead of crashing. Success queues an auto-commit.</summary>
-    void Try(Action action, string commitMessage)
+    /// <summary>Store operations hit the file system; surface failures instead of crashing. Success queues an auto-commit (none for local-only state).</summary>
+    void Try(Action action, string? commitMessage = null)
     {
         try
         {
             action();
-            Changed(commitMessage);
+            if (commitMessage is not null) Changed(commitMessage);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

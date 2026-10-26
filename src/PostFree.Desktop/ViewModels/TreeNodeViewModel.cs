@@ -1,7 +1,11 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using PostFree.Core.Import;
 using PostFree.Core.Model;
+using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -46,6 +50,31 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void Duplicate() => owner.Duplicate(Item);
     [RelayCommand] async Task Delete() => await owner.DeleteAsync(Item);
     [RelayCommand] void History() => owner.ShowHistory(Item);
+
+    [RelayCommand]
+    void Run()
+    {
+        if (Item is Folder f) CollectionRunnerWindow.Open(owner, f);
+    }
+
+    /// <summary>Saves the collection / folder (as saved on disk) as Postman v2.1 JSON.</summary>
+    [RelayCommand]
+    async Task Export()
+    {
+        if (Item is not Folder f) return;
+        var dlg = new SaveFileDialog
+        {
+            Title = "Export as Postman collection",
+            FileName = $"{f.Name}.postman_collection.json",
+            Filter = "Postman collection (*.json)|*.json",
+        };
+        if (dlg.ShowDialog() != true) return;
+        try { await File.WriteAllTextAsync(dlg.FileName, PostmanConverter.ExportCollection(f)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await Dialogs.ErrorAsync($"Could not export: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     void BeginRename()

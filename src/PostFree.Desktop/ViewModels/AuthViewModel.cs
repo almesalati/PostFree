@@ -1,5 +1,9 @@
+using System.Net.Http;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
+using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -7,11 +11,13 @@ namespace PostFree.Desktop.ViewModels;
 public sealed partial class AuthViewModel : ObservableObject
 {
     readonly TreeItem _owner;
+    readonly WorkspaceViewModel _workspace;
     readonly Dictionary<string, string> _values;
 
-    public AuthViewModel(TreeItem owner)
+    public AuthViewModel(TreeItem owner, WorkspaceViewModel workspace)
     {
         _owner = owner;
+        _workspace = workspace;
         Type = owner.Auth.Type;
         _values = new(owner.Auth.Values);
     }
@@ -48,4 +54,20 @@ public sealed partial class AuthViewModel : ObservableObject
     }
 
     public AuthConfig ToModel() => new() { Type = Type, Values = new(_values) };
+
+    /// <summary>OAuth2: fetches a token with the current (unsaved) settings into the access token field, which marks the tab dirty.</summary>
+    [RelayCommand(IncludeCancelCommand = true)]
+    async Task GetAccessToken(CancellationToken ct)
+    {
+        try
+        {
+            this[AuthKeys.AccessToken] = await _workspace.Engine.GetOAuth2TokenAsync(ToModel(), _workspace.CreateVariableContext(_owner), ct);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException or UriFormatException
+            or System.Net.HttpListenerException or System.ComponentModel.Win32Exception)
+        {
+            await Dialogs.ErrorAsync($"Could not get an access token: {ex.Message}");
+        }
+    }
 }
