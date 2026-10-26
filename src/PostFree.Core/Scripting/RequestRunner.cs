@@ -15,7 +15,7 @@ public sealed record RunResult(
 /// <summary>Runs one Http/GraphQL request end-to-end: pre-request scripts (collection → folders → request), send, test scripts.</summary>
 public sealed class RequestRunner(HttpEngine engine)
 {
-    // ponytail: stub without scripts; the scripting work replaces the body.
+    // NOTE: stub without scripts; the scripting work replaces the body.
     public async Task<RunResult> RunAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
     {
         try

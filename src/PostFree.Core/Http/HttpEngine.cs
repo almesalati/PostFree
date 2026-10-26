@@ -19,7 +19,7 @@ public sealed record ResponseData(
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
 public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? handler = null)
 {
-    // ponytail: minimal stub (method/url/headers/raw body). Auth, forms, GraphQL, cookies persistence land in the HTTP-engine work.
+    // NOTE: minimal stub (method/url/headers/raw body). Auth, forms, GraphQL, cookies persistence land in the HTTP-engine work.
     readonly HttpClient _client = new(handler ?? new SocketsHttpHandler { CookieContainer = cookies, UseCookies = true }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public CookieContainer Cookies { get; } = cookies;
