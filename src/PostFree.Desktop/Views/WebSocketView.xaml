@@ -1,0 +1,95 @@
+<UserControl x:Class="PostFree.Desktop.Views.WebSocketView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
+    <!-- WebSocket editor (layout + model binding). DataContext: RequestTabViewModel with Kind = WebSocket. -->
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="120" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="120" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="WS" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,8,0" Foreground="{Binding Converter={StaticResource MethodBrush}, Source=WS}" />
+            <ui:TextBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
+                        FontFamily="Cascadia Mono, Consolas" />
+            <!-- wave 2: WebSocketSession (Core.Http) connects here and streams frames into WsLog. -->
+            <ui:Button Grid.Column="2" Content="Connect" Icon="{ui:SymbolIcon PlugConnected24}" Appearance="Primary" Margin="6,0,0,0"
+                       IsEnabled="False" ToolTip="WebSocket connections are coming soon" />
+            <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
+        </Grid>
+
+        <TabControl Grid.Row="1">
+            <TabItem Header="Message">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="240" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <views:CodeEditor Code="{Binding Composer}" Syntax="Json" />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
+                        <ui:Button Content="Send" Icon="{ui:SymbolIcon Send24}" IsEnabled="False" ToolTip="Connect first (coming soon)" />
+                        <ui:Button Content="Save message" Icon="{ui:SymbolIcon Save24}" Margin="6,0,0,0" Command="{Binding SaveMessageCommand}" />
+                    </StackPanel>
+                    <GroupBox Grid.Column="1" Grid.RowSpan="2" Header="Saved messages" Margin="8,0,0,0">
+                        <ListBox x:Name="Saved" ItemsSource="{Binding WsMessages}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Edit24}" Appearance="Transparent" Padding="4" ToolTip="Load into composer"
+                                                   Command="{Binding DataContext.UseMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
+                                        <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="4" ToolTip="Remove"
+                                                   Command="{Binding DataContext.RemoveMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </GroupBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Headers">
+                <views:KeyValueGrid DataContext="{Binding Headers}" />
+            </TabItem>
+            <TabItem Header="Settings">
+                <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+                    <TextBlock Text="Subprotocols (comma-separated)" Margin="0,0,0,4" />
+                    <ui:TextBox Text="{Binding Subprotocols, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="graphql-ws, chat" />
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="Docs">
+                <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
+                            VerticalContentAlignment="Top" PlaceholderText="Describe this connection" />
+            </TabItem>
+        </TabControl>
+
+        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
+
+        <GroupBox Grid.Row="3" Header="Messages">
+            <ListBox ItemsSource="{Binding WsLog}" FontFamily="Cascadia Mono, Consolas" />
+        </GroupBox>
+    </Grid>
+</UserControl>

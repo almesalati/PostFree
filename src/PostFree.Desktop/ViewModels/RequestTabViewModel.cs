@@ -1,0 +1,342 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using PostFree.Core.Model;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>Editor for any request kind. Http/GraphQL can be sent; WebSocket/gRPC are layout-only in wave 1.</summary>
+public sealed partial class RequestTabViewModel : TabViewModel
+{
+    readonly RequestItem _item;
+    bool _syncingParams;
+    CancellationTokenSource? _cts;
+
+    public RequestTabViewModel(WorkspaceViewModel owner, RequestItem item) : base(owner)
+    {
+        _item = item;
+        Title = item.Name;
+        Kind = item.Kind;
+        Method = item.Method;
+        Url = item.Url;
+        Params.ReplaceAll(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }));
+        Headers.ReplaceAll(item.Headers.Select(KeyValueViewModel.From));
+        BodyMode = item.Body.Mode;
+        BodyRaw = item.Body.Raw ?? "";
+        GraphQLVariables = item.Body.GraphQLVariables ?? "";
+        ContentType = item.Body.ContentType ?? "";
+        Form.ReplaceAll(item.Body.Form.Select(KeyValueViewModel.From));
+        FilePath = item.Body.FilePath ?? "";
+        Auth = new AuthViewModel(item);
+        PreRequestScript = item.Scripts.PreRequest ?? "";
+        TestScript = item.Scripts.Test ?? "";
+        Description = item.Description ?? "";
+        Examples.ReplaceAll(item.Examples.Select(ExampleViewModel.From));
+        SelectedExample = Examples.FirstOrDefault();
+
+        var ws = item.WebSocket ?? new();
+        WsMessages.ReplaceAll(ws.Messages.Select(m => new TextItemViewModel { Text = m }));
+        Subprotocols = string.Join(", ", ws.Subprotocols);
+
+        var grpc = item.Grpc ?? new();
+        GrpcService = grpc.Service;
+        GrpcMethod = grpc.Method;
+        UseReflection = grpc.UseReflection;
+        Plaintext = grpc.Plaintext;
+        GrpcMessage = grpc.Message;
+        ProtoFiles.ReplaceAll(grpc.ProtoFiles.Select(p => new TextItemViewModel { Text = p }));
+
+        Params.Changed += OnParamsChanged;
+        Headers.Changed += Recompute;
+        Form.Changed += Recompute;
+        Examples.Changed += Recompute;
+        WsMessages.Changed += Recompute;
+        ProtoFiles.Changed += Recompute;
+        Auth.PropertyChanged += Recompute;
+        MarkClean();
+    }
+
+    public override object Item => _item;
+
+    public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+    public static BodyMode[] BodyModes { get; } = Enum.GetValues<BodyMode>();
+
+    public RequestKind Kind { get; }
+    public bool IsHttpLike => Kind is RequestKind.Http or RequestKind.GraphQL;
+
+    [ObservableProperty] public partial string Method { get; set; } = "GET";
+    [ObservableProperty] public partial string Url { get; set; } = "";
+    public TrackedCollection<KeyValueViewModel> Params { get; } = [];
+    public TrackedCollection<KeyValueViewModel> Headers { get; } = [];
+
+    [ObservableProperty] public partial BodyMode BodyMode { get; set; }
+    [ObservableProperty] public partial string BodyRaw { get; set; } = "";
+    [ObservableProperty] public partial string GraphQLVariables { get; set; } = "";
+    [ObservableProperty] public partial string ContentType { get; set; } = "";
+    [ObservableProperty] public partial string FilePath { get; set; } = "";
+    public TrackedCollection<KeyValueViewModel> Form { get; } = [];
+
+    public AuthViewModel Auth { get; }
+    [ObservableProperty] public partial string PreRequestScript { get; set; } = "";
+    [ObservableProperty] public partial string TestScript { get; set; } = "";
+    [ObservableProperty] public partial string Description { get; set; } = "";
+
+    public TrackedCollection<ExampleViewModel> Examples { get; } = [];
+    [ObservableProperty] public partial ExampleViewModel? SelectedExample { get; set; }
+
+    [ObservableProperty] public partial bool IsSending { get; set; }
+    [ObservableProperty] public partial ResponseViewModel? Response { get; set; }
+
+    // WebSocket
+    public TrackedCollection<TextItemViewModel> WsMessages { get; } = [];
+    [ObservableProperty] public partial string Subprotocols { get; set; } = "";
+    [ObservableProperty] public partial string Composer { get; set; } = "";
+    /// <summary>Sent/received frames. wave 2: WebSocketSession appends here.</summary>
+    public ObservableCollection<string> WsLog { get; } = [];
+
+    // gRPC
+    [ObservableProperty] public partial string GrpcService { get; set; } = "";
+    [ObservableProperty] public partial string GrpcMethod { get; set; } = "";
+    [ObservableProperty] public partial bool UseReflection { get; set; }
+    [ObservableProperty] public partial bool Plaintext { get; set; }
+    [ObservableProperty] public partial string GrpcMessage { get; set; } = "{}";
+    public TrackedCollection<TextItemViewModel> ProtoFiles { get; } = [];
+    /// <summary>wave 2: the gRPC invoker fills these from reflection / .proto files.</summary>
+    public ObservableCollection<string> GrpcServices { get; } = [];
+    public ObservableCollection<string> GrpcMethods { get; } = [];
+    /// <summary>Responses / stream messages. wave 2: the gRPC invoker appends here.</summary>
+    public ObservableCollection<string> GrpcLog { get; } = [];
+
+    // ---- Params <-> URL ----
+
+    partial void OnUrlChanged(string value)
+    {
+        if (_syncingParams) return;
+        _syncingParams = true;
+        var disabled = Params.Where(p => !p.Enabled).ToList();
+        Params.ReplaceAll(QueryString.Parse(value).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }).Concat(disabled));
+        _syncingParams = false;
+    }
+
+    void OnParamsChanged(object? sender, EventArgs e)
+    {
+        if (_syncingParams) return;
+        _syncingParams = true;
+        Url = QueryString.Build(Url, Params.Where(p => p.Enabled).Select(p => (p.Key, p.Value)));
+        _syncingParams = false;
+    }
+
+    // ---- Model mapping ----
+
+    /// <summary>A detached copy of the request as currently edited (same Id/Parent, so variables and auth resolve).</summary>
+    public RequestItem BuildRequest()
+    {
+        var r = new RequestItem
+        {
+            Id = _item.Id, Name = _item.Name, Seq = _item.Seq, Parent = _item.Parent, Path = _item.Path,
+            Kind = Kind, Method = Method.Trim().ToUpperInvariant(), Url = Url.Trim(),
+            Description = Description.Length == 0 ? null : Description,
+            Headers = KeyValues.ToModel(Headers),
+            Body = new RequestBody
+            {
+                Mode = BodyMode,
+                Raw = BodyRaw.Length == 0 ? null : BodyRaw,
+                GraphQLVariables = GraphQLVariables.Length == 0 ? null : GraphQLVariables,
+                ContentType = ContentType.Length == 0 ? null : ContentType,
+                Form = KeyValues.ToModel(Form),
+                FilePath = FilePath.Length == 0 ? null : FilePath,
+            },
+            Auth = Auth.ToModel(),
+            Scripts = new ScriptSet
+            {
+                PreRequest = PreRequestScript.Length == 0 ? null : PreRequestScript,
+                Test = TestScript.Length == 0 ? null : TestScript,
+            },
+            Examples = [.. Examples.Select(e => e.ToModel())],
+        };
+        if (Kind == RequestKind.WebSocket)
+            r.WebSocket = new WebSocketSettings
+            {
+                Messages = [.. WsMessages.Select(m => m.Text)],
+                Subprotocols = [.. Subprotocols.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+            };
+        if (Kind == RequestKind.Grpc)
+            r.Grpc = new GrpcSettings
+            {
+                Service = GrpcService.Trim(), Method = GrpcMethod.Trim(), UseReflection = UseReflection,
+                Plaintext = Plaintext, Message = GrpcMessage, ProtoFiles = [.. ProtoFiles.Select(p => p.Text)],
+            };
+        return r;
+    }
+
+    protected override object SnapshotModel() => BuildRequest();
+
+    protected override void SaveCore()
+    {
+        var r = BuildRequest();
+        _item.Method = r.Method;
+        _item.Url = r.Url;
+        _item.Description = r.Description;
+        _item.Headers = r.Headers;
+        _item.Body = r.Body;
+        _item.Auth = r.Auth;
+        _item.Scripts = r.Scripts;
+        _item.Examples = r.Examples;
+        _item.WebSocket = r.WebSocket;
+        _item.Grpc = r.Grpc;
+        Owner.Store.Save(_item);
+        Owner.FindNode(_item)?.Refresh();
+    }
+
+    // ---- Send ----
+
+    [RelayCommand]
+    async Task Send()
+    {
+        // wave 2: WebSocket (WebSocketSession) and gRPC (gRPC invoker) get their own Connect/Invoke paths.
+        if (!IsHttpLike || IsSending) return;
+        var request = BuildRequest();
+        var vars = Owner.CreateVariableContext(request);
+        using var cts = _cts = new CancellationTokenSource();
+        IsSending = true;
+        try
+        {
+            var result = await Task.Run(() => Owner.Runner.RunAsync(request, vars, cts.Token), cts.Token);
+            Response = new ResponseViewModel(result);
+        }
+        catch (OperationCanceledException)
+        {
+            Response = ResponseViewModel.FromError("Request cancelled.");
+        }
+        catch (Exception ex)
+        {
+            Response = ResponseViewModel.FromError(ex.Message);
+        }
+        finally
+        {
+            IsSending = false;
+            _cts = null;
+        }
+    }
+
+    [RelayCommand] void Cancel() => _cts?.Cancel();
+
+    // ---- Body ----
+
+    [RelayCommand]
+    void Beautify()
+    {
+        if (BodyMode == BodyMode.GraphQL) GraphQLVariables = PrettyJson(GraphQLVariables) ?? GraphQLVariables;
+        else BodyRaw = PrettyJson(BodyRaw) ?? BodyRaw;
+    }
+
+    static readonly JsonSerializerOptions Indented = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>Indented JSON, or null if <paramref name="text"/> isn't valid JSON (e.g. contains unquoted {{vars}}).</summary>
+    public static string? PrettyJson(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        try { return JsonNode.Parse(text)?.ToJsonString(Indented); }
+        catch (JsonException) { return null; }
+    }
+
+    [RelayCommand]
+    void BrowseBinary()
+    {
+        var dlg = new OpenFileDialog { Title = "Choose body file" };
+        if (dlg.ShowDialog() == true) FilePath = dlg.FileName;
+    }
+
+    // ---- Examples ----
+
+    [RelayCommand]
+    void AddExample()
+    {
+        var e = new ExampleViewModel { Name = "New Example" };
+        Examples.Add(e);
+        SelectedExample = e;
+    }
+
+    [RelayCommand]
+    void RemoveExample(ExampleViewModel? e)
+    {
+        if (e is null) return;
+        Examples.Remove(e);
+        SelectedExample = Examples.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    void SaveResponseAsExample()
+    {
+        if (Response?.Data is not { } data) return;
+        var e = new ExampleViewModel
+        {
+            Name = $"{data.StatusCode} {data.ReasonPhrase}".Trim(),
+            Status = data.StatusCode,
+            Body = data.BodyText,
+        };
+        e.Headers.ReplaceAll(data.Headers.Select(h => new KeyValueViewModel { Key = h.Key, Value = h.Value }));
+        Examples.Add(e);
+        SelectedExample = e;
+    }
+
+    // ---- WebSocket ----
+
+    [RelayCommand]
+    void SaveMessage()
+    {
+        if (Composer.Length > 0) WsMessages.Add(new TextItemViewModel { Text = Composer });
+    }
+
+    [RelayCommand] void UseMessage(TextItemViewModel? m) => Composer = m?.Text ?? Composer;
+    [RelayCommand] void RemoveMessage(TextItemViewModel? m) { if (m is not null) WsMessages.Remove(m); }
+
+    // ---- gRPC ----
+
+    [RelayCommand]
+    void AddProtoFile()
+    {
+        var dlg = new OpenFileDialog { Title = "Add .proto files", Filter = "Protocol Buffers (*.proto)|*.proto|All files|*.*", Multiselect = true };
+        if (dlg.ShowDialog() != true) return;
+        foreach (var f in dlg.FileNames)
+        {
+            // Keep paths inside the workspace relative so the workspace stays portable.
+            var rel = System.IO.Path.GetRelativePath(Owner.Workspace.Root, f);
+            ProtoFiles.Add(new TextItemViewModel { Text = rel.StartsWith("..", StringComparison.Ordinal) ? f : rel });
+        }
+    }
+
+    [RelayCommand] void RemoveProtoFile(TextItemViewModel? p) { if (p is not null) ProtoFiles.Remove(p); }
+}
+
+public sealed partial class TextItemViewModel : ObservableObject
+{
+    [ObservableProperty] public partial string Text { get; set; } = "";
+}
+
+public sealed partial class ExampleViewModel : ObservableObject
+{
+    public ExampleViewModel() => Headers.Changed += (_, _) => OnPropertyChanged(nameof(Headers));
+
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    [ObservableProperty] public partial int Status { get; set; } = 200;
+    [ObservableProperty] public partial string Body { get; set; } = "";
+    public TrackedCollection<KeyValueViewModel> Headers { get; } = [];
+
+    public static ExampleViewModel From(ResponseExample e)
+    {
+        var vm = new ExampleViewModel { Name = e.Name, Status = e.Status, Body = e.Body ?? "" };
+        vm.Headers.ReplaceAll(e.Headers.Select(KeyValueViewModel.From));
+        return vm;
+    }
+
+    public ResponseExample ToModel() =>
+        new() { Name = Name, Status = Status, Body = Body.Length == 0 ? null : Body, Headers = KeyValues.ToModel(Headers) };
+}

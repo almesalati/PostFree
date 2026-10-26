@@ -1,0 +1,83 @@
+<UserControl x:Class="PostFree.Desktop.Views.ResponseView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
+    <!-- DataContext: RequestTabViewModel. -->
+    <Grid>
+        <TextBlock Text="Send a request to see the response." HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Visibility="{Binding Response, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
+
+        <Grid Visibility="{Binding Response, Converter={StaticResource NullToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="4,0,0,6">
+                <TextBlock Text="{Binding Response.StatusText}" FontWeight="SemiBold"
+                           Foreground="{Binding Response.StatusCode, Converter={StaticResource StatusBrush}}" />
+                <TextBlock Text="{Binding Response.Time}" Margin="16,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{Binding Response.Size}" Margin="16,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <ui:Button Content="Save as example" Icon="{ui:SymbolIcon Save24}" Appearance="Transparent" Padding="8,2" Margin="16,0,0,0"
+                           Command="{Binding SaveResponseAsExampleCommand}"
+                           Visibility="{Binding Response.Data, Converter={StaticResource NullToVis}}" />
+            </StackPanel>
+            <TextBlock Grid.Row="1" Text="{Binding Response.Error}" TextWrapping="Wrap" Margin="4,0,0,6"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       Visibility="{Binding Response.Error, Converter={StaticResource NullToVis}}" />
+
+            <TabControl Grid.Row="2">
+                <TabItem Header="Pretty">
+                    <views:CodeEditor Code="{Binding Response.Pretty, Mode=OneWay}" Syntax="{Binding Response.Language}" IsReadOnly="True" />
+                </TabItem>
+                <TabItem Header="Raw">
+                    <TextBox Text="{Binding Response.Raw, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" />
+                </TabItem>
+                <TabItem Header="Headers">
+                    <DataGrid ItemsSource="{Binding Response.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
+                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+                <TabItem Header="{Binding Response.TestsHeader}">
+                    <ListBox ItemsSource="{Binding Response.Tests}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Width="44" FontWeight="Bold" Text="PASS" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                               Visibility="{Binding Passed, Converter={StaticResource BoolToVis}}" />
+                                    <TextBlock Width="44" FontWeight="Bold" Text="FAIL" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                               Visibility="{Binding Passed, Converter={StaticResource InverseBoolToVis}}" />
+                                    <TextBlock Text="{Binding Name}" />
+                                    <TextBlock Text="{Binding Error, StringFormat=' — {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Visibility="{Binding Error, Converter={StaticResource NullToVis}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </TabItem>
+                <TabItem Header="Console">
+                    <ListBox ItemsSource="{Binding Response.Console}" FontFamily="Cascadia Mono, Consolas" />
+                </TabItem>
+            </TabControl>
+        </Grid>
+
+        <!-- Sending overlay with cancel. -->
+        <Border Background="{DynamicResource LayerFillColorDefaultBrush}" Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:ProgressRing IsIndeterminate="True" />
+                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Stop24}" Command="{Binding CancelCommand}" Margin="0,12,0,0" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,63 @@
+<UserControl x:Class="PostFree.Desktop.Views.EnvironmentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:EnvironmentsTabViewModel}">
+    <!-- Environment manager. DataContext: EnvironmentsTabViewModel. -->
+    <Grid Margin="8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                <ui:Button Content="New" Icon="{ui:SymbolIcon Add24}" Command="{Binding CreateCommand}" />
+                <ui:Button Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete environment" Margin="6,0,0,0"
+                           Command="{Binding DeleteCommand}" CommandParameter="{Binding Selected}" />
+                <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
+            </StackPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Environments}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" />
+        </Grid>
+
+        <Grid Grid.Column="1" Margin="8,0,0,0" DataContext="{Binding Selected}" Visibility="{Binding Converter={StaticResource NullToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ui:TextBox PlaceholderText="Environment name" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="320"
+                        HorizontalAlignment="Left" Margin="0,0,0,6" />
+            <DataGrid Grid.Row="1" ItemsSource="{Binding Variables}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
+                      HeadersVisibility="Column" Background="Transparent">
+                <DataGrid.Columns>
+                    <DataGridCheckBoxColumn Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="44" />
+                    <DataGridTextColumn Header="Variable" Binding="{Binding Key, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                    <DataGridTemplateColumn Header="Value" Width="2*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" Margin="6,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridCheckBoxColumn Header="Secret" Binding="{Binding Secret, UpdateSourceTrigger=PropertyChanged}" Width="70" />
+                </DataGrid.Columns>
+            </DataGrid>
+            <!-- wave 2: LocalState persists secret / current values under .postfree/. -->
+            <TextBlock Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Text="Secret values are never written to the shared environment file. For now they are kept in memory until the app closes." />
+        </Grid>
+    </Grid>
+</UserControl>

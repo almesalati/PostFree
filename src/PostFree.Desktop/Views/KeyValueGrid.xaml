@@ -1,0 +1,31 @@
+<UserControl x:Class="PostFree.Desktop.Views.KeyValueGrid"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <!-- DataContext: a collection of KeyValueViewModel. Delete key or the trash button removes a row. -->
+    <DataGrid x:Name="Rows" ItemsSource="{Binding}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
+              HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionUnit="FullRow" Background="Transparent">
+        <DataGrid.Columns>
+            <DataGridCheckBoxColumn Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="44" />
+            <DataGridTextColumn Header="Key" Binding="{Binding Key, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+            <DataGridTextColumn Header="Value" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="2*" />
+            <DataGridCheckBoxColumn x:Name="FileColumn" Header="File" Binding="{Binding IsFile, UpdateSourceTrigger=PropertyChanged}" Width="50" Visibility="Collapsed" />
+            <DataGridTemplateColumn x:Name="BrowseColumn" Width="44" Visibility="Collapsed">
+                <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                        <ui:Button Icon="{ui:SymbolIcon FolderOpen24}" Padding="4" Appearance="Transparent" ToolTip="Choose file" Click="Browse_Click"
+                                   Visibility="{Binding IsFile, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                    </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Description" Binding="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+            <DataGridTemplateColumn Width="44">
+                <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                        <ui:Button Icon="{ui:SymbolIcon Delete24}" Padding="4" Appearance="Transparent" ToolTip="Remove" Click="Remove_Click" />
+                    </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+        </DataGrid.Columns>
+    </DataGrid>
+</UserControl>

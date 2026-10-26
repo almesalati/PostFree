@@ -1,23 +1,18 @@
-﻿using System.Text;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using PostFree.Desktop.ViewModels;
+using Wpf.Ui.Controls;
 
 namespace PostFree.Desktop;
 
-/// <summary>
-/// Interaction logic for MainWindow.xaml
-/// </summary>
-public partial class MainWindow : Window
+public partial class MainWindow : FluentWindow
 {
-    public MainWindow()
+    public MainWindow(MainViewModel viewModel)
     {
+        DataContext = viewModel;
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            viewModel.ApplyStartupTheme(this);
+            viewModel.OpenLastWorkspace();
+        };
     }
 }
