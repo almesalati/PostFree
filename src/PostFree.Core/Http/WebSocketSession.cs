@@ -1,0 +1,84 @@
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using PostFree.Core.Model;
+
+namespace PostFree.Core.Http;
+
+public enum WsDirection { Sent, Received, Closed }
+
+public sealed record WsMessage(DateTimeOffset Timestamp, WsDirection Direction, string Text);
+
+/// <summary>One WebSocket connection. <see cref="Message"/> fires (on a background thread) for every sent/received message and on close.</summary>
+public sealed class WebSocketSession : IAsyncDisposable
+{
+    readonly ClientWebSocket _ws = new();
+    Task _receiveLoop = Task.CompletedTask;
+
+    public event Action<WsMessage>? Message;
+    public WebSocketState State => _ws.State;
+
+    /// <summary>Uses handshake Headers, Subprotocols and auth (Basic/Bearer/ApiKey, OAuth2 with a stored access token, Digest/NTLM credentials).</summary>
+    public async Task ConnectAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
+    {
+        var auth = request.EffectiveAuth();
+        foreach (var h in request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)))
+            _ws.Options.SetRequestHeader(vars.Resolve(h.Key), vars.Resolve(h.Value));
+        foreach (var p in request.WebSocket?.Subprotocols ?? []) _ws.Options.AddSubProtocol(vars.Resolve(p));
+        // ponytail: OAuth2 here only uses a stored access token; fetch one with HttpEngine.GetOAuth2TokenAsync first.
+        if (HttpEngine.AuthHeader(auth, vars, vars.Resolve(auth.Get(AuthKeys.AccessToken))) is var (name, value))
+            _ws.Options.SetRequestHeader(name, value);
+        if (auth.Type is AuthType.Digest or AuthType.Ntlm)
+            _ws.Options.Credentials = new NetworkCredential(vars.Resolve(auth.Get(AuthKeys.Username)), vars.Resolve(auth.Get(AuthKeys.Password)), vars.Resolve(auth.Get(AuthKeys.Domain)));
+
+        await _ws.ConnectAsync(new Uri(HttpEngine.WithQueryAuth(vars.Resolve(request.Url), auth, vars)), ct);
+        _receiveLoop = Task.Run(ReceiveLoopAsync, CancellationToken.None);
+    }
+
+    public async Task SendAsync(string text, CancellationToken ct = default)
+    {
+        await _ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
+        Raise(WsDirection.Sent, text);
+    }
+
+    public async Task CloseAsync(CancellationToken ct = default)
+    {
+        if (_ws.State == WebSocketState.Open) await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", ct);
+        await _receiveLoop.WaitAsync(ct);
+    }
+
+    async Task ReceiveLoopAsync()
+    {
+        var buffer = new byte[16 * 1024];
+        using var message = new MemoryStream();
+        try
+        {
+            while (true)
+            {
+                var r = await _ws.ReceiveAsync(buffer, CancellationToken.None);
+                if (r.MessageType == WebSocketMessageType.Close)
+                {
+                    if (_ws.State == WebSocketState.CloseReceived)
+                        await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+                    Raise(WsDirection.Closed, $"{(int?)r.CloseStatus} {r.CloseStatusDescription}".Trim());
+                    return;
+                }
+                message.Write(buffer, 0, r.Count);
+                if (!r.EndOfMessage) continue;
+                Raise(WsDirection.Received, r.MessageType == WebSocketMessageType.Text
+                    ? Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length)
+                    : $"[binary {message.Length} bytes] {Convert.ToBase64String(message.GetBuffer(), 0, (int)message.Length)}");
+                message.SetLength(0);
+            }
+        }
+        catch (WebSocketException ex) { Raise(WsDirection.Closed, ex.Message); }
+    }
+
+    void Raise(WsDirection direction, string text) => Message?.Invoke(new WsMessage(DateTimeOffset.Now, direction, text));
+
+    public ValueTask DisposeAsync()
+    {
+        _ws.Dispose(); // aborts a pending receive, which ends the loop
+        return ValueTask.CompletedTask;
+    }
+}
