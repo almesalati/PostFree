@@ -36,33 +36,26 @@ public sealed class EqualsToVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>Method / kind badge ("GET", "WS", "GQL", "gRPC") → badge color.</summary>
+/// <summary>Method / kind badge ("GET", "WS", "GQL", "gRPC") → badge color from the active palette (Themes/Colors.*.xaml).</summary>
+// NOTE: resolved when the binding updates; prefer the MethodBadge style where a live theme switch matters.
 public sealed class MethodBrushConverter : IValueConverter
 {
-    static readonly Dictionary<string, SolidColorBrush> Brushes = new(StringComparer.OrdinalIgnoreCase)
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        ["GET"] = Make(0x2E, 0xA0, 0x43),
-        ["POST"] = Make(0xE0, 0x8A, 0x00),
-        ["PUT"] = Make(0x2F, 0x7F, 0xD8),
-        ["PATCH"] = Make(0x9B, 0x59, 0xB6),
-        ["DEL"] = Make(0xD9, 0x3F, 0x3F),
-        ["DELETE"] = Make(0xD9, 0x3F, 0x3F),
-        ["WS"] = Make(0x00, 0x9E, 0x9E),
-        ["GQL"] = Make(0xE1, 0x00, 0x98),
-        ["gRPC"] = Make(0x24, 0x6E, 0xB9),
-    };
-
-    static readonly SolidColorBrush Other = Make(0x80, 0x80, 0x80);
-
-    static SolidColorBrush Make(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
+        var key = (value?.ToString() ?? "").ToUpperInvariant() switch
+        {
+            "GET" => "MethodGetBrush",
+            "POST" => "MethodPostBrush",
+            "PUT" => "MethodPutBrush",
+            "PATCH" => "MethodPatchBrush",
+            "DEL" or "DELETE" => "MethodDeleteBrush",
+            "WS" => "MethodWsBrush",
+            "GQL" => "MethodGqlBrush",
+            "GRPC" => "MethodGrpcBrush",
+            _ => "MethodOtherBrush",
+        };
+        return Application.Current.TryFindResource(key) ?? System.Windows.Media.Brushes.Gray;
     }
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        Brushes.GetValueOrDefault(value?.ToString() ?? "", Other);
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
@@ -75,7 +68,7 @@ public sealed class StatusBrushConverter : IValueConverter
         var key = value is int code ? code switch
         {
             >= 200 and < 300 => "SystemFillColorSuccessBrush",
-            >= 300 and < 400 => "AccentTextFillColorPrimaryBrush",
+            >= 300 and < 400 => "SystemFillColorAttentionBrush",
             >= 400 and < 500 => "SystemFillColorCautionBrush",
             _ => "SystemFillColorCriticalBrush",
         } : "TextFillColorSecondaryBrush";

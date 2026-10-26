@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Highlighting;
+using ICSharpCode.AvalonEdit.Search;
+using PostFree.Desktop.Themes;
 
 namespace PostFree.Desktop.Views;
 
@@ -20,15 +22,28 @@ public sealed class CodeEditor : TextEditor
 
     public CodeEditor()
     {
-        FontFamily = new FontFamily("Cascadia Mono, Consolas");
         FontSize = 13;
         ShowLineNumbers = true;
         Background = Brushes.Transparent;
         Padding = new Thickness(4);
         Options.EnableHyperlinks = false;
+        Options.HighlightCurrentLine = true;
+        SetResourceReference(FontFamilyProperty, "MonoFont");
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         SetResourceReference(LineNumbersForegroundProperty, "TextFillColorTertiaryBrush");
+        TextArea.SetResourceReference(ICSharpCode.AvalonEdit.Editing.TextArea.SelectionBrushProperty, "EditorSelectionBrush");
+        TextArea.SelectionBorder = null;
+        TextArea.SetResourceReference(ICSharpCode.AvalonEdit.Editing.TextArea.SelectionForegroundProperty, "TextFillColorPrimaryBrush");
+        TextArea.TextView.SetResourceReference(ICSharpCode.AvalonEdit.Rendering.TextView.CurrentLineBackgroundProperty, "EditorCurrentLineBrush");
+        TextArea.TextView.CurrentLineBorder = new Pen(Brushes.Transparent, 0);
+        // Ctrl+F find (F3 / Shift+F3 next / previous, Esc closes).
+        SearchPanel.Install(this).SetResourceReference(SearchPanel.MarkerBrushProperty, "EditorSearchMarkerBrush");
+        // Syntax colors are recolored in place on theme change; redraw while on screen.
+        Loaded += (_, _) => ThemeResources.Changed += Redraw;
+        Unloaded += (_, _) => ThemeResources.Changed -= Redraw;
     }
+
+    void Redraw() => TextArea.TextView.Redraw();
 
     public string Code
     {

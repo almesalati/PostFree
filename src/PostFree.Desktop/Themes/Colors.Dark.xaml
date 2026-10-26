@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
+    <!-- Dark palette. Same keys as Colors.Light.xaml; ThemeResources swaps the two on theme change. -->
+
+    <!-- HTTP method / request kind badges: light tints that stay readable on dark surfaces. -->
+    <SolidColorBrush x:Key="MethodGetBrush" Color="#6CCB7F" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodPostBrush" Color="#F2B84B" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodPutBrush" Color="#66A9F2" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodPatchBrush" Color="#C49BF0" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodDeleteBrush" Color="#F47C7C" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodOtherBrush" Color="#A8A8A8" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodWsBrush" Color="#4FD1C5" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodGqlBrush" Color="#F078C8" po:Freeze="True" />
+    <SolidColorBrush x:Key="MethodGrpcBrush" Color="#8FB4F0" po:Freeze="True" />
+
+    <!-- Code editor -->
+    <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#14FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="EditorSelectionBrush" Color="#5A2F7FD8" po:Freeze="True" />
+    <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80B58A00" po:Freeze="True" />
+    <Color x:Key="SyntaxComment">#6A9955</Color>
+    <Color x:Key="SyntaxString">#CE9178</Color>
+    <Color x:Key="SyntaxNumber">#B5CEA8</Color>
+    <Color x:Key="SyntaxKeyword">#569CD6</Color>
+    <Color x:Key="SyntaxProperty">#9CDCFE</Color>
+    <Color x:Key="SyntaxTag">#569CD6</Color>
+    <Color x:Key="SyntaxAttribute">#9CDCFE</Color>
+    <Color x:Key="SyntaxEntity">#D7BA7D</Color>
+    <Color x:Key="SyntaxFunction">#DCDCAA</Color>
+    <Color x:Key="SyntaxPunctuation">#808080</Color>
+</ResourceDictionary>
