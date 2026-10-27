@@ -4,18 +4,22 @@
         App palette, same keys as the WPF app's Colors.Light.xaml / Colors.Dark.xaml. Avalonia picks the dictionary for the
         active theme variant, so switching is RequestedThemeVariant only (no dictionary swap).
         WPF's SystemColors text keys are not ported: FluentAvalonia styles every built-in control.
+        Contrast: every text colour is at least 4.5:1 (WCAG AA) on the window, card and hover surfaces of its theme, and the
+        method colours also on their own 14% tinted badge. A few values are a shade darker (light) / lighter (dark) than the
+        WPF app's for that reason; the hues are the same.
+        Status colours are FluentAvalonia's SystemFillColor{Success|Attention|Caution|Critical}Brush (+ ...BackgroundBrush).
     -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <!-- HTTP method / request kind badges: darker shades with enough contrast on white. -->
-            <SolidColorBrush x:Key="MethodGetBrush" Color="#1A7F37" />
-            <SolidColorBrush x:Key="MethodPostBrush" Color="#A85E00" />
-            <SolidColorBrush x:Key="MethodPutBrush" Color="#1F63B8" />
+            <SolidColorBrush x:Key="MethodGetBrush" Color="#176E30" />
+            <SolidColorBrush x:Key="MethodPostBrush" Color="#8E5000" />
+            <SolidColorBrush x:Key="MethodPutBrush" Color="#1E5FB1" />
             <SolidColorBrush x:Key="MethodPatchBrush" Color="#7A3EB5" />
-            <SolidColorBrush x:Key="MethodDeleteBrush" Color="#C42B2B" />
+            <SolidColorBrush x:Key="MethodDeleteBrush" Color="#B52828" />
             <SolidColorBrush x:Key="MethodOtherBrush" Color="#606060" />
-            <SolidColorBrush x:Key="MethodWsBrush" Color="#00797A" />
-            <SolidColorBrush x:Key="MethodGqlBrush" Color="#B0177E" />
+            <SolidColorBrush x:Key="MethodWsBrush" Color="#006A6B" />
+            <SolidColorBrush x:Key="MethodGqlBrush" Color="#AE177C" />
             <SolidColorBrush x:Key="MethodGrpcBrush" Color="#3157A6" />
 
             <!-- Code editor -->
@@ -24,42 +28,64 @@
             <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80F5D90A" />
             <Color x:Key="SyntaxComment">#008000</Color>
             <Color x:Key="SyntaxString">#A31515</Color>
-            <Color x:Key="SyntaxNumber">#098658</Color>
+            <Color x:Key="SyntaxNumber">#087C52</Color>
             <Color x:Key="SyntaxKeyword">#0000FF</Color>
             <Color x:Key="SyntaxProperty">#0451A5</Color>
             <Color x:Key="SyntaxTag">#800000</Color>
             <Color x:Key="SyntaxAttribute">#C50F1F</Color>
-            <Color x:Key="SyntaxEntity">#AF5F00</Color>
+            <Color x:Key="SyntaxEntity">#A55900</Color>
             <Color x:Key="SyntaxFunction">#795E26</Color>
-            <Color x:Key="SyntaxPunctuation">#6E6E6E</Color>
+            <Color x:Key="SyntaxPunctuation">#6D6D6D</Color>
+            <!-- The syntax colours as brushes, for text outside the editor (JSON tree rows, previews). -->
+            <SolidColorBrush x:Key="SyntaxCommentBrush" Color="{StaticResource SyntaxComment}" />
+            <SolidColorBrush x:Key="SyntaxStringBrush" Color="{StaticResource SyntaxString}" />
+            <SolidColorBrush x:Key="SyntaxNumberBrush" Color="{StaticResource SyntaxNumber}" />
+            <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="{StaticResource SyntaxKeyword}" />
+            <SolidColorBrush x:Key="SyntaxPropertyBrush" Color="{StaticResource SyntaxProperty}" />
+            <SolidColorBrush x:Key="SyntaxTagBrush" Color="{StaticResource SyntaxTag}" />
+            <SolidColorBrush x:Key="SyntaxAttributeBrush" Color="{StaticResource SyntaxAttribute}" />
+            <SolidColorBrush x:Key="SyntaxEntityBrush" Color="{StaticResource SyntaxEntity}" />
+            <SolidColorBrush x:Key="SyntaxFunctionBrush" Color="{StaticResource SyntaxFunction}" />
+            <SolidColorBrush x:Key="SyntaxPunctuationBrush" Color="{StaticResource SyntaxPunctuation}" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
             <!-- HTTP method / request kind badges: light tints that stay readable on dark surfaces. -->
             <SolidColorBrush x:Key="MethodGetBrush" Color="#6CCB7F" />
             <SolidColorBrush x:Key="MethodPostBrush" Color="#F2B84B" />
-            <SolidColorBrush x:Key="MethodPutBrush" Color="#66A9F2" />
-            <SolidColorBrush x:Key="MethodPatchBrush" Color="#C49BF0" />
-            <SolidColorBrush x:Key="MethodDeleteBrush" Color="#F47C7C" />
-            <SolidColorBrush x:Key="MethodOtherBrush" Color="#A8A8A8" />
+            <SolidColorBrush x:Key="MethodPutBrush" Color="#7EB6F4" />
+            <SolidColorBrush x:Key="MethodPatchBrush" Color="#C9A4F1" />
+            <SolidColorBrush x:Key="MethodDeleteBrush" Color="#F69898" />
+            <SolidColorBrush x:Key="MethodOtherBrush" Color="#B3B3B3" />
             <SolidColorBrush x:Key="MethodWsBrush" Color="#4FD1C5" />
-            <SolidColorBrush x:Key="MethodGqlBrush" Color="#F078C8" />
+            <SolidColorBrush x:Key="MethodGqlBrush" Color="#F391D2" />
             <SolidColorBrush x:Key="MethodGrpcBrush" Color="#8FB4F0" />
 
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="EditorSelectionBrush" Color="#5A2F7FD8" />
             <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80B58A00" />
-            <Color x:Key="SyntaxComment">#6A9955</Color>
+            <Color x:Key="SyntaxComment">#78A862</Color>
             <Color x:Key="SyntaxString">#CE9178</Color>
             <Color x:Key="SyntaxNumber">#B5CEA8</Color>
-            <Color x:Key="SyntaxKeyword">#569CD6</Color>
+            <Color x:Key="SyntaxKeyword">#5EA1D8</Color>
             <Color x:Key="SyntaxProperty">#9CDCFE</Color>
-            <Color x:Key="SyntaxTag">#569CD6</Color>
+            <Color x:Key="SyntaxTag">#5EA1D8</Color>
             <Color x:Key="SyntaxAttribute">#9CDCFE</Color>
             <Color x:Key="SyntaxEntity">#D7BA7D</Color>
             <Color x:Key="SyntaxFunction">#DCDCAA</Color>
-            <Color x:Key="SyntaxPunctuation">#808080</Color>
+            <Color x:Key="SyntaxPunctuation">#9B9B9B</Color>
+            <!-- The syntax colours as brushes, for text outside the editor (JSON tree rows, previews). -->
+            <SolidColorBrush x:Key="SyntaxCommentBrush" Color="{StaticResource SyntaxComment}" />
+            <SolidColorBrush x:Key="SyntaxStringBrush" Color="{StaticResource SyntaxString}" />
+            <SolidColorBrush x:Key="SyntaxNumberBrush" Color="{StaticResource SyntaxNumber}" />
+            <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="{StaticResource SyntaxKeyword}" />
+            <SolidColorBrush x:Key="SyntaxPropertyBrush" Color="{StaticResource SyntaxProperty}" />
+            <SolidColorBrush x:Key="SyntaxTagBrush" Color="{StaticResource SyntaxTag}" />
+            <SolidColorBrush x:Key="SyntaxAttributeBrush" Color="{StaticResource SyntaxAttribute}" />
+            <SolidColorBrush x:Key="SyntaxEntityBrush" Color="{StaticResource SyntaxEntity}" />
+            <SolidColorBrush x:Key="SyntaxFunctionBrush" Color="{StaticResource SyntaxFunction}" />
+            <SolidColorBrush x:Key="SyntaxPunctuationBrush" Color="{StaticResource SyntaxPunctuation}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

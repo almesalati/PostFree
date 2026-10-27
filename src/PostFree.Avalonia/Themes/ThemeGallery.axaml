@@ -1,0 +1,203 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="PostFree.Desktop.Themes.ThemeGallery"
+        Title="PostFree theme gallery" Width="1480" Height="1000"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <!-- Dev-only gallery (theme-gallery flag): every style class of Controls.axaml in light (left) and dark (right). Density switches live. -->
+    <Window.Resources>
+        <ControlTemplate x:Key="Samples">
+            <StackPanel Spacing="12" Margin="16">
+                <!-- Typography -->
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="titleText" Text="titleText" />
+                        <TextBlock Classes="subtitleText" Text="subtitleText" />
+                        <TextBlock Classes="bodyText" Text="bodyText: the quick brown fox jumps over the lazy dog." />
+                        <TextBlock Classes="bodyStrongText" Text="bodyStrongText" />
+                        <TextBlock Classes="captionText" Text="captionText" />
+                        <TextBlock Classes="fieldLabel" Text="fieldLabel" />
+                        <TextBlock Classes="hintText" Text="hintText: secondary explanation that wraps when it gets long enough to need a second line." />
+                        <TextBlock Classes="errorText" Text="errorText: could not resolve host." />
+                        <TextBlock Classes="monoText" Text="monoText: {&quot;id&quot;: 42, &quot;ok&quot;: true} =&gt; != ==" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Buttons -->
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                            <Button Classes="accent primaryButton" Content="Send" />
+                            <Button Classes="secondaryButton" Content="Cancel" />
+                            <Button Content="Default" />
+                            <Button Classes="danger" Content="Delete" />
+                            <Button Classes="accent primaryButton" Content="Disabled" IsEnabled="False" />
+                            <ToggleButton Content="Toggle" IsChecked="True" />
+                            <SplitButton Content="Split" />
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Classes="subtleButton" ToolTip.Tip="Subtle button with a label">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowSync" />
+                                    <TextBlock Text="subtleButton" />
+                                </StackPanel>
+                            </Button>
+                            <Border Classes="toolbarSeparator" />
+                            <Button Classes="iconButton" ToolTip.Tip="iconButton (Ctrl+N)"><ic:SymbolIcon Classes="inlineIcon" Symbol="Add" /></Button>
+                            <Button Classes="iconButton" ToolTip.Tip="Copy"><ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" /></Button>
+                            <ToggleButton Classes="iconButton" IsChecked="True" ToolTip.Tip="ToggleButton.iconButton (checked)"><ic:SymbolIcon Classes="inlineIcon" Symbol="TextWrap" /></ToggleButton>
+                            <ToggleButton Classes="iconButton" ToolTip.Tip="ToggleButton.iconButton"><ic:SymbolIcon Classes="inlineIcon" Symbol="Filter" /></ToggleButton>
+                            <Border Classes="toolbarSeparator" />
+                            <Button Classes="rowIconButton" ToolTip.Tip="rowIconButton"><ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" /></Button>
+                            <Button Classes="rowIconButton" ToolTip.Tip="rowIconButton"><ic:SymbolIcon Classes="inlineIcon" Symbol="MoreHorizontal" /></Button>
+                            <Button Classes="iconButton" IsEnabled="False"><ic:SymbolIcon Classes="inlineIcon" Symbol="Settings" /></Button>
+                        </StackPanel>
+                        <TextBlock Classes="hintText" Text="Send has keyboard focus (focus ring): light side in the compact shot, dark side in the comfortable one." />
+                    </StackPanel>
+                </Border>
+
+                <!-- Inputs -->
+                <Border Classes="card">
+                    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                        <StackPanel Spacing="8">
+                            <TextBox PlaceholderText="TextBox" />
+                            <TextBox Classes="search" PlaceholderText="TextBox.search" />
+                            <TextBox Classes="monoText" Text="TextBox.monoText {{baseUrl}}/users" />
+                            <TextBox PlaceholderText="Disabled" IsEnabled="False" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="8">
+                            <ComboBox SelectedIndex="0" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="ComboBox" />
+                                <ComboBoxItem Content="Second" />
+                            </ComboBox>
+                            <CheckBox Content="CheckBox" IsChecked="True" />
+                            <RadioButton Content="RadioButton" IsChecked="True" />
+                            <ToggleSwitch OnContent="ToggleSwitch" OffContent="ToggleSwitch" IsChecked="True" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Badges -->
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <WrapPanel ItemSpacing="6" LineSpacing="6">
+                            <ContentControl Classes="methodBadge" Content="GET" />
+                            <ContentControl Classes="methodBadge" Content="POST" />
+                            <ContentControl Classes="methodBadge" Content="PUT" />
+                            <ContentControl Classes="methodBadge" Content="PATCH" />
+                            <ContentControl Classes="methodBadge" Content="DEL" />
+                            <ContentControl Classes="methodBadge" Content="HEAD" />
+                            <ContentControl Classes="methodBadge" Content="WS" />
+                            <ContentControl Classes="methodBadge" Content="GQL" />
+                            <ContentControl Classes="methodBadge" Content="gRPC" />
+                        </WrapPanel>
+                        <WrapPanel ItemSpacing="6" LineSpacing="6">
+                            <ContentControl Classes="statusPill success" Content="200 OK" />
+                            <ContentControl Classes="statusPill info" Content="304 Not Modified" />
+                            <ContentControl Classes="statusPill warning" Content="404 Not Found" />
+                            <ContentControl Classes="statusPill error" Content="500 Error" />
+                            <ContentControl Classes="statusPill" Content="Pending" />
+                            <Border Classes="badge"><TextBlock Text="12" /></Border>
+                            <Border Classes="badge accent"><TextBlock Text="3" /></Border>
+                            <Border Classes="kbd"><TextBlock Text="Ctrl+Enter" /></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Lists and tabs -->
+                <Border Classes="card" Padding="0">
+                    <Grid ColumnDefinitions="*,*">
+                        <ListBox Classes="flat" SelectedIndex="1">
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="GET" /><TextBlock Text="List users" /></StackPanel></ListBoxItem>
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="POST" /><TextBlock Text="Create user (selected)" /></StackPanel></ListBoxItem>
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="DEL" /><TextBlock Text="Delete user" /></StackPanel></ListBoxItem>
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="WS" /><TextBlock Text="Live feed" /></StackPanel></ListBoxItem>
+                        </ListBox>
+                        <TabControl Grid.Column="1">
+                            <TabItem Header="Params"><TextBlock Classes="hintText" Margin="8" Text="TabControl content" /></TabItem>
+                            <TabItem Header="Headers" />
+                            <TabItem Header="Body" />
+                        </TabControl>
+                    </Grid>
+                </Border>
+
+                <!-- Surfaces -->
+                <Border Classes="card" Padding="0">
+                    <StackPanel>
+                        <Border Classes="paneHeader">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="bodyStrongText" Text="paneHeader" VerticalAlignment="Center" />
+                                <Border Classes="badge"><TextBlock Text="4" /></Border>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Classes="emptyState" Margin="0,16">
+                            <ic:SymbolIcon Symbol="DocumentSearch" />
+                            <TextBlock Text="emptyState: no responses yet" />
+                            <TextBlock Classes="hintText" Text="Send a request to see the response here." />
+                            <Button Classes="accent primaryButton" Content="Send" />
+                        </StackPanel>
+                        <Border Classes="dialogFooter">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                <Button Classes="accent primaryButton" Content="Save" />
+                                <Button Classes="secondaryButton" Content="Cancel" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Palette -->
+                <Border Classes="card">
+                    <WrapPanel ItemSpacing="12" LineSpacing="4">
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodGetBrush}" Text="MethodGet" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodPostBrush}" Text="MethodPost" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodPutBrush}" Text="MethodPut" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodPatchBrush}" Text="MethodPatch" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodDeleteBrush}" Text="MethodDelete" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodOtherBrush}" Text="MethodOther" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodWsBrush}" Text="MethodWs" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodGqlBrush}" Text="MethodGql" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodGrpcBrush}" Text="MethodGrpc" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxCommentBrush}" Text="// comment" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxStringBrush}" Text="&quot;string&quot;" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxNumberBrush}" Text="42.5" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxKeywordBrush}" Text="true null" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxPropertyBrush}" Text="&quot;property&quot;" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxTagBrush}" Text="&lt;tag&gt;" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxAttributeBrush}" Text="attr=" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxEntityBrush}" Text="&amp;amp;" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxFunctionBrush}" Text="fn()" />
+                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxPunctuationBrush}" Text="{}{ } [ ] ," />
+                        <Border Background="{DynamicResource EditorSelectionBrush}"><TextBlock Classes="monoText" Text="EditorSelection" /></Border>
+                        <Border Background="{DynamicResource EditorCurrentLineBrush}"><TextBlock Classes="monoText" Text="EditorCurrentLine" /></Border>
+                        <Border Background="{DynamicResource EditorSearchMarkerBrush}"><TextBlock Classes="monoText" Text="EditorSearchMarker" /></Border>
+                    </WrapPanel>
+                </Border>
+            </StackPanel>
+        </ControlTemplate>
+    </Window.Resources>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="paneHeader">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="bodyStrongText" Text="Theme gallery" VerticalAlignment="Center" />
+                <Border Classes="toolbarSeparator" />
+                <Button Classes="subtleButton" Content="Compact" Click="OnCompact" />
+                <Button Classes="subtleButton" Content="Comfortable" Click="OnComfortable" />
+            </StackPanel>
+        </Border>
+        <Grid ColumnDefinitions="*,*">
+            <ThemeVariantScope RequestedThemeVariant="Light">
+                <!-- Text inherits the window's foreground (resolved for the app theme): re-resolve it in this scope. -->
+                <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                    <ScrollViewer><TemplatedControl x:Name="LightSamples" Template="{StaticResource Samples}" /></ScrollViewer>
+                </Border>
+            </ThemeVariantScope>
+            <ThemeVariantScope Grid.Column="1" RequestedThemeVariant="Dark">
+                <!-- Text inherits the window's foreground (resolved for the app theme): re-resolve it in this scope. -->
+                <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                    <ScrollViewer><TemplatedControl x:Name="DarkSamples" Template="{StaticResource Samples}" /></ScrollViewer>
+                </Border>
+            </ThemeVariantScope>
+        </Grid>
+    </DockPanel>
+</Window>
