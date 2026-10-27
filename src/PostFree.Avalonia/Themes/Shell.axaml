@@ -1,0 +1,406 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        xmlns:dock="using:Dock.Avalonia.Controls">
+    <!--
+        Shell chrome: title bar, toolbar, status bar, dock tab headers, panes, start page (MainWindow, ShellToolbar,
+        ShellStatusBar, DockShell). Colours from theme brushes; the chrome sizes are the WPF shell's, as tokens in Tokens.axaml
+        (TitleBarHeight, TitleBarMacInset, ToolbarHeight, ToolButtonHeight, StatusBarHeight, StatusItemHeight, TabTitleMaxWidth).
+    -->
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Tokens.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <!-- ===== Title bar ===== -->
+    <Style Selector="StackPanel.titleBarContent">
+        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="Spacing" Value="4" />
+    </Style>
+    <!-- macOS: leave the traffic lights' inset free. -->
+    <Style Selector="StackPanel.titleBarContent.macOS">
+        <Setter Property="Margin" Value="{StaticResource TitleBarMacInset}" />
+    </Style>
+    <Style Selector="Image.titleLogo">
+        <Setter Property="Width" Value="{StaticResource IconSize}" />
+        <Setter Property="Height" Value="{StaticResource IconSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Compact top-level menu headers, as the WPF title-bar menu (FluentAvalonia's default is taller than the 34px row). -->
+    <Style Selector="Menu#MenuBar">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Menu#MenuBar > MenuItem">
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Margin" Value="1,3" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    </Style>
+
+    <!-- ===== Toolbar ===== -->
+    <Style Selector="UserControl.shellToolbar">
+        <Setter Property="Height" Value="{StaticResource ToolbarHeight}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="DockPanel.toolbarRow">
+        <Setter Property="Margin" Value="6,0" />
+    </Style>
+    <Style Selector="Button.tool">
+        <Setter Property="Height" Value="{StaticResource ToolButtonHeight}" />
+        <Setter Property="MinWidth" Value="{StaticResource ToolButtonHeight}" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chevronButton">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="3,0" />
+    </Style>
+    <Style Selector="ic|SymbolIcon.chevron">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.toolLabel">
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.workspaceName">
+        <Setter Property="MaxWidth" Value="180" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox.toolCombo">
+        <Setter Property="Height" Value="{StaticResource ToolButtonHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox.envCombo">
+        <Setter Property="Width" Value="200" />
+    </Style>
+    <!-- Quick-open box: a button drawn as a search field. -->
+    <Style Selector="Button.searchBox">
+        <Setter Property="Width" Value="280" />
+        <Setter Property="Height" Value="{StaticResource ToolButtonHeight}" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Cursor" Value="IBeam" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    </Style>
+    <Style Selector="ic|SymbolIcon.searchIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.searchPlaceholder">
+        <Setter Property="Margin" Value="6,0" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.searchKeys">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+    <!-- Responsive toolbar (ShellToolbar.Fit): no labels below 1100px; below 800px the low-priority group moves into "…". -->
+    <Style Selector="UserControl.shellToolbar.noLabels TextBlock.toolLabel">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="UserControl.shellToolbar.noLabels Button.searchBox">
+        <Setter Property="Width" Value="200" />
+    </Style>
+    <Style Selector="UserControl.shellToolbar.noLabels ComboBox.envCombo">
+        <Setter Property="Width" Value="150" />
+    </Style>
+    <Style Selector="UserControl.shellToolbar.noLabels TextBlock.workspaceName">
+        <Setter Property="MaxWidth" Value="110" />
+    </Style>
+    <Style Selector="UserControl.shellToolbar.narrow Button.searchBox">
+        <Setter Property="Width" Value="150" />
+    </Style>
+    <Style Selector="UserControl.shellToolbar.narrow StackPanel.lowPriority">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.overflow">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="UserControl.shellToolbar.narrow Button.overflow">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="UserControl.toolbarPresence">
+        <Setter Property="Margin" Value="6,0,4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Account avatar, monitor failure count, mocks running dot. -->
+    <Style Selector="Border.avatar">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.avatar > TextBlock">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="Border.countBadge">
+        <Setter Property="MinWidth" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Padding" Value="3,0" />
+        <Setter Property="Margin" Value="0,-6,-9,0" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <Style Selector="Border.countBadge > TextBlock">
+        <Setter Property="FontSize" Value="9" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="Ellipse.runningDot">
+        <Setter Property="Width" Value="7" />
+        <Setter Property="Height" Value="7" />
+        <Setter Property="Margin" Value="0,0,-3,-1" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+    </Style>
+    <Style Selector="TextBlock.secondaryText">
+        <Setter Property="Margin" Value="2,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Sync state icon: one of ring / icon shows (SyncState). -->
+    <Style Selector="Panel.syncState">
+        <Setter Property="Width" Value="{StaticResource IconSize}" />
+        <Setter Property="Height" Value="{StaticResource IconSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Panel.syncState > ui|FAProgressRing">
+        <Setter Property="Width" Value="{StaticResource IconSizeSmall}" />
+        <Setter Property="Height" Value="{StaticResource IconSizeSmall}" />
+    </Style>
+    <Style Selector="ic|SymbolIcon.success"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" /></Style>
+    <Style Selector="ic|SymbolIcon.caution"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" /></Style>
+    <Style Selector="ic|SymbolIcon.critical"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" /></Style>
+    <Style Selector="ic|SymbolIcon.tertiary"><Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" /></Style>
+    <!-- Environment peek flyout -->
+    <Style Selector="DockPanel.peekPanel">
+        <Setter Property="Width" Value="340" />
+        <Setter Property="MaxHeight" Value="420" />
+    </Style>
+    <Style Selector="Grid.peekRow">
+        <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style Selector="TextBlock.peekKey">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Status bar ===== -->
+    <Style Selector="Border.statusBar">
+        <Setter Property="Height" Value="{StaticResource StatusBarHeight}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+    </Style>
+    <Style Selector="Border.statusBar > DockPanel">
+        <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <!-- A flat, clickable status item: still a Button, so it gets keyboard focus and the focus rectangle. -->
+    <Style Selector="Button.statusItem">
+        <Setter Property="Height" Value="{StaticResource StatusItemHeight}" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.statusItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.statusItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Button.statusItem.caution">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+    </Style>
+    <Style Selector="Button.serverStatus">
+        <Setter Property="MaxWidth" Value="320" />
+    </Style>
+    <Style Selector="ic|SymbolIcon.statusIcon">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="{StaticResource Gap4R}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Ellipse.liveDot">
+        <Setter Property="Width" Value="7" />
+        <Setter Property="Height" Value="7" />
+        <Setter Property="Margin" Value="0,0,5,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Ellipse.liveDot.success"><Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" /></Style>
+    <Style Selector="Ellipse.liveDot.caution"><Setter Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" /></Style>
+
+    <!-- ===== Dock: notice, panes, document tab headers ===== -->
+    <Style Selector="ui|FAInfoBar.shellNotice">
+        <Setter Property="Margin" Value="8,4" />
+    </Style>
+    <Style Selector="ui|FAInfoBar.remoteBar">
+        <Setter Property="Margin" Value="8,6,8,0" />
+    </Style>
+    <Style Selector="Control.documentPresence">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Margin" Value="{StaticResource Gap12B}" />
+    </Style>
+    <Style Selector="Control.tabPresence">
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.paneHint">
+        <Setter Property="Margin" Value="{StaticResource Space12}" />
+    </Style>
+    <Style Selector="ListBox.consoleList">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.consoleLine">
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.consoleLine.error"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" /></Style>
+    <Style Selector="TextBlock.consoleLine.warn"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" /></Style>
+    <Style Selector="TextBlock.consoleLine.info"><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /></Style>
+    <!-- Empty document area: what to do next. -->
+    <Style Selector="StackPanel.emptyHints">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ic|SymbolIcon.heroIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSizeHero}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="{StaticResource Gap16B}" />
+    </Style>
+    <Style Selector="Grid.emptyHintRow">
+        <Setter Property="Margin" Value="0,3" />
+    </Style>
+    <Style Selector="TextBlock.emptyHintAction">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Margin" Value="0,0,12,0" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Border.keyCap">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Padding" Value="6,1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.keyCap > TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Tab header: badge or icon, title, then one of dirty dot / close / pin (WPF's DataTemplate.Triggers, same order). -->
+    <Style Selector="ContentControl.tabBadge">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+    </Style>
+    <Style Selector="ic|SymbolIcon.tabIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Margin" Value="0,0,6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.tabTitle">
+        <Setter Property="MaxWidth" Value="{StaticResource TabTitleMaxWidth}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Panel.tabState">
+        <Setter Property="Width" Value="{StaticResource IconSize}" />
+        <Setter Property="Height" Value="{StaticResource IconSize}" />
+        <Setter Property="Margin" Value="6,0,0,0" />
+    </Style>
+    <Style Selector="Ellipse.dirtyDot">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Fill" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.tabButton">
+        <Setter Property="Width" Value="{StaticResource IconSize}" />
+        <Setter Property="Height" Value="{StaticResource IconSize}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tabButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.tabButton ic|SymbolIcon">
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Grid.docTab Ellipse.dirtyDot, Grid.docTab Button.tabClose, Grid.docTab Button.tabPin">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="dock|DocumentTabStripItem:selected Grid.docTab Button.tabClose">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.docTab.dirty Ellipse.dirtyDot">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.docTab.dirty Button.tabClose">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="dock|DocumentTabStripItem:pointerover Grid.docTab Ellipse.dirtyDot">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="dock|DocumentTabStripItem:pointerover Grid.docTab Button.tabClose">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.docTab.pinned Ellipse.dirtyDot, Grid.docTab.pinned Button.tabClose">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.docTab.pinned Button.tabPin">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+
+    <!-- ===== Shell hosts ===== -->
+    <!-- No workspace: the dock keeps its layout, but is neither seen nor hit. -->
+    <Style Selector="ContentControl.inactive">
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="Panel.loadingOverlay">
+        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+    </Style>
+    <Style Selector="Panel.loadingOverlay > StackPanel">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Spacing" Value="12" />
+    </Style>
+</Styles>

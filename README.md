@@ -164,6 +164,7 @@ ASP.NET Core minimal APIs with ASP.NET Core Identity bearer tokens, EF Core on P
 | Realtime | SignalR hub at `/hubs/workspace` (presence and live item changes) |
 | Mocks | `GET` / `PUT /workspaces/{id}/mocks/{collectionId}`, served at `/mock/{workspaceId}/{collectionId}/…` |
 | Monitors | `GET /workspaces/{id}/monitors/runs`, `POST /workspaces/{id}/monitors/{monitorId}/run` |
+| Admin | `/admin/stats`, `/admin/users[/{id}[/password]]`, `/admin/workspaces[/{id}[/members[/{userId}]]]`, `/admin/settings` (Admin role only) |
 | Health | `GET /health` |
 
 The OpenAPI document is available in the Development environment.
@@ -177,6 +178,11 @@ The OpenAPI document is available in the Development environment.
 | `Storage__KeysPath` | `/data/keys` | Data Protection key ring (keeps tokens valid across restarts) |
 | `Storage__MirrorsPath` | `/data/mirrors` | Working copies for hosted mocks and monitors (rebuilt if lost) |
 | `Git__Executable` | `git` | Path to the `git` binary |
+| `Admin__Email` | | Root admin account, provisioned on startup |
+| `Admin__Password` | | Its password when it is created (Identity password rules apply; never logged) |
+| `Admin__ResetPassword` | `false` | Lockout recovery: force-set the admin password from `Admin__Password` on startup |
+
+**Administration.** Set `Admin__Email` and `Admin__Password` (see the commented lines in `docker/compose.yaml`) and the server creates that account on startup and puts it in the Admin role. Restarts are idempotent: an existing account keeps its password and only gets the role. Admins manage users (create, disable, reset passwords, promote), workspaces and their members, and the registration mode. A server first started with an admin configured allows sign-up only through an admin (`AdminOnly`); one started without stays `Open`, as before. Disabled accounts are locked out of login, token refresh, the API, git and the realtime hub within seconds.
 
 ## Architecture
 

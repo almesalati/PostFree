@@ -60,6 +60,9 @@ public sealed partial class VariableContext
         return sb is null ? text : sb.Append(text, copied, text.Length - copied).ToString();
     }
 
+    /// <summary>The dynamic variables <see cref="Resolve"/> understands.</summary>
+    public static IReadOnlyList<string> DynamicNames { get; } = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
+
     static string? Dynamic(string name) => name switch
     {
         "$guid" or "$randomUUID" => Guid.NewGuid().ToString(),

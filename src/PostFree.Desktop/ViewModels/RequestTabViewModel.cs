@@ -14,7 +14,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
     static readonly HashSet<string> ModelProperties =
     [
         nameof(Method), nameof(Url), nameof(BodyMode), nameof(BodyRaw), nameof(GraphQLVariables), nameof(ContentType), nameof(FilePath),
-        nameof(PreRequestScript), nameof(TestScript), nameof(Description), nameof(Subprotocols),
+        nameof(Description), nameof(Subprotocols),
         nameof(GrpcService), nameof(GrpcMethod), nameof(UseReflection), nameof(Plaintext), nameof(GrpcMessage),
     ];
 
@@ -28,6 +28,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Title = item.Name;
         Kind = item.Kind;
         Auth = new AuthViewModel(item, owner);
+        Scripts = new ScriptsViewModel(owner);
         LoadFields(item);
 
         Params.Changed += OnParamsChanged;
@@ -37,6 +38,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         WsMessages.Changed += MarkDirty;
         ProtoFiles.Changed += MarkDirty;
         Auth.PropertyChanged += MarkDirty;
+        Scripts.Changed += MarkDirty;
         InitEditor();
     }
 
@@ -61,8 +63,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Form.ReplaceAll(item.Body.Form.Select(KeyValueViewModel.From));
         FilePath = item.Body.FilePath ?? "";
         Auth.Load(item.Auth);
-        PreRequestScript = item.Scripts.PreRequest ?? "";
-        TestScript = item.Scripts.Test ?? "";
+        Scripts.Load(_item, item.Scripts);
         Description = item.Description ?? "";
         var selected = SelectedExample is null ? 0 : Examples.IndexOf(SelectedExample);
         Examples.ReplaceAll(item.Examples.Select(ExampleViewModel.From));
@@ -86,6 +87,13 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     protected override void RecreateItem() => _item = Owner.Recreate(_item);
 
+    // NOTE: inherited steps refresh when a folder or collection changes; moving this request itself to another folder
+    // shows the new parents' steps after the tab reloads. Refresh on own moves too if that proves confusing.
+    protected override void OnOtherChange(WorkspaceChanged m)
+    {
+        if (m.Item is Folder || m.Kind == ChangeKind.Reloaded) Scripts.RefreshInherited(_item);
+    }
+
     public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"];
     public static BodyMode[] BodyModes { get; } = Enum.GetValues<BodyMode>();
 
@@ -105,8 +113,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public TrackedCollection<KeyValueViewModel> Form { get; } = [];
 
     public AuthViewModel Auth { get; }
-    [ObservableProperty] public partial string PreRequestScript { get; set; } = "";
-    [ObservableProperty] public partial string TestScript { get; set; } = "";
+    public ScriptsViewModel Scripts { get; }
     [ObservableProperty] public partial string Description { get; set; } = "";
 
     public TrackedCollection<ExampleViewModel> Examples { get; } = [];
@@ -188,11 +195,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
                 FilePath = FilePath.Length == 0 ? null : FilePath,
             },
             Auth = Auth.ToModel(),
-            Scripts = new ScriptSet
-            {
-                PreRequest = PreRequestScript.Length == 0 ? null : PreRequestScript,
-                Test = TestScript.Length == 0 ? null : TestScript,
-            },
+            Scripts = Scripts.ToModel(),
             Examples = [.. Examples.Select(e => e.ToModel())],
         };
         if (Kind == RequestKind.WebSocket)

@@ -27,6 +27,12 @@ services:
       ConnectionStrings__Postgres: Host=postgres;Database=postfree;Username=postfree;Password=${POSTGRES_PASSWORD:-postfree}
       # Working copies of the repos for hosted mocks and monitors; rebuilt from repos if lost.
       Storage__MirrorsPath: /data/mirrors
+      # Root admin: created on first start if missing (an existing account just gets the Admin role, its password
+      # is kept). A server first started with an admin defaults to admin-only sign-up.
+      # Admin__Email: admin@example.com
+      # Admin__Password: ${POSTFREE_ADMIN_PASSWORD:?set POSTFREE_ADMIN_PASSWORD}
+      # Lockout recovery: force-set the password from Admin__Password on every start; remove it once signed in.
+      # Admin__ResetPassword: "true"
     ports:
       - "8080:8080"
     volumes:

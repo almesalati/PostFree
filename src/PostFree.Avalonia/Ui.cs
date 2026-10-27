@@ -190,6 +190,7 @@ internal static class Ui
         [typeof(MonitorsViewModel)] = _ => new MonitorsWindow(),
         [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
         [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
+        [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);

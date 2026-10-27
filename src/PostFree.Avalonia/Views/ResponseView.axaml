@@ -100,13 +100,11 @@
                                IsVisible="{Binding Response.Shown.Error, Converter={StaticResource NullToBool}}" />
 
                     <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
-                        <!-- PORT: TabIcon views:TabIcon.Symbol="DocumentText24" -->
-                        <TabItem Header="Body">
+                        <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top">
-                                        <!-- PORT: TabIcon views:TabIcon.Symbol="Braces24" -->
-                                        <TabItem Header="Pretty" ToolTip.Tip="Formatted body (Ctrl+Alt+1)">
+                                        <TabItem views:TabIcon.Symbol="Braces" Header="Pretty" ToolTip.Tip="Formatted body (Ctrl+Alt+1)">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid RowDefinitions="Auto,Auto,*">
@@ -176,16 +174,14 @@
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <!-- PORT: TabIcon views:TabIcon.Symbol="SlideText24" -->
-                                        <TabItem Header="Raw" ToolTip.Tip="Body as received (Ctrl+Alt+2)">
+                                        <TabItem views:TabIcon.Symbol="SlideText" Header="Raw" ToolTip.Tip="Body as received (Ctrl+Alt+2)">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <!-- PORT: TabIcon views:TabIcon.Symbol="DataTreemap24" -->
-                                        <TabItem Header="Tree" ToolTip.Tip="JSON tree (Ctrl+Alt+3)">
+                                        <TabItem views:TabIcon.Symbol="DataTreemap" Header="Tree" ToolTip.Tip="JSON tree (Ctrl+Alt+3)">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Panel>
@@ -224,8 +220,7 @@
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <!-- PORT: TabIcon views:TabIcon.Symbol="Eye24" -->
-                                        <TabItem Header="Preview" ToolTip.Tip="Image preview (Ctrl+Alt+4)">
+                                        <TabItem views:TabIcon.Symbol="Eye" Header="Preview" ToolTip.Tip="Image preview (Ctrl+Alt+4)">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid RowDefinitions="Auto,*">
@@ -243,8 +238,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
-                        <TabItem Header="{Binding Response.Shown.HeadersHeader}">
+                        <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="{Binding Response.Shown.HeadersHeader}">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <Grid RowDefinitions="Auto,Auto,*">
@@ -284,8 +278,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <!-- PORT: TabIcon views:TabIcon.Symbol="Cookies24" -->
-                        <TabItem Header="{Binding Response.Shown.CookiesHeader}">
+                        <TabItem views:TabIcon.Symbol="Cookies" Header="{Binding Response.Shown.CookiesHeader}">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <DockPanel>
@@ -309,8 +302,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <!-- PORT: TabIcon views:TabIcon.Symbol="Beaker24" -->
-                        <TabItem Header="{Binding Response.TestsHeader}">
+                        <TabItem views:TabIcon.Symbol="Beaker" Header="{Binding Response.TestsHeader}">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <Grid RowDefinitions="Auto,*">
@@ -344,8 +336,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <!-- PORT: TabIcon views:TabIcon.Symbol="WindowConsole20" -->
-                        <TabItem Header="Console">
+                        <TabItem views:TabIcon.Symbol="WindowConsole" Header="Console">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <Grid RowDefinitions="Auto,*">
@@ -380,8 +371,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <!-- PORT: TabIcon views:TabIcon.Symbol="History24" -->
-                        <TabItem Header="History" ToolTip.Tip="Recorded responses of this request (Ctrl+Shift+H)">
+                        <TabItem views:TabIcon.Symbol="History" Header="History" ToolTip.Tip="Recorded responses of this request (Ctrl+Shift+H)">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <views:ResponseHistoryView DataContext="{Binding Response}" />

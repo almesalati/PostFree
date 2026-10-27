@@ -1,0 +1,176 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.ScriptStagesView"
+             x:DataType="vm:ScriptsViewModel"
+             x:Name="Root">
+    <!-- Scripts sub-tab of a request or folder. DataContext: the tab's Scripts (ScriptsViewModel).
+         Left: the run order (inherited pre-request → own pre-request → Send → inherited post-response → own post-response).
+         Right: the selected step. Step lists: Alt+Up / Alt+Down move, Insert adds, Del deletes, F2 renames, Space enables / disables,
+         drag a row to reorder. Ctrl+Enter is not handled here, so the request view's Send binding still fires. -->
+
+    <UserControl.Styles>
+        <Style Selector="Button ic|SymbolIcon">
+            <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        </Style>
+        <!-- THEME: lift. Disabled steps are dimmed in the list. -->
+        <Style Selector="TextBlock.disabledStep">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <!-- THEME: lift. Horizontal rule of the "Send" divider in the pipeline. -->
+        <Style Selector="Border.pipelineRule">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="280,*">
+        <!-- ===== Pipeline ===== -->
+        <Border Classes="card" Padding="{StaticResource Space8}" Margin="{StaticResource Gap8R}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <!-- Pre-request -->
+                    <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
+                        <TextBlock Classes="bodyStrongText" Text="{Binding PreRequest.Title}" VerticalAlignment="Center" Margin="4,0" />
+                        <Button Grid.Column="1" Classes="iconButton" Command="{Binding PreRequest.AddCommand}"
+                                ToolTip.Tip="Add pre-request step (Insert)" AutomationProperties.Name="Add pre-request step">
+                            <ic:SymbolIcon Symbol="Add" />
+                        </Button>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding PreRequest.Inherited}" IsVisible="{Binding PreRequest.HasInherited}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:InheritedStep">
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2" ToolTip.Tip="Inherited: runs before this item's own steps. Edit it in its folder or collection.">
+                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="LockClosed" Margin="{StaticResource Gap8R}"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <HyperlinkButton Grid.Column="2" Padding="4,0" Content="{Binding OwnerName}"
+                                                     Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).OpenOwnerCommand}"
+                                                     CommandParameter="{Binding Owner}" ToolTip.Tip="Open this folder or collection" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ListBox x:Name="PreList" ItemsSource="{Binding PreRequest.Steps}" SelectedItem="{Binding PreRequest.SelectedStep, Mode=TwoWay}"
+                             Background="Transparent" AutomationProperties.Name="Pre-request steps">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ScriptStepViewModel">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" MinWidth="0" ToolTip.Tip="Enabled (Space)"
+                                              AutomationProperties.Name="Enabled" />
+                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               Classes.disabledStep="{Binding !Enabled}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="hintText" Margin="8,2" IsVisible="{Binding PreRequest.IsEmpty}" Text="{Binding PreRequest.EmptyText}" />
+
+                    <!-- Send -->
+                    <Grid ColumnDefinitions="*,Auto,*" Margin="0,12">
+                        <Border Classes="pipelineRule" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Send" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Classes="captionText" Text="Send" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Classes="pipelineRule" />
+                    </Grid>
+
+                    <!-- Post-response -->
+                    <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
+                        <TextBlock Classes="bodyStrongText" Text="{Binding PostResponse.Title}" VerticalAlignment="Center" Margin="4,0" />
+                        <Button Grid.Column="1" Classes="iconButton" Command="{Binding PostResponse.AddCommand}"
+                                ToolTip.Tip="Add post-response step (Insert)" AutomationProperties.Name="Add post-response step">
+                            <ic:SymbolIcon Symbol="Add" />
+                        </Button>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding PostResponse.Inherited}" IsVisible="{Binding PostResponse.HasInherited}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:InheritedStep">
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2" ToolTip.Tip="Inherited: runs before this item's own steps. Edit it in its folder or collection.">
+                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="LockClosed" Margin="{StaticResource Gap8R}"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <HyperlinkButton Grid.Column="2" Padding="4,0" Content="{Binding OwnerName}"
+                                                     Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).OpenOwnerCommand}"
+                                                     CommandParameter="{Binding Owner}" ToolTip.Tip="Open this folder or collection" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ListBox x:Name="PostList" ItemsSource="{Binding PostResponse.Steps}" SelectedItem="{Binding PostResponse.SelectedStep, Mode=TwoWay}"
+                             Background="Transparent" AutomationProperties.Name="Post-response steps">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ScriptStepViewModel">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" MinWidth="0" ToolTip.Tip="Enabled (Space)"
+                                              AutomationProperties.Name="Enabled" />
+                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               Classes.disabledStep="{Binding !Enabled}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="hintText" Margin="8,2" IsVisible="{Binding PostResponse.IsEmpty}" Text="{Binding PostResponse.EmptyText}" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- ===== Selected step ===== -->
+        <Panel Grid.Column="1">
+            <TextBlock Classes="hintText" IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Text="Select a step on the left, or add one with +." />
+
+            <DockPanel IsVisible="{Binding PreRequest.IsActive}">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
+                      DataContext="{Binding PreRequest.SelectedStep}" x:DataType="vm:ScriptStepViewModel">
+                    <TextBox x:Name="PreName" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{Binding DisplayName}"
+                             ToolTip.Tip="Step name (F2). Shown in console lines and errors." AutomationProperties.Name="Step name" />
+                    <CheckBox Grid.Column="1" Margin="8,0,4,0" Content="Enabled" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)" />
+                    <Button Grid.Column="2" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveUpCommand}"
+                            ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
+                        <ic:SymbolIcon Symbol="ArrowUp" />
+                    </Button>
+                    <Button Grid.Column="3" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveDownCommand}"
+                            ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
+                        <ic:SymbolIcon Symbol="ArrowDown" />
+                    </Button>
+                    <Button Grid.Column="4" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.RemoveCommand}"
+                            ToolTip.Tip="Delete step (Del)" AutomationProperties.Name="Delete step">
+                        <ic:SymbolIcon Symbol="Delete" />
+                    </Button>
+                </Grid>
+                <views:CodeEditor Code="{Binding PreRequest.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
+                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PreRequest" />
+            </DockPanel>
+
+            <DockPanel IsVisible="{Binding PostResponse.IsActive}">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
+                      DataContext="{Binding PostResponse.SelectedStep}" x:DataType="vm:ScriptStepViewModel">
+                    <TextBox x:Name="PostName" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{Binding DisplayName}"
+                             ToolTip.Tip="Step name (F2). Shown in console lines and errors." AutomationProperties.Name="Step name" />
+                    <CheckBox Grid.Column="1" Margin="8,0,4,0" Content="Enabled" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)" />
+                    <Button Grid.Column="2" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveUpCommand}"
+                            ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
+                        <ic:SymbolIcon Symbol="ArrowUp" />
+                    </Button>
+                    <Button Grid.Column="3" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveDownCommand}"
+                            ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
+                        <ic:SymbolIcon Symbol="ArrowDown" />
+                    </Button>
+                    <Button Grid.Column="4" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.RemoveCommand}"
+                            ToolTip.Tip="Delete step (Del)" AutomationProperties.Name="Delete step">
+                        <ic:SymbolIcon Symbol="Delete" />
+                    </Button>
+                </Grid>
+                <views:CodeEditor Code="{Binding PostResponse.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
+                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PostResponse" />
+            </DockPanel>
+        </Panel>
+    </Grid>
+</UserControl>

@@ -136,6 +136,12 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
             SignOut();
             Status = "Session expired: sign in again";
         }
+        // The server answers a disabled account's calls with 403 (its account check runs after authentication).
+        else if (ex is HttpRequestException { StatusCode: HttpStatusCode.Forbidden })
+        {
+            SignOut();
+            Status = "Account disabled: ask the server admin";
+        }
         else Status = ex is HttpRequestException { StatusCode: not null } ? ex.Message : "Server unreachable: working offline";
     }
 

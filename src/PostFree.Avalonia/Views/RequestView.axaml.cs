@@ -24,11 +24,8 @@ public partial class RequestView : UserControl
     /// <summary>Ctrl+L.</summary>
     public void FocusUrl()
     {
-        if (this.FindControl<Control>("Url") is not { } url) return;
-        // The URL box placeholder (PORT: UrlBox) isn't a TextBox yet: focus what it hosts.
-        var box = url as TextBox ?? (url as ContentControl)?.Content as TextBox;
-        (box ?? url).Focus();
-        box?.SelectAll();
+        Url.Focus();
+        Url.SelectAll();
     }
 
     void SendMenu_Opening(object? sender, CancelEventArgs e)

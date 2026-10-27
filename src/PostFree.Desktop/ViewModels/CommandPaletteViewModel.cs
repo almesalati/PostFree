@@ -85,7 +85,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
 
     List<PaletteItem> Commands(string query)
     {
-        var commands = main.Commands.Where(c => c is { IsSeparator: false, InPalette: true })
+        var commands = main.Commands.Where(c => c is { IsSeparator: false, InPalette: true } && c.IsVisible?.Invoke() != false)
             .SelectMany(c => c.Items is { } items ? items() : [c])
             .Where(c => c.Command is not null);
         return Rank(commands.Select(c =>
