@@ -54,7 +54,8 @@
                 </Button>
                 <Border Classes="toolbarSeparator" />
             </StackPanel>
-            <!-- NOTE: the presence bar (teammates on this workspace) lands with PresenceBar's port; Realtime is bound in the status bar meanwhile. -->
+            <!-- Teammates on this workspace (realtime session). -->
+            <views:PresenceBar Classes="toolbarPresence" DataContext="{Binding Realtime}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
             <Button x:Name="AccountButton" Classes="subtleButton tool" ToolTip.Tip="{Binding AccountTip}" Click="Account_Click">
                 <Panel>
                     <Border Classes="avatar" IsVisible="{Binding Session.IsSignedIn}">

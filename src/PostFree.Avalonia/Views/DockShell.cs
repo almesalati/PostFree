@@ -13,7 +13,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
@@ -57,7 +56,7 @@ public sealed class DockShell : UserControl
     readonly Dictionary<IDockable, TabViewModel> _tabs = [];
     MainViewModel? _main;
     WorkspaceViewModel? _workspace;
-    ContentControl? _sidebarHost;
+    SidebarView? _sidebarView;
     bool _syncing;
 
     public DockShell()
@@ -67,10 +66,7 @@ public sealed class DockShell : UserControl
         notice.Bind(FAInfoBar.MessageProperty, new ReflectionBinding("Workspace.Notice") { FallbackValue = "" });
         notice.Bind(FAInfoBar.IsOpenProperty, new ReflectionBinding("Workspace.HasNotice") { Mode = BindingMode.TwoWay, FallbackValue = false });
         DockPanel.SetDock(notice, Avalonia.Controls.Dock.Top);
-        // Empty document area: what to do next. Hit-test invisible so the dock stays usable.
-        var hints = EmptyHintsView(EmptyHints);
-        hints.Bind(IsVisibleProperty, new ReflectionBinding("Workspace.Tabs.Count") { Converter = new FuncValueConverter<int, bool>(n => n == 0), FallbackValue = false });
-        Content = new DockPanel { Children = { notice, new Panel { Children = { _dock, hints } } } };
+        Content = new DockPanel { Children = { notice, _dock } };
         ApplyDockBrushes();
         RegisterTemplates();
         _factory.ActiveDockableChanged += (_, e) => OnActiveDockable(e.Dockable);
@@ -248,17 +244,31 @@ public sealed class DockShell : UserControl
         if (Application.Current is not { } app) return;
         app.DataTemplates.Add(new FuncDataTemplate<Tool>((tool, _) => tool?.Id switch
         {
-            SidebarId => _sidebarHost = Host("Workspace.Sidebar", null),
+            SidebarId => Sidebar(),
             ConsoleId => Host("Workspace.SelectedTab.Response", ConsoleTemplate),
             _ => null,
         }));
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
-            doc is not null && _tabs.TryGetValue(doc, out var tab) ? Card(new ContentControl { Content = tab }) : null));
+            doc is not null && _tabs.TryGetValue(doc, out var tab) ? Card(new ContentControl { Content = new DocumentChrome { DataContext = tab } }) : null));
         // Tab headers: badge, title, dirty dot, close / pin (Views/ShellStyles.axaml shows one of them per state).
         app.Styles.Add(new Style(x => x.OfType<DocumentControl>())
         {
-            Setters = { new Setter(DocumentControl.HeaderTemplateProperty, new FuncDataTemplate<IDockable>((doc, _) => Header(doc))) },
+            Setters =
+            {
+                new Setter(DocumentControl.HeaderTemplateProperty, new FuncDataTemplate<IDockable>((doc, _) => Header(doc))),
+                // Empty document area: what to do next, in place of Dock's "No documents open".
+                new Setter(DocumentControl.EmptyContentTemplateProperty, new FuncDataTemplate<object>((_, _) => EmptyHintsView(EmptyHints))),
+            },
         });
+    }
+
+    /// <summary>The sidebar pane: SidebarView on the shell's view-model (a new one per re-host; the last one gets focus requests).</summary>
+    ContentControl Sidebar()
+    {
+        var view = new SidebarView();
+        view.Bind(DataContextProperty, this.GetObservable(DataContextProperty));
+        _sidebarView = view;
+        return Card(new ContentControl { Content = view });
     }
 
     /// <summary>A pane: its content bound to <paramref name="path"/> on the shell's view-model.</summary>
@@ -309,7 +319,7 @@ public sealed class DockShell : UserControl
     Control Header(IDockable? doc)
     {
         if (doc is null || !_tabs.TryGetValue(doc, out var tab)) return new TextBlock { Text = doc?.Title };
-        var root = new Grid { ColumnDefinitions = new("Auto,*,Auto"), Classes = { "docTab" }, Background = Brushes.Transparent };
+        var root = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), Classes = { "docTab" }, Background = Brushes.Transparent };
         Control? badge = tab switch
         {
             RequestTabViewModel r => MethodBadge(r),
@@ -322,12 +332,15 @@ public sealed class DockShell : UserControl
         title.Bind(TextBlock.TextProperty, new ReflectionBinding(nameof(TabViewModel.Title)) { Source = tab });
         Grid.SetColumn(title, 1);
         root.Children.Add(title);
+        var avatars = new PresenceAvatars { ItemId = (tab.Item as TreeItem)?.Id, Classes = { "tabPresence" } };
+        Grid.SetColumn(avatars, 2);
+        root.Children.Add(avatars);
         var close = new Button { Classes = { "tabButton", "tabClose" }, Content = new SymbolIcon { Symbol = Symbol.Dismiss }, Command = tab.CloseCommand };
         ToolTip.SetTip(close, $"Close ({AppShortcuts.CloseTab.Keys})");
         var pin = new Button { Classes = { "tabButton", "tabPin" }, Content = new SymbolIcon { Symbol = Symbol.Pin }, Command = _main?.TogglePinCommand, CommandParameter = tab };
         ToolTip.SetTip(pin, "Pinned: click to unpin");
         var state = new Panel { Classes = { "tabState" }, Children = { new Ellipse { Classes = { "dirtyDot" } }, close, pin } };
-        Grid.SetColumn(state, 2);
+        Grid.SetColumn(state, 3);
         root.Children.Add(state);
         ToolTip.SetTip(root, tab switch
         {
@@ -432,8 +445,7 @@ public sealed class DockShell : UserControl
     {
         ShowPanel(SidebarId);
         // After the pane (or auto-hide flyout) is laid out.
-        Dispatcher.UIThread.Post(() => _sidebarHost?.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(t => t.IsEffectivelyVisible)?.Focus(),
-            DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => _sidebarView?.FocusSearch(), DispatcherPriority.Loaded);
     }
 
     public void ResetLayout() => Apply(null);

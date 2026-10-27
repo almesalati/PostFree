@@ -13,11 +13,8 @@ namespace PostFree.Desktop.Views;
 public sealed class ViewMap : IDataTemplate
 {
     /// <summary>
-    /// View-model type → view (null: not ported, the fallback shows); the most derived registered type wins.
-    /// Planned entries (added as the views are ported): RequestTabViewModel (HTTP, GraphQL) → RequestView,
-    /// FolderTabViewModel → FolderView, EnvironmentsTabViewModel → EnvironmentsView, SidebarViewModel → SidebarView,
-    /// ResponseViewModel → ResponseView, UnsavedChangesViewModel → UnsavedChangesView. MainViewModel's start page
-    /// (WelcomeView) and the palette (CommandPalette) are hosted by MainWindow directly, not looked up here.
+    /// View-model type → view (null: no view for that case, the fallback shows); the most derived registered type wins.
+    /// SidebarView, WelcomeView and CommandPalette take MainViewModel / its Palette and are hosted directly (DockShell, MainWindow).
     /// </summary>
     static readonly Dictionary<Type, Func<object, Control?>> Views = new()
     {
@@ -26,8 +23,11 @@ public sealed class ViewMap : IDataTemplate
         {
             RequestKind.WebSocket => new WebSocketView(),
             RequestKind.Grpc => new GrpcView(),
-            _ => null,
+            _ => new RequestView(),
         },
+        [typeof(FolderTabViewModel)] = _ => new FolderView(),
+        [typeof(EnvironmentsTabViewModel)] = _ => new EnvironmentsView(),
+        [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesView(),
     };
 
     public bool Match(object? data) => data?.GetType().Namespace == typeof(MainViewModel).Namespace;

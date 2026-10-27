@@ -47,59 +47,7 @@
                 <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" Classes.inactive="{Binding !HasWorkspace}" />
 
                 <!-- No workspace: start actions and recent workspaces. -->
-                <!-- NOTE: a minimal start page until WelcomeView is ported; then this host's content becomes WelcomeView. -->
-                <ContentControl x:Name="WelcomeHost" Grid.Row="1" IsVisible="{Binding !HasWorkspace}">
-                    <ScrollViewer>
-                        <StackPanel Classes="welcome">
-                            <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
-                                <Image Source="{StaticResource LogoImage}" Classes="welcomeLogo" Margin="{StaticResource Gap8R}" />
-                                <TextBlock Classes="titleText" Text="PostFree" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Classes="hintText" Margin="{StaticResource Gap16B}"
-                                       Text="Offline-first API client. A workspace is a folder (a git repository) of collections, environments and monitors." />
-                            <TextBlock Classes="subtitleText" Text="Start" Margin="{StaticResource Gap8B}" />
-                            <WrapPanel Margin="{StaticResource Gap16B}">
-                                <Button Classes="actionCard" Command="{Binding NewWorkspaceCommand}">
-                                    <StackPanel>
-                                        <ic:SymbolIcon Symbol="FolderAdd" Classes="cardIcon" />
-                                        <TextBlock Classes="bodyStrongText" Text="Create workspace" />
-                                        <TextBlock Classes="hintText" Text="In a new or empty folder" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Classes="actionCard" Command="{Binding OpenWorkspaceCommand}">
-                                    <StackPanel>
-                                        <ic:SymbolIcon Symbol="FolderOpen" Classes="cardIcon" />
-                                        <TextBlock Classes="bodyStrongText" Text="Open folder" />
-                                        <TextBlock Classes="hintText" Text="An existing PostFree workspace" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Classes="actionCard" Command="{Binding ImportCommand}">
-                                    <StackPanel>
-                                        <ic:SymbolIcon Symbol="ArrowImport" Classes="cardIcon" />
-                                        <TextBlock Classes="bodyStrongText" Text="Import from Postman" />
-                                        <TextBlock Classes="hintText" Text="Collection or environment (v2.1) into a new workspace" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Classes="actionCard" Command="{Binding OpenServerWorkspacesCommand}">
-                                    <StackPanel>
-                                        <ic:SymbolIcon Symbol="CloudSync" Classes="cardIcon" />
-                                        <TextBlock Classes="bodyStrongText" Text="Sign in" />
-                                        <TextBlock Classes="hintText" Text="Open a shared workspace from a PostFree server" />
-                                    </StackPanel>
-                                </Button>
-                            </WrapPanel>
-                            <TextBlock Classes="subtitleText" Text="Recent" Margin="{StaticResource Gap8B}" IsVisible="{Binding RecentWorkspaces.Count, Converter={x:Static views:ShellToolbar.NonZero}}" />
-                            <ItemsControl ItemsSource="{Binding RecentWorkspaces}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
-                                        <Button Classes="subtleButton recentWorkspace" Content="{Binding}"
-                                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-                </ContentControl>
+                <views:WelcomeView Grid.Row="1" IsVisible="{Binding !HasWorkspace}" />
 
                 <views:ShellStatusBar Grid.Row="2" />
 
