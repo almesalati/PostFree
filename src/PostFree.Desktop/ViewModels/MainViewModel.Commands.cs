@@ -19,6 +19,8 @@ public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shor
     public Func<IEnumerable<ShellCommand>>? Items { get; init; }
     /// <summary>False for clipboard commands that only make sense with the editor focused.</summary>
     public bool InPalette { get; init; } = true;
+    /// <summary>Role-gated entries (server administration): evaluated when the menu or palette opens; null = always shown.</summary>
+    public Func<bool>? IsVisible { get; init; }
 
     public bool IsSeparator => Command is null && Items is null;
     public string Title => Path[(Path.LastIndexOf('/') + 1)..];
@@ -144,6 +146,7 @@ public sealed partial class MainViewModel
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
             new("Workspace/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
+            new("Workspace/Server administration…", OpenServerAdminCommand, null, null, "ShieldPerson24") { IsVisible = IsServerAdmin },
             Sep("Workspace"),
             new("Workspace/Sign in…", SignInCommand, null, null, "Person24"),
             new("Workspace/Sign out", SignOutCommand, null, null, "SignOut24"),

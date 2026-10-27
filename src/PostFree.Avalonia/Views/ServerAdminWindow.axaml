@@ -1,0 +1,420 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        xmlns:vm="using:PostFree.Desktop.ViewModels"
+        x:Class="PostFree.Desktop.Views.ServerAdminWindow"
+        x:DataType="vm:ServerAdminViewModel"
+        x:Name="Root"
+        Title="Server administration"
+        Icon="avares://PostFree.Avalonia/Assets/PostFree.ico"
+        Width="1040" Height="700" MinWidth="760" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="34"
+        TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
+        Background="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <!-- Server administration (admins only): Overview / Users / Workspaces / Settings in a left rail. Create user, reset
+         password and delete workspace open an in-window sheet: Enter submits, Esc cancels (Esc without a sheet closes the window). -->
+    <Window.WindowDecorationsTheme>
+        <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">
+            <Style Selector="^ /template/ Panel#PART_TitleTextPanel > TextBlock">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ControlTheme>
+    </Window.WindowDecorationsTheme>
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+    </Window.KeyBindings>
+
+    <Window.Styles>
+        <Style Selector="Button ic|SymbolIcon">
+            <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        </Style>
+        <!-- THEME: lift (section page padding and column header text) -->
+        <Style Selector="Grid.page, StackPanel.page">
+            <Setter Property="Margin" Value="24,16,24,16" />
+        </Style>
+        <Style Selector="TextBlock.columnHeader">
+            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ProgressBar.sectionBusy">
+            <Setter Property="IsIndeterminate" Value="True" />
+            <Setter Property="MinHeight" Value="3" />
+            <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="34,*">
+        <Border WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
+            <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="12,0,0,0" Spacing="8">
+                <Image Source="{StaticResource LogoImage}" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Center" />
+                <TextBlock Text="Server administration" Classes="captionText" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ServerUrl}" Classes="captionText hintText" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <ui:FANavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="200"
+                             IsSettingsVisible="False" IsBackButtonVisible="False" IsPaneToggleButtonVisible="False">
+            <ui:FANavigationView.MenuItems>
+                <ui:FANavigationViewItem Content="Overview" Tag="Overview" ToolTip.Tip="Server statistics">
+                    <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Home" /></ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Users" Tag="Users" ToolTip.Tip="Accounts, admin role, passwords">
+                    <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="People" /></ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Workspaces" Tag="Workspaces" ToolTip.Tip="Every workspace on the server and its members">
+                    <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Folder" /></ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Settings" Tag="Settings" ToolTip.Tip="Registration mode">
+                    <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Settings" /></ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+            </ui:FANavigationView.MenuItems>
+
+            <Panel>
+                <!-- ===== Overview ===== -->
+                <ScrollViewer IsVisible="{Binding IsOverview}" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Classes="page" Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Overview" Classes="titleText" />
+                            <Button Grid.Column="1" Classes="iconButton" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                                <ic:SymbolIcon Symbol="ArrowClockwise" />
+                            </Button>
+                        </Grid>
+                        <ProgressBar Classes="sectionBusy" IsVisible="{Binding OverviewState.IsBusy}" />
+                        <TextBlock Classes="errorText" Text="{Binding OverviewState.Error}" IsVisible="{Binding OverviewState.HasError}" />
+
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+                                <TextBlock Text="Server" Classes="hintText" Margin="0,0,16,6" />
+                                <SelectableTextBlock Grid.Column="1" Text="{Binding ServerUrl}" Classes="monoText" Margin="{StaticResource Gap4B}" />
+                                <Button Grid.Column="2" Classes="rowIconButton" Command="{Binding CopyCommand}" CommandParameter="{Binding ServerUrl}"
+                                        ToolTip.Tip="Copy server URL" AutomationProperties.Name="Copy server URL">
+                                    <ic:SymbolIcon Symbol="Copy" />
+                                </Button>
+                                <TextBlock Grid.Row="1" Text="Signed in as" Classes="hintText" Margin="0,0,16,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SignedInAs}" Margin="{StaticResource Gap4B}" />
+                                <TextBlock Grid.Row="2" Text="Version" Classes="hintText" Margin="0,0,16,6" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ServerVersion}" Margin="{StaticResource Gap4B}" />
+                                <TextBlock Grid.Row="3" Text="Uptime" Classes="hintText" Margin="0,0,16,0" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Uptime}" />
+                            </Grid>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Stats}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AdminStatCard">
+                                    <Border Classes="card" Width="168" Margin="0,0,12,12">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Value}" Classes="titleText" />
+                                            <TextBlock Text="{Binding Label}" Classes="hintText" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ===== Users ===== -->
+                <Grid Classes="page" IsVisible="{Binding IsUsers}" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource Gap12B}">
+                        <TextBlock Text="Users" Classes="titleText" />
+                        <Button Grid.Column="1" Classes="accent primaryButton" Command="{Binding NewUserCommand}" Margin="{StaticResource Gap8R}"
+                                ToolTip.Tip="Create an account (works in either registration mode)">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ic:SymbolIcon Symbol="PersonAdd" />
+                                <TextBlock Text="New user" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Classes="iconButton" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                            <ic:SymbolIcon Symbol="ArrowClockwise" />
+                        </Button>
+                    </Grid>
+
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto" Margin="{StaticResource Gap8B}">
+                        <TextBox x:Name="UserSearch" Text="{Binding Search}" PlaceholderText="Search by email or name" AutomationProperties.Name="Search users">
+                            <TextBox.InnerLeftContent>
+                                <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </TextBox.InnerLeftContent>
+                        </TextBox>
+                        <TextBlock Grid.Column="1" Text="{Binding PageText}" Classes="hintText" VerticalAlignment="Center" Margin="12,0,8,0" />
+                        <Button Grid.Column="2" Classes="iconButton" Command="{Binding PreviousPageCommand}" ToolTip.Tip="Previous page" AutomationProperties.Name="Previous page">
+                            <ic:SymbolIcon Symbol="ChevronLeft" />
+                        </Button>
+                        <Button Grid.Column="3" Classes="iconButton" Command="{Binding NextPageCommand}" ToolTip.Tip="Next page" AutomationProperties.Name="Next page">
+                            <ic:SymbolIcon Symbol="ChevronRight" />
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Grid.Row="2">
+                        <ProgressBar Classes="sectionBusy" IsVisible="{Binding UsersState.IsBusy}" />
+                        <TextBlock Classes="errorText" Text="{Binding UsersState.Error}" IsVisible="{Binding UsersState.HasError}" Margin="{StaticResource Gap8B}" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="3" ColumnDefinitions="*,170,64,72,130,84" Margin="{DynamicResource ListBoxItemPadding}">
+                        <TextBlock Text="Email" Classes="columnHeader" />
+                        <TextBlock Grid.Column="1" Text="Name" Classes="columnHeader" />
+                        <TextBlock Grid.Column="2" Text="Role" Classes="columnHeader" />
+                        <TextBlock Grid.Column="3" Text="Status" Classes="columnHeader" />
+                        <TextBlock Grid.Column="4" Text="Last seen" Classes="columnHeader" />
+                        <TextBlock Grid.Column="5" Text="Workspaces" Classes="columnHeader" HorizontalAlignment="Right" />
+                    </Grid>
+
+                    <Panel Grid.Row="4">
+                        <ListBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutomationProperties.Name="Users">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AdminUserRow">
+                                    <Grid ColumnDefinitions="*,170,64,72,130,84">
+                                        <TextBlock Text="{Binding EmailLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Email}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{Binding AdminText}" Classes="bodyStrongText" />
+                                        <TextBlock Grid.Column="3" Text="{Binding StatusText}" Classes.errorText="{Binding IsDisabled}" />
+                                        <TextBlock Grid.Column="4" Text="{Binding LastSeenText}" Classes="hintText" />
+                                        <TextBlock Grid.Column="5" Text="{Binding WorkspaceCount}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Classes="hintText" Margin="12" Text="No users match the search." IsVisible="{Binding !Users.Count}" />
+                    </Panel>
+
+                    <Border Grid.Row="5" Classes="card" Margin="0,12,0,0" IsVisible="{Binding HasSelectedUser}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding SelectedUser.Email}" Classes="bodyStrongText" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox Text="{Binding EditName}" PlaceholderText="Display name" AutomationProperties.Name="Display name" ToolTip.Tip="Enter saves">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding SaveNameCommand}" />
+                                    </TextBox.KeyBindings>
+                                </TextBox>
+                                <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding SaveNameCommand}" Content="Save name" />
+                            </Grid>
+                            <WrapPanel>
+                                <Button Margin="0,0,8,0" Command="{Binding ToggleAdminCommand}" Content="{Binding AdminToggleText}"
+                                        ToolTip.Tip="Admins manage users, workspaces and server settings" />
+                                <Button Margin="0,0,8,0" Command="{Binding ToggleDisabledCommand}" Content="{Binding DisableToggleText}"
+                                        ToolTip.Tip="A disabled account can't sign in; its data stays" />
+                                <Button Margin="0,0,8,0" Command="{Binding ResetPasswordCommand}" ToolTip.Tip="Set a new password (generate or type one)">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ic:SymbolIcon Symbol="Key" />
+                                        <TextBlock Text="Reset password…" />
+                                    </StackPanel>
+                                </Button>
+                                <!-- THEME: lift (danger button style) -->
+                                <Button Command="{Binding DeleteUserCommand}" ToolTip.Tip="Delete this account">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ic:SymbolIcon Symbol="Delete" />
+                                        <TextBlock Text="Delete…" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding SelfHint}" Classes="hintText" IsVisible="{Binding SelectedUser.IsSelf, FallbackValue=False}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- ===== Workspaces ===== -->
+                <Grid Classes="page" IsVisible="{Binding IsWorkspaces}" RowDefinitions="Auto,Auto,*">
+                    <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap12B}">
+                        <TextBlock Text="Workspaces" Classes="titleText" />
+                        <Button Grid.Column="1" Classes="iconButton" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                            <ic:SymbolIcon Symbol="ArrowClockwise" />
+                        </Button>
+                    </Grid>
+                    <StackPanel Grid.Row="1">
+                        <ProgressBar Classes="sectionBusy" IsVisible="{Binding WorkspacesState.IsBusy}" />
+                        <TextBlock Classes="errorText" Text="{Binding WorkspacesState.Error}" IsVisible="{Binding WorkspacesState.HasError}" Margin="{StaticResource Gap8B}" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="3*,16,2*">
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,170,72,72" Margin="{DynamicResource ListBoxItemPadding}">
+                                <TextBlock Text="Name" Classes="columnHeader" />
+                                <TextBlock Grid.Column="1" Text="Owner" Classes="columnHeader" />
+                                <TextBlock Grid.Column="2" Text="Members" Classes="columnHeader" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="3" Text="Size" Classes="columnHeader" HorizontalAlignment="Right" />
+                            </Grid>
+                            <Panel Grid.Row="1">
+                                <ListBox x:Name="WorkspaceList" ItemsSource="{Binding Workspaces}" SelectedItem="{Binding SelectedWorkspace}" AutomationProperties.Name="Workspaces">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AdminWorkspaceRow">
+                                            <Grid ColumnDefinitions="*,170,72,72">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CreatedText, StringFormat='Created {0}'}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding OwnerEmail}" Classes="hintText" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                <TextBlock Grid.Column="2" Text="{Binding MemberCount}" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Column="3" Text="{Binding SizeText}" HorizontalAlignment="Right" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Classes="hintText" Margin="12" Text="No workspaces on this server yet." IsVisible="{Binding !Workspaces.Count}" />
+                            </Panel>
+                        </Grid>
+
+                        <Border Grid.Column="2" Classes="card" IsVisible="{Binding HasSelectedWorkspace}">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+                                <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap8B}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding SelectedWorkspace.Name}" Classes="subtitleText" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding SelectedWorkspace.CreatedText, StringFormat='Created {0}'}" Classes="hintText" />
+                                    </StackPanel>
+                                    <!-- THEME: lift (danger button style) -->
+                                    <Button Grid.Column="1" VerticalAlignment="Top" Command="{Binding DeleteWorkspaceCommand}"
+                                            ToolTip.Tip="Delete the workspace from the server" AutomationProperties.Name="Delete workspace">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <ic:SymbolIcon Symbol="Delete" />
+                                            <TextBlock Text="Delete…" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <TextBlock Grid.Row="1" Text="Add member" Classes="fieldLabel" />
+                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource Gap8B}">
+                                    <TextBox Text="{Binding NewMemberEmail}" PlaceholderText="Email of an existing user" AutomationProperties.Name="Member email" ToolTip.Tip="Enter adds">
+                                        <TextBox.KeyBindings>
+                                            <KeyBinding Gesture="Enter" Command="{Binding AddMemberCommand}" />
+                                        </TextBox.KeyBindings>
+                                    </TextBox>
+                                    <ComboBox Grid.Column="1" Margin="8,0,0,0" ItemsSource="{x:Static vm:ServerAdminViewModel.Roles}" SelectedItem="{Binding NewMemberRole}"
+                                              AutomationProperties.Name="Role" ToolTip.Tip="Role of the new member" />
+                                    <Button Grid.Column="2" Margin="8,0,0,0" Classes="iconButton" Command="{Binding AddMemberCommand}" ToolTip.Tip="Add member" AutomationProperties.Name="Add member">
+                                        <ic:SymbolIcon Symbol="PersonAdd" />
+                                    </Button>
+                                </Grid>
+
+                                <StackPanel Grid.Row="3">
+                                    <ProgressBar Classes="sectionBusy" IsVisible="{Binding MembersState.IsBusy}" />
+                                    <TextBlock Classes="errorText" Text="{Binding MembersState.Error}" IsVisible="{Binding MembersState.HasError}" Margin="{StaticResource Gap8B}" />
+                                </StackPanel>
+
+                                <Panel Grid.Row="4">
+                                    <ListBox ItemsSource="{Binding Members}" AutomationProperties.Name="Members">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:MemberRow">
+                                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Email}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding DisplayName}" Classes="hintText" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                    <ComboBox Grid.Column="1" Margin="8,0" ItemsSource="{x:Static vm:ServerAdminViewModel.Roles}" SelectedItem="{Binding Role}"
+                                                              AutomationProperties.Name="Member role" ToolTip.Tip="Change role" />
+                                                    <Button Grid.Column="2" Classes="rowIconButton"
+                                                            Command="{Binding #Root.((vm:ServerAdminViewModel)DataContext).RemoveMemberCommand}" CommandParameter="{Binding}"
+                                                            ToolTip.Tip="Remove member" AutomationProperties.Name="Remove member">
+                                                        <ic:SymbolIcon Symbol="Dismiss" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Classes="hintText" Margin="12" Text="No members." IsVisible="{Binding !Members.Count}" />
+                                </Panel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- ===== Settings ===== -->
+                <ScrollViewer IsVisible="{Binding IsSettings}" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Classes="page" Spacing="12" MaxWidth="680" HorizontalAlignment="Left">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Settings" Classes="titleText" />
+                            <Button Grid.Column="1" Classes="iconButton" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                                <ic:SymbolIcon Symbol="ArrowClockwise" />
+                            </Button>
+                        </Grid>
+                        <ProgressBar Classes="sectionBusy" IsVisible="{Binding SettingsState.IsBusy}" />
+                        <TextBlock Classes="errorText" Text="{Binding SettingsState.Error}" IsVisible="{Binding SettingsState.HasError}" />
+                        <Border Classes="card">
+                            <StackPanel Spacing="8" IsEnabled="{Binding !SettingsState.IsBusy}">
+                                <TextBlock Text="Registration" Classes="bodyStrongText" />
+                                <TextBlock Text="Who can create an account on this server. Changes apply at once." Classes="hintText" />
+                                <RadioButton x:Name="OpenRegistration" GroupName="registration" IsChecked="{Binding IsOpenRegistration}">
+                                    <StackPanel>
+                                        <TextBlock Text="Open" />
+                                        <TextBlock Text="Anyone who can reach the server can register from the sign-in dialog." Classes="hintText" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton GroupName="registration" IsChecked="{Binding IsAdminOnlyRegistration}">
+                                    <StackPanel>
+                                        <TextBlock Text="Admin only" />
+                                        <TextBlock Text="Self-registration is refused; admins create accounts under Users → New user. Existing accounts keep working." Classes="hintText" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Panel>
+        </ui:FANavigationView>
+
+        <!-- ===== Sheet: create user / reset password / delete workspace ===== -->
+        <!-- THEME: lift (modal sheet: smoke layer and solid surface) -->
+        <Border x:Name="SheetLayer" Grid.Row="1" Background="{DynamicResource SmokeFillColorDefaultBrush}" IsVisible="{Binding IsSheetOpen}">
+            <Border.KeyBindings>
+                <KeyBinding Gesture="Enter" Command="{Binding SubmitSheetCommand}" />
+            </Border.KeyBindings>
+            <Border Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True" BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <Grid RowDefinitions="Auto,Auto">
+                    <StackPanel Margin="{StaticResource Space24}" Spacing="8">
+                        <TextBlock Text="{Binding SheetTitle}" Classes="subtitleText" TextWrapping="Wrap" Margin="{StaticResource Gap8B}" />
+
+                        <StackPanel Spacing="8" IsVisible="{Binding IsCreateUserSheet}">
+                            <TextBox x:Name="SheetEmailBox" Text="{Binding SheetEmail}" PlaceholderText="Email" AutomationProperties.Name="Email" />
+                            <TextBox Text="{Binding SheetName}" PlaceholderText="Display name (optional)" AutomationProperties.Name="Display name" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsPasswordSheet}">
+                            <TextBox x:Name="SheetPasswordBox" Text="{Binding SheetPassword}" PlaceholderText="Password"
+                                     FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Password" />
+                            <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding GeneratePasswordCommand}"
+                                    ToolTip.Tip="Generate a strong random password" Content="Generate" />
+                        </Grid>
+                        <CheckBox IsChecked="{Binding SheetIsAdmin}" IsVisible="{Binding IsCreateUserSheet}" Content="Administrator"
+                                  ToolTip.Tip="Admins manage users, workspaces and server settings" />
+
+                        <StackPanel Spacing="8" IsVisible="{Binding IsDeleteWorkspaceSheet}">
+                            <TextBlock Classes="hintText"
+                                       Text="This deletes the workspace on the server: its git history, members, invites, mocks and monitors. Local copies stay on disk. Type the workspace name to confirm." />
+                            <TextBox x:Name="SheetConfirmBox" Text="{Binding SheetConfirmText}" PlaceholderText="{Binding SelectedWorkspace.Name}"
+                                     AutomationProperties.Name="Workspace name" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="8" IsVisible="{Binding HasResultPassword}">
+                            <TextBlock Classes="hintText" Text="Copy the password now and share it securely. It is not shown again." />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <SelectableTextBlock Text="{Binding ResultPassword}" Classes="monoText" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                <Button x:Name="CopyResult" Grid.Column="1" Margin="8,0,0,0" Command="{Binding CopyCommand}" CommandParameter="{Binding ResultPassword}"
+                                        ToolTip.Tip="Copy password">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ic:SymbolIcon Symbol="Copy" />
+                                        <TextBlock Text="Copy" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+
+                        <ProgressBar Classes="sectionBusy" IsVisible="{Binding SheetBusy}" />
+                        <TextBlock Classes="errorText" Text="{Binding SheetError}" IsVisible="{Binding HasSheetError}" />
+                    </StackPanel>
+                    <Border Grid.Row="1" Classes="dialogFooter">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Classes="accent primaryButton" Content="{Binding SheetSubmitText}" Command="{Binding SubmitSheetCommand}" ToolTip.Tip="Enter" />
+                            <Button Classes="secondaryButton" Content="Cancel" Command="{Binding CancelSheetCommand}" IsVisible="{Binding IsSheetForm}" ToolTip.Tip="Esc" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Border>
+    </Grid>
+</Window>

@@ -152,6 +152,7 @@ public sealed partial class MainViewModel
             {
                 OnPropertyChanged(nameof(Initials));
                 OnPropertyChanged(nameof(AccountTip));
+                OnServerRoleChanged();
             }
         };
     }
