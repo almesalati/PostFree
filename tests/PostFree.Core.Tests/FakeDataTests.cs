@@ -73,6 +73,19 @@ public class FakeDataTests
     }
 
     [Fact]
+    public void Hash_keeps_raw_text_caps_apply_and_empty_enum_stays_as_is()
+    {
+        // sha256("hello world"): the first word is the algorithm only when it names one; the rest is hashed verbatim.
+        Assert.Equal("b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9", Vars.Resolve("{{$hash hello world}}"));
+        Assert.Equal("5eb63bbbe01eeed093cb22bb8f5acdc3", Vars.Resolve("{{$hash md5 hello world}}"));
+        Assert.Equal("{{$randomLoremParagraphs 100000}}", Vars.Resolve("{{$randomLoremParagraphs 100000}}"));
+        Assert.Equal("{{$randomString 100000}}", Vars.Resolve("{{$randomString 100000}}"));
+        Assert.Equal(1000, Vars.Resolve("{{$randomString 1000}}").Length);
+        Assert.Equal("{{$randomEnum}}", Vars.Resolve("{{$randomEnum}}"));
+        Parallel.For(0, 200, _ => Assert.NotEmpty(FakeData.Generate("$randomFullName")!)); // per-thread Faker
+    }
+
+    [Fact]
     public void Unknown_names_and_bad_args_are_left_alone()
     {
         Assert.Equal("{{$nope}} {{$nope 1 2}} {{name}} {{a b}}", Vars.Resolve("{{$nope}} {{$nope 1 2}} {{name}} {{a b}}"));

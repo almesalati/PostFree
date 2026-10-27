@@ -80,12 +80,12 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         try { return await SendAsync(request, vars, options, timeout, ct).ConfigureAwait(false); }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s (Preferences → General → Request timeout).",
+            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included (Preferences → General → Request timeout).",
                 new TimeoutException(ex.Message, ex));
         }
     }
 
-    /// <param name="timeout">Armed after the OAuth2 token is in hand: the authorization-code flow waits on the user's browser sign-in.</param>
+    /// <param name="timeout">Armed for the OAuth2 token request (after any browser sign-in, which waits on the user), then re-armed for the request.</param>
     async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, HttpOptions options, CancellationTokenSource timeout, CancellationToken ct)
     {
         var auth = request.EffectiveAuth();
@@ -107,7 +107,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         }
 
         var token = auth.Type == AuthType.OAuth2
-            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, options, ct).ConfigureAwait(false)
+            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, options, timeout, ct).ConfigureAwait(false)
             : null;
         if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
             msg.Headers.TryAddWithoutValidation(name, val);
@@ -252,9 +252,10 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     /// <summary>Fetches an OAuth2 access token (client_credentials, password, or authorization_code + PKCE via the system browser).
     /// Tokens are cached in memory per (tokenUrl, clientId, scope) until they expire.</summary>
     public Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, CancellationToken ct = default) =>
-        GetOAuth2TokenAsync(auth, vars, Options, ct);
+        GetOAuth2TokenAsync(auth, vars, Options, null, ct);
 
-    async Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, HttpOptions options, CancellationToken ct)
+    /// <param name="timeout">When given, armed for the token request only (linked to <paramref name="ct"/>).</param>
+    async Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, HttpOptions options, CancellationTokenSource? timeout, CancellationToken ct)
     {
         string V(string key) => vars.Resolve(auth.Get(key));
         var cacheKey = (V(AuthKeys.TokenUrl), V(AuthKeys.ClientId), V(AuthKeys.Scope));
@@ -280,8 +281,10 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
         using var req = new HttpRequestMessage(HttpMethod.Post, cacheKey.Item1) { Content = new FormUrlEncodedContent(form) };
         req.Headers.Accept.ParseAdd("application/json");
-        using var res = await Client(options).SendAsync(req, ct).ConfigureAwait(false);
-        var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (timeout is not null && options.TimeoutMs > 0) timeout.CancelAfter(options.TimeoutMs);
+        var sendCt = timeout?.Token ?? ct;
+        using var res = await Client(options).SendAsync(req, sendCt).ConfigureAwait(false);
+        var text = await res.Content.ReadAsStringAsync(sendCt).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Token request failed ({(int)res.StatusCode}): {text}", null, res.StatusCode);
 
         using var doc = JsonDocument.Parse(text);

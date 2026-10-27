@@ -28,10 +28,14 @@ public sealed record FakeGenerator(string Name, string Category, string Args, st
 public static partial class FakeData
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-    // One shared Faker behind a lock: Bogus data sets aren't documented as thread-safe and resolution runs on pool threads.
-    static readonly Faker F = new();
-    static readonly Lock Gate = new();
-    static readonly CompanyWords Co = new();
+    // One Faker per thread: Bogus data sets aren't documented as thread-safe, and monitors, mocks and the UI resolve concurrently.
+    [ThreadStatic] static Faker? t_faker;
+    [ThreadStatic] static CompanyWords? t_company;
+    static Faker F => t_faker ??= new();
+    static CompanyWords Co => t_company ??= new();
+
+    /// <summary>Count and length arguments above these, or a longer result, leave the token as-is.</summary>
+    const int MaxCount = 1_000, MaxLength = 64 * 1024;
 
     public static IReadOnlyList<FakeGenerator> All { get; } = Build();
     static readonly Dictionary<string, FakeGenerator> ByName = All.ToDictionary(g => g.Name, StringComparer.OrdinalIgnoreCase);
@@ -55,8 +59,11 @@ public static partial class FakeData
     public static string? Generate(string expression)
     {
         if (ByName.TryGetValue(expression, out var fast)) return Run(fast, []); // no arguments: no split
-        var parts = Split(Inner(expression));
-        return parts.Count > 0 && ByName.TryGetValue(parts[0], out var g) ? Run(g, [.. parts.Skip(1)]) : null;
+        var inner = Inner(expression);
+        var parts = Split(inner);
+        if (parts.Count == 0 || !ByName.TryGetValue(parts[0], out var g)) return null;
+        // $hash hashes its text verbatim (whitespace and inner quotes kept), so it gets the raw remainder as one argument.
+        return Run(g, g.Name == "$hash" ? [inner[parts[0].Length..].Trim()] : [.. parts.Skip(1)]);
     }
 
     /// <summary>
@@ -75,7 +82,8 @@ public static partial class FakeData
     {
         try
         {
-            lock (Gate) return g.Run(args);
+            var value = g.Run(args);
+            return value.Length <= MaxLength ? value : null;
         }
         catch (Exception e) when (e is FormatException or ArgumentException or OverflowException)
         {
@@ -122,7 +130,9 @@ public static partial class FakeData
     static string Arg(string[] a, int i, string fallback) => a.Length > i ? a[i] : fallback;
     static int Int(string[] a, int i, int fallback) => a.Length > i && int.TryParse(a[i], NumberStyles.Integer, Inv, out var v) ? v : fallback;
     static double Num(string[] a, int i, double fallback) => a.Length > i && double.TryParse(a[i], NumberStyles.Float, Inv, out var v) ? v : fallback;
-    static int Len(string[] a, int i, int fallback) => Math.Clamp(Int(a, i, fallback), 0, 100_000);
+    static int Len(string[] a, int i, int fallback) => Capped(Int(a, i, fallback), MaxLength);
+    static int Count(string[] a, int i, int fallback) => Capped(Int(a, i, fallback), MaxCount);
+    static int Capped(int v, int max) => v <= max ? Math.Max(0, v) : throw new ArgumentOutOfRangeException(nameof(v), "over the cap");
     static string S(double v) => v.ToString(Inv);
 
     // ---- Time ----
@@ -195,10 +205,17 @@ public static partial class FakeData
         return new string(c);
     }
 
+    /// <summary><c>[algorithm] text</c>, from the raw remainder: the first word is the algorithm only when it names one and text follows.
+    /// Text wholly wrapped in matching quotes is unquoted.</summary>
     static string Hash(string[] a)
     {
-        var algo = a.Length >= 2 ? a[0].ToLowerInvariant() : "sha256";
-        var bytes = Encoding.UTF8.GetBytes(string.Join(' ', a.Length >= 2 ? a[1..] : a));
+        var text = a.Length > 0 ? a[0] : "";
+        var algo = "sha256";
+        var space = text.AsSpan().IndexOfAny(" \t\r\n");
+        if (space > 0 && text[..space].ToLowerInvariant() is ("md5" or "sha1" or "sha256" or "sha384" or "sha512") and var named)
+            (algo, text) = (named, text[space..].TrimStart());
+        if (text.Length >= 2 && text[0] is '"' or '\'' && text[^1] == text[0]) text = text[1..^1];
+        var bytes = Encoding.UTF8.GetBytes(text);
         return Convert.ToHexStringLower(algo switch
         {
 #pragma warning disable CA5350, CA5351 // checksums users ask for by name, not security
@@ -207,12 +224,11 @@ public static partial class FakeData
 #pragma warning restore CA5350, CA5351
             "sha256" => SHA256.HashData(bytes),
             "sha384" => SHA384.HashData(bytes),
-            "sha512" => SHA512.HashData(bytes),
-            _ => throw new ArgumentException("unknown hash", nameof(a)),
+            _ => SHA512.HashData(bytes),
         });
     }
 
-    static string Pick(string[] a) => a.Length == 0 ? "" : a[Random.Shared.Next(a.Length)];
+    static string Pick(string[] a) => a.Length == 0 ? throw new ArgumentException("no values", nameof(a)) : a[Random.Shared.Next(a.Length)];
 
     // NOTE: the bs/catch-phrase parts come from Bogus' protected word lists; a Bogus upgrade that renames them breaks the build, not runtime.
     sealed class CompanyWords : Company
@@ -271,7 +287,7 @@ public static partial class FakeData
         AddArgs("$randomAlphaNumeric", "[length]", "8", "Random letters and digits (default 1 char).", a => F.Random.AlphaNumeric(Len(a, 0, 1)));
         AddArgs("$randomString", "[length]", "16", "Random printable characters (default 10).", a => RandomNumberGenerator.GetString(Printable, Len(a, 0, 10)));
         Add("$randomWord", "Random word.", () => F.Random.Word());
-        AddArgs("$randomWords", "[count]", "3", "Random words.", a => a.Length > 0 ? F.Random.Words(Len(a, 0, 3)) : F.Random.Words());
+        AddArgs("$randomWords", "[count]", "3", "Random words.", a => a.Length > 0 ? F.Random.Words(Count(a, 0, 3)) : F.Random.Words());
         Add("$randomNoun", "Random noun.", () => F.Hacker.Noun());
         Add("$randomVerb", "Random verb.", () => F.Hacker.Verb());
         Add("$randomIngverb", "Random verb ending in -ing.", () => F.Hacker.IngVerb());
@@ -279,14 +295,14 @@ public static partial class FakeData
         Add("$randomPhrase", "Random phrase.", () => F.Hacker.Phrase());
         Add("$randomAbbreviation", "Random abbreviation (e.g. SQL).", () => F.Hacker.Abbreviation());
         Add("$randomLoremWord", "Lorem ipsum word.", () => F.Lorem.Word());
-        AddArgs("$randomLoremWords", "[count]", "3", "Lorem ipsum words (default 3).", a => string.Join(' ', F.Lorem.Words(Len(a, 0, 3))));
+        AddArgs("$randomLoremWords", "[count]", "3", "Lorem ipsum words (default 3).", a => string.Join(' ', F.Lorem.Words(Count(a, 0, 3))));
         Add("$randomLoremSentence", "Lorem ipsum sentence.", () => F.Lorem.Sentence());
-        AddArgs("$randomLoremSentences", "[count]", "3", "Lorem ipsum sentences.", a => F.Lorem.Sentences(a.Length > 0 ? Len(a, 0, 3) : null));
+        AddArgs("$randomLoremSentences", "[count]", "3", "Lorem ipsum sentences.", a => F.Lorem.Sentences(a.Length > 0 ? Count(a, 0, 3) : null));
         Add("$randomLoremParagraph", "Lorem ipsum paragraph.", () => F.Lorem.Paragraph());
-        AddArgs("$randomLoremParagraphs", "[count]", "3", "Lorem ipsum paragraphs (default 3).", a => F.Lorem.Paragraphs(Len(a, 0, 3)));
+        AddArgs("$randomLoremParagraphs", "[count]", "3", "Lorem ipsum paragraphs (default 3).", a => F.Lorem.Paragraphs(Count(a, 0, 3)));
         Add("$randomLoremText", "Lorem ipsum text.", () => F.Lorem.Text());
         Add("$randomLoremSlug", "Lorem ipsum slug (words-joined-by-dashes).", () => F.Lorem.Slug());
-        AddArgs("$randomLoremLines", "[count]", "3", "Lorem ipsum lines.", a => F.Lorem.Lines(a.Length > 0 ? Len(a, 0, 3) : null));
+        AddArgs("$randomLoremLines", "[count]", "3", "Lorem ipsum lines.", a => F.Lorem.Lines(a.Length > 0 ? Count(a, 0, 3) : null));
 
         Cat("People");
         Add("$randomFirstName", "First name.", () => F.Name.FirstName());
@@ -394,7 +410,7 @@ public static partial class FakeData
 
         Cat("Other");
         AddArgs("$randomBase64", "[bytes]", "16", "Base64 of random bytes (default 16).", a => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Len(a, 0, 16))));
-        AddArgs("$hash", "[md5|sha1|sha256|sha512] text", "sha256 \"text\"", "Hex hash of the text (default sha256).", Hash);
+        AddArgs("$hash", "[md5|sha1|sha256|sha384|sha512] text", "sha256 \"text\"", "Hex hash of the text (default sha256).", Hash);
         AddArgs("$randomEnum", "value…", "\"a\" \"b\" \"c\"", "One of the given values.", Pick);
         return list;
     }

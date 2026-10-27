@@ -35,6 +35,18 @@ public sealed class MockTests
     static Func<string, string?> Headers(params (string Key, string Value)[] h) =>
         name => h.FirstOrDefault(x => x.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
 
+    [Fact]
+    public void Resolved_header_values_have_no_line_breaks()
+    {
+        var col = new Folder { Name = "C" };
+        var req = Req("GET", "/x", ("ok", 200, "x"));
+        req.Examples[0].Headers.Add(new KeyValue { Key = "X-Lines", Value = "{{$randomLoremLines 3}}" });
+        col.Requests.Add(req);
+        var value = new MockMatcher(col).Match("GET", "/x", Headers()).Headers.Single(h => h.Key == "X-Lines").Value;
+        Assert.DoesNotContain('\n', value);
+        Assert.DoesNotContain('\r', value);
+    }
+
     [Theory]
     [InlineData("GET", "/users/42", "any")]           // :param
     [InlineData("GET", "/users/me", "any")]           // 2 segments: v1/users/me has 3
