@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:model="using:PostFree.Core.Model"
+             x:Class="PostFree.Desktop.Views.RequestBreadcrumb"
+             x:DataType="vm:RequestTabViewModel">
+    <!-- Collection › Folder › [name] [description]: segments reveal in the sidebar; name and description edit inline. -->
+    <DockPanel Margin="0,0,0,4">
+        <ItemsControl ItemsSource="{Binding Crumbs}" DockPanel.Dock="Left" VerticalAlignment="Center" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="model:TreeItem">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="crumbLink" Content="{Binding Name}" ToolTip.Tip="Reveal in sidebar" CommandParameter="{Binding}"
+                                Command="{Binding $parent[ItemsControl].((vm:RequestTabViewModel)DataContext).RevealCommand}" />
+                        <TextBlock Text="›" Margin="2,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBox x:Name="NameBox" DockPanel.Dock="Left" Classes="cellBox" MinWidth="60" MaxWidth="420" FontWeight="SemiBold"
+                 FontSize="{DynamicResource ControlContentThemeFontSize}"
+                 Text="{Binding Title, Mode=OneWay}" PlaceholderText="Request name" ToolTip.Tip="Rename (Enter to apply, Esc to cancel)"
+                 KeyDown="Name_KeyDown" LostFocus="Name_LostFocus" />
+        <TextBox Classes="cellBox" Margin="8,2,0,2" MaxHeight="26" HorizontalAlignment="Stretch" PlaceholderText="Add a description"
+                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Description}"
+                 ToolTip.Tip="Description (full editor under Settings)" />
+    </DockPanel>
+</UserControl>

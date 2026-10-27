@@ -1,0 +1,556 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:icm="using:FluentIcons.Avalonia.Markup"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:model="using:PostFree.Core.Model"
+             x:Class="PostFree.Desktop.Views.SidebarView"
+             x:DataType="vm:MainViewModel">
+    <!--
+        Sidebar: filter box, Collections (a flat virtualized list of rows), Environments, History and Monitors sections.
+        DataContext: MainViewModel. Row context menus live in the resources and open from SidebarView.axaml.cs (ContextRequested),
+        so thousands of rows don't each carry a menu.
+    -->
+    <UserControl.Resources>
+        <!-- ===== Context menus (DataContext set to the row when opened) ===== -->
+        <ContextMenu x:Key="CollectionMenu" x:DataType="vm:TreeNodeViewModel">
+            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New" Icon="{icm:SymbolIcon Symbol=Add}">
+                <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <Separator />
+                <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding NewFolderCommand}" />
+            </MenuItem>
+            <MenuItem Header="Run collection…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
+            <MenuItem Header="Monitor…" Icon="{icm:SymbolIcon Symbol=Pulse}" Command="{Binding MonitorCommand}" />
+            <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
+            <Separator />
+            <MenuItem Header="Export" Icon="{icm:SymbolIcon Symbol=Share}">
+                <MenuItem Header="Postman v2.1…" Command="{Binding ExportCommand}" />
+            </MenuItem>
+            <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="FolderMenu" x:DataType="vm:TreeNodeViewModel">
+            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New" Icon="{icm:SymbolIcon Symbol=Add}">
+                <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <Separator />
+                <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding NewFolderCommand}" />
+            </MenuItem>
+            <MenuItem Header="Run folder…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
+            <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
+            <Separator />
+            <MenuItem Header="Export" Icon="{icm:SymbolIcon Symbol=Share}">
+                <MenuItem Header="Postman v2.1…" Command="{Binding ExportCommand}" />
+            </MenuItem>
+            <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
+            </MenuItem>
+            <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <Separator />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="RequestMenu" x:DataType="vm:TreeNodeViewModel">
+            <MenuItem Header="Open" Icon="{icm:SymbolIcon Symbol=Open}" InputGesture="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open in new tab" Icon="{icm:SymbolIcon Symbol=WindowNew}" Command="{Binding OpenInNewTabCommand}" />
+            <MenuItem Header="Send" Icon="{icm:SymbolIcon Symbol=Send}" InputGesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+            <Separator />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
+                <MenuItem Header="URL" Command="{Binding CopyUrlCommand}" />
+                <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
+            </MenuItem>
+            <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <Separator />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Response history…" Icon="{icm:SymbolIcon Symbol=DocumentBulletListClock}" Command="{Binding ResponseHistoryCommand}" />
+        </ContextMenu>
+
+        <!-- Empty space in the Collections list. DataContext: MainViewModel. -->
+        <ContextMenu x:Key="TreeMenu" x:DataType="vm:MainViewModel">
+            <MenuItem Header="New collection" Icon="{icm:SymbolIcon Symbol=Add}" InputGesture="Ctrl+Shift+N" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
+            <MenuItem Header="Import…" Icon="{icm:SymbolIcon Symbol=ArrowImport}" Command="{Binding ImportCommand}" />
+            <Separator />
+            <MenuItem Header="Expand all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleDown}" Command="{Binding Workspace.Sidebar.ExpandAllCommand, FallbackValue={x:Null}}" />
+            <MenuItem Header="Collapse all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleUp}" Command="{Binding Workspace.Sidebar.CollapseAllCommand, FallbackValue={x:Null}}" />
+            <Separator />
+            <MenuItem Header="Workspace history…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding ShowWorkspaceHistoryCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="EnvironmentMenu" x:DataType="vm:SidebarEnvironment">
+            <MenuItem Header="Set active" Icon="{icm:SymbolIcon Symbol=CheckmarkCircle}" Command="{Binding SetActiveCommand}" />
+            <MenuItem Header="Edit" Icon="{icm:SymbolIcon Symbol=Edit}" InputGesture="Enter" Command="{Binding EditCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+        </ContextMenu>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- THEME: lift. Small icon button in the sidebar chrome (WPF SidebarButton). -->
+        <Style Selector="Button.sidebarButton">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.sidebarButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.sidebarButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Button.sidebarButton ic|SymbolIcon">
+            <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+        </Style>
+        <!-- Filter button while a filter is on. -->
+        <Style Selector="Button.sidebarButton.filtered">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+
+        <!-- THEME: lift. Section header: chevron + caption; the whole strip toggles the section (WPF SectionToggle). -->
+        <Style Selector="ToggleButton.sectionToggle">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Strip" Background="Transparent" Padding="2,0" CornerRadius="{StaticResource RadiusSmall}"
+                            BorderThickness="1" BorderBrush="Transparent">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ic:SymbolIcon Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.sectionToggle:checked /template/ ic|SymbolIcon#Chevron">
+            <Setter Property="Symbol" Value="ChevronDown" />
+        </Style>
+        <Style Selector="ToggleButton.sectionToggle:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.sectionToggle:focus-visible /template/ Border#Strip">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+        </Style>
+
+        <!-- THEME: lift. Drag handle on top of a section: drag up/down to resize it (WPF SectionGrip). -->
+        <Style Selector="Thumb.sectionGrip">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="Cursor" Value="SizeNorthSouth" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" />
+                </ControlTemplate>
+            </Setter>
+        </Style>
+
+        <!-- THEME: lift. Divider strip above Environments / History / Monitors. -->
+        <Style Selector="Border.sectionDivider">
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="Height" Value="26" />
+        </Style>
+
+        <!-- THEME: lift. Compact sidebar row (WPF SidebarItem): hover/selected fill, an accent pill, focus ring and drop indicators. -->
+        <Style Selector="ListBox.sidebarList">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        </Style>
+        <Style Selector="ListBox.sidebarList ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Height="{DynamicResource RowHeight}" Background="Transparent">
+                        <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                        <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                                   Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                        <!-- "Place before" drop indicator. -->
+                        <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                        <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
+                        <ContentPresenter Name="Presenter" Margin="6,0,12,0" VerticalAlignment="Center"
+                                          HorizontalContentAlignment="Stretch"
+                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.sidebarList ListBoxItem:pointerover /template/ Border#Fill">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Border#Fill">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Rectangle#Pill">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="ListBox.sidebarList ListBoxItem:focus-visible /template/ Border#Fill">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+        </Style>
+        <Style Selector="ListBox.sidebarList ListBoxItem.dropBefore /template/ Border#DropLine">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <!-- "Move into this folder" drop indicator. -->
+        <Style Selector="ListBox.sidebarList ListBoxItem.dropInto /template/ Border#Fill">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <!-- Tree rows: selection follows the view-model (session restore, reveal). -->
+        <Style Selector="ListBox#Tree ListBoxItem" x:DataType="vm:TreeNodeViewModel">
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+        </Style>
+
+        <!-- Tree row icons: chevron and folder / open folder / collection box. -->
+        <Style Selector="Grid.treeRow ic|SymbolIcon.chevron">
+            <Setter Property="Symbol" Value="ChevronRight" />
+        </Style>
+        <Style Selector="Grid.treeRow.expanded ic|SymbolIcon.chevron">
+            <Setter Property="Symbol" Value="ChevronDown" />
+        </Style>
+        <Style Selector="Grid.treeRow ic|SymbolIcon.folderIcon">
+            <Setter Property="Symbol" Value="Folder" />
+        </Style>
+        <Style Selector="Grid.treeRow.expanded ic|SymbolIcon.folderIcon">
+            <Setter Property="Symbol" Value="FolderOpen" />
+        </Style>
+        <Style Selector="Grid.treeRow.collection ic|SymbolIcon.folderIcon">
+            <Setter Property="Symbol" Value="Box" />
+        </Style>
+        <Style Selector="Grid.treeRow.collection TextBlock.name, TextBlock.name.active">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <!-- THEME: lift. Inline rename box inside a row (WPF RenameBox). -->
+        <Style Selector="TextBox.renameBox">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- THEME: lift. Small tertiary count / time text at the end of a row (WPF CountText). -->
+        <Style Selector="TextBlock.countText">
+            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+
+        <!-- Monitor status dot. -->
+        <Style Selector="Ellipse.dot">
+            <Setter Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Ellipse.dot.passed">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Ellipse.dot.failed">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Ellipse.dot.off">
+            <Setter Property="Fill" Value="Transparent" />
+            <Setter Property="Stroke" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+
+        <!-- "Move to ▸" entries are MoveTarget records. -->
+        <Style Selector="MenuItem.moveTo > MenuItem" x:DataType="vm:MoveTarget">
+            <Setter Property="Header" Value="{Binding Label}" />
+            <Setter Property="Command" Value="{Binding Command}" />
+        </Style>
+        <!-- Filter menu options are SidebarFilter view-models. -->
+        <Style Selector="MenuItem.filterOptions > MenuItem" x:DataType="vm:SidebarFilter">
+            <Setter Property="Header" Value="{Binding Label}" />
+            <Setter Property="ToggleType" Value="CheckBox" />
+            <Setter Property="StaysOpenOnClick" Value="True" />
+            <Setter Property="IsChecked" Value="{Binding IsChecked, Mode=TwoWay}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,*">
+        <!-- Filter + New -->
+        <Grid Margin="0,0,0,4" ColumnDefinitions="*,Auto" IsEnabled="{Binding HasWorkspace}">
+            <TextBox x:Name="SearchBox" PlaceholderText="Filter (Ctrl+Shift+F)" Text="{Binding Workspace.SearchText, FallbackValue=''}"
+                     AutomationProperties.Name="Filter the sidebar" ToolTip.Tip="Filter requests and folders by name (Ctrl+Shift+F; Down moves into the list, Esc clears)">
+                <TextBox.InnerLeftContent>
+                    <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </TextBox.InnerLeftContent>
+                <TextBox.InnerRightContent>
+                    <Button Classes="sidebarButton" ToolTip.Tip="Clear filter (Esc)" AutomationProperties.Name="Clear filter" Margin="0,0,2,0"
+                            Command="{Binding Workspace.Sidebar.ClearSearchCommand, FallbackValue={x:Null}}"
+                            IsVisible="{Binding Workspace.SearchText, Converter={StaticResource NullToBool}, FallbackValue=False}">
+                        <ic:SymbolIcon Symbol="Dismiss" />
+                    </Button>
+                </TextBox.InnerRightContent>
+            </TextBox>
+            <Button Grid.Column="1" Classes="iconButton" Margin="2,0,0,0" ToolTip.Tip="New…" AutomationProperties.Name="New">
+                <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" InputGesture="Ctrl+N" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                        <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                        <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                        <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                        <Separator />
+                        <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding Workspace.Sidebar.NewFolderCommand, FallbackValue={x:Null}}" />
+                        <MenuItem Header="Collection" Icon="{icm:SymbolIcon Symbol=Box}" InputGesture="Ctrl+Shift+N" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
+                        <MenuItem Header="Environment" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}" />
+                        <Separator />
+                        <MenuItem Header="Import…" Icon="{icm:SymbolIcon Symbol=ArrowImport}" Command="{Binding Workspace.Sidebar.ImportCommand, FallbackValue={x:Null}}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+
+        <!-- Sections: Collections fills, the others keep their (draggable) heights. -->
+        <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto,Auto,Auto" IsEnabled="{Binding HasWorkspace}">
+
+            <!-- ===== Collections ===== -->
+            <Grid Height="26" ColumnDefinitions="*,Auto">
+                <ToggleButton Classes="sectionToggle" Content="COLLECTIONS" HorizontalAlignment="Left" AutomationProperties.Name="Collections section"
+                              IsChecked="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Classes="sidebarButton" ToolTip.Tip="Reveal the active tab" AutomationProperties.Name="Reveal the active tab"
+                            Command="{Binding Workspace.Sidebar.RevealActiveCommand, FallbackValue={x:Null}}">
+                        <ic:SymbolIcon Symbol="Target" />
+                    </Button>
+                    <Button Classes="sidebarButton" ToolTip.Tip="Expand all" AutomationProperties.Name="Expand all"
+                            Command="{Binding Workspace.Sidebar.ExpandAllCommand, FallbackValue={x:Null}}">
+                        <ic:SymbolIcon Symbol="ChevronDoubleDown" />
+                    </Button>
+                    <Button Classes="sidebarButton" ToolTip.Tip="Collapse all" AutomationProperties.Name="Collapse all"
+                            Command="{Binding Workspace.Sidebar.CollapseAllCommand, FallbackValue={x:Null}}">
+                        <ic:SymbolIcon Symbol="ChevronDoubleUp" />
+                    </Button>
+                    <Button Classes="sidebarButton" ToolTip.Tip="Sort" AutomationProperties.Name="Sort">
+                        <ic:SymbolIcon Symbol="ArrowSort" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Manual order" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Manual}"
+                                          IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Manual, FallbackValue=False}" />
+                                <MenuItem Header="Name" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Name}"
+                                          IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Name, FallbackValue=False}" />
+                                <MenuItem Header="Method" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Method}"
+                                          IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Method, FallbackValue=False}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Classes="sidebarButton" ToolTip.Tip="Filter" AutomationProperties.Name="Filter"
+                            Classes.filtered="{Binding Workspace.Sidebar.IsFiltered, FallbackValue=False}">
+                        <ic:SymbolIcon Symbol="Filter" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Classes="filterOptions" Header="Method" Icon="{icm:SymbolIcon Symbol=Code}" ItemsSource="{Binding Workspace.Sidebar.MethodFilters, FallbackValue={x:Null}}" />
+                                <MenuItem Classes="filterOptions" Header="Kind" Icon="{icm:SymbolIcon Symbol=Tabs}" ItemsSource="{Binding Workspace.Sidebar.KindFilters, FallbackValue={x:Null}}" />
+                                <MenuItem Header="Has unsaved changes" ToggleType="CheckBox" StaysOpenOnClick="True"
+                                          IsChecked="{Binding Workspace.Sidebar.UnsavedOnly, Mode=TwoWay, FallbackValue=False}" />
+                                <!-- NOTE: no "modified since last sync" filter: it needs a git diff per item, which is not cheap enough for every keystroke. -->
+                                <Separator />
+                                <MenuItem Header="Clear filters" Icon="{icm:SymbolIcon Symbol=FilterDismiss}" Command="{Binding Workspace.Sidebar.ClearFiltersCommand, FallbackValue={x:Null}}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Panel Grid.Row="1" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}">
+                <ListBox x:Name="Tree" Classes="sidebarList" ItemsSource="{Binding Workspace.Sidebar.Rows, FallbackValue={x:Null}}"
+                         SelectionMode="Single" DragDrop.AllowDrop="True" IsTextSearchEnabled="True"
+                         AutomationProperties.Name="Collections">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TreeNodeViewModel">
+                            <Grid Classes="treeRow" Classes.expanded="{Binding IsExpanded}" Classes.collection="{Binding IsCollection}"
+                                  Background="Transparent" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}"
+                                  ColumnDefinitions="16,Auto,*,Auto,Auto,Auto" Tapped="Node_Tapped">
+                                <ic:SymbolIcon Classes="chevron" FontSize="{StaticResource IconSizeSmall}" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsFolder}" />
+                                <ic:SymbolIcon Grid.Column="1" Classes="folderIcon" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsFolder}" />
+                                <ContentControl Grid.Column="1" Classes="methodBadge" Content="{Binding Badge}" Margin="0,0,6,0" IsVisible="{Binding IsRequest}"
+                                                conv:ThemeBrush.Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}" />
+                                <TextBlock Grid.Column="2" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding !IsEditing}" />
+                                <TextBox Grid.Column="2" Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
+                                         AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
+                                         PropertyChanged="RenameBox_PropertyChanged" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
+                                <Ellipse Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Unsaved changes"
+                                         Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding IsDirty}" />
+                                <!-- Request count of a folder; an empty folder says how to add one. -->
+                                <Panel Grid.Column="4" Margin="6,0,2,0" IsVisible="{Binding IsFolder}">
+                                    <TextBlock Classes="countText" Text="{Binding ItemCount}" ToolTip.Tip="Requests"
+                                               IsVisible="{Binding !!Children.Count}" />
+                                    <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" ToolTip.Tip="Select the folder and press Ctrl+N for a new request"
+                                               IsVisible="{Binding !Children.Count}" />
+                                </Panel>
+                                <!-- PORT: PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" -->
+                                <ContentControl Grid.Column="5" Margin="4,0,0,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
+                            IsVisible="{Binding Workspace.Sidebar.IsEmpty, FallbackValue=False}">
+                    <TextBlock Text="Nothing matches the filter." Classes="bodyText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                    <Button Content="Clear filter" Classes="subtleButton" HorizontalAlignment="Center" Margin="0,4,0,0" Click="ClearAll_Click" />
+                </StackPanel>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,24,12,0"
+                            IsVisible="{Binding !Workspace.Roots.Count, FallbackValue=False}">
+                    <TextBlock Text="No collections yet." Classes="bodyText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                    <Button Content="New collection (Ctrl+Shift+N)" Classes="subtleButton" HorizontalAlignment="Center" Margin="0,4,0,0"
+                            Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
+                </StackPanel>
+            </Panel>
+
+            <!-- ===== Environments ===== -->
+            <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
+                <Border Classes="sectionDivider">
+                    <Grid>
+                        <ToggleButton Classes="sectionToggle" Content="ENVIRONMENTS" HorizontalAlignment="Left" AutomationProperties.Name="Environments section"
+                                      IsChecked="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Classes="sidebarButton" ToolTip.Tip="New environment" AutomationProperties.Name="New environment"
+                                    Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}">
+                                <ic:SymbolIcon Symbol="Add" />
+                            </Button>
+                            <Button Classes="sidebarButton" ToolTip.Tip="Manage environments" AutomationProperties.Name="Manage environments"
+                                    Command="{Binding Workspace.Sidebar.ManageEnvironmentsCommand, FallbackValue={x:Null}}">
+                                <ic:SymbolIcon Symbol="Settings" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <ListBox x:Name="EnvironmentList" Grid.Row="1" Classes="sidebarList" ItemsSource="{Binding Workspace.Sidebar.Environments, FallbackValue={x:Null}}"
+                         Height="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=Height}" AutomationProperties.Name="Environments"
+                         IsTextSearchEnabled="True" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SidebarEnvironment">
+                            <Grid Background="Transparent" ColumnDefinitions="22,*" Tapped="Environment_Tapped">
+                                <Button Classes="sidebarButton" Width="20" Height="20" HorizontalAlignment="Left"
+                                        ToolTip.Tip="Set active" AutomationProperties.Name="Set active" Command="{Binding SetActiveCommand}" IsVisible="{Binding !IsActive}">
+                                    <ic:SymbolIcon Symbol="Circle" />
+                                </Button>
+                                <Button Classes="sidebarButton" Width="20" Height="20" HorizontalAlignment="Left"
+                                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                        ToolTip.Tip="Active (click to deactivate)" AutomationProperties.Name="Deactivate" Command="{Binding DeactivateCommand}" IsVisible="{Binding IsActive}">
+                                    <ic:SymbolIcon Symbol="CheckmarkCircle" IconVariant="Filled" />
+                                </Button>
+                                <TextBlock Grid.Column="1" Classes="name" Classes.active="{Binding IsActive}" Text="{Binding Name}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !IsEditing}" />
+                                <TextBox Grid.Column="1" Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
+                                         AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
+                                         PropertyChanged="RenameBox_PropertyChanged" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Thumb Grid.RowSpan="2" Classes="sectionGrip" Tag="{x:Static vm:SidebarLayout.Environments}" ToolTip.Tip="Drag to resize"
+                       DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted"
+                       IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}" />
+            </Grid>
+
+            <!-- ===== History ===== -->
+            <Grid Grid.Row="3" RowDefinitions="Auto,Auto">
+                <Border Classes="sectionDivider">
+                    <Grid>
+                        <ToggleButton Classes="sectionToggle" Content="HISTORY" HorizontalAlignment="Left" AutomationProperties.Name="History section"
+                                      IsChecked="{Binding Source={x:Static vm:SidebarLayout.History}, Path=IsExpanded}" />
+                        <Button Classes="sidebarButton" HorizontalAlignment="Right" ToolTip.Tip="Clear history" AutomationProperties.Name="Clear history"
+                                Command="{Binding Workspace.Sidebar.ClearHistoryCommand, FallbackValue={x:Null}}">
+                            <ic:SymbolIcon Symbol="Delete" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <Panel Grid.Row="1" Height="{Binding Source={x:Static vm:SidebarLayout.History}, Path=Height}"
+                       IsVisible="{Binding Source={x:Static vm:SidebarLayout.History}, Path=IsExpanded}">
+                    <ListBox Classes="sidebarList" ItemsSource="{Binding Workspace.Sidebar.History, FallbackValue={x:Null}}" AutomationProperties.Name="History">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SidebarHistoryEntry">
+                                <Grid Background="Transparent" ToolTip.Tip="{Binding ToolTip}" ColumnDefinitions="Auto,*,Auto,Auto" Tapped="History_Tapped">
+                                    <ContentControl Classes="methodBadge" Content="{Binding Badge}" Margin="0,0,6,0"
+                                                    conv:ThemeBrush.Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding StatusText}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold"
+                                               Margin="6,0,0,0" VerticalAlignment="Center"
+                                               conv:ThemeBrush.Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
+                                    <TextBlock Grid.Column="3" Classes="countText" Text="{Binding Time}" Margin="6,0,2,0" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Text="Requests you send show up here." Margin="20,6,0,0" Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               IsVisible="{Binding !Workspace.Sidebar.History.Count, FallbackValue=False}" IsHitTestVisible="False" />
+                </Panel>
+                <Thumb Grid.RowSpan="2" Classes="sectionGrip" Tag="{x:Static vm:SidebarLayout.History}" ToolTip.Tip="Drag to resize"
+                       DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted"
+                       IsVisible="{Binding Source={x:Static vm:SidebarLayout.History}, Path=IsExpanded}" />
+            </Grid>
+
+            <!-- ===== Monitors ===== -->
+            <Grid Grid.Row="4" RowDefinitions="Auto,Auto">
+                <Border Classes="sectionDivider">
+                    <Grid>
+                        <ToggleButton Classes="sectionToggle" Content="MONITORS" HorizontalAlignment="Left" AutomationProperties.Name="Monitors section"
+                                      IsChecked="{Binding Source={x:Static vm:SidebarLayout.Monitors}, Path=IsExpanded}" />
+                        <Button Classes="sidebarButton" HorizontalAlignment="Right" ToolTip.Tip="Open monitors" AutomationProperties.Name="Open monitors"
+                                Command="{Binding Workspace.Sidebar.OpenMonitorCommand, FallbackValue={x:Null}}">
+                            <ic:SymbolIcon Symbol="Open" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <Panel Grid.Row="1" Height="{Binding Source={x:Static vm:SidebarLayout.Monitors}, Path=Height}"
+                       IsVisible="{Binding Source={x:Static vm:SidebarLayout.Monitors}, Path=IsExpanded}">
+                    <ListBox Classes="sidebarList" ItemsSource="{Binding Workspace.Sidebar.Monitors, FallbackValue={x:Null}}" AutomationProperties.Name="Monitors">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SidebarMonitor">
+                                <Grid Background="Transparent" ToolTip.Tip="{Binding Detail}" ColumnDefinitions="18,*" Tapped="Monitor_Tapped">
+                                    <Ellipse Classes="dot" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                             Classes.passed="{Binding State, Converter={StaticResource EqualsToBool}, ConverterParameter=passed}"
+                                             Classes.failed="{Binding State, Converter={StaticResource EqualsToBool}, ConverterParameter=failed}"
+                                             Classes.off="{Binding State, Converter={StaticResource EqualsToBool}, ConverterParameter=off}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Text="No monitors yet." Margin="20,6,0,0" Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               IsVisible="{Binding !Workspace.Sidebar.Monitors.Count, FallbackValue=False}" IsHitTestVisible="False" />
+                </Panel>
+                <Thumb Grid.RowSpan="2" Classes="sectionGrip" Tag="{x:Static vm:SidebarLayout.Monitors}" ToolTip.Tip="Drag to resize"
+                       DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted"
+                       IsVisible="{Binding Source={x:Static vm:SidebarLayout.Monitors}, Path=IsExpanded}" />
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

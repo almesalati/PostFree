@@ -1,0 +1,97 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Styles of the secondary windows (ToolWindow) and the confirm dialog. Theme keys only, so light and dark follow the
+        theme variant. Everything here is THEME: lift (candidates for Themes/Controls.axaml).
+    -->
+
+    <!-- THEME: lift. Destructive action (WPF-UI Appearance="Danger"): the palette's critical fill with on-accent text
+         (light: dark red + white, dark: light red + black). -->
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorOnAccentDefaultBrush}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorOnAccentDefaultBrush}" />
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorSecondaryBrush}" />
+        <Setter Property="Opacity" Value="0.8" />
+    </Style>
+
+    <!-- THEME: lift. Icon + label inside a button. -->
+    <Style Selector="StackPanel.iconLabel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="6" />
+    </Style>
+    <!-- THEME: lift. A row of buttons (footers, toolbars inside windows). -->
+    <Style Selector="StackPanel.buttonRow">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="8" />
+    </Style>
+    <!-- THEME: lift. Stacked form fields. -->
+    <Style Selector="StackPanel.form">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.form > TextBox, StackPanel.form > ComboBox, StackPanel.form > CheckBox">
+        <Setter Property="Margin" Value="{DynamicResource Gap8B}" />
+    </Style>
+    <Style Selector="StackPanel.form > ComboBox">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <!-- THEME: lift. Short numeric field (ports, counts, intervals). -->
+    <Style Selector="TextBox.numberField">
+        <Setter Property="Width" Value="120" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- THEME: lift. Bordered surface around a grid, list or editor (a card without padding). -->
+    <Style Selector="Border.pane">
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- THEME: lift. Message shown in place of an empty list or grid. -->
+    <Style Selector="TextBlock.emptyState">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxWidth" Value="420" />
+        <Setter Property="Margin" Value="{DynamicResource Space24}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- THEME: lift. Pass / fail text (monitor status). -->
+    <Style Selector="TextBlock.passFail">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+    </Style>
+    <Style Selector="TextBlock.passFail.failed">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <!-- THEME: lift. A run card; failed runs get the critical stroke and background. -->
+    <Style Selector="Border.runCard">
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Margin" Value="{DynamicResource Gap8B}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.runCard.failed">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <!-- THEME: lift. Disabled monitor in the list. -->
+    <Style Selector="StackPanel.muted">
+        <Setter Property="Opacity" Value="0.7" />
+    </Style>
+</Styles>

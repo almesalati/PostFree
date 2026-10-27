@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Desktop.ViewModels;
+using PostFree.Desktop.Views;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -62,16 +63,24 @@ internal static class Ui
     }
 
     /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.</summary>
-    public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false) =>
-        // NOTE: danger only moves the default button to Cancel; a red primary button needs a ContentDialog style (Phase 5 polish).
-        await new FAContentDialog
+    public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false)
+    {
+        var dialog = new FAContentDialog
         {
             Title = title,
             Content = message,
             PrimaryButtonText = primary,
             CloseButtonText = close,
+            // Destructive: Enter picks Cancel, and the primary button is red (Button.danger in ToolWindow.axaml).
             DefaultButton = danger ? FAContentDialogButton.Close : FAContentDialogButton.Primary,
-        }.ShowAsync(Owner) == FAContentDialogResult.Primary;
+        };
+        if (danger)
+        {
+            dialog.Styles.Add(ToolWindow.CreateStyles());
+            dialog.TemplateApplied += (_, e) => e.NameScope.Find<Button>("PrimaryButton")?.Classes.Add("danger");
+        }
+        return await dialog.ShowAsync(Owner) == FAContentDialogResult.Primary;
+    }
 
     /// <summary>Three buttons: true = <paramref name="primary"/>, false = <paramref name="secondary"/>, null = <paramref name="close"/>.</summary>
     public static async Task<bool?> ChooseAsync(string title, string message, string primary, string secondary, string close = "Cancel") =>
@@ -144,10 +153,23 @@ internal static class Ui
         return types;
     }
 
-    /// <summary>View-model type → its modal window. Filled as the secondary windows are ported (Phase 5).</summary>
-    static readonly Dictionary<Type, Func<object, Window>> Dialogs = [];
+    /// <summary>View-model type → its modal window.</summary>
+    static readonly Dictionary<Type, Func<object, Window>> Dialogs = new()
+    {
+        [typeof(CookieManagerViewModel)] = _ => new CookieManagerWindow(),
+        [typeof(ServerSignInViewModel)] = _ => new ServerSignInWindow(),
+        [typeof(ServerWorkspacesViewModel)] = _ => new ServerWorkspacesWindow(),
+        [typeof(SyncConflictViewModel)] = _ => new SyncConflictWindow(),
+        [typeof(HistoryViewModel)] = _ => new HistoryWindow(),
+        [typeof(MockServerViewModel)] = _ => new MockServerWindow(),
+        // Closes with true = Save, false = Don't save; Esc / Cancel / the close button give null = Cancel.
+        [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesDialog(),
+    };
 
-    /// <summary>Shows the window for <paramref name="viewModel"/> modally over the active window; its result as in WPF's ShowDialog.</summary>
+    /// <summary>
+    /// Shows the window for <paramref name="viewModel"/> modally over the active window; its result is what the window passes to
+    /// <c>Close(result)</c> (null when closed otherwise). The unsaved-changes prompt returns true = Save, false = Don't save, null = Cancel.
+    /// </summary>
     public static async Task<bool?> ShowDialogAsync(object viewModel)
     {
         if (!Dialogs.TryGetValue(viewModel.GetType(), out var create))
@@ -161,8 +183,14 @@ internal static class Ui
         return await window.ShowDialog<bool?>(Owner);
     }
 
-    /// <summary>View-model type → its modeless window. Filled as the secondary windows are ported (Phase 5).</summary>
-    static readonly Dictionary<Type, Func<object, Window>> Windows = [];
+    /// <summary>View-model type → its modeless window.</summary>
+    static readonly Dictionary<Type, Func<object, Window>> Windows = new()
+    {
+        [typeof(CollectionRunnerViewModel)] = _ => new CollectionRunnerWindow(),
+        [typeof(MonitorsViewModel)] = _ => new MonitorsWindow(),
+        [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
+        [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
+    };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
 
@@ -198,7 +226,7 @@ internal static class Ui
         if (Shown.TryGetValue(viewModel, out var window)) window.Close();
     }
 
-    // NOTE: windows not ported yet say so instead of throwing; drop once every Dialogs/Windows entry exists (Phase 5).
+    // NOTE: a window not ported yet (the unsaved-changes tool window) says so instead of throwing; drop once every Windows entry exists.
     static void NotPorted(object viewModel) =>
         Post(() => _ = AlertAsync("Not available yet", $"{viewModel.GetType().Name} has no window in this build yet."));
 

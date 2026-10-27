@@ -1,0 +1,258 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.KeyValueGrid">
+    <!--
+        DataContext: a TrackedCollection of KeyValueViewModel or EnvVarViewModel. Always-editable compact rows; typing in the
+        last (placeholder) row adds a row. Drag the grip to reorder, right-click (or Shift+F10) for copy/paste/duplicate/insert
+        variable, "Bulk edit" swaps to key: value text (disabled rows prefixed with //).
+    -->
+    <UserControl.Styles>
+        <!-- THEME: lift (compact check box for grid cells; FluentAvalonia's CheckBox has MinWidth 120). -->
+        <Style Selector="CheckBox.rowCheck">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- THEME: lift (row chrome shared by the editable grids: hover fill, divider, drag grip, hover-only delete). -->
+        <Style Selector="Border.rowHover">
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Border.rowDivider">
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <Style Selector="TextBlock.grip">
+            <Setter Property="Text" Value="⠿" />
+            <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+            <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Button.rowDelete">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Grid.row:pointerover Border.rowHover, Grid.row:focus-within Border.rowHover">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.row:pointerover TextBlock.grip">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <!-- Shown on hover and while the row has keyboard focus, so the keyboard reaches it too. -->
+        <Style Selector="Grid.row:pointerover Button.rowDelete, Grid.row:focus-within Button.rowDelete">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="Grid.row.off TextBox.cell">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+
+        <!-- Secret environment values: masked until the cell is focused. -->
+        <Style Selector="TextBlock.secretMask">
+            <Setter Property="Text" Value="••••••••" />
+            <Setter Property="Margin" Value="7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="TextBox.cell.masked">
+            <Setter Property="Foreground" Value="Transparent" />
+        </Style>
+
+        <!-- THEME: lift (borderless icon toggle; checked shows the filled icon instead of the accent fill). -->
+        <Style Selector="ToggleButton.secretToggle">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ToggleButton.secretToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.secretToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.secretToggle:checked ic|SymbolIcon">
+            <Setter Property="Symbol" Value="LockClosed" />
+            <Setter Property="IconVariant" Value="Filled" />
+        </Style>
+
+        <!-- Column headers. -->
+        <Style Selector="Grid.headers > TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <!-- THEME: lift (text toggle in a pane header). -->
+        <Style Selector="ToggleButton.bulkToggle">
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid x:Name="Root" Grid.IsSharedSizeScope="True" RowDefinitions="Auto,*">
+        <!-- Column headers (same columns as the rows; the optional column shares its width) + bulk edit toggle. -->
+        <Grid Classes="headers" Margin="0,0,0,2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="18" />
+                <ColumnDefinition Width="28" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
+                <ColumnDefinition Width="30" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="KeyHeader" Grid.Column="2" Text="Key" />
+            <TextBlock x:Name="ValueHeader" Grid.Column="3" Text="Value" />
+            <TextBlock x:Name="ExtraHeader" Grid.Column="4" Text="Description" />
+            <TextBlock x:Name="BulkHint" Grid.ColumnSpan="5" IsVisible="False" Margin="4,0" FontWeight="Normal"
+                       Text="One key: value per line. Prefix a line with // to disable it." />
+            <ToggleButton x:Name="BulkToggle" Grid.Column="4" Grid.ColumnSpan="3" HorizontalAlignment="Right" Margin="4,0,0,0"
+                          Classes="bulkToggle" Content="Bulk edit" ToolTip.Tip="Edit all rows as text" IsCheckedChanged="Bulk_Changed" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="List" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.DataTemplates>
+                    <!-- Environment variables: initial (shared) and current (local) values, secrets masked until focused. -->
+                    <DataTemplate x:DataType="vm:EnvVarViewModel">
+                        <Grid Classes="row" Classes.off="{Binding !Enabled}" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.ColumnSpan="7" Classes="rowHover" />
+                            <Border Grid.ColumnSpan="7" Classes="rowDivider" />
+                            <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
+                                       PointerCaptureLost="Grip_CaptureLost" />
+                            <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" Text="{Binding Key}" AutomationProperties.Name="Variable" />
+                            <Panel Grid.Column="3">
+                                <TextBox x:Name="ValueBox" Classes="cellBox cell" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
+                                         AutomationProperties.Name="Initial value" />
+                                <TextBlock x:Name="ValueMask" Classes="secretMask">
+                                    <TextBlock.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="Secret" />
+                                            <Binding ElementName="ValueBox" Path="!IsFocused" />
+                                            <Binding ElementName="ValueBox" Path="Text" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+                                        </MultiBinding>
+                                    </TextBlock.IsVisible>
+                                </TextBlock>
+                            </Panel>
+                            <Panel Grid.Column="4">
+                                <TextBox x:Name="ExtraBox" Classes="cellBox cell" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
+                                         ToolTip.Tip="Current value: stays on this machine and overrides the initial value" AutomationProperties.Name="Current value" />
+                                <TextBlock x:Name="ExtraMask" Classes="secretMask">
+                                    <TextBlock.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="Secret" />
+                                            <Binding ElementName="ExtraBox" Path="!IsFocused" />
+                                            <Binding ElementName="ExtraBox" Path="Text" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+                                        </MultiBinding>
+                                    </TextBlock.IsVisible>
+                                </TextBlock>
+                            </Panel>
+                            <ToggleButton Grid.Column="5" Classes="secretToggle" IsChecked="{Binding Secret}" AutomationProperties.Name="Secret"
+                                          ToolTip.Tip="Secret: masked, and never written to the shared environment file">
+                                <ic:SymbolIcon Symbol="LockOpen" FontSize="{StaticResource IconSizeSmall}" />
+                            </ToggleButton>
+                            <Button Grid.Column="6" Classes="rowIconButton rowDelete" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
+                                <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+
+                    <!-- Request rows: params, headers, form fields, examples, collection variables. -->
+                    <DataTemplate x:DataType="vm:KeyValueViewModel">
+                        <Grid Classes="row" Classes.off="{Binding !Enabled}" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.ColumnSpan="7" Classes="rowHover" />
+                            <Border Grid.ColumnSpan="7" Classes="rowDivider" />
+                            <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
+                                       PointerCaptureLost="Grip_CaptureLost" />
+                            <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" Text="{Binding Key}" AutomationProperties.Name="Key"
+                                     views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
+                            <TextBox x:Name="ValueBox" Grid.Column="3" Classes="cellBox cell" Text="{Binding Value}" AutomationProperties.Name="Value"
+                                     views:Suggest.Source="{Binding Key, Converter={x:Static views:HttpHeaders.ValuesConverter}}" />
+                            <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox cell" Text="{Binding Description}" AutomationProperties.Name="Description"
+                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" IsVisible="{Binding $parent[views:KeyValueGrid].ShowFileColumn}">
+                                <CheckBox Classes="rowCheck" Content="File" Margin="4,0" IsChecked="{Binding IsFile}" ToolTip.Tip="Value is a file path" />
+                                <Button Classes="rowIconButton" ToolTip.Tip="Choose file" AutomationProperties.Name="Choose file" Click="Browse_Click"
+                                        IsVisible="{Binding IsFile}">
+                                    <ic:SymbolIcon Symbol="FolderOpen" Classes="inlineIcon" />
+                                </Button>
+                            </StackPanel>
+                            <Button Grid.Column="6" Classes="rowIconButton rowDelete" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
+                                <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+
+                    <!-- Placeholder row: typing in it adds a real row and moves the caret there. -->
+                    <DataTemplate x:DataType="views:KeyValueNewRow">
+                        <Grid Classes="newRow" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox" TextChanged="NewCell_TextChanged"
+                                     PlaceholderText="{Binding $parent[views:KeyValueGrid].KeyLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].KeyLabel}"
+                                     views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
+                            <TextBox x:Name="ValueBox" Grid.Column="3" Classes="cellBox" TextChanged="NewCell_TextChanged"
+                                     PlaceholderText="{Binding $parent[views:KeyValueGrid].ValueLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].ValueLabel}" />
+                            <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox" TextChanged="NewCell_TextChanged"
+                                     PlaceholderText="{Binding $parent[views:KeyValueGrid].ExtraLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].ExtraLabel}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.DataTemplates>
+            </ItemsControl>
+        </ScrollViewer>
+        <!-- Bulk editor (a CodeEditor in row 1): created on first use, KeyValueGrid.axaml.cs. -->
+    </Grid>
+</UserControl>
