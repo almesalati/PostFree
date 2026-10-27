@@ -40,13 +40,11 @@
     </UserControl.Styles>
 
     <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*">
-        <!-- PORT: RequestBreadcrumb <views:RequestBreadcrumb /> -->
-        <ContentControl />
+        <views:RequestBreadcrumb />
 
         <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto">
             <ContentControl Classes="methodBadge" Content="gRPC" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
-            <!-- PORT: UrlBox <views:UrlBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" /> -->
-            <ContentControl Grid.Column="1" />
+            <views:UrlBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
                 <Button Classes="accent primaryButton" Command="{Binding InvokeGrpcCommand}"
                         ToolTip.Tip="Invoke (Ctrl+Enter). Client / bidi streaming opens the stream." IsVisible="{Binding !IsInvoking}">
@@ -114,8 +112,7 @@
 
         <views:SplitPane Grid.Row="3" Key="grpc" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
             <TabControl SelectedIndex="{Binding SubTab, Mode=TwoWay}">
-                <!-- PORT: TabIcon views:TabIcon.Symbol="Braces24" -->
-                <TabItem Header="Message">
+                <TabItem views:TabIcon.Symbol="Braces" Header="Message">
                     <Grid RowDefinitions="*,Auto">
                         <views:CodeEditor Code="{Binding GrpcMessage, Mode=TwoWay}" Syntax="Json" />
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
@@ -141,13 +138,10 @@
                         </StackPanel>
                     </Grid>
                 </TabItem>
-                <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
-                <TabItem Header="Metadata">
-                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" /> -->
-                    <ContentControl />
+                <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Metadata">
+                    <views:KeyValueGrid DataContext="{Binding Headers}" />
                 </TabItem>
-                <!-- PORT: TabIcon views:TabIcon.Symbol="DocumentBulletList24" -->
-                <TabItem Header="Proto files">
+                <TabItem views:TabIcon.Symbol="DocumentBulletList" Header="Proto files">
                     <Grid RowDefinitions="Auto,*">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                             <Button Command="{Binding AddProtoFileCommand}">
@@ -173,8 +167,7 @@
                         </ListBox>
                     </Grid>
                 </TabItem>
-                <!-- PORT: TabIcon views:TabIcon.Symbol="Settings24" -->
-                <TabItem Header="Settings">
+                <TabItem views:TabIcon.Symbol="Settings" Header="Settings">
                     <StackPanel MaxWidth="720" HorizontalAlignment="Left">
                         <TextBlock Classes="fieldLabel" Text="Description" />
                         <TextBox Text="{Binding Description, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
@@ -189,8 +182,7 @@
                     <TextBlock Text="{Binding GrpcStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 </StackPanel>
                 <TabControl Grid.Row="1">
-                    <!-- PORT: TabIcon views:TabIcon.Symbol="ChatMultiple24" -->
-                    <TabItem Header="Messages">
+                    <TabItem views:TabIcon.Symbol="ChatMultiple" Header="Messages">
                         <Panel>
                             <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="{StaticResource MonoFont}" Background="Transparent" />
                             <TextBlock Classes="hintText" Margin="4,0" IsVisible="{Binding !GrpcLog.Count}"
@@ -198,8 +190,7 @@
                         </Panel>
                     </TabItem>
                     <!-- NOTE: KeyValuePair<string, string> rows use reflection bindings (generic types can't be an x:DataType); fine for a few header rows. -->
-                    <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
-                    <TabItem Header="Headers">
+                    <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Headers">
                         <DataGrid ItemsSource="{Binding LastGrpcResult.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{ReflectionBinding Key}" Width="*" />
@@ -207,8 +198,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </TabItem>
-                    <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletList24" -->
-                    <TabItem Header="Trailers">
+                    <TabItem views:TabIcon.Symbol="TextBulletList" Header="Trailers">
                         <DataGrid ItemsSource="{Binding LastGrpcResult.Trailers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{ReflectionBinding Key}" Width="*" />

@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.EnvironmentsView"
+             x:DataType="vm:EnvironmentsTabViewModel">
+    <!-- Environment manager and globals. DataContext: EnvironmentsTabViewModel. -->
+    <TabControl Margin="{StaticResource Space8}" SelectedIndex="{Binding Section}">
+        <TabItem views:TabIcon.Symbol="Globe" Header="Environments">
+            <Grid Margin="0,8,0,0" ColumnDefinitions="240,*">
+                <Grid RowDefinitions="Auto,*">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button Command="{Binding CreateCommand}" ToolTip.Tip="New environment">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
+                                <TextBlock Text="New" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="iconButton" ToolTip.Tip="Delete environment" AutomationProperties.Name="Delete environment" Margin="6,0,0,0"
+                                Command="{Binding DeleteCommand}" CommandParameter="{Binding Selected}">
+                            <ic:SymbolIcon Symbol="Delete" Classes="inlineIcon" />
+                        </Button>
+                        <Button Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="6,0,0,0" Command="{Binding SaveCommand}">
+                            <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
+                        </Button>
+                    </StackPanel>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding Environments}" SelectedItem="{Binding Selected}"
+                             AutomationProperties.Name="Environments">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EnvironmentViewModel">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+
+                <!-- No environments yet. -->
+                <TextBlock Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
+                           Classes="bodyText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="An environment is a set of variables, such as baseUrl or token, that requests use as {{name}}. Create one with New, then pick it in the toolbar."
+                           IsVisible="{Binding Selected, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+
+                <Grid Grid.Column="1" Margin="8,0,0,0" RowDefinitions="Auto,*,Auto"
+                      IsVisible="{Binding Selected, Converter={StaticResource NullToBool}}">
+                    <TextBox PlaceholderText="Environment name" Text="{Binding Selected.Name, FallbackValue=''}" Width="320"
+                             HorizontalAlignment="Left" Margin="0,0,0,6" AutomationProperties.Name="Environment name" />
+                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Selected.Variables}" />
+                    <TextBlock Grid.Row="2" Margin="0,6,0,0" Classes="hintText"
+                               Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
+                </Grid>
+            </Grid>
+        </TabItem>
+        <TabItem views:TabIcon.Symbol="Earth" Header="Globals">
+            <Grid Margin="0,8,0,0" RowDefinitions="*,Auto">
+                <views:KeyValueGrid DataContext="{Binding Globals}" />
+                <TextBlock Grid.Row="1" Margin="0,6,0,0" Classes="hintText"
+                           Text="Globals apply to every request in the workspace, below environment and collection variables. They are shared through workspace.json, so keep secrets in an environment instead. Save with Ctrl+S." />
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

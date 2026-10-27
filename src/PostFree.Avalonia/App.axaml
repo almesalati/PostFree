@@ -3,6 +3,7 @@
              xmlns:fa="using:FluentAvalonia.Styling"
              xmlns:dock="using:Dock.Avalonia.Themes.Fluent"
              xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.App"
              Name="PostFree (Avalonia)">
     <Application.Resources>
@@ -21,6 +22,10 @@
             <conv:LeftMarginConverter x:Key="LeftMargin" />
         </ResourceDictionary>
     </Application.Resources>
+    <Application.DataTemplates>
+        <!-- View-model → view (Views/ViewMap.cs). -->
+        <views:ViewMap />
+    </Application.DataTemplates>
     <Application.Styles>
         <!-- Replaces the built-in FluentTheme: WinUI 3 control styles and resource keys, as WPF-UI. Fonts are pinned per OS in App.axaml.cs. -->
         <fa:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" UseSystemFontOnWindows="False" />
@@ -30,5 +35,7 @@
         <StyleInclude Source="avares://PostFree.Avalonia/Views/EditorStyles.axaml" />
         <!-- Design system: tokens, typography, button/badge styles. -->
         <StyleInclude Source="avares://PostFree.Avalonia/Themes/Controls.axaml" />
+        <!-- Shell chrome: title bar, toolbar, status bar, tab headers, panes, start page. -->
+        <StyleInclude Source="avares://PostFree.Avalonia/Views/ShellStyles.axaml" />
     </Application.Styles>
 </Application>

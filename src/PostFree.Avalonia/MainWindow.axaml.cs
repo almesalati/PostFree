@@ -1,80 +1,159 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Styling;
-using CommunityToolkit.Mvvm.Input;
-using FluentIcons.Avalonia;
-using FluentIcons.Common;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using PostFree.Desktop.ViewModels;
 using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop;
 
-// NOTE: shell skeleton with a local command list. Planned bindings once the view-models are linked: the constructor takes
-// MainViewModel and AppSettings, sets DataContext = MainViewModel, builds the menu, toolbar and key bindings from
-// MainViewModel.Commands / ShortcutCommands (ShellCommand), binds Title to the workspace name, StatusText's row becomes
-// ShellStatusBar and the toolbar row ShellToolbar, restores window placement, and asks ConfirmCloseAsync before closing with
-// unsaved drafts. Zoom wraps the content grid in a LayoutTransformControl bound to MainViewModel.Zoom.
 public partial class MainWindow : Window
 {
-    readonly IReadOnlyList<MenuCommand> _commands;
-    DockShell? _dock;
-    bool _layoutSaved;
+    const string AppTitle = "PostFree (Avalonia)";
 
-    public MainWindow()
+    readonly MainViewModel _viewModel;
+    readonly AppSettings _settings;
+    DockShell? _dock;
+    WorkspaceViewModel? _titleWorkspace;
+    PixelRect _normalBounds;
+    bool _closeConfirmed, _shutDown;
+
+    /// <summary>For the XAML previewer only.</summary>
+    public MainWindow() : this(new MainViewModel(new AppSettings(), new ServerSession(new AppSettings())), new AppSettings()) { }
+
+    public MainWindow(MainViewModel viewModel, AppSettings settings)
     {
+        _viewModel = viewModel;
+        _settings = settings;
+        DataContext = viewModel;
         InitializeComponent();
-        _commands = CreateCommands();
         if (OperatingSystem.IsMacOS())
         {
-            TitleBarContent.Margin = new(78, 0, 0, 0); // keep the traffic lights' inset free
+            TitleBarContent.Classes.Add("macOS"); // keeps the traffic lights' inset free
             MenuBar.IsVisible = false;
-            NativeMenu.SetMenu(this, ShellMenu.BuildNative(_commands));
+            NativeMenu.SetMenu(this, ShellMenu.BuildNative(viewModel.Commands));
         }
-        else ShellMenu.Populate(MenuBar, _commands);
-        ShellMenu.Bind(this, _commands);
-        foreach (var c in _commands.Where(c => c is { Icon: not null, Command: not null }))
+        else ShellMenu.Populate(MenuBar, viewModel.Commands);
+        ShellMenu.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);
+        PaletteHost.Content = new CommandPalette { DataContext = viewModel.Palette };
+        ShortcutText.Adapt(this);
+        RestorePlacement(settings.Window);
+
+        viewModel.PropertyChanged += OnViewModelChanged;
+        viewModel.ViewAction += (action, _) =>
         {
-            var button = new Button { Classes = { "iconButton", "tool" }, Content = new SymbolIcon { Symbol = c.Icon!.Value, FontSize = 16 }, Command = c.Command, CommandParameter = c.Parameter };
-            ToolTip.SetTip(button, c.Tip);
-            ToolbarItems.Children.Add(button);
-        }
-        Opened += async (_, _) => await BuildOutAsync();
-        Closing += async (_, e) =>
-        {
-            if (_layoutSaved || _dock is null) return;
-            // Save off the UI thread, then close for real.
-            e.Cancel = true;
-            await _dock.SaveLayoutAsync();
-            _layoutSaved = true;
-            Close();
+            if (action == ShellViewAction.ShowCheatSheet) ShellCheatSheetWindow.ShowSingle();
         };
+        UpdateTitle();
+
+        // Ctrl+Tab / Ctrl+Shift+Tab walk tabs in MRU order; editors and tab controls never see them.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Tab || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+            viewModel.CycleTabCommand.Execute(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl) viewModel.EndTabCycle();
+        }, RoutingStrategies.Tunnel);
+
+        Opened += async (_, _) =>
+        {
+            _ = viewModel.StartServerAsync();
+            await BuildOutAsync();
+        };
+        PositionChanged += (_, _) => TrackNormalBounds();
+        Resized += (_, _) => TrackNormalBounds();
+        Closing += OnClosing;
     }
 
-    /// <summary>The dock shell after the first frame, so the window shows at once; its saved layout is read on the pool.</summary>
+    /// <summary>
+    /// The rest of the shell after the first frame, one part per step with a yield in between, so no single UI-thread step is long.
+    /// The last workspace loads on the pool meanwhile, behind the "Opening…" overlay; the dock's saved layout is read on the pool too.
+    /// </summary>
     async Task BuildOutAsync()
     {
         var t = Perf.Now;
         await Ui.YieldAsync();
+        _viewModel.OpenLastWorkspace();
         var dock = new DockShell();
         await dock.RestoreLayoutAsync();
         DockHost.Content = _dock = dock; // only now: closing saves _dock's layout, which must be the restored one
         Perf.Log("shell built after first frame", t);
     }
 
-    IReadOnlyList<MenuCommand> CreateCommands()
+    // ---- Title: workspace name and a dirty marker ----
+
+    void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        var panel = new RelayCommand<string>(id => _dock?.TogglePanel(id!));
-        var theme = new RelayCommand<string>(name => Ui.ApplyTheme(name!));
-        bool IsTheme(ThemeVariant variant) => Application.Current?.RequestedThemeVariant == variant;
-        return
-        [
-            new("File/Exit", new RelayCommand(Close)),
-            new("View/Panels/Sidebar", panel, "Ctrl+B", DockShell.SidebarId, Symbol.PanelLeft) { IsChecked = () => _dock?.IsPanelVisible(DockShell.SidebarId) == true },
-            new("View/Panels/Console", panel, "", DockShell.ConsoleId, Symbol.WindowConsole) { IsChecked = () => _dock?.IsPanelVisible(DockShell.ConsoleId) == true },
-            new("View/Theme/System", theme, "", "System") { IsChecked = () => IsTheme(ThemeVariant.Default) },
-            new("View/Theme/Light", theme, "", "Light") { IsChecked = () => IsTheme(ThemeVariant.Light) },
-            new("View/Theme/Dark", theme, "", "Dark") { IsChecked = () => IsTheme(ThemeVariant.Dark) },
-            new("View/-", null),
-            new("View/Reset layout", new RelayCommand(() => _dock?.ResetLayout()), "", null, Symbol.ArrowCounterclockwise),
-        ];
+        if (e.PropertyName == nameof(MainViewModel.Workspace)) UpdateTitle();
+    }
+
+    void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkspaceViewModel.DirtyCount)) UpdateTitle();
+    }
+
+    void UpdateTitle()
+    {
+        if (_titleWorkspace != _viewModel.Workspace)
+        {
+            if (_titleWorkspace is not null) _titleWorkspace.PropertyChanged -= OnWorkspaceChanged;
+            _titleWorkspace = _viewModel.Workspace;
+            if (_titleWorkspace is not null) _titleWorkspace.PropertyChanged += OnWorkspaceChanged;
+        }
+        Title = _titleWorkspace is { } ws ? $"{ws.Name}{(ws.DirtyCount > 0 ? " •" : "")} — {AppTitle}" : AppTitle;
+    }
+
+    // ---- Closing ----
+
+    /// <summary>
+    /// Unsaved drafts: ask first (Save selected / Don't save keeps them as drafts / Cancel). Then the window placement and dock
+    /// layout are saved and the workspace closed, and the window closes for real.
+    /// </summary>
+    async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_shutDown) return;
+        e.Cancel = true;
+        if (!_closeConfirmed && _viewModel.Workspace is { DirtyCount: > 0 } ws)
+        {
+            if (!await ws.ConfirmCloseAsync()) return;
+        }
+        _closeConfirmed = true;
+        SavePlacement();
+        if (_dock is not null) await _dock.SaveLayoutAsync();
+        _viewModel.Shutdown();
+        _shutDown = true;
+        Close();
+    }
+
+    // ---- Window placement ----
+
+    void TrackNormalBounds()
+    {
+        if (WindowState == WindowState.Normal) _normalBounds = new PixelRect(Position, PixelSize.FromSize(ClientSize, DesktopScaling));
+    }
+
+    /// <summary>Position in screen pixels, size in DIPs; maximized windows keep their last normal bounds.</summary>
+    void SavePlacement()
+    {
+        TrackNormalBounds();
+        if (_normalBounds.Width == 0) return;
+        _settings.Window = new WindowPlacement(_normalBounds.X, _normalBounds.Y, _normalBounds.Width / DesktopScaling, _normalBounds.Height / DesktopScaling,
+            WindowState == WindowState.Maximized);
+    }
+
+    void RestorePlacement(WindowPlacement? p)
+    {
+        if (p is null || p.Width < MinWidth || p.Height < MinHeight) return;
+        // Only if the title bar is still on a screen (monitors change between runs).
+        var titleBar = new PixelRect((int)p.Left, (int)p.Top, (int)p.Width, 40);
+        if (!Screens.All.Any(s => s.WorkingArea.Intersects(titleBar))) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = new PixelPoint((int)p.Left, (int)p.Top);
+        (Width, Height) = (p.Width, p.Height);
+        if (p.Maximized) WindowState = WindowState.Maximized;
     }
 }

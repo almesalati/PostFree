@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.ShellStatusBar"
+             x:DataType="vm:MainViewModel">
+    <!-- Every item is a flat button: sync, server and environment open what they describe. -->
+    <Border Classes="statusBar">
+        <DockPanel>
+            <!-- Right: unsaved drafts, zoom, environment. -->
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Classes="statusItem caution" ToolTip.Tip="Unsaved changes (Ctrl+Alt+U)" Command="{Binding ShowUnsavedChangesCommand}"
+                        IsVisible="{Binding Workspace.DirtyCount, Converter={x:Static views:ShellStatusBar.NonZero}, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="DocumentEdit" Classes="statusIcon" />
+                        <TextBlock Text="{Binding Workspace.DirtyCount, StringFormat='{}{0} unsaved', FallbackValue=''}" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="statusItem" ToolTip.Tip="Zoom (click or Ctrl+0 resets)" Command="{Binding ZoomStepCommand}"
+                        IsVisible="{Binding Zoom, Converter={x:Static views:ShellStatusBar.NotOne}}">
+                    <Button.CommandParameter><x:Int32>0</x:Int32></Button.CommandParameter>
+                    <TextBlock Text="{Binding Zoom, StringFormat='{}{0:P0}'}" />
+                </Button>
+                <Button Classes="statusItem" ToolTip.Tip="Active environment (Ctrl+E to switch)" Command="{Binding OpenPaletteCommand}"
+                        CommandParameter="{x:Static vm:PaletteMode.Environments}" IsVisible="{Binding HasWorkspace}">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="Globe" Classes="statusIcon" />
+                        <TextBlock Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal">
+                <!-- Sync: syncs, or (local only) opens Server workspaces to publish. -->
+                <Button Classes="statusItem" ToolTip.Tip="{Binding SyncTip}" Click="Sync_Click" IsVisible="{Binding HasWorkspace}">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="ArrowSync" Classes="statusIcon" />
+                        <TextBlock Text="{Binding SyncText}" />
+                    </StackPanel>
+                </Button>
+                <!-- Git history of the workspace. -->
+                <Button Classes="statusItem" ToolTip.Tip="Git branch: click for the workspace history" Command="{Binding ShowWorkspaceHistoryCommand}" IsVisible="{Binding HasWorkspace}">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="BranchFork" Classes="statusIcon" />
+                        <TextBlock Text="main" />
+                    </StackPanel>
+                </Button>
+                <!-- Account: sign in, or the server's workspaces. -->
+                <Button Classes="statusItem" ToolTip.Tip="{Binding AccountTip}" Click="Account_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="Person" Classes="statusIcon" />
+                        <TextBlock Text="{Binding Session.UserLabel}" IsVisible="{Binding Session.IsSignedIn}" />
+                        <TextBlock Text="{Binding Session.ServerUrl, StringFormat=' @ {0}'}" IsVisible="{Binding Session.IsSignedIn}" />
+                        <TextBlock Text="Signed out" IsVisible="{Binding Session.IsSignedOut}" />
+                    </StackPanel>
+                </Button>
+                <!-- Realtime -->
+                <Button Classes="statusItem" ToolTip.Tip="{Binding Realtime.StatusTip, FallbackValue=''}" Click="Account_Click"
+                        IsVisible="{Binding Realtime, Converter={StaticResource NullToBool}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Classes="liveDot"
+                                 Classes.success="{Binding Realtime.Status, Converter={StaticResource EqualsToBool}, ConverterParameter=Live, FallbackValue=False}"
+                                 Classes.caution="{Binding Realtime.Status, Converter={StaticResource EqualsToBool}, ConverterParameter=Reconnecting, FallbackValue=False}" />
+                        <TextBlock Text="{Binding Realtime.StatusText, FallbackValue=''}" />
+                    </StackPanel>
+                </Button>
+                <!-- Server problems (e.g. unreachable, session expired): click to sign in again. -->
+                <Button Classes="statusItem caution serverStatus" ToolTip.Tip="{Binding Session.Status}" Command="{Binding SignInCommand}"
+                        IsVisible="{Binding Session.Status, Converter={StaticResource NullToBool}}">
+                    <TextBlock Text="{Binding Session.Status}" TextTrimming="CharacterEllipsis" />
+                </Button>
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</UserControl>

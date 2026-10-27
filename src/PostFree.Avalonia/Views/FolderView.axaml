@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.FolderView"
+             x:DataType="vm:FolderTabViewModel">
+    <!-- Collection / folder settings. DataContext: FolderTabViewModel. -->
+    <Grid Margin="{StaticResource Space8}" RowDefinitions="Auto,*">
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
+            <ic:SymbolIcon Symbol="Folder" FontSize="20" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Title}" Classes="subtitleText" Margin="8,0,0,0" VerticalAlignment="Center" />
+            <Button Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="12,0,0,0" Command="{Binding SaveCommand}">
+                <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
+            </Button>
+        </StackPanel>
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+            <TabItem views:TabIcon.Symbol="Info" Header="Overview">
+                <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalContentAlignment="Top" PlaceholderText="Description" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="LockClosed" Header="Auth">
+                <views:AuthEditor DataContext="{Binding Auth}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Code" Header="Scripts">
+                <!-- PORT: ScriptsView (DataContext: this FolderTabViewModel; PreRequestScript / TestScript) -->
+                <ContentControl />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="BracesVariable" Header="Variables" IsVisible="{Binding IsCollection}">
+                <views:KeyValueGrid DataContext="{Binding Variables}" />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>
