@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using PostFree.Core.Server;
 
 namespace PostFree.Server.Tests;
@@ -33,6 +35,25 @@ public sealed class HubTests(ServerFixture server)
 
         Assert.Equal(System.Net.HttpStatusCode.OK, withToken.StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
+    [Fact]
+    public async Task Stopping_RefusesNewConnections()
+    {
+        await using var host = server.StartServer($"stopping_{Guid.NewGuid():N}");
+        using var http = new HttpClient { BaseAddress = host.ClientOptions.BaseAddress };
+        var user = new PostFreeClient(http);
+        var email = $"{Guid.NewGuid():N}@test.local";
+        await user.RegisterAsync(email, ServerFixture.Password, Ct);
+        await user.LoginAsync(email, ServerFixture.Password, Ct);
+        var negotiate = $"hubs/workspace/negotiate?negotiateVersion=1&access_token={Uri.EscapeDataString(user.AccessToken)}";
+        using (var before = await http.PostAsync(negotiate, null, Ct)) Assert.Equal(System.Net.HttpStatusCode.OK, before.StatusCode);
+
+        // Stopping has begun (SignalR has closed its connections) but Kestrel still listens until the host stops.
+        host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+        using var during = await http.PostAsync(negotiate, null, Ct);
+
+        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, during.StatusCode);
     }
 
     [Fact]

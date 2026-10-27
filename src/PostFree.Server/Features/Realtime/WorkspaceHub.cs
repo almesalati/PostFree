@@ -65,8 +65,9 @@ public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hu
         await RequireRoleAsync(workspaceId, WorkspaceRole.Viewer);
         var userId = Context.User!.Id();
         var name = await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayName ?? u.Email).FirstOrDefaultAsync(Context.ConnectionAborted);
-        var me = presence.Set(new(workspaceId, userId, name ?? userId, null, Context.ConnectionId));
+        // Group first: anyone listed as present already receives the workspace's events.
         await Groups.AddToGroupAsync(Context.ConnectionId, Group(workspaceId), Context.ConnectionAborted);
+        var me = presence.Set(new(workspaceId, userId, name ?? userId, null, Context.ConnectionId));
         await Clients.OthersInGroup(Group(workspaceId)).SendAsync(H.PresenceChanged, me, Context.ConnectionAborted);
         return presence.In(workspaceId);
     }
