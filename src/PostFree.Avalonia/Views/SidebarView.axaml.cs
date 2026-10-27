@@ -110,12 +110,26 @@ public partial class SidebarView : UserControl
     /// </summary>
     void Reveal(TreeNodeViewModel node) => AfterLayout(() =>
     {
-        Tree.SelectedItem = node;
+        SelectRow(node);
         ScrollIntoView(node);
         if (node.IsEditing) return;
-        if (Tree.ContainerFromItem(node) is { } row) row.Focus(NavigationMethod.Directional);
-        else AfterLayout(() => Tree.ContainerFromItem(node)?.Focus(NavigationMethod.Directional));
+        if (ContainerOf(node) is { } row) row.Focus(NavigationMethod.Directional);
+        else AfterLayout(() => ContainerOf(node)?.Focus(NavigationMethod.Directional));
     });
+
+    /// <summary>The list's items are row slots (SidebarRows): these map a node to its slot and container, and back.</summary>
+    int IndexOf(TreeNodeViewModel node) => _sidebar?.Rows.IndexOf(node) ?? -1;
+
+    Control? ContainerOf(TreeNodeViewModel node) => IndexOf(node) is var i and >= 0 ? Tree.ContainerFromIndex(i) : null;
+
+    void SelectRow(TreeNodeViewModel node)
+    {
+        if (IndexOf(node) is var i and >= 0) Tree.SelectedIndex = i;
+    }
+
+    TreeNodeViewModel? SelectedNode => (Tree.SelectedItem as SidebarRow)?.Node;
+
+    static TreeNodeViewModel? NodeFrom(ListBoxItem? item) => (item?.DataContext as SidebarRow)?.Node;
 
     void AfterLayout(Action action) =>
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => Dispatcher.UIThread.Post(action, DispatcherPriority.Render));
@@ -125,7 +139,7 @@ public partial class SidebarView : UserControl
     // estimate (ListBox.ScrollIntoView) again.
     void ScrollIntoView(TreeNodeViewModel node)
     {
-        var index = Tree.Items.IndexOf(node);
+        var index = IndexOf(node);
         if (index < 0) return;
         if (Tree.Scroll is not ScrollViewer viewer || Tree.GetRealizedContainers().FirstOrDefault() is not { } sample
             || sample.TranslatePoint(default, viewer) is not { } at)
@@ -148,7 +162,7 @@ public partial class SidebarView : UserControl
     void Select(TreeNodeViewModel? node)
     {
         if (node is null) return;
-        Tree.SelectedItem = node;
+        SelectRow(node);
         Reveal(node);
     }
 
@@ -272,9 +286,9 @@ public partial class SidebarView : UserControl
 
     void Tree_ContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (ContainerFrom(e.Source) is { DataContext: TreeNodeViewModel node } item)
+        if (ContainerFrom(e.Source) is { } item && NodeFrom(item) is { } node)
         {
-            Tree.SelectedItem = node;
+            SelectRow(node);
             OpenMenu(node.Kind switch { "collection" => "CollectionMenu", "folder" => "FolderMenu", _ => "RequestMenu" }, node, item);
         }
         else OpenMenu("TreeMenu", _main, Tree);
@@ -353,7 +367,7 @@ public partial class SidebarView : UserControl
         }
         else if (e.Key == Key.Down && _sidebar is { Rows.Count: > 0 } sidebar)
         {
-            Select(Tree.SelectedItem as TreeNodeViewModel ?? sidebar.Rows[0]);
+            Select(SelectedNode ?? sidebar.Rows[0].Node);
             e.Handled = true;
         }
     }
@@ -363,7 +377,7 @@ public partial class SidebarView : UserControl
         if (Workspace is not { } ws || _sidebar is not { } sidebar) return;
         var mods = e.KeyModifiers;
         bool Is(Shortcut shortcut) => ShortcutKeys.Matches(shortcut, e);
-        if (Tree.SelectedItem is not TreeNodeViewModel node)
+        if (SelectedNode is not { } node)
         {
             if (Is(AppShortcuts.SidebarPaste))
             {
@@ -395,7 +409,7 @@ public partial class SidebarView : UserControl
                 break;
             case Key.Left when mods == KeyModifiers.None:
                 if (node.IsFolder && node.IsExpanded) node.IsExpanded = false;
-                else if (node.Item.Parent is { } parent && ws.FindNode(parent) is { } up && sidebar.Rows.Contains(up)) Select(up);
+                else if (node.Item.Parent is { } parent && ws.FindNode(parent) is { } up && sidebar.Rows.IndexOf(up) >= 0) Select(up);
                 break;
             case Key.Multiply:
             case Key.D8 when mods == KeyModifiers.Shift:
@@ -408,7 +422,7 @@ public partial class SidebarView : UserControl
     }
 
     static TreeNodeViewModel? Next(SidebarViewModel sidebar, TreeNodeViewModel node) =>
-        sidebar.Rows.IndexOf(node) is var i and >= 0 && i + 1 < sidebar.Rows.Count ? sidebar.Rows[i + 1] : null;
+        sidebar.Rows.IndexOf(node) is var i and >= 0 && i + 1 < sidebar.Rows.Count ? sidebar.Rows[i + 1].Node : null;
 
     void EnvironmentList_KeyDown(object? sender, KeyEventArgs e)
     {
@@ -439,7 +453,7 @@ public partial class SidebarView : UserControl
         if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed) return;
         _press = e;
         _pressAt = e.GetPosition(Tree);
-        _dragNode = ContainerFrom(e.Source)?.DataContext as TreeNodeViewModel;
+        _dragNode = NodeFrom(ContainerFrom(e.Source));
         if (e.ClickCount == 2 && _dragNode is { IsFolder: true, IsEditing: false } folder) folder.OpenCommand.Execute(null);
     }
 
@@ -481,7 +495,8 @@ public partial class SidebarView : UserControl
     {
         if (ContainerFrom(e.Source) is null && IntoActive(e) is { } empty) return (empty.Source, null, empty.Target, false);
         if (e.DataTransfer.TryGetValue(NodeFormat) is not { } source
-            || ContainerFrom(e.Source) is not { DataContext: TreeNodeViewModel target } item
+            || ContainerFrom(e.Source) is not { } item
+            || NodeFrom(item) is not { } target
             || target == source)
             return null;
         // Top edge of a row = "place before"; anywhere else on a folder = "move into" (WorkspaceViewModel.Drop).

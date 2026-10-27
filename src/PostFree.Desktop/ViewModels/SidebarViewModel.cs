@@ -17,8 +17,8 @@ public enum SidebarSort { Manual, Name, Method }
 
 /// <summary>
 /// Sidebar of one workspace. The tree is shown as a flat, virtualized list of rows (<see cref="Rows"/>): expansion, search,
-/// filters and sort all produce a new row list, applied as a few inserts/removes or one reset. No per-folder child collections are
-/// swapped, so the list panel never re-templates the whole tree. Also: environments, recently sent requests and monitors.
+/// filters, sort and the active collection all produce a new node list, which re-points the list's long-lived row slots and adds or
+/// removes slots only at the end. The list panel keeps its containers. Also: environments, recently sent requests and monitors.
 /// </summary>
 public sealed partial class SidebarViewModel : ObservableObject, IRecipient<WorkspaceChanged>
 {
@@ -56,7 +56,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     /// <summary>Raised after the rows were rebuilt so the view can scroll <c>node</c> into view and focus it.</summary>
     public event Action<TreeNodeViewModel>? RevealRequested;
 
-    public TreeNodeViewModel? Selected => Rows.FirstOrDefault(r => r.IsSelected);
+    public TreeNodeViewModel? Selected => Rows.FirstOrDefault(r => r.IsSelected)?.Node;
 
     // ---- Sort and filters ----
 
@@ -351,10 +351,10 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         }
         if (item.Parent is { } p)
             foreach (var i in p.Chain()) if (_ws.FindNode(i) is { } n) n.IsExpanded = true;
-        foreach (var r in Rows) if (r != node) r.IsSelected = false;
+        foreach (var r in Rows) if (r.Node != node) r.IsSelected = false;
         node.IsSelected = true;
         await RebuildAsync(debounce: false);
-        if (!Rows.Contains(node))
+        if (Rows.IndexOf(node) < 0)
         {
             ClearFilters();
             _ws.SearchText = "";
@@ -599,34 +599,96 @@ public sealed partial class SidebarEnvironment(EnvironmentModel model, Workspace
 }
 
 /// <summary>
-/// The tree's row list. Small changes (expand/collapse a folder, add or remove an item) are applied as inserts and removes, so the
-/// list keeps its scroll position and containers; anything larger (search, sort, expand all) is one Reset, i.e. one re-layout.
+/// The tree's row list: long-lived slots, each showing one node. A new node list re-points the slots in place and adds or removes
+/// slots only at the end (one range event each), so switching collection, expanding, filtering or revealing never removes a shown
+/// row: Avalonia's VirtualizingStackPanel detaches (and later restyles) every container whose item is removed or reset, while a
+/// slot that only changes its node just re-evaluates that row's bindings.
 /// </summary>
-public sealed class SidebarRows : ObservableCollection<TreeNodeViewModel>
+public sealed class SidebarRows : ObservableCollection<SidebarRow>
 {
-    const int MaxIncremental = 64;
-
     public void Apply(List<TreeNodeViewModel> target)
     {
-        if (Items.Count == target.Count && Items.SequenceEqual(target)) return;
-        var want = target.ToHashSet();
-        var have = Items.ToHashSet();
-        var removed = Items.Count(r => !want.Contains(r));
-        var added = target.Count(r => !have.Contains(r));
-        if (removed + added <= MaxIncremental && Items.Where(want.Contains).SequenceEqual(target.Where(have.Contains)))
+        var shared = Math.Min(Count, target.Count);
+        // Point every slot at its node before any slot notifies: a selection change raised for one row writes back through the
+        // ListBox into whichever row it deselects, which must already show its new node.
+        List<SidebarRow>? changed = null;
+        for (var i = 0; i < shared; i++)
+            if (Items[i].Set(target[i])) (changed ??= []).Add(Items[i]);
+        if (target.Count < Count)
         {
-            for (var i = Count - 1; i >= 0; i--)
-                if (!want.Contains(this[i])) RemoveAt(i);
-            for (var i = 0; i < target.Count; i++)
-                if (i >= Count || !ReferenceEquals(this[i], target[i])) Insert(i, target[i]);
-            return;
+            var removed = new List<SidebarRow>(Count - target.Count);
+            for (var i = target.Count; i < Count; i++) removed.Add(Items[i]);
+            ((List<SidebarRow>)Items).RemoveRange(target.Count, removed.Count);
+            foreach (var r in removed) r.Set(null);
+            Notify(new(NotifyCollectionChangedAction.Remove, removed, target.Count));
         }
-        Items.Clear();
-        foreach (var r in target) Items.Add(r);
+        if (changed is not null) foreach (var r in changed) r.Changed();
+        if (target.Count > Count)
+        {
+            var start = Count;
+            var added = new List<SidebarRow>(target.Count - start);
+            for (var i = start; i < target.Count; i++) added.Add(new SidebarRow(target[i]));
+            ((List<SidebarRow>)Items).AddRange(added);
+            Notify(new(NotifyCollectionChangedAction.Add, added, start));
+        }
+    }
+
+    void Notify(NotifyCollectionChangedEventArgs e)
+    {
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
         OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        OnCollectionChanged(e);
     }
+
+    /// <summary>The index of the row showing <paramref name="node"/>, -1 if none.</summary>
+    public int IndexOf(TreeNodeViewModel node)
+    {
+        for (var i = 0; i < Count; i++) if (Items[i].Node == node) return i;
+        return -1;
+    }
+}
+
+/// <summary>A slot of <see cref="SidebarRows"/>: the row's DataContext is <see cref="Node"/>; selection is the node's.</summary>
+public sealed class SidebarRow : INotifyPropertyChanged
+{
+    TreeNodeViewModel? _node;
+
+    public SidebarRow(TreeNodeViewModel node) => Set(node);
+
+    public TreeNodeViewModel Node => _node!;
+
+    public bool IsSelected
+    {
+        get => _node?.IsSelected ?? false;
+        set { if (_node is not null) _node.IsSelected = value; }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Points the slot at <paramref name="node"/> without notifying (see <see cref="Changed"/>); true if it changed.</summary>
+    internal bool Set(TreeNodeViewModel? node)
+    {
+        if (_node == node) return false;
+        if (_node is not null) _node.PropertyChanged -= OnNodeChanged;
+        _node = node;
+        if (node is not null) node.PropertyChanged += OnNodeChanged;
+        return true;
+    }
+
+    internal void Changed()
+    {
+        PropertyChanged?.Invoke(this, NodeArgs);
+        PropertyChanged?.Invoke(this, SelectedArgs);
+    }
+
+    void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TreeNodeViewModel.IsSelected)) PropertyChanged?.Invoke(this, SelectedArgs);
+    }
+
+    static readonly PropertyChangedEventArgs NodeArgs = new(nameof(Node)), SelectedArgs = new(nameof(IsSelected));
+
+    public override string ToString() => _node?.ToString() ?? ""; // type-to-search and the row's accessible name
 }
 
 /// <summary>
