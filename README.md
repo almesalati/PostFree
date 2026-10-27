@@ -4,12 +4,12 @@
 
 # PostFree
 
-**A fast, offline-first API client for Windows, with an optional self-hosted collaboration server.**
+**A fast, offline-first API client for Windows, macOS and Linux, with an optional self-hosted collaboration server.**
 
 Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-in.
 
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
-![Windows](https://img.shields.io/badge/desktop-Windows%20(WPF)-0078D4?logo=windows&logoColor=white)
+![Desktop](https://img.shields.io/badge/desktop-Avalonia%20(Windows%20%C2%B7%20macOS%20%C2%B7%20Linux)-8B44AC)
 ![Server](https://img.shields.io/badge/server-ASP.NET%20Core%20%2B%20PostgreSQL-336791?logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-xUnit%20v3-5E2A84)
@@ -24,7 +24,7 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 
 - **Offline first.** Everything works with no network and no sign-in. The server is optional.
 - **Git is the database.** Collections, environments and monitors are one JSON file per item, written with stable bytes and LF line endings, so diffs and code review just work.
-- **Secrets stay local.** Current values, cookies, drafts and response history live in a gitignored `.postfree/` folder. Secret values are encrypted with Windows DPAPI and are never sent to the server.
+- **Secrets stay local.** Current values, cookies, drafts and response history live in a gitignored `.postfree/` folder. Secret values and fetched OAuth 2.0 tokens are protected with the OS keyring (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and are never sent to the server.
 - **Fast.** No UI-thread step over ~50 ms: file I/O, git, imports, parsing and network all run in the background. Run with `--perf` to see the timings yourself.
 - **Postman-compatible.** Import and export Postman Collection v2.1 and environments, paste cURL, and keep using the `pm.*` scripting API you know.
 
@@ -75,10 +75,12 @@ pm.test("returns the created user", () => {
 
 ### The workspace UI
 
-- Dockable panes (AvalonDock), tabs with most-recently-used switching and reopen-closed-tab.
+- Dockable, floatable panes (Dock.Avalonia), tabs with most-recently-used switching and reopen-closed-tab.
+- **Workspace home** (`Alt+Home`): every collection with its counts; click one to show it in the sidebar.
 - **Quick open** (`Ctrl+P`), **command palette** (`Ctrl+Shift+P`) and a built-in shortcut cheat sheet (`F1`).
 - Session **drafts**: unsaved edits survive restarts, with an "unsaved changes" overview.
-- Fluent design (WPF-UI) with light and dark themes, comfortable and compact density, and zoom.
+- Fluent design (FluentAvaloniaUI) with light and dark themes, comfortable and compact density, zoom, and bundled JetBrains Mono.
+- **Git built in**: history, diffs, blame, branches, merge and pull requests. Changes commit automatically, or turn that off in Preferences and commit yourself from *Uncommitted changes*.
 - Response below or beside the request (`Ctrl+Alt+L`).
 
 ### Collaboration (with the server)
@@ -96,13 +98,15 @@ Build the installer (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php), `w
 
 ```powershell
 pwsh installer/build.ps1 -Version 1.0.0
-# → artifacts/installer/PostFree-1.0.0-win-x64-setup.exe
+# → artifacts/installer/PostFree-1.0.0.0-win-x64-setup.exe
 ```
+
+macOS (`.app` + `.dmg`) and Linux (AppImage + tarball) packages come from `packaging/macos/build-app.sh` and `packaging/linux/build-appimage.sh`.
 
 Or run it straight from source:
 
 ```powershell
-dotnet run --project src/PostFree.Desktop
+dotnet run --project src/PostFree.Avalonia
 ```
 
 Then create a workspace in any folder, or import a Postman collection from the welcome screen.
@@ -141,13 +145,13 @@ my-workspace/
 ├── monitors/
 │   └── Nightly smoke.monitor.json
 └── .postfree/                       # local only, never committed
-    ├── state.json                   # active environment, current values (secrets DPAPI-encrypted)
+    ├── state.json                   # active environment, current values, OAuth 2.0 tokens (secrets keyring-protected)
     └── ...                          # cookies, drafts, response history, monitor runs
 ```
 
 Writes are atomic (temp file + rename), unchanged files are never rewritten, and the format is pinned by a test, so upgrading PostFree won't churn your repo.
 
-App-wide settings live in `%AppData%/PostFree/`.
+App-wide settings live in `%AppData%/PostFree.Avalonia/` (the folder name predates the rename and is kept so settings carry over).
 
 ## Collaboration server
 
@@ -188,7 +192,7 @@ The OpenAPI document is available in the Development environment.
 
 ```mermaid
 flowchart LR
-    subgraph Desktop["PostFree.Desktop (WPF)"]
+    subgraph Desktop["PostFree.Avalonia (Windows · macOS · Linux)"]
         UI[Views + ViewModels]
     end
     subgraph Core["PostFree.Core (net10.0, UI-free)"]
@@ -245,7 +249,7 @@ Press `F1` or `Ctrl+/` in the app for the full list. The essentials:
 
 ## Development
 
-**Requirements:** .NET 10 SDK, Windows for the desktop app, Docker for the server stack and server tests.
+**Requirements:** .NET 10 SDK, Docker for the server stack and server tests. The installer needs Windows and Inno Setup; the macOS package needs Xcode command-line tools.
 
 ```powershell
 # Build everything (warnings are errors)
@@ -253,7 +257,7 @@ dotnet build PostFree.slnx
 
 # Tests (xUnit v3 on Microsoft.Testing.Platform)
 dotnet test --project tests/PostFree.Core.Tests
-dotnet test --project tests/PostFree.Desktop.Tests
+dotnet test --project tests/PostFree.Avalonia.Tests      # headless UI tests
 dotnet test --project tests/PostFree.Server.Tests        # needs Docker (Testcontainers)
 
 # Narrow a run
@@ -266,8 +270,8 @@ dotnet test --project tests/PostFree.Core.Tests -c Release -- --explicit only
 dotnet tool restore
 dotnet docfx docs/site/docfx.json --serve
 
-# Desktop timing log and UI-stall watchdog → %AppData%/PostFree/perf.log
-PostFree.Desktop.exe --perf
+# Desktop timing log and UI-stall watchdog → %AppData%/PostFree.Avalonia/perf.log
+dotnet run --project src/PostFree.Avalonia -- --perf
 ```
 
 ### Repository layout
@@ -275,13 +279,15 @@ PostFree.Desktop.exe --perf
 ```text
 src/
   PostFree.Core/       Model, Storage, Http, Scripting, Grpc, Git, Import, Mocks, CodeGen, Text, Server client
-  PostFree.Desktop/    WPF app: Views, ViewModels, Themes (design tokens, palettes, density), Shortcuts
+  PostFree.Avalonia/   Desktop app: Views, Themes (design tokens, palettes, density), Ui seam, perf harness
+  PostFree.Desktop/    Retired WPF app; its ViewModels, Shortcuts and AppSettings are the desktop app's linked source
   PostFree.Server/     Minimal API feature slices, EF Core data, SignalR hub, git proxy, monitor scheduler
-tests/                 Core, Desktop and Server test projects
+tests/                 Core, Avalonia (headless UI) and Server test projects
 docker/                Dockerfile and compose stack
-installer/             Inno Setup script and build script
+installer/             Inno Setup script and build script (Windows)
+packaging/             macOS and Linux package scripts
 art/                   Logo source and rendered PNGs
-docs/                  Design notes and plans
+docs/                  Documentation site (docs/site, docfx) and design notes
 ```
 
 ### Conventions
@@ -290,9 +296,9 @@ docs/                  Design notes and plans
 - `PostFree.Core` is a library: every `await` uses `ConfigureAwait(false)` (enforced as an error).
 - Workspace files are written only through `WorkspaceStore`.
 - UI work is applied with `Dispatcher.InvokeAsync`; nothing slow runs on the UI thread.
-- New shortcuts are registered in `src/PostFree.Desktop/Shortcuts/` so they show up in the cheat sheet.
+- New shortcuts are registered in `src/PostFree.Desktop/Shortcuts/` so they show up in the cheat sheet and can be rebound in Preferences.
 - Deliberate simplifications are marked with a `// NOTE:` comment naming the limit and the upgrade path.
 
-## Roadmap
+## Documentation
 
-- A cross-platform desktop app (Avalonia) for macOS and Linux that shares the view-models with the WPF app. See [docs/avalonia-app.md](docs/avalonia-app.md).
+The full guide (every feature, the `pm.*` reference, the workspace file format, server deployment and REST API, and the developer guide) is in `docs/site`. Build and preview it with `dotnet docfx docs/site/docfx.json --serve`.
