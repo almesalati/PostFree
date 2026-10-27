@@ -4,6 +4,7 @@
     <PackageReference Include="Jint" />
     <PackageReference Include="JsonPath.Net" />
     <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="Bogus" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
   </ItemGroup>

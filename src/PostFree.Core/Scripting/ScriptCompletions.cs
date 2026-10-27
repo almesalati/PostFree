@@ -325,8 +325,9 @@ public static class ScriptCompletions
         if (open >= 0 && text[(open + 2)..].IndexOf("}}") < 0 && text[(open + 2)..].IndexOfAny(" \t\r\n\"'`") < 0)
         {
             var close = script.AsSpan(caret).StartsWith("}}") ? "" : "}}";
-            var all = AllVariables(ctx).Concat(VariableContext.DynamicNames.Select(n => (Name: n, Scope: "Dynamic")))
-                .Select(v => new Candidate(new(v.Name, CompletionKind.Variable, v.Name + close, v.Name.Length, null, v.Scope), false));
+            var all = AllVariables(ctx).Select(v => new Candidate(new(v.Name, CompletionKind.Variable, v.Name + close, v.Name.Length, null, v.Scope), false))
+                .Concat(FakeData.All.Select(g => new Candidate(new(g.Name, CompletionKind.Variable, g.Name + close, g.Name.Length,
+                    g.Args.Length > 0 ? g.Name + " " + g.Args : null, $"{g.Description} ({g.Category})"), false)));
             return Rank(stringStart + open + 2, text[(open + 2)..].ToString(), all, ctx);
         }
 
