@@ -41,6 +41,9 @@ public sealed class AppSettings
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
 
+    /// <summary>Preferences window values (General, Proxy, Scripting, Data, Themes, Keyboard).</summary>
+    public Preferences Preferences { get; set; } = new();
+
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
     /// <summary>Commit author when signed out.</summary>
@@ -79,6 +82,37 @@ public sealed class AppSettings
         if (RecentWorkspaces.Count > 10) RecentWorkspaces.RemoveRange(10, RecentWorkspaces.Count - 10);
         Save();
     }
+}
+
+/// <summary>Values edited in the Preferences window. Theme, density and request layout stay on <see cref="AppSettings"/>.</summary>
+public sealed class Preferences
+{
+    // General → Application
+    public bool BulkHeaderEditor { get; set; }
+    public bool RevealPasswords { get; set; }
+    public int AutocompleteDelayMs { get; set; } = 300;
+
+    // General → Font
+    /// <summary>Empty = system/theme default.</summary>
+    public string InterfaceFont { get; set; } = "";
+    public double InterfaceFontSize { get; set; } = 13;
+    public string EditorFont { get; set; } = "";
+    public double EditorFontSize { get; set; } = 13;
+    public bool IndentWithTabs { get; set; }
+    public int IndentSize { get; set; } = 2;
+    public bool WrapLines { get; set; }
+    public bool FontLigatures { get; set; }
+
+    // General → Request/Response, Proxy
+    public Core.Http.HttpOptions Http { get; set; } = new();
+    public int ResponseHistoryLimit { get; set; } = 25;
+    public bool DisableHtmlPreviewScripts { get; set; } = true;
+
+    // Scripting
+    public Core.Scripting.ScriptOptions Scripting { get; set; } = new();
+
+    // Keyboard: Shortcut.Action → key gesture (e.g. "Ctrl+Shift+K"); absent = default keys.
+    public Dictionary<string, string> KeyOverrides { get; set; } = [];
 }
 
 public sealed record WindowPlacement(double Left, double Top, double Width, double Height, bool Maximized);
