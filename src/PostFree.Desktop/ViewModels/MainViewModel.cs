@@ -99,6 +99,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
             var next = new WorkspaceViewModel(loaded) { OpenLock = openLock };
             openLock = null;
             Perf.Log("workspace view-models built", t);
+            await Ui.YieldAsync(); // building and binding are each a UI-thread step of their own
             if (Workspace is { } previous) _closing = (previous.Workspace.Root, previous.CloseAsync());
             Workspace = next;
             _ = Workspace.AttachGitAsync(session);

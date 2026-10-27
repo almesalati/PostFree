@@ -32,11 +32,8 @@ public partial class MainWindow : Window
         {
             TitleBarContent.Classes.Add("macOS"); // keeps the traffic lights' inset free
             MenuBar.IsVisible = false;
-            NativeMenu.SetMenu(this, ShellMenu.BuildNative(viewModel.Commands));
         }
-        else ShellMenu.Populate(MenuBar, viewModel.Commands);
         ShellMenu.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);
-        PaletteHost.Content = new CommandPalette { DataContext = viewModel.Palette };
         ShortcutText.Adapt(this);
         RestorePlacement(settings.Window);
 
@@ -78,6 +75,12 @@ public partial class MainWindow : Window
         var t = Perf.Now;
         await Ui.YieldAsync();
         _viewModel.OpenLastWorkspace();
+        // Menu bar and palette view: first-use template and JIT cost (~85 ms) that would otherwise delay the first frame.
+        if (OperatingSystem.IsMacOS()) NativeMenu.SetMenu(this, ShellMenu.BuildNative(_viewModel.Commands));
+        else ShellMenu.Populate(MenuBar, _viewModel.Commands);
+        await Ui.YieldAsync();
+        PaletteHost.Content = new CommandPalette { DataContext = _viewModel.Palette };
+        await Ui.YieldAsync();
         var dock = new DockShell();
         await dock.RestoreLayoutAsync();
         DockHost.Content = _dock = dock; // only now: closing saves _dock's layout, which must be the restored one

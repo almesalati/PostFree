@@ -46,6 +46,13 @@
                             <ContentControl Classes="methodBadge" Content="{Binding}" MinWidth="56" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
+                    <!-- Editable: the text box shows the method. FluentAvalonia's template still draws the selection box (by default with
+                         the ItemTemplate) underneath it, so the method appeared twice. -->
+                    <ComboBox.SelectionBoxItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Panel />
+                        </DataTemplate>
+                    </ComboBox.SelectionBoxItemTemplate>
                 </ComboBox>
             </Panel>
 

@@ -41,6 +41,7 @@ namespace PostFree.Desktop.Views;
 public sealed class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, DocumentsId = "documents";
+    const double ConsolePreviewHeight = 240;
 
     static readonly string LayoutPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Program.AppDataFolder, "layout.json");
@@ -500,6 +501,12 @@ public sealed class DockShell : UserControl
         _dock.Layout = root;
         // As in WPF, the console starts auto-hidden at the bottom edge.
         if (saved is null && Find(root, ConsoleId) is { } console) _factory.PinDockable(console);
+        // The layout file keeps no pinned preview size, and without one Dock opens the auto-hidden console about 50 px tall.
+        if (Find(root, ConsoleId) is { } pinned)
+        {
+            pinned.GetPinnedBounds(out _, out _, out var width, out var height);
+            if (!(height > 0)) pinned.SetPinnedBounds(0, 0, width > 0 ? width : 400, ConsolePreviewHeight);
+        }
         RebuildDocuments();
     }
 
