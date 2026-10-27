@@ -467,7 +467,7 @@ public sealed class GitTests : IDisposable
         a.CreateBranch("feature");
         Edit(rootA, "Two", "http://bob");
         a.CommitAll("bob edit", Bob);
-        a.Checkout("main");
+        Assert.Equal([TwoPath], a.Checkout("main")); // the files it wrote, for the reload
         Edit(rootA, "One", "http://alice");
         a.CommitAll("alice edit", Alice);
         Assert.Empty(a.MergeBranch("feature", Alice, "Merge PR #1"));
