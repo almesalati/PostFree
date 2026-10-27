@@ -158,7 +158,7 @@
                                             <DockPanel Margin="0,0,0,6" LastChildFill="False">
                                                 <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="150"
                                                           ToolTip.Tip="Body type" />
-                                                <TextBox PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0" Text="{Binding ContentType}"
+                                                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0" Text="{Binding ContentType}"
                                                          IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw|Json|Binary}" />
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                                                             IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Json|GraphQL}">
@@ -197,7 +197,7 @@
                                             <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Binary}">
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid VerticalAlignment="Top" ColumnDefinitions="*,Auto">
-                                                        <TextBox PlaceholderText="File path" Text="{Binding FilePath}" />
+                                                        <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="File path" Text="{Binding FilePath}" />
                                                         <Button Grid.Column="1" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" ToolTip.Tip="Pick the file to send">
                                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                                 <ic:SymbolIcon Classes="inlineIcon" Symbol="FolderOpen" />

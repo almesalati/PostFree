@@ -11,6 +11,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <!-- Light/Dark palette as ThemeDictionaries: follows RequestedThemeVariant. -->
                 <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Colors.axaml" />
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Variables.axaml" />
                 <!-- Swapped for Density.Comfortable.axaml (same keys) to change density. -->
                 <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Density.Compact.axaml" />
                 <ResourceInclude Source="avares://PostFree.Avalonia/Assets/Logo.axaml" />

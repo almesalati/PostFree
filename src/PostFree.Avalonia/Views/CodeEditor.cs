@@ -56,6 +56,7 @@ public sealed partial class CodeEditor : TextEditor
         // Ctrl+F find, Ctrl+H replace (F3 / Shift+F3 next / previous, Esc closes): AvaloniaEdit's own search panel.
         Resource(this, SearchResultsBrushProperty, "EditorSearchMarkerBrush");
         InitEditing(); // CodeEditor.Editing.cs: context menu, auto-closing brackets
+        _ = new VariableColorizer(this); // {{variable}} colours, hover and Ctrl+Click (editable editors)
     }
 
     /// <summary>A DynamicResource binding resolved against this editor (follows its theme variant).</summary>
@@ -82,6 +83,7 @@ public sealed partial class CodeEditor : TextEditor
             if (!_pushing && Text != value) Text = value;
         }
         else if (change.Property == SyntaxProperty) SyntaxHighlighting = Highlighting(change.GetNewValue<string?>());
+        else if (change.Property == VariableHighlight.IsEnabledProperty || change.Property == IsReadOnlyProperty) Redraw();
     }
 
     protected override void OnTextChanged(EventArgs e)
@@ -120,6 +122,7 @@ public sealed partial class CodeEditor : TextEditor
 
     static CodeEditor()
     {
+        VariableHighlight.IsEnabledProperty.OverrideDefaultValue<CodeEditor>(true);
         // Read-only editors find but never replace (Ctrl+H or the panel's own toggle).
         SearchPanel.IsReplaceModeProperty.Changed.AddClassHandler<SearchPanel>((panel, _) =>
         {
