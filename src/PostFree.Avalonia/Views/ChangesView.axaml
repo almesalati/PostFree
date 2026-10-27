@@ -22,7 +22,7 @@
             <Border Classes="pane">
                 <!-- Drawn rows (ChangedFileList): hundreds of files show in one paint, no item containers. -->
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-                    <views:ChangedFileList Items="{Binding Files}" SelectedItem="{Binding SelectedFile}" />
+                    <views:ChangedFileList Items="{Binding Files}" SelectedItem="{Binding SelectedFile}" AutomationProperties.Name="Changed files" />
                 </ScrollViewer>
             </Border>
         </DockPanel>
