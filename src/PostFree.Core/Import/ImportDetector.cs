@@ -67,27 +67,33 @@ public static class ImportDetector
         var curl = CurlConverter.LooksLikeCurl(text.TrimStart());
         var root = curl ? null : Parse(text);
         var result = new ImportResult { Format = curl ? ImportFormat.Curl : Detect(root) };
+        List<Folder> collectionsBefore = [.. ws.Collections];
+        List<EnvironmentModel> environmentsBefore = [.. ws.Environments];
         try
         {
-            switch (result.Format)
+            // Every file is written once, in parallel, after the whole tree is built.
+            store.WriteBatched(() =>
             {
-                case ImportFormat.Curl: ImportCurl(store, ws, text, name, result); break;
-                case ImportFormat.PostmanCollection: result.Collections.Add(PostmanConverter.ImportCollection(store, ws, (JsonObject)root!)); break;
-                case ImportFormat.PostmanEnvironment:
-                    var (env, secrets) = PostmanConverter.ImportEnvironment(store, ws, (JsonObject)root!);
-                    result.Environments.Add(env);
-                    if (secrets.Count > 0) result.Secrets[env.Id] = secrets;
-                    break;
-                case ImportFormat.InsomniaV4 or ImportFormat.InsomniaV5: InsomniaConverter.Import(store, ws, (JsonObject)root!, result); break;
-                case ImportFormat.OpenApi or ImportFormat.Swagger: OpenApiConverter.Import(store, ws, (JsonObject)root!, result); break;
-                default: throw new InvalidDataException("Not a Postman, Insomnia, OpenAPI/Swagger or cURL file.");
-            }
+                switch (result.Format)
+                {
+                    case ImportFormat.Curl: ImportCurl(store, ws, text, name, result); break;
+                    case ImportFormat.PostmanCollection: result.Collections.Add(PostmanConverter.ImportCollection(store, ws, (JsonObject)root!)); break;
+                    case ImportFormat.PostmanEnvironment:
+                        var (env, secrets) = PostmanConverter.ImportEnvironment(store, ws, (JsonObject)root!);
+                        result.Environments.Add(env);
+                        if (secrets.Count > 0) result.Secrets[env.Id] = secrets;
+                        break;
+                    case ImportFormat.InsomniaV4 or ImportFormat.InsomniaV5: InsomniaConverter.Import(store, ws, (JsonObject)root!, result); break;
+                    case ImportFormat.OpenApi or ImportFormat.Swagger: OpenApiConverter.Import(store, ws, (JsonObject)root!, result); break;
+                    default: throw new InvalidDataException("Not a Postman, Insomnia, OpenAPI/Swagger or cURL file.");
+                }
+            });
             return result;
         }
         catch (Exception ex)
         {
-            foreach (var c in result.Collections.Where(ws.Collections.Contains)) store.Delete(ws, c);
-            foreach (var e in result.Environments.Where(ws.Environments.Contains)) store.Delete(ws, e);
+            foreach (var c in ws.Collections.Except(collectionsBefore).ToList()) store.Delete(ws, c);
+            foreach (var e in ws.Environments.Except(environmentsBefore).ToList()) store.Delete(ws, e);
             if (ex is InvalidDataException or IOException or UnauthorizedAccessException) throw;
             // A converter tripped over an unexpected shape (wrong node kind, bad cast, …): report it as bad input.
             throw new InvalidDataException($"Malformed {result.Format} file: {ex.Message}", ex);
