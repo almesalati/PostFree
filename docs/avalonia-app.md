@@ -1,5 +1,12 @@
 # Plan: an Avalonia desktop app alongside the WPF one
 
+> **Decision, 2026-10-27: the WPF app is deprecated.** All desktop work now happens in `src/PostFree.Avalonia`.
+> `src/PostFree.Desktop` is out of `PostFree.slnx` and no longer has to build. It stays as a porting reference, and its
+> `ViewModels/`, `Shortcuts/` and `AppSettings.cs` remain the linked view-model source until they move into the Avalonia project
+> after the view port. Where this document says "both apps" (parity in both, CI builds both, WPF keeps shipping), read
+> "the Avalonia app". The side-by-side identity (`PostFree.Avalonia`, its own AppData folder and installer `AppId`) stays.
+> Tests run once at the end of the port, not per phase.
+
 Goal: add `src/PostFree.Avalonia`, a second desktop app with the same features and look that
 runs on Windows, macOS and Linux. The WPF app (`src/PostFree.Desktop`) stays the shipping Windows
 client but is feature-frozen (tag `wpf-feature-freeze`): it only gets bug fixes and the
