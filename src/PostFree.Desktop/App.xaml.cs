@@ -21,6 +21,7 @@ public partial class App : Application
         base.OnStartup(e);
         Themes.ThemeResources.Initialize(_services.GetRequiredService<AppSettings>());
         CodeEditor.Preload();
+        XmlLayoutSerializer.Preload();
         Splits.Settings = _services.GetRequiredService<AppSettings>();
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;

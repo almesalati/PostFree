@@ -1,0 +1,151 @@
+using System.Windows;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using PostFree.Core.Model;
+using PostFree.Core.Text;
+using PostFree.Desktop.ViewModels;
+using Wpf.Ui.Controls;
+
+namespace PostFree.Desktop.Views;
+
+public enum PaletteMode { Requests, Commands, Environments }
+
+/// <param name="Badge">Method badge (requests), else empty.</param>
+/// <param name="Detail">Folder path (requests) or menu (commands).</param>
+/// <param name="Hint">Right-aligned: URL (requests), shortcut (commands), "active" (environments).</param>
+public sealed record PaletteItem(string Title, string Detail, string Badge, string Hint, SymbolRegular Icon, object Payload);
+
+/// <summary>
+/// Quick open (Ctrl+P, fuzzy over request name / method / URL), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
+/// from the shell's command registry) and the environment switcher (Ctrl+E).
+/// </summary>
+public sealed partial class CommandPaletteViewModel(MainViewModel main) : ObservableObject
+{
+    const int MaxResults = 500;
+
+    [ObservableProperty] public partial bool IsOpen { get; set; }
+    [ObservableProperty] public partial PaletteMode Mode { get; private set; }
+    [ObservableProperty] public partial string Query { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<PaletteItem> Items { get; private set; } = [];
+    [ObservableProperty] public partial PaletteItem? Selected { get; set; }
+
+    public string Placeholder => Mode switch
+    {
+        PaletteMode.Commands => "Type a command…",
+        PaletteMode.Environments => "Switch environment…",
+        _ => "Search requests by name, method or URL…  (type > for commands)",
+    };
+
+    public void Open(PaletteMode mode)
+    {
+        Mode = mode;
+        OnPropertyChanged(nameof(Placeholder));
+        Query = "";
+        Refresh();
+        IsOpen = true;
+    }
+
+    partial void OnQueryChanged(string value) => Refresh();
+
+    void Refresh()
+    {
+        var t = Perf.Now;
+        var query = Query.Trim();
+        var mode = Mode;
+        if (mode == PaletteMode.Requests && query.StartsWith('>')) (mode, query) = (PaletteMode.Commands, query[1..].TrimStart());
+        Items = mode switch
+        {
+            PaletteMode.Commands => Commands(query),
+            PaletteMode.Environments => Environments(query),
+            _ => Requests(query),
+        };
+        Selected = Items.FirstOrDefault();
+        Perf.Log("palette filter", t);
+    }
+
+    static List<PaletteItem> Rank(IEnumerable<(PaletteItem Item, int Score)> scored) =>
+        [.. scored.Where(s => s.Score >= 0).OrderByDescending(s => s.Score).Take(MaxResults).Select(s => s.Item)];
+
+    List<PaletteItem> Requests(string query)
+    {
+        if (main.Workspace is not { } ws) return [];
+        var requests = ws.Workspace.AllItems().OfType<RequestItem>();
+        if (query.Length == 0)
+        {
+            // Open tabs first (most recent first), then everything in tree order.
+            var open = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().ToList();
+            return [.. open.Concat(requests.Except(open)).Take(MaxResults).Select(ToItem)];
+        }
+        return Rank(requests.Select(r =>
+        {
+            var badge = TabBadgeConverter.Badge(r.Kind, r.Method);
+            var score = Math.Max(Math.Max(Bonus(Score(query, r.Name)), Score(query, $"{badge} {r.Name}")), Score(query, r.Url));
+            return (ToItem(r), score);
+        }));
+    }
+
+    static PaletteItem ToItem(RequestItem r) => new(r.Name, string.Join(" / ", r.Chain().SkipLast(1).Select(i => i.Name)),
+        TabBadgeConverter.Badge(r.Kind, r.Method), r.Url, SymbolRegular.Empty, r);
+
+    List<PaletteItem> Commands(string query)
+    {
+        var commands = main.Commands.Where(c => c is { IsSeparator: false, InPalette: true })
+            .SelectMany(c => c.Items is { } items ? items() : [c])
+            .Where(c => c.Command is not null);
+        return Rank(commands.Select(c =>
+        {
+            var item = new PaletteItem(c.Title, c.Menu.Replace("/", " › "), "", c.Gesture, c.Icon, c);
+            return (item, query.Length == 0 ? 0 : Math.Max(Bonus(Score(query, c.Title)), Score(query, $"{c.Menu} {c.Title}")));
+        }));
+    }
+
+    List<PaletteItem> Environments(string query)
+    {
+        if (main.Workspace is not { } ws) return [];
+        return Rank(ws.EnvironmentOptions.Select(e => (
+            new PaletteItem(e.Name, $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", SymbolRegular.Globe24, e),
+            Score(query, e.Name))));
+    }
+
+    static int Score(string query, string text) => FuzzyMatch.Score(query, text);
+
+    /// <summary>A match on the name alone ranks above one that needed the method or path.</summary>
+    static int Bonus(int score) => score < 0 ? score : score + 10;
+
+    /// <summary>Enter: open / run / switch. <paramref name="alternate"/> (Ctrl+Enter) also sends an opened request.</summary>
+    public void Accept(bool alternate)
+    {
+        if (Selected is not { } item) return;
+        IsOpen = false;
+        // After the overlay closed and focus went back, so dialogs and editors take focus normally.
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            switch (item.Payload)
+            {
+                case RequestItem r when main.Workspace is { } ws:
+                    ws.Open(r);
+                    if (alternate) (ws.SelectedTab as RequestTabViewModel)?.ExecutePrimary();
+                    break;
+                case ShellCommand { Command: { } command } c when command.CanExecute(c.Parameter):
+                    command.Execute(c.Parameter);
+                    break;
+                case EnvironmentModel env when main.Workspace is { } ws:
+                    ws.SelectedEnvironment = env;
+                    break;
+            }
+        }, DispatcherPriority.Input);
+    }
+
+    public void Move(int delta)
+    {
+        if (Items.Count == 0) return;
+        var index = Selected is null ? -1 : IndexOf(Selected);
+        Selected = Items[Math.Clamp(index + delta, 0, Items.Count - 1)];
+    }
+
+    int IndexOf(PaletteItem item)
+    {
+        for (var i = 0; i < Items.Count; i++) if (ReferenceEquals(Items[i], item)) return i;
+        return -1;
+    }
+}

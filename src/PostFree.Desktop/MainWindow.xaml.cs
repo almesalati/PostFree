@@ -1,30 +1,62 @@
 using System.Windows;
+using System.Windows.Input;
+using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
+using PostFree.Desktop.Views;
 using Wpf.Ui.Controls;
 
 namespace PostFree.Desktop;
 
 public partial class MainWindow : FluentWindow
 {
+    readonly MainViewModel _viewModel;
+
     public MainWindow(MainViewModel viewModel, AppSettings settings)
     {
+        _viewModel = viewModel;
         DataContext = viewModel;
         InitializeComponent();
+        ShellMenu.Populate(MenuBar, viewModel.Commands);
+        AppShortcuts.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);
         RestorePlacement(settings.Window);
         ContentRendered += (_, _) =>
         {
             Perf.OnWindowShown();
+            viewModel.StartStallWatch();
             // The window is up; the workspace loads behind the "Opening…" overlay.
             viewModel.OpenLastWorkspace();
             _ = viewModel.StartServerAsync();
         };
-        Loaded += (_, _) => viewModel.ApplyStartupTheme(this);
+        Loaded += (_, _) =>
+        {
+            viewModel.ApplyStartupTheme(this);
+            Dock.RestoreLayout();
+        };
         Closing += (_, _) =>
         {
             var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
             settings.Window = new WindowPlacement(bounds.Left, bounds.Top, bounds.Width, bounds.Height, WindowState == WindowState.Maximized);
+            Dock.SaveLayout();
             viewModel.Shutdown();
         };
+    }
+
+    /// <summary>Ctrl+Tab / Ctrl+Shift+Tab walk tabs in MRU order; editors and tab controls never see them.</summary>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Tab && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            _viewModel.CycleTabCommand.Execute(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        if (e.Key is Key.LeftCtrl or Key.RightCtrl) _viewModel.EndTabCycle();
+        base.OnPreviewKeyUp(e);
     }
 
     void RestorePlacement(WindowPlacement? p)

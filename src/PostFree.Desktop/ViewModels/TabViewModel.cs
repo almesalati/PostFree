@@ -30,6 +30,10 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial bool IsDirty { get; set; }
 
+    /// <summary>Pinned tabs stay at the left of their pane and survive "close others / to the right / all".</summary>
+    // NOTE: not persisted in the session file.
+    [ObservableProperty] public partial bool IsPinned { get; set; }
+
     /// <summary>Selected editor sub-tab (Params/Headers/Body/... for requests); restored with the session.</summary>
     [ObservableProperty] public partial int SubTab { get; set; }
 

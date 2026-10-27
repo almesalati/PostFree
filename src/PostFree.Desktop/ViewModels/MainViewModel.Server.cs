@@ -17,6 +17,7 @@ public sealed partial class MainViewModel
     /// <summary>Resumes the saved session in the background and starts auto-sync. Never blocks or throws.</summary>
     public async Task StartServerAsync()
     {
+        HookSession();
         _autoSync = new DispatcherTimer { Interval = AutoSyncInterval };
         _autoSync.Tick += async (_, _) => await AutoSyncAsync();
         _autoSync.Start();
