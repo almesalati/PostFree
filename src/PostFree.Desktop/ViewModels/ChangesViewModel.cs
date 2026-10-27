@@ -174,9 +174,7 @@ public sealed partial class ChangesViewModel : ObservableObject
             () => owner.RunGitAsync(g => g.Diff(from, to, mergeBase)),
             change => owner.RunGitAsync(g =>
             {
-                // NOTE: GitSync has no merge-base lookup; the parent of the oldest commit `to` brings in is that point (exact for a
-                // branch that never merged `from` back in). A GitSync.MergeBase(a, b) would make it exact everywhere.
-                oldRevision ??= g.Log(from, to ?? "HEAD", int.MaxValue) is [.., var oldest] ? oldest.Sha + "^" : from;
+                oldRevision ??= g.MergeBase(from, to ?? "HEAD") ?? from; // what the merge base diff compared against
                 var old = change.Kind == FileChangeKind.Added ? null : g.FileAt(oldRevision, change.OldPath ?? change.Path);
                 var full = Path.Combine(g.Root, change.Path);
                 var @new = change.Kind == FileChangeKind.Deleted ? null

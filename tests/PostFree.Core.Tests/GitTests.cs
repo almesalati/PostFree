@@ -445,6 +445,9 @@ public sealed class GitTests : IDisposable
         Assert.Equal([OnePath], preview.Conflicts);
         Assert.Equal("http://main", Url(rootA, "One")); // preview leaves the tree alone
         Assert.Equal(2, a.Diff("main", "feature", mergeBase: true).Count); // what feature brings in, not main's own edit
+        var forkPoint = a.MergeBase("main", "feature");
+        Assert.Equal(forkPoint, a.MergeBase("feature", "main"));
+        Assert.Equal(a.Log(null, "main").Single(c => c.Message != "main edit").Sha, forkPoint); // where feature branched off
         Assert.Equal(2, a.Diff("main", "feature").Count);
 
         Assert.Equal([OnePath], a.MergeBranch("feature", Alice));

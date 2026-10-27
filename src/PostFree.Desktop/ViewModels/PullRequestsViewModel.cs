@@ -194,7 +194,8 @@ public sealed partial class PullRequestDetailViewModel(IPullRequestSource source
     public IPullRequestSource Source => source;
     public ObservableCollection<PullRequestCommentRow> Comments { get; } = [];
     public ObservableCollection<GitCommitInfo> Commits { get; } = [];
-    public ObservableCollection<FileChange> Files { get; } = [];
+    /// <summary>Files changed: the shared changes browser, created when the tab is first shown.</summary>
+    [ObservableProperty] public partial ChangesViewModel? Changes { get; private set; }
     public ObservableCollection<string> Conflicts { get; } = [];
     /// <summary>Labels of <see cref="MergeStrategy"/>, in its order (<see cref="StrategyIndex"/>).</summary>
     public static string[] Strategies { get; } = ["Merge commit", "Squash and merge"];
@@ -312,9 +313,8 @@ public sealed partial class PullRequestDetailViewModel(IPullRequestSource source
     Task LoadFilesAsync() => RunAsync(async () =>
     {
         _filesLoaded = true;
-        var files = await source.FilesAsync(Pr);
-        Files.Clear();
-        foreach (var f in files) Files.Add(f);
+        Changes = source.Changes(Pr);
+        await Changes.LoadAsync();
     });
 
     [RelayCommand]

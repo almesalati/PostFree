@@ -53,7 +53,8 @@ public interface IPullRequestSource
     /// <summary>The revisions a pull request compares (for its commits and the changes browser).</summary>
     (string From, string To, bool MergeBase) DiffRange(PullRequestDto pr);
     Task<IReadOnlyList<GitCommitInfo>> CommitsAsync(PullRequestDto pr);
-    Task<IReadOnlyList<FileChange>> FilesAsync(PullRequestDto pr);
+    /// <summary>The changes browser (file list + diff) for the pull request's range; loaded by the caller.</summary>
+    ChangesViewModel Changes(PullRequestDto pr);
     Task<MergePreview> PreviewAsync(PullRequestDto pr);
     /// <summary>Squash is a server-side merge; locally only merge commits.</summary>
     bool CanSquash { get; }
@@ -125,11 +126,20 @@ public abstract class GitPullRequestSource(WorkspaceViewModel ws) : IPullRequest
         return await Workspace.RunGitAsync(g => g.Log(from, to));
     }
 
-    public async Task<IReadOnlyList<FileChange>> FilesAsync(PullRequestDto pr)
+    public ChangesViewModel Changes(PullRequestDto pr)
     {
-        await PrepareAsync();
         var (from, to, mergeBase) = DiffRange(pr);
-        return await Workspace.RunGitAsync(g => g.Diff(from, to, mergeBase));
+        var source = ChangesViewModel.Revisions(Workspace, from, to, mergeBase);
+        var files = source.Files;
+        source = source with
+        {
+            Files = async () =>
+            {
+                await PrepareAsync(); // origin refs current, pending edits committed
+                return await files();
+            },
+        };
+        return new($"{pr.SourceBranch} → {pr.TargetBranch}", source, Workspace.ItemNameLookup());
     }
 
     public async Task<MergePreview> PreviewAsync(PullRequestDto pr)
