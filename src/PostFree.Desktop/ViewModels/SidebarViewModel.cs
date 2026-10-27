@@ -759,6 +759,7 @@ public sealed partial class SidebarSection : ObservableObject
     public const double MinHeight = 40, MaxHeight = 600;
 
     readonly string _key;
+    readonly bool _loaded;
 
     public SidebarSection(string key, bool expanded, double height)
     {
@@ -766,12 +767,18 @@ public sealed partial class SidebarSection : ObservableObject
         var saved = AppSettings.Current?.SidebarSections.GetValueOrDefault(key);
         IsExpanded = saved?.Expanded ?? expanded;
         Height = saved?.Height is >= MinHeight and <= MaxHeight and var h ? h : height;
+        _loaded = true;
     }
 
     [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial double Height { get; set; }
 
-    partial void OnIsExpandedChanged(bool value) => Save();
+    /// <summary>A user toggle saves; loading the saved value in the constructor does not (it wrote settings.json on the UI
+    /// thread during startup).</summary>
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (_loaded) Save();
+    }
 
     public void Save()
     {

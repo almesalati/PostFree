@@ -495,6 +495,10 @@ public sealed partial class DockShell : UserControl
         var t = Perf.Now;
         Apply(await Task.Run(Load));
         Perf.Log("dock layout restored", t);
+        // The serializer builds its type metadata on first use: ~150-250 ms, which SaveLayoutAsync (closing, switching workspace)
+        // would otherwise pay on the UI thread. Build it now on the pool, over a fresh layout no one else touches.
+        var warm = _factory.CreateLayout();
+        _ = Task.Run(() => Serializer.Serialize(warm));
     }
 
     static IRootDock? Load()
