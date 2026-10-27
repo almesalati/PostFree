@@ -43,7 +43,7 @@ public partial class DiffView : UserControl
     void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(DiffViewModel.CurrentIndex) || _vm is not { CurrentIndex: >= 0 } vm) return;
-        Lines.ScrollIntoView(vm.CurrentIndex);
+        Lines.Select(vm.CurrentIndex);
     }
 }
 
@@ -53,8 +53,10 @@ public partial class DiffView : UserControl
 /// DiffRemovedWordBrush / DiffAddedWordBrush for the changed words), font from TextElement (MonoFont, caption size). Rows have no
 /// container, template or style: a list of row controls cost ~1 ms per realized row; a repaint of the viewport is a few ms.
 /// Folds and merge hunk bars (any other <see cref="DiffItem"/>) are real controls from the DataTemplates in scope, created while near view.
+/// Keyboard: a current row (click, Up / Down / Home / End / Page Up / Page Down, F7) with a focus outline; Enter on a fold expands it.
+/// Screen readers see a List of the rows in view (<see cref="DrawnRowsPeer"/>): line number, added / removed / unchanged and the text.
 /// </summary>
-public sealed class DiffLines : Control
+public sealed class DiffLines : Control, IDrawnRows
 {
     public static readonly StyledProperty<IReadOnlyList<DiffItem>?> ItemsProperty =
         AvaloniaProperty.Register<DiffLines, IReadOnlyList<DiffItem>?>(nameof(Items));
@@ -74,8 +76,15 @@ public sealed class DiffLines : Control
     /// <summary>Control rows in or near the viewport, by row index.</summary>
     readonly Dictionary<int, Control> _controls = [];
     ScrollViewer? _scroller;
+    DrawnRowsPeer? _peer;
+    /// <summary>The keyboard's row (selected for automation), or -1.</summary>
+    int _current = -1;
 
-    static DiffLines() => AffectsRender<DiffLines>(InlineProperty);
+    static DiffLines()
+    {
+        FocusableProperty.OverrideDefaultValue<DiffLines>(true);
+        AffectsRender<DiffLines>(InlineProperty);
+    }
 
     public DiffLines() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
 
@@ -108,6 +117,106 @@ public sealed class DiffLines : Control
         Cursor = RowAt(e.GetPosition(this).Y) is var i and >= 0 && Items![i] is DiffFold ? FoldCursor : null;
     }
 
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || RowAt(e.GetPosition(this).Y) is not (var i and >= 0)) return;
+        Focus(NavigationMethod.Pointer);
+        Current(i);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || Items is not { Count: > 0 } items || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Key == Key.Enter)
+        {
+            if (_current >= 0 && _current < items.Count && items[_current] is DiffFold fold)
+            {
+                Expand(fold);
+                e.Handled = true;
+            }
+            return;
+        }
+        var page = Math.Max(1, (int)((_scroller?.Viewport.Height ?? Bounds.Height) / Math.Max(1, _line)) - 1);
+        var at = _current < 0 ? FirstInView() : _current;
+        int? to = e.Key switch
+        {
+            Key.Down => _current < 0 ? at : at + 1,
+            Key.Up => _current < 0 ? at : at - 1,
+            Key.Home => 0,
+            Key.End => items.Count - 1,
+            Key.PageDown => at + page,
+            Key.PageUp => at - page,
+            _ => null,
+        };
+        if (to is not { } index) return;
+        Current(Math.Clamp(index, 0, items.Count - 1));
+        ScrollIntoView(_current, nearest: true);
+        e.Handled = true;
+    }
+
+    int FirstInView()
+    {
+        if (Tops() is not { Length: > 1 } tops) return 0;
+        var (top, bottom) = Viewport();
+        return Range(tops, top, bottom).First;
+    }
+
+    /// <summary>Makes row <paramref name="index"/> the current one and scrolls it into view (F7, automation).</summary>
+    public void Select(int index)
+    {
+        Current(index);
+        ScrollIntoView(index);
+    }
+
+    void Current(int index)
+    {
+        if (index == _current) return;
+        var old = _current;
+        _current = index;
+        InvalidateVisual();
+        _peer?.SelectionChanged(old, index);
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        InvalidateVisual();
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        InvalidateVisual();
+    }
+
+    // ---- Automation ----
+
+    protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => _peer = new DrawnRowsPeer(this, this);
+
+    (int First, int Last) IDrawnRows.VisibleRows()
+    {
+        if (Tops() is not { Length: > 1 } tops) return (0, -1);
+        var (top, bottom) = Viewport();
+        return Range(tops, top, bottom);
+    }
+
+    string IDrawnRows.RowName(int index) => Items![index] switch
+    {
+        DiffTextRow { Kind: DiffKind.Changed } r => $"Line {r.LeftNo} removed: {r.Left}; line {r.RightNo} added: {r.Right}",
+        DiffTextRow { Kind: DiffKind.Added } r => $"Line {r.RightNo} added: {r.Right}",
+        DiffTextRow { Kind: DiffKind.Removed } r => $"Line {r.LeftNo} removed: {r.Left}",
+        DiffTextRow r => $"Line {r.RightNo} unchanged: {r.Right}",
+        DiffFold f => $"{f.Text}, Enter shows them",
+        var other => other.ToString() ?? "",
+    };
+
+    Rect IDrawnRows.RowBounds(int index) => Tops() is { } tops ? new Rect(0, tops[index], Bounds.Width, tops[index + 1] - tops[index]) : default;
+    int IDrawnRows.SelectedRow => _current;
+    void IDrawnRows.SelectRow(int index) => Select(index);
+    Control? IDrawnRows.RowControl(int index) => _controls.GetValueOrDefault(index);
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
@@ -121,7 +230,7 @@ public sealed class DiffLines : Control
         if (ExpandCommand?.CanExecute(fold) == true) ExpandCommand.Execute(fold);
     }
 
-    /// <summary>Expands the first fold in view (Enter in the diff: folds are drawn, not focusable buttons). False if there is none.</summary>
+    /// <summary>Expands the first fold in view (Enter in the diff away from a current fold row). False if there is none.</summary>
     public bool ExpandFoldInView()
     {
         if (Items is not { } items || Tops() is not { Length: > 1 } tops) return false;
@@ -142,6 +251,7 @@ public sealed class DiffLines : Control
         if (change.Property != ItemsProperty) return;
         if (change.OldValue is INotifyCollectionChanged old) old.CollectionChanged -= OnItemsChanged;
         if (change.NewValue is INotifyCollectionChanged @new) @new.CollectionChanged += OnItemsChanged;
+        _current = -1; // another diff
         OnItemsChanged(null, null);
     }
 
@@ -150,8 +260,11 @@ public sealed class DiffLines : Control
         _tops = null;
         foreach (var c in _controls.Values) Remove(c);
         _controls.Clear();
+        // An expanded fold is replaced in place: the current row stays put (now the fold's first line).
+        if (_current >= (Items?.Count ?? 0)) _current = -1;
         InvalidateMeasure();
         InvalidateVisual();
+        _peer?.RowsChanged(reset: true);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -172,15 +285,20 @@ public sealed class DiffLines : Control
     {
         InvalidateMeasure(); // control rows coming into view
         InvalidateVisual();
+        _peer?.RowsChanged(reset: false);
     }
 
-    /// <summary>Scrolls row <paramref name="index"/> into view (a third down the viewport) unless it is already in view.</summary>
-    public void ScrollIntoView(int index)
+    /// <summary>
+    /// Scrolls row <paramref name="index"/> into view unless it is already in view: a third down the viewport, or with
+    /// <paramref name="nearest"/> by the least amount (arrow keys).
+    /// </summary>
+    public void ScrollIntoView(int index, bool nearest = false)
     {
         if (_scroller is not { } scroller || Tops() is not { } tops || index < 0 || index >= tops.Length - 1) return;
         var (y, h, top, viewport) = (tops[index], tops[index + 1] - tops[index], scroller.Offset.Y, scroller.Viewport.Height);
         if (y >= top && y + h <= top + viewport) return;
-        scroller.Offset = new Vector(scroller.Offset.X, Math.Max(0, y - viewport / 3));
+        var to = !nearest ? y - viewport / 3 : y < top ? y : y + h - viewport;
+        scroller.Offset = new Vector(scroller.Offset.X, Math.Max(0, to));
     }
 
     Typeface Typeface => new(TextElement.GetFontFamily(this));
@@ -309,6 +427,8 @@ public sealed class DiffLines : Control
                 else Fold(context, (DiffFold)items[i], Bounds.Width, tops[i + 1] - tops[i]);
             }
         }
+        if (IsFocused && _current >= first && _current <= last && Brush("FocusStrokeColorOuterBrush") is { } focus)
+            context.DrawRectangle(null, new Pen(focus, 1), new Rect(0, tops[_current], Bounds.Width, tops[_current + 1] - tops[_current]).Deflate(0.5));
         // Keep what this paint used and a few screens more (scrolling back), drop the rest.
         if (_texts.Count > 8 * _painted.Count + 256)
             foreach (var key in _texts.Keys.Where(k => !_painted.Contains(k)).ToList()) _texts.Remove(key);

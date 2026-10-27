@@ -20,11 +20,10 @@ public partial class ChangesView : UserControl
 /// the change letter (A / M / D / R in the kind's brush), the item's name and its location below in caption size; hover and selection
 /// look like the sidebar list (fill, accent pill). No container, template or style per row: a ListBox of row controls spent ~1 ms per
 /// realized row on its item containers. Click selects; Up / Down / Home / End / Page Up / Page Down move the selection; the tooltip
-/// is the row under the pointer's.
+/// is the row under the pointer's. Screen readers see a List of the rows in view (<see cref="DrawnRowsPeer"/>), each named by the
+/// file, its change kind and location, selectable and focusable.
 /// </summary>
-// NOTE: rows are not separate automation peers; a screen reader hears the list's name, which follows the selected file. Per-row
-// peers need a custom AutomationPeer if that is not enough.
-public sealed class ChangedFileList : Control
+public sealed class ChangedFileList : Control, IDrawnRows
 {
     public static readonly StyledProperty<IReadOnlyList<ChangedFile>?> ItemsProperty =
         AvaloniaProperty.Register<ChangedFileList, IReadOnlyList<ChangedFile>?>(nameof(Items));
@@ -37,6 +36,7 @@ public sealed class ChangedFileList : Control
     double _row = 1;
     int _hover = -1;
     ScrollViewer? _scroller;
+    DrawnRowsPeer? _peer;
     /// <summary>Shaped letter, name and location of the rows painted lately (cleared when the items, font or theme change).</summary>
     readonly Dictionary<ChangedFile, (FormattedText Letter, FormattedText Name, FormattedText Location)> _texts = [];
     readonly HashSet<ChangedFile> _painted = [];
@@ -71,15 +71,7 @@ public sealed class ChangedFileList : Control
 
     int Count => Items?.Count ?? 0;
 
-    int SelectedIndex
-    {
-        get
-        {
-            if (SelectedItem is not { } selected || Items is not { } items) return -1;
-            for (var i = 0; i < items.Count; i++) if (ReferenceEquals(items[i], selected)) return i;
-            return -1;
-        }
-    }
+    int SelectedIndex => SelectedItem is { } selected && Items is { } items ? IndexOf(items, selected) : -1;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -89,13 +81,42 @@ public sealed class ChangedFileList : Control
             _texts.Clear();
             _hover = -1;
             InvalidateVisual();
+            _peer?.RowsChanged(reset: true);
         }
         else if (change.Property == SelectedItemProperty)
         {
-            Avalonia.Automation.AutomationProperties.SetName(this, SelectedItem is { } f ? $"Changed files: {f.Kind} {f.Name}, {f.Location}" : "Changed files");
-            if (SelectedIndex is var i and >= 0) ScrollIntoView(i);
+            var i = SelectedIndex;
+            if (i >= 0) ScrollIntoView(i);
+            _peer?.SelectionChanged(change.OldValue is ChangedFile old && Items is { } items ? IndexOf(items, old) : -1, i);
         }
     }
+
+    static int IndexOf(IReadOnlyList<ChangedFile> items, ChangedFile file)
+    {
+        for (var i = 0; i < items.Count; i++) if (ReferenceEquals(items[i], file)) return i;
+        return -1;
+    }
+
+    // ---- Automation ----
+
+    protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => _peer = new DrawnRowsPeer(this, this);
+
+    (int First, int Last) IDrawnRows.VisibleRows()
+    {
+        var (top, bottom) = Viewport();
+        return Count == 0 ? (0, -1) : (Math.Clamp((int)(top / _row), 0, Count - 1), Math.Clamp((int)Math.Ceiling(bottom / _row) - 1, 0, Count - 1));
+    }
+
+    string IDrawnRows.RowName(int index)
+    {
+        var f = Items![index];
+        return f.Location.Length > 0 ? $"{f.Name}, {f.Kind}, {f.Location}" : $"{f.Name}, {f.Kind}";
+    }
+
+    Rect IDrawnRows.RowBounds(int index) => new(0, index * _row, Bounds.Width, _row);
+    int IDrawnRows.SelectedRow => SelectedIndex;
+    void IDrawnRows.SelectRow(int index) => SelectedItem = Items![index];
+    Control? IDrawnRows.RowControl(int index) => null;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -111,7 +132,11 @@ public sealed class ChangedFileList : Control
         _scroller = null;
     }
 
-    void OnScrolled(object? sender, ScrollChangedEventArgs e) => InvalidateVisual();
+    void OnScrolled(object? sender, ScrollChangedEventArgs e)
+    {
+        InvalidateVisual();
+        _peer?.RowsChanged(reset: false);
+    }
 
     (double Top, double Bottom) Viewport() => _scroller is { } s ? (s.Offset.Y, s.Offset.Y + s.Viewport.Height) : (0, Bounds.Height);
 

@@ -85,7 +85,7 @@
             <!-- Side by side (one row per line pair) or inline (old and new line numbers, then the line): drawn rows, virtualized;
                  folds drawn too (click or Enter expands); merge hunk bars are the only controls (template above). -->
             <ScrollViewer x:Name="Scroller" IsVisible="{Binding !ShowFields}" HorizontalScrollBarVisibility="Disabled">
-                <views:DiffLines x:Name="Lines" Items="{Binding Rows}" Inline="{Binding Inline}" ExpandCommand="{Binding ExpandCommand}"
+                <views:DiffLines x:Name="Lines" AutomationProperties.Name="Diff lines" Items="{Binding Rows}" Inline="{Binding Inline}" ExpandCommand="{Binding ExpandCommand}"
                                  TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="{DynamicResource CaptionTextBlockFontSize}" />
             </ScrollViewer>
         </Panel>

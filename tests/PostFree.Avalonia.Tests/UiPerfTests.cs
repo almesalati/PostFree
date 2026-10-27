@@ -120,6 +120,89 @@ public sealed class UiPerfTests
         Report($"UIPERF {name,-48} {times.Average(),8:0.0} ms/key (max {times.Max():0.0})   worst stall {worst,6:0} ms");
     }
 
+    /// <summary>
+    /// Repeated runs of the sidebar and tab-rebuild paths, with p50 / p90 / max of the worst UI step per run (one run is too noisy):
+    /// expand all / collapse all over every collection, the sidebar following tab switches into another collection (all expanded),
+    /// and showing a tab whose view was evicted (outside the built window).
+    /// </summary>
+    [Fact(Explicit = true)]
+    public Task Sidebar_and_evicted_tab_paths() => Sta.Run(async () =>
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-uiperf-" + Guid.NewGuid().ToString("N"));
+        Generate(root);
+        if (!_watching)
+        {
+            _watching = true;
+            Perf.StartWatchdog(Dispatcher.UIThread, Stalls.Enqueue, 0, 2);
+        }
+        var settings = new AppSettings();
+        AppSettings.Current = settings;
+        var vm = new MainViewModel(settings, new ServerSession(settings));
+        var window = new MainWindow(vm, settings) { Width = 1400, Height = 900 };
+        window.Show();
+        await Settle(window, 6);
+        await vm.OpenRecentCommand.ExecuteAsync(root);
+        var ws = vm.Workspace!;
+        await Settle(window, 6);
+
+        async Task Runs(string name, int count, Func<int, Task> action, int frames = 6)
+        {
+            List<double> worst = [], wall = [];
+            int gen0 = GC.CollectionCount(0), gen2 = GC.CollectionCount(2);
+            for (var i = 0; i < count; i++)
+            {
+                await Settle(window, 2);
+                Stalls.Clear();
+                var t = Stopwatch.GetTimestamp();
+                await action(i);
+                await Settle(window, frames);
+                wall.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+                worst.Add(Stalls.IsEmpty ? 0 : Stalls.Max());
+            }
+            worst.Sort();
+            Report($"UIPERF {name,-44} worst UI step p50 {worst[count / 2],5:0} p90 {worst[count * 9 / 10],5:0} max {worst[^1],5:0} ms; "
+                + $"wall p50 {wall.Order().ElementAt(count / 2),5:0} ms; GCs gen0 {GC.CollectionCount(0) - gen0} gen2 {GC.CollectionCount(2) - gen2}");
+        }
+
+        ws.Sidebar.SelectCollection(null);
+        await Settle(window, 6);
+        await Runs("expand all / collapse all (all collections)", 20, i =>
+        {
+            (i % 2 == 0 ? ws.Sidebar.ExpandAllCommand : ws.Sidebar.CollapseAllCommand).Execute(null);
+            return Task.CompletedTask;
+        });
+
+        var requests = ws.Workspace.AllItems().OfType<RequestItem>().ToList();
+        ws.Open(requests[0]);
+        ws.Open(requests[^1]);
+        await Settle(window, 6);
+        var (a, b) = (ws.Tabs[0], ws.Tabs[1]);
+        ws.Sidebar.SelectCollection(requests[^1].Collection);
+        ws.Sidebar.ExpandAllCommand.Execute(null);
+        await Settle(window, 6);
+        await Runs("tab switch, sidebar follows (all expanded)", 40, i =>
+        {
+            ws.SelectedTab = i % 2 == 0 ? a : b;
+            return Task.CompletedTask;
+        });
+
+        // 12 more tabs, each shown: the first ones fall out of the built window.
+        foreach (var r in requests.Skip(100).Take(12))
+        {
+            ws.Open(r);
+            await Settle(window, 6);
+        }
+        var tabs = ws.Tabs.ToList();
+        await Runs("tab switch to an evicted tab (view rebuilt)", 14, i =>
+        {
+            ws.SelectedTab = tabs[i % tabs.Count]; // 14 tabs, window of 8: each is evicted again by the time it comes round
+            return Task.CompletedTask;
+        }, 12);
+        window.Close();
+        try { Directory.Delete(root, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    });
+
     static T Find<T>(Visual root, Func<T, bool>? where = null) where T : Visual =>
         root.GetVisualDescendants().OfType<T>().First(c => where?.Invoke(c) ?? true);
 
