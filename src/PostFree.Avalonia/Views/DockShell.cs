@@ -38,7 +38,7 @@ namespace PostFree.Desktop.Views;
 /// context menu and layout persistence in ApplicationData/PostFree.Avalonia/layout.json (tools only;
 /// documents come back from the session).
 /// </summary>
-public sealed class DockShell : UserControl
+public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, DocumentsId = "documents";
 
@@ -188,6 +188,7 @@ public sealed class DockShell : UserControl
         _tabs[doc] = tab;
         if (index >= 0 && index <= (documents.VisibleDockables?.Count ?? 0)) _factory.InsertDockable(documents, doc, index);
         else _factory.AddDockable(documents, doc);
+        QueuePrebuild(tab);
     }
 
     void RemoveDocument(IDockable doc)
