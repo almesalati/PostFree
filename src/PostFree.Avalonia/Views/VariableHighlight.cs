@@ -30,7 +30,7 @@ public sealed record VariableToken(int Start, int Length, string Name, VariableS
 public sealed partial class VariableResolver(TabViewModel tab)
 {
     readonly VariableContext _ctx = VariableMenu.Context(tab);
-    readonly EnvironmentModel? _env = tab.Owner.ActiveEnvironment;
+    readonly (string? Name, HashSet<string> Secrets) _env = VariableMenu.EnvironmentOf(tab);
 
     public void Scan(string text, int offset, List<VariableToken> into)
     {
@@ -42,11 +42,11 @@ public sealed partial class VariableResolver(TabViewModel tab)
     VariableToken Classify(int start, int length, string name)
     {
         if (name.StartsWith('$') && FakeData.Find(name) is not null) return new(start, length, name, VariableState.Dynamic, null);
-        var info = name.Any(char.IsWhiteSpace) ? null : VariableMenu.Lookup(_ctx, name, _env?.Name);
+        var info = name.Any(char.IsWhiteSpace) ? null : VariableMenu.Lookup(_ctx, name, _env.Name);
         if (info?.Value is { } raw && raw.Contains("{{", StringComparison.Ordinal)) // nested: show what it sends
-            info = info with { Value = $"{raw}  →  {_ctx.Resolve(raw)}" };
+            info = info with { Value = $"{raw}  →  {VariableMenu.Masked(_ctx, _env.Secrets).Resolve(raw)}" }; // secrets stay masked
         var state = info is null ? VariableState.Undefined
-            : info.Scope.StartsWith("Environment", StringComparison.Ordinal) && _env?.Variables.Any(v => v.Secret && v.Key == name) == true
+            : info.Scope.StartsWith("Environment", StringComparison.Ordinal) && _env.Secrets.Contains(name)
                 ? VariableState.Secret : VariableState.Defined;
         return new(start, length, name, state, info);
     }
@@ -73,6 +73,7 @@ public static class VariableHighlight
     static readonly string ClickModifier = OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
     static readonly ConditionalWeakTable<TextBox, Marks> Boxes = [];
     static readonly ConditionalWeakTable<WorkspaceViewModel, object> Watched = [];
+    static readonly ConditionalWeakTable<TabViewModel, object> WatchedTabs = [];
     static readonly HashSet<Marks> Pending = [];
     static DispatcherTimer? _timer;
 
@@ -90,6 +91,7 @@ public static class VariableHighlight
             }
             if (e.NewValue is true) Boxes.Add(box, new Marks(box));
         });
+        _ = Task.Run(() => FakeData.Names.Count); // its first use builds the generators (~200 ms): not on the UI thread
         // Saved folder/collection variables, script-set environment values, remote changes.
         WeakReferenceMessenger.Default.Register<WorkspaceChanged>(Recipient, (_, _) => RequestRefresh());
     }
@@ -99,6 +101,17 @@ public static class VariableHighlight
     {
         if (VariableMenu.FindTab(c) is not { } tab) return null;
         if (cache?.TryGetValue(tab, out var r) == true) return r;
+        if (tab is EnvironmentsTabViewModel or FolderTabViewModel && WatchedTabs.TryAdd(tab, WatchedTabs))
+        {
+            // Unsaved edits in an editor tab resolve that tab's own highlights (VariableMenu.Context): recolour as rows change.
+            if (tab is EnvironmentsTabViewModel envTab)
+            {
+                envTab.Environments.Changed += (_, _) => RequestRefresh();
+                envTab.Globals.Changed += (_, _) => RequestRefresh();
+                envTab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(EnvironmentsTabViewModel.Selected)) RequestRefresh(); };
+            }
+            else ((FolderTabViewModel)tab).Variables.Changed += (_, _) => RequestRefresh();
+        }
         if (Watched.TryAdd(tab.Owner, Watched))
         {
             // Static handlers: the workspace holds nothing of ours. Environment edits rebuild EnvironmentOptions on save.
@@ -177,6 +190,7 @@ public static class VariableHighlight
         readonly List<VariableToken> _tokens = [];
         TextPresenter? _presenter;
         string? _tip;
+        VariableToken? _tipToken;
         IDisposable? _tipOverride;
 
         public Marks(TextBox box)
@@ -190,6 +204,7 @@ public static class VariableHighlight
             box.DetachedFromVisualTree += OnDetached;
             box.TemplateApplied += OnTemplateApplied;
             box.PointerEntered += OnPointerEntered;
+            box.PointerExited += OnPointerExited;
             box.AddHandler(PointerMovedEvent, OnPointerMoved, handledEventsToo: true);
             box.AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel); // before the TextBox moves the caret
             box.Classes.CollectionChanged += OnClasses;
@@ -204,6 +219,7 @@ public static class VariableHighlight
             _box.DetachedFromVisualTree -= OnDetached;
             _box.TemplateApplied -= OnTemplateApplied;
             _box.PointerEntered -= OnPointerEntered;
+            _box.PointerExited -= OnPointerExited;
             _box.RemoveHandler(PointerMovedEvent, OnPointerMoved);
             _box.RemoveHandler(PointerPressedEvent, OnPointerPressed);
             _box.Classes.CollectionChanged -= OnClasses;
@@ -231,6 +247,7 @@ public static class VariableHighlight
         // A recycled row or reused view with the same text may now resolve against another tab's variables.
         void OnDataContextChanged(object? sender, EventArgs e)
         {
+            SetTip(null);
             if (TopLevel.GetTopLevel(_box) is not null) Schedule(this);
         }
 
@@ -247,6 +264,7 @@ public static class VariableHighlight
         void OnTextChanged(object? sender, TextChangedEventArgs e)
         {
             // Old markers would sit on shifted text (or a recycled row's previous value): drop them now, redraw when typing pauses.
+            SetTip(null);
             if (_tokens.Count > 0)
             {
                 _tokens.Clear();
@@ -279,13 +297,23 @@ public static class VariableHighlight
             return _tokens.Find(t => t.Contains(index));
         }
 
-        void OnPointerMoved(object? sender, PointerEventArgs e) => SetTip(TokenAt(e) is { } t ? Tip(t) : null);
+        void OnPointerExited(object? sender, PointerEventArgs e) => SetTip(null);
+
+        // The tip (a fake-data sample for {{$…}}) is built once per token, not per pointer move.
+        void OnPointerMoved(object? sender, PointerEventArgs e)
+        {
+            var t = TokenAt(e);
+            if (t == _tipToken) return; // records: the same token from a later pass compares equal
+            _tipToken = t;
+            SetTip(t is null ? null : Tip(t));
+        }
 
         void OnPointerPressed(object? sender, PointerPressedEventArgs e) => TryEdit(_box, e, TokenAt(e));
 
         /// <summary>Our tip sits above the box's own (local or bound) ToolTip.Tip and gives it back when the pointer leaves a token.</summary>
         void SetTip(string? tip)
         {
+            if (tip is null) _tipToken = null;
             if (tip == _tip) return;
             _tip = tip;
             _tipOverride?.Dispose();

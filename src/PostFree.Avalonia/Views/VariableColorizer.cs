@@ -19,6 +19,7 @@ sealed class VariableColorizer : DocumentColorizingTransformer
 
     readonly CodeEditor _editor;
     readonly List<VariableToken> _tokens = [];
+    VariableToken? _tipToken;
     VariableResolver? _resolver;
     bool _resolved, _sawTokens;
     IBrush? _defined, _definedBg, _undefined, _dynamic, _dynamicBg;
@@ -127,7 +128,10 @@ sealed class VariableColorizer : DocumentColorizingTransformer
     void OnPointerMoved(object? sender, PointerEventArgs e)
     {
         var view = _editor.TextArea.TextView;
-        var tip = TokenAt(e) is { } t ? VariableHighlight.Tip(t) : null;
+        var t = TokenAt(e);
+        if (t is not null && t == _tipToken) return; // one tip per token (a fake-data sample), not per pointer move
+        _tipToken = t;
+        var tip = t is null ? null : VariableHighlight.Tip(t);
         if (!Equals(ToolTip.GetTip(view), tip)) ToolTip.SetTip(view, tip);
     }
 

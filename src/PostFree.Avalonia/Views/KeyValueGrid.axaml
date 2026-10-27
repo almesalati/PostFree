@@ -85,7 +85,7 @@
                             <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
                                        PointerCaptureLost="Grip_CaptureLost" />
                             <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Variable" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" Text="{Binding Key}" AutomationProperties.Name="Variable" />
                             <Panel Grid.Column="3">
                                 <TextBox x:Name="ValueBox" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
                                          AutomationProperties.Name="Initial value" />

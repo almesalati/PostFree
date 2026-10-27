@@ -32,14 +32,37 @@ public static class VariableMenu
     }
 
     /// <summary>The variable context a tab resolves with (globals + active environment for non-item tabs).</summary>
+    /// <summary>
+    /// Saved values (what a send uses), except inside an editor with pending edits: the environments tab resolves against its
+    /// edited globals and selected environment, a collection tab against its edited variables.
+    /// </summary>
     public static VariableContext Context(TabViewModel tab)
     {
+        if (tab is FolderTabViewModel { IsCollection: true } folder)
+        {
+            var c = tab.Owner.CreateVariableContext(folder.ItemModel);
+            c.Collection.Clear();
+            foreach (var kv in folder.Variables.Where(k => k.Enabled && k.Key.Length > 0)) c.Collection[kv.Key] = kv.Value;
+            return c;
+        }
         if (tab.Item is TreeItem item) return tab.Owner.CreateVariableContext(item);
         var ctx = new VariableContext();
+        if (tab is EnvironmentsTabViewModel envTab)
+        {
+            foreach (var kv in envTab.Globals.Where(k => k.Enabled && k.Key.Length > 0)) ctx.Globals[kv.Key] = kv.Value;
+            foreach (var v in envTab.Selected?.Variables.Where(v => v.Enabled && v.Key.Length > 0) ?? [])
+                ctx.Environment[v.Key] = v.Current.Length > 0 ? v.Current : v.Value;
+            return ctx;
+        }
         foreach (var kv in tab.Owner.Workspace.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
         if (tab.Owner.ActiveEnvironment is { } env) ctx.AddEnvironment(env, tab.Owner.State.CurrentValues(env.Id));
         return ctx;
     }
+
+    /// <summary>Name and secret keys of the environment <see cref="Context"/> resolves against.</summary>
+    public static (string? Name, HashSet<string> Secrets) EnvironmentOf(TabViewModel tab) => tab is EnvironmentsTabViewModel envTab
+        ? (envTab.Selected?.Name, [.. envTab.Selected?.Variables.Where(v => v.Secret).Select(v => v.Key) ?? []])
+        : (tab.Owner.ActiveEnvironment?.Name, [.. tab.Owner.ActiveEnvironment?.Variables.Where(v => v.Secret).Select(v => v.Key) ?? []]);
 
     /// <summary>Scope label and value of <paramref name="name"/>, or null when it doesn't resolve.</summary>
     public static VariableEntry? Lookup(VariableContext ctx, string name, string? environmentName)
@@ -55,9 +78,23 @@ public static class VariableMenu
     public static List<VariableEntry> All(TabViewModel tab)
     {
         var ctx = Context(tab);
-        var env = tab.Owner.ActiveEnvironment?.Name;
+        var (env, secrets) = EnvironmentOf(tab);
         return [.. ctx.Local.Keys.Concat(ctx.Data.Keys).Concat(ctx.Environment.Keys).Concat(ctx.Collection.Keys).Concat(ctx.Globals.Keys)
-            .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => Lookup(ctx, n, env)!)];
+            .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => Lookup(ctx, n, env)!)
+            .Select(e => secrets.Contains(e.Name) && e.Scope.StartsWith("Environment", StringComparison.Ordinal) ? e with { Value = Mask } : e)];
+    }
+
+    public const string Mask = "••••••••";
+
+    /// <summary><paramref name="ctx"/>, or a copy with the environment's secret values masked (for previews shown on screen).</summary>
+    public static VariableContext Masked(VariableContext ctx, IReadOnlySet<string> secrets)
+    {
+        if (!secrets.Any(ctx.Environment.ContainsKey)) return ctx;
+        var m = new VariableContext();
+        foreach (var (src, dst) in new[] { (ctx.Globals, m.Globals), (ctx.Collection, m.Collection), (ctx.Environment, m.Environment), (ctx.Data, m.Data), (ctx.Local, m.Local) })
+            foreach (var (k, v) in src) dst[k] = v;
+        foreach (var s in secrets.Where(m.Environment.ContainsKey)) m.Environment[s] = Mask;
+        return m;
     }
 
     /// <summary>
