@@ -44,7 +44,7 @@ public static class AdminBootstrap
             Check(await users.CreateAsync(user, password), $"create the admin account {email}");
             log.LogInformation("Created admin account {Email}", email);
         }
-        else if (config.GetValue<bool>("Admin:ResetPassword"))
+        else if (bool.TryParse(config["Admin:ResetPassword"], out var reset) && reset) // empty (e.g. a blank env var) = off
         {
             // NOTE: lockout recovery switch; it resets the password on every boot while set. Remove it once you're back in
             // (an emailed reset flow would replace it).

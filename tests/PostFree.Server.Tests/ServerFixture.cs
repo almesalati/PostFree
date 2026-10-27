@@ -53,7 +53,7 @@ public sealed class ServerFixture : IAsyncLifetime
                 .UseSetting("Storage:MirrorsPath", Path.Combine(dir, "mirrors"));
             foreach (var (key, value) in settings) b.UseSetting(key, value);
         });
-        factory.UseKestrel(0);
+        factory.UseKestrel(o => o.Listen(System.Net.IPAddress.Loopback, 0)); // a free port per server (UseKestrel(0) ends up on localhost:5000)
         try
         {
             factory.StartServer();
