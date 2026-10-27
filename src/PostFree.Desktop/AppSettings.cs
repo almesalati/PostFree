@@ -22,6 +22,13 @@ public sealed class AppSettings
     /// <summary>GridSplitter positions by <c>Splits.Key</c> (":c" columns, ":r" rows).</summary>
     public Dictionary<string, double[]> Splits { get; set; } = [];
 
+    /// <summary>Control and row sizes; switch with <see cref="Themes.ThemeResources.SetDensity"/>.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<Themes.Density>))]
+    public Themes.Density Density { get; set; } = Themes.Density.Compact;
+
+    /// <summary>Sidebar sections (Environments, History, Monitors) by name: expanded state and height.</summary>
+    public Dictionary<string, SidebarSectionState> SidebarSections { get; set; } = [];
+
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
     /// <summary>Commit author when signed out.</summary>
@@ -63,3 +70,5 @@ public sealed class AppSettings
 }
 
 public sealed record WindowPlacement(double Left, double Top, double Width, double Height, bool Maximized);
+
+public sealed record SidebarSectionState(bool Expanded, double Height);

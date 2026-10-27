@@ -143,7 +143,7 @@ public static class Perf
 
         static int CountRows(DependencyObject d)
         {
-            var n = d is System.Windows.Controls.TreeViewItem ? 1 : 0;
+            var n = d is System.Windows.Controls.TreeViewItem or System.Windows.Controls.ListBoxItem ? 1 : 0;
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) n += CountRows(VisualTreeHelper.GetChild(d, i));
             return n;
         }

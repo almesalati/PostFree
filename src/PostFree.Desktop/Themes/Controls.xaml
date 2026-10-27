@@ -13,11 +13,17 @@
     <!-- ===== Typography (WPF-UI text ramp) ===== -->
     <Style x:Key="TitleText" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}" />
     <Style x:Key="SubtitleText" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}" />
-    <Style x:Key="BodyText" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}" />
-    <Style x:Key="BodyStrongText" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}" />
+    <!-- Body sizes follow the density (13px compact, 14px comfortable). -->
+    <Style x:Key="BodyText" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style x:Key="BodyStrongText" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
     <Style x:Key="CaptionText" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}" />
     <!-- Section label above a field or list. -->
     <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
         <Setter Property="Margin" Value="{StaticResource Gap4B}" />
     </Style>
     <!-- Secondary explanatory text. -->
@@ -26,6 +32,7 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style x:Key="ErrorText" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
         <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
@@ -54,15 +61,15 @@
     <Style x:Key="SubtleButton" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
         <Setter Property="Appearance" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource ControlHeight}" />
         <Setter Property="Padding" Value="8,0" />
     </Style>
     <!-- Icon-only action: square, transparent, named for screen readers from its tooltip. -->
     <Style x:Key="IconButton" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
         <Setter Property="Appearance" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Width" Value="{StaticResource ControlHeight}" />
-        <Setter Property="Height" Value="{StaticResource ControlHeight}" />
+        <Setter Property="Width" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource ControlHeight}" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />

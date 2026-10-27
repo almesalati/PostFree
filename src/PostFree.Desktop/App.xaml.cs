@@ -19,7 +19,7 @@ public partial class App : Application
     {
         Perf.Init(e.Args);
         base.OnStartup(e);
-        Themes.ThemeResources.Initialize();
+        Themes.ThemeResources.Initialize(_services.GetRequiredService<AppSettings>());
         CodeEditor.Preload();
         Splits.Settings = _services.GetRequiredService<AppSettings>();
         var window = _services.GetRequiredService<MainWindow>();

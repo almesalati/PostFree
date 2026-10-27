@@ -12,6 +12,8 @@
                 <!-- Design system: tokens, typography, button/badge styles; Colors.* is swapped on theme change. -->
                 <ResourceDictionary Source="Themes/Colors.Dark.xaml" />
                 <ResourceDictionary Source="Themes/Controls.xaml" />
+                <!-- Swapped for Density.Comfortable.xaml by ThemeResources.SetDensity. -->
+                <ResourceDictionary Source="Themes/Density.Compact.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVis" />
             <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />

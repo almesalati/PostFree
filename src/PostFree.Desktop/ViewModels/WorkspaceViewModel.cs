@@ -30,7 +30,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             foreach (TabViewModel t in e.OldItems ?? Array.Empty<TabViewModel>()) t.OnClosed();
             SessionChanged();
         };
-        VisibleRoots = Roots;
         RebuildTree();
         RefreshEnvironments();
         if (loaded.Notices.Count > 0) Notice = string.Join(" ", loaded.Notices);
@@ -44,9 +43,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public string Name => Workspace.Info.Name;
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
-
-    /// <summary>What the tree shows: <see cref="Roots"/>, or the matching subset while searching.</summary>
-    [ObservableProperty] public partial IList<TreeNodeViewModel> VisibleRoots { get; private set; } = [];
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
     public ObservableCollection<EnvironmentModel> EnvironmentOptions { get; } = [];
 
@@ -89,48 +85,12 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         SelectedEnvironment = EnvironmentOptions.FirstOrDefault(e => e.Id == selectedId) ?? NoEnvironment;
     }
 
-    // ---- Search: debounced, matched off the UI thread, applied in one pass ----
-
-    CancellationTokenSource? _filter;
+    // ---- Search: debounced, matched off the UI thread, applied as one row list (WorkspaceViewModel.Sidebar.cs) ----
 
     partial void OnSearchTextChanged(string value)
     {
         ScheduleFilter(value, immediate: false);
         SessionChanged();
-    }
-
-    async void ScheduleFilter(string text, bool immediate)
-    {
-        _filter?.Cancel();
-        var cts = _filter = new CancellationTokenSource();
-        try
-        {
-            if (!immediate) await Task.Delay(150, cts.Token);
-            var t = Perf.Now;
-            // Snapshot on the UI thread (DFS order, parent index), match on the pool, apply back here.
-            var flat = new List<(TreeNodeViewModel Node, string Name, int Parent)>();
-            void Walk(TreeNodeViewModel n, int parent)
-            {
-                var index = flat.Count;
-                flat.Add((n, n.Name, parent));
-                foreach (var c in n.Children) Walk(c, index);
-            }
-            foreach (var r in Roots) Walk(r, -1);
-            var query = text.Trim();
-            var (visible, expand) = await Task.Run(() => TreeFilter.Compute(flat.ConvertAll(f => (f.Name, f.Parent)), query), cts.Token);
-            if (cts.IsCancellationRequested) return;
-            for (var i = 0; i < flat.Count; i++)
-            {
-                var node = flat[i].Node;
-                node.IsVisible = visible[i];
-                if (expand[i]) node.IsExpanded = true;
-                if (query.Length == 0) { if (node.Items != node.Children) node.Items = node.Children; }
-                else if (node.Children.Count > 0) node.Items = [.. node.Children.Where(c => c.IsVisible)];
-            }
-            VisibleRoots = query.Length == 0 ? Roots : [.. Roots.Where(r => r.IsVisible)];
-            _ = Perf.Rendered("search filter → rendered", t);
-        }
-        catch (OperationCanceledException) { }
     }
 
     // ---- Tree operations ----
@@ -329,34 +289,5 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             _ = Dialogs.ErrorAsync(ex.Message);
         }
-    }
-}
-
-/// <summary>Sidebar search over a flattened tree (DFS order; each entry's parent index, -1 for roots).</summary>
-public static class TreeFilter
-{
-    /// <summary>
-    /// A node shows if it matches, an ancestor matches (a matching folder shows all its children), or a descendant shows.
-    /// Non-matching folders with a visible descendant get expanded.
-    /// </summary>
-    public static (bool[] Visible, bool[] Expand) Compute(IReadOnlyList<(string Name, int Parent)> nodes, string text)
-    {
-        var n = nodes.Count;
-        var matched = new bool[n];
-        var descendant = new bool[n];
-        var visible = new bool[n];
-        var expand = new bool[n];
-        for (var i = 0; i < n; i++)
-        {
-            var parent = nodes[i].Parent;
-            matched[i] = text.Length == 0 || (parent >= 0 && matched[parent]) || nodes[i].Name.Contains(text, StringComparison.OrdinalIgnoreCase);
-        }
-        for (var i = n - 1; i >= 0; i--)
-        {
-            visible[i] = matched[i] || descendant[i];
-            expand[i] = !matched[i] && descendant[i];
-            if (visible[i] && nodes[i].Parent >= 0) descendant[nodes[i].Parent] = true;
-        }
-        return (visible, expand);
     }
 }

@@ -28,9 +28,7 @@
     <sys:Double x:Key="IconSize">16</sys:Double>
     <sys:Double x:Key="IconSizeSmall">14</sys:Double>
     <sys:Double x:Key="IconSizeHero">48</sys:Double>
-    <!-- Controls in the dense toolbar and grid rows. -->
-    <sys:Double x:Key="ControlHeight">32</sys:Double>
-    <sys:Double x:Key="RowHeight">32</sys:Double>
+    <!-- ControlHeight / RowHeight depend on the density: Density.Compact.xaml / Density.Comfortable.xaml (use DynamicResource). -->
 
     <!-- Cascadia Mono rather than Code: no ligatures, so operators and markup read literally. -->
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
