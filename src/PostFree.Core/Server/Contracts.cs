@@ -10,7 +10,8 @@ public sealed record Credentials(string Email, string Password);
 public sealed record RefreshRequest(string RefreshToken);
 public sealed record AuthTokens(string TokenType, string AccessToken, long ExpiresIn, string RefreshToken);
 
-public sealed record MeResponse(string Id, string Email, string? DisplayName);
+/// <summary><paramref name="IsAdmin"/>: server administrator (role "Admin"); defaults to false for older servers.</summary>
+public sealed record MeResponse(string Id, string Email, string? DisplayName, bool IsAdmin = false);
 public sealed record UpdateMeRequest(string? DisplayName);
 
 public sealed record WorkspaceDto(Guid Id, string Name, DateTimeOffset CreatedAt, string CreatedBy, WorkspaceRole Role);
@@ -61,3 +62,31 @@ public sealed record PresenceDto(Guid WorkspaceId, string UserId, string Display
 public sealed record ItemChangedDto(Guid WorkspaceId, string RelativePath, string Json, string UserId);
 public sealed record ItemDeletedDto(Guid WorkspaceId, string RelativePath, string UserId);
 public sealed record ItemMovedDto(Guid WorkspaceId, string OldPath, string NewPath, string UserId);
+
+// Server administration (role "Admin"; the first admin is provisioned from the Admin__Email / Admin__Password settings).
+
+/// <summary>Who may create accounts through <c>/auth/register</c>. Admins can always create users.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<RegistrationMode>))]
+public enum RegistrationMode { Open, AdminOnly }
+
+public sealed record AdminUserDto(
+    string Id, string Email, string? DisplayName, bool IsAdmin, bool IsDisabled, DateTimeOffset? LastSeenAt, int WorkspaceCount);
+
+public sealed record AdminUserPage(IReadOnlyList<AdminUserDto> Items, int Total);
+
+public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, bool IsAdmin);
+
+/// <summary>Null fields are left unchanged.</summary>
+public sealed record UpdateUserRequest(string? DisplayName, bool? IsAdmin, bool? IsDisabled);
+
+public sealed record ResetPasswordRequest(string NewPassword);
+
+public sealed record AdminWorkspaceDto(
+    Guid Id, string Name, DateTimeOffset CreatedAt, string OwnerEmail, int MemberCount, long RepoSizeBytes);
+
+public sealed record AdminAddMemberRequest(string Email, WorkspaceRole Role);
+
+public sealed record ServerSettingsDto(RegistrationMode Registration);
+
+public sealed record ServerStatsDto(
+    int Users, int Admins, int DisabledUsers, int Workspaces, int Monitors, int PublicMocks, string Version, DateTimeOffset StartedAt);
