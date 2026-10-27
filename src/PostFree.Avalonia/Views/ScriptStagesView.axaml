@@ -145,8 +145,8 @@
                         <ic:SymbolIcon Symbol="Delete" />
                     </Button>
                 </Grid>
-                <!-- PORT: ScriptCompletion.Stage=PreRequest  views:ScriptCompletion.Stage="PreRequest" -->
-                <views:CodeEditor Code="{Binding PreRequest.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript" />
+                <views:CodeEditor Code="{Binding PreRequest.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
+                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PreRequest" />
             </DockPanel>
 
             <DockPanel IsVisible="{Binding PostResponse.IsActive}">
@@ -168,8 +168,8 @@
                         <ic:SymbolIcon Symbol="Delete" />
                     </Button>
                 </Grid>
-                <!-- PORT: ScriptCompletion.Stage=PostResponse  views:ScriptCompletion.Stage="PostResponse" -->
-                <views:CodeEditor Code="{Binding PostResponse.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript" />
+                <views:CodeEditor Code="{Binding PostResponse.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
+                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PostResponse" />
             </DockPanel>
         </Panel>
     </Grid>

@@ -18,7 +18,7 @@ public static partial class AppShortcuts
         new("Ctrl+Shift+C", "Copy request as cURL", RequestArea),
         new("Ctrl+Alt+L", "Response below / beside the request", RequestArea),
         new("Ctrl+F / Ctrl+H", "Find / replace in an editor", RequestArea),
-        new("Ctrl+Space", "Header name and value suggestions", RequestArea),
+        new("Ctrl+Space", "Suggestions: header names and values; in scripts pm.*, variables and response fields", RequestArea),
         new("Alt+Up / Alt+Down", "Move the selected script step up / down", RequestArea),
         new("Insert", "Add a script step after the selected one", RequestArea),
         new("Del", "Delete the selected script step", RequestArea),
