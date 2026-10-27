@@ -10,7 +10,10 @@ public enum Density { Compact, Comfortable }
 /// <summary>Per-user app settings in <see cref="Ui.AppDataPath"/>/settings.json (%AppData%/<see cref="Ui.AppDataFolder"/> by default).</summary>
 public sealed class AppSettings
 {
-    static readonly string FilePath = Path.Combine(Ui.AppDataPath, "settings.json");
+    static readonly string DefaultPath = Path.Combine(Ui.AppDataPath, "settings.json");
+
+    /// <summary>Where this instance saves; the app's file unless a test points it elsewhere.</summary>
+    [JsonIgnore] internal string FilePath { get; set; } = DefaultPath;
 
     /// <summary>The app's settings, for views and view-models that persist layout (splits, sidebar sections, request layout).</summary>
     public static AppSettings? Current { get; set; }
@@ -52,11 +55,15 @@ public sealed class AppSettings
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] // keeps the case-insensitive comparer
     public Dictionary<string, Guid> ServerWorkspaces { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static AppSettings Load()
+    public static AppSettings Load() => Load(DefaultPath);
+
+    internal static AppSettings Load(string path)
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppSettingsJson.Default.AppSettings) ?? new() : new();
+            var loaded = (File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), AppSettingsJson.Default.AppSettings) : null) ?? new();
+            loaded.FilePath = path;
+            return loaded;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -64,16 +71,46 @@ public sealed class AppSettings
         }
     }
 
-    public void Save() => Write(JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings));
+    /// <summary>Snapshots the settings here (they're only changed on the UI thread) and writes on the pool, so no caller waits on
+    /// the disk. Writes are ordered: a burst of saves writes the newest snapshot, never an older one over it.</summary>
+    public void Save() => _ = SaveAsync();
 
-    /// <summary><see cref="Save"/> with the write on the pool; serialized here, as the settings are only changed on the UI thread.</summary>
+    /// <inheritdoc cref="Save"/>
     public Task SaveAsync()
     {
         var json = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
-        return Task.Run(() => Write(json));
+        lock (_writeGate)
+        {
+            _pending = json;
+            return _writer = _writer.IsCompleted ? Task.Run(WritePending) : _writer.ContinueWith(_ => WritePending(), TaskScheduler.Default);
+        }
     }
 
-    static void Write(string json)
+    /// <summary>Saves now and waits for every queued write (app exit).</summary>
+    public void Flush()
+    {
+        Task writer;
+        lock (_writeGate)
+        {
+            _pending = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
+            writer = _writer;
+        }
+        writer.Wait(); // NOTE: blocks only at exit, for a write of a few KB; everything else saves without waiting.
+        WritePending();
+    }
+
+    readonly Lock _writeGate = new();
+    Task _writer = Task.CompletedTask;
+    string? _pending;
+
+    void WritePending()
+    {
+        string? json;
+        lock (_writeGate) (json, _pending) = (_pending, null);
+        if (json is not null) Write(json);
+    }
+
+    void Write(string json)
     {
         try
         {

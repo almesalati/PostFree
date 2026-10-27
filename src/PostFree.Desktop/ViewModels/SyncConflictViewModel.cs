@@ -10,8 +10,6 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>Mid-merge conflict resolution: pick a side per file, then complete (commit + push) or abort the merge.</summary>
 public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, ServerSession session, IReadOnlyList<string> conflicts) : ObservableObject, ICloseable
 {
-    const string Missing = "(deleted on this side)";
-
     public ObservableCollection<string> Files { get; } = [.. conflicts];
 
     [ObservableProperty]
@@ -44,7 +42,7 @@ public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, Serv
         await RunAsync(async () =>
         {
             var (mine, theirs) = await owner.RunGitAsync(g => (g.FileAt("HEAD", value), g.FileAt("MERGE_HEAD", value)));
-            if (SelectedFile == value) (Mine, Theirs) = (mine ?? Missing, theirs ?? Missing);
+            if (SelectedFile == value) (Mine, Theirs) = (mine ?? "(deleted locally)", theirs ?? "(deleted on the server)");
         });
     }
 

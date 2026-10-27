@@ -139,7 +139,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     public void Shutdown()
     {
         Workspace?.Close();
-        settings.Save();
+        settings.Flush(); // the process ends next: wait for the write
     }
 
     [RelayCommand]
