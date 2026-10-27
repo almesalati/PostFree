@@ -746,10 +746,12 @@
             <ControlTemplate>
                 <Border Name="Strip" Background="Transparent" Padding="2,0" CornerRadius="{StaticResource RadiusSmall}"
                         BorderThickness="1" BorderBrush="Transparent">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- A DockPanel (not a StackPanel) so a narrow sidebar trims the caption instead of clipping it. -->
+                    <DockPanel VerticalAlignment="Center">
                         <ic:SymbolIcon Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{TemplateBinding Content}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </StackPanel>
+                        <TextBlock Text="{TemplateBinding Content}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
                 </Border>
             </ControlTemplate>
         </Setter>

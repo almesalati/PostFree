@@ -53,11 +53,37 @@ public partial class KeyValueGrid : UserControl
         DataContextChanged += (_, _) => Bind();
         // Tunnel: before a TextBox opens its own cut/copy/paste flyout.
         AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, OnCellPointerMoved, RoutingStrategies.Bubble, handledEventsToo: true);
         // Form-data rows check their file path with this tab's variables.
         List.ContainerPrepared += (_, e) =>
         {
             if (ShowFileColumn && e.Container.DataContext is KeyValueViewModel row) row.Resolver = ResolveVariables;
         };
+    }
+
+    /// <summary>
+    /// A cell whose text overflows shows it in full as its tooltip. Style priority: a cell's own tip (local) and the variable tip
+    /// over a {{token}} (VariableHighlight, higher priority) both win over it. Secret values are never put in a tooltip.
+    /// </summary>
+    static void OnCellPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not { } box || !box.Classes.Contains("cell")) return;
+        var secret = box.DataContext is EnvVarViewModel { Secret: true } && box.Name != "KeyBox";
+        var clipped = !secret && box.FindDescendantOfType<ScrollViewer>() is { } sv && sv.Extent.Width > sv.Viewport.Width + 0.5;
+        var tip = clipped ? box.Text : null;
+        var frame = ClipTips.GetOrCreateValue(box);
+        if (frame.Tip == tip) return;
+        frame.Value?.Dispose();
+        frame.Tip = tip;
+        frame.Value = tip is null ? null : box.SetValue(ToolTip.TipProperty, tip, Avalonia.Data.BindingPriority.Style);
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBox, ClipTip> ClipTips = new();
+
+    sealed class ClipTip
+    {
+        public string? Tip;
+        public IDisposable? Value;
     }
 
     string ResolveVariables(string text) => VariableMenu.FindTab(this) is { } tab ? VariableMenu.Context(tab).Resolve(text) : text;

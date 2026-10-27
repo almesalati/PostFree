@@ -17,7 +17,7 @@
                         <DataGridTextColumn x:DataType="net:Cookie" Header="Path" Binding="{Binding Path}" Width="80" />
                         <DataGridTextColumn x:DataType="net:Cookie" Header="Name" Binding="{Binding Name}" Width="*" />
                         <DataGridTextColumn x:DataType="net:Cookie" Header="Value" Binding="{Binding Value}" Width="2*" />
-                        <DataGridTextColumn x:DataType="net:Cookie" Header="Expires" Binding="{Binding Expires}" Width="*" />
+                        <DataGridTextColumn x:DataType="net:Cookie" Header="Expires" Binding="{Binding Expires, Converter={x:Static views:CookieManagerWindow.ExpiresText}}" Width="*" />
                         <DataGridCheckBoxColumn x:DataType="net:Cookie" Header="Secure" Binding="{Binding Secure}" Width="70" />
                         <DataGridCheckBoxColumn x:DataType="net:Cookie" Header="HttpOnly" Binding="{Binding HttpOnly}" Width="80" />
                         <DataGridTemplateColumn Width="44">
