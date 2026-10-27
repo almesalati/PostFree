@@ -47,7 +47,8 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
                 ctx.Response = await engine.SendAsync(clone, vars, ct).ConfigureAwait(false);
                 error = await Task.Run(() => RunStage(chain, ScriptStage.PostResponse, ctx, ct), ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
+                or IOException or UnauthorizedAccessException) // a missing / locked body file
             {
                 error = ex.Message;
             }

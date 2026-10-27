@@ -125,7 +125,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
             BodyMode.Json => new StringContent(vars.Resolve(body.Raw), Encoding.UTF8, "application/json"),
             BodyMode.FormUrlEncoded => new FormUrlEncodedContent(form.Select(f => KeyValuePair.Create(vars.Resolve(f.Key), vars.Resolve(f.Value)))),
             BodyMode.FormData => Multipart(form, vars),
-            BodyMode.Binary => new StreamContent(File.OpenRead(vars.Resolve(body.FilePath))) { Headers = { ContentType = new("application/octet-stream") } },
+            BodyMode.Binary => FileContent(vars.Resolve(body.FilePath), null),
             _ => null,
         };
         if (content is not null && !string.IsNullOrWhiteSpace(body.ContentType) && body.Mode is BodyMode.Raw or BodyMode.Json or BodyMode.Binary)
@@ -133,17 +133,40 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         return content;
     }
 
-    static MultipartFormDataContent Multipart(List<KeyValue> form, VariableContext vars)
+    /// <summary>One part per enabled field, in row order; repeat a key for several files under one name.</summary>
+    internal static MultipartFormDataContent Multipart(List<KeyValue> form, VariableContext vars)
     {
-        var mp = new MultipartFormDataContent();
+        var mp = new MultipartFormDataContent(); // generates the boundary and the multipart Content-Type
         foreach (var f in form)
         {
-            var value = vars.Resolve(f.Value);
-            if (!f.IsFile) { mp.Add(new StringContent(value), vars.Resolve(f.Key)); continue; }
-            var file = new StreamContent(File.OpenRead(value)) { Headers = { ContentType = new("application/octet-stream") } };
-            mp.Add(file, vars.Resolve(f.Key), Path.GetFileName(value));
+            string key = vars.Resolve(f.Key), value = vars.Resolve(f.Value), type = vars.Resolve(f.ContentType);
+            if (f.IsFile) { mp.Add(FileContent(value, type), key, Path.GetFileName(value)); continue; }
+            var text = new StringContent(value);
+            if (type.Length > 0) SetContentType(text, type);
+            mp.Add(text, key);
         }
         return mp;
+    }
+
+    /// <summary>Streams the file from disk while sending (never read into memory).</summary>
+    static StreamContent FileContent(string path, string? contentType)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException($"File not found: {path}", path);
+        // NOTE: the default part type is application/octet-stream; guess it from the extension if servers need it.
+        var content = new StreamContent(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
+            FileOptions.Asynchronous | FileOptions.SequentialScan), 81920);
+        SetContentType(content, string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+        return content;
+    }
+
+    static void SetContentType(HttpContent content, string type)
+    {
+        if (MediaTypeHeaderValue.TryParse(type, out var parsed)) content.Headers.ContentType = parsed;
+        else
+        {
+            content.Headers.Remove("Content-Type");
+            content.Headers.TryAddWithoutValidation("Content-Type", type);
+        }
     }
 
     /// <summary>Header-style auth (Basic, Bearer, ApiKey-in-header, OAuth2 with a token). Null for none/handler-based auth.</summary>

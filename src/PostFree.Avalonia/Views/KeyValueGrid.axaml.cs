@@ -78,7 +78,10 @@ public partial class KeyValueGrid : UserControl
     void Bind()
     {
         if (BulkToggle.IsChecked == true) BulkToggle.IsChecked = false; // applies to the old list
+        if (_rows is ITrackedCollection old) old.Changed -= RowsChanged;
         _rows = DataContext as IList;
+        if (_rows is ITrackedCollection tracked) tracked.Changed += RowsChanged;
+        RowsChanged(null, EventArgs.Empty);
         _rowType = _rows?.GetType().GetGenericArguments().FirstOrDefault() ?? typeof(KeyValueViewModel);
         (KeyLabel, ValueLabel, ExtraLabel) = IsEnvironment ? ("Add variable", "Initial value", "Current value") : ("Add key", "Value", "Description");
         KeyHeader.Text = IsEnvironment ? "Variable" : "Key";
@@ -133,6 +136,25 @@ public partial class KeyValueGrid : UserControl
         }, DispatcherPriority.Loaded);
     }
 
+    // ---- Enable / disable all ----
+
+    /// <summary>The header check box: checked when every row is enabled, unchecked when none is, indeterminate when mixed.</summary>
+    void RowsChanged(object? sender, EventArgs e)
+    {
+        var rows = Rows.ToList();
+        AllCheck.IsVisible = rows.Count > 0 && BulkToggle.IsChecked != true;
+        AllCheck.IsChecked = rows.All(r => r.Enabled) ? true : rows.Any(r => r.Enabled) ? null : false;
+    }
+
+    /// <summary>Enables every row unless all are enabled already, then disables them all.</summary>
+    void AllCheck_Click(object? sender, RoutedEventArgs e)
+    {
+        var rows = Rows.ToList();
+        var enable = !rows.All(r => r.Enabled);
+        foreach (var r in rows) r.Enabled = enable;
+        RowsChanged(null, EventArgs.Empty); // also undoes the box's own toggle when nothing changed
+    }
+
     // ---- Row buttons ----
 
     void Remove_Click(object? sender, RoutedEventArgs e)
@@ -140,10 +162,16 @@ public partial class KeyValueGrid : UserControl
         if ((sender as Control)?.DataContext is IKeyValueRow row) _rows?.Remove(row);
     }
 
+    /// <summary>Several files: the first goes in this row, the others in new rows under the same key (multipart repeats the name).</summary>
     async void Browse_Click(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not KeyValueViewModel row) return;
-        if (await Ui.PickOpenFileAsync("Choose file") is { } path) row.Value = path;
+        var paths = await Ui.PickOpenFilesAsync("Choose files");
+        if (paths.Count == 0) return;
+        row.Value = paths[0];
+        var at = _rows?.IndexOf(row) ?? -1;
+        foreach (var path in paths.Skip(1))
+            if (at >= 0) _rows!.Insert(++at, new KeyValueViewModel { Key = row.Key, Value = path, IsFile = true, ContentType = row.ContentType, Enabled = row.Enabled });
     }
 
     // ---- Drag to reorder: the grip captures the pointer; releasing over another row moves the dragged row there. ----
@@ -219,6 +247,7 @@ public partial class KeyValueGrid : UserControl
     {
         (Scroller.IsVisible, BulkEditor.IsVisible) = (!bulk, bulk);
         KeyHeader.IsVisible = ValueHeader.IsVisible = ExtraHeader.IsVisible = !bulk;
+        AllCheck.IsVisible = !bulk && Rows.Any();
         BulkHint.IsVisible = bulk;
         BulkToggle.Content = bulk ? "Key-value edit" : "Bulk edit";
     }
@@ -326,7 +355,7 @@ public partial class KeyValueGrid : UserControl
         var copy = NewRow(row.Key, row.Value, row.Enabled);
         switch (row, copy)
         {
-            case (KeyValueViewModel a, KeyValueViewModel b): (b.Description, b.IsFile) = (a.Description, a.IsFile); break;
+            case (KeyValueViewModel a, KeyValueViewModel b): (b.Description, b.IsFile, b.ContentType) = (a.Description, a.IsFile, a.ContentType); break;
             case (EnvVarViewModel a, EnvVarViewModel b): (b.Current, b.Secret) = (a.Current, a.Secret); break;
         }
         return copy;

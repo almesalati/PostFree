@@ -222,13 +222,14 @@ public static partial class CurlConverter
     {
         var eq = field.IndexOf('=');
         var (key, value) = eq < 0 ? (field, "") : (field[..eq], field[(eq + 1)..]);
-        if (!literal && value.StartsWith('@'))
-        {
-            var path = value[1..];
-            var semi = path.IndexOf(';'); // ;type=... / ;filename=...
-            return new KeyValue { Key = key, Value = semi < 0 ? path : path[..semi], IsFile = true };
-        }
-        return new KeyValue { Key = key, Value = value };
+        if (literal) return new KeyValue { Key = key, Value = value };
+        var file = value.StartsWith('@');
+        if (file) value = value[1..];
+        // ;type=... / ;filename=... (only ;type is kept). NOTE: a text value that itself contains ";type=" is cut there, as curl does.
+        var type = value.IndexOf(";type=", StringComparison.OrdinalIgnoreCase);
+        string? contentType = type < 0 ? null : value[(type + 6)..].Split(';')[0].Trim();
+        var semi = file ? value.IndexOf(';') : type;
+        return new KeyValue { Key = key, Value = semi < 0 ? value : value[..semi], IsFile = file, ContentType = contentType is { Length: > 0 } ? contentType : null };
     }
 
     static List<KeyValue> ParseForm(string body) =>

@@ -21,16 +21,41 @@ public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow
     [ObservableProperty] public partial string Value { get; set; } = "";
     [ObservableProperty] public partial string? Description { get; set; }
     [ObservableProperty] public partial bool IsFile { get; set; }
+    /// <summary>Form-data part Content-Type; empty for the default.</summary>
+    [ObservableProperty] public partial string ContentType { get; set; } = "";
+    /// <summary>A file row whose path doesn't exist (checked off the UI thread).</summary>
+    [ObservableProperty] public partial bool FileMissing { get; private set; }
 
     public static KeyValueViewModel From(KeyValue kv) =>
-        new() { Enabled = kv.Enabled, Key = kv.Key, Value = kv.Value, Description = kv.Description, IsFile = kv.IsFile };
+        new() { Enabled = kv.Enabled, Key = kv.Key, Value = kv.Value, Description = kv.Description, IsFile = kv.IsFile, ContentType = kv.ContentType ?? "" };
 
-    public KeyValue ToModel() =>
-        new() { Enabled = Enabled, Key = Key, Value = Value, Description = string.IsNullOrEmpty(Description) ? null : Description, IsFile = IsFile };
+    public KeyValue ToModel() => new()
+    {
+        Enabled = Enabled, Key = Key, Value = Value, Description = string.IsNullOrEmpty(Description) ? null : Description, IsFile = IsFile,
+        ContentType = ContentType.Length == 0 ? null : ContentType,
+    };
+
+    partial void OnValueChanged(string value) => _ = CheckFileAsync();
+    partial void OnIsFileChanged(bool value) => _ = CheckFileAsync();
+
+    // NOTE: paths with {{variables}} aren't checked (no variable context here); the send reports those if missing.
+    async Task CheckFileAsync()
+    {
+        var path = Value;
+        if (!IsFile || path.Length == 0 || path.Contains("{{", StringComparison.Ordinal)) { FileMissing = false; return; }
+        var missing = !await Task.Run(() => File.Exists(path));
+        if (path == Value && IsFile) FileMissing = missing;
+    }
+}
+
+/// <summary>The non-generic face of <see cref="TrackedCollection{T}"/> (views that take any row type).</summary>
+public interface ITrackedCollection
+{
+    event EventHandler? Changed;
 }
 
 /// <summary>ObservableCollection that raises <see cref="Changed"/> on add/remove and on any item property change.</summary>
-public sealed class TrackedCollection<T> : ObservableCollection<T> where T : INotifyPropertyChanged
+public sealed class TrackedCollection<T> : ObservableCollection<T>, ITrackedCollection where T : INotifyPropertyChanged
 {
     public event EventHandler? Changed;
 

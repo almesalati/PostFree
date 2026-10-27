@@ -53,7 +53,13 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Method = item.Method;
         _syncingParams = true;
         Url = item.Url;
-        Params.ReplaceAll(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }));
+        Params.ReplaceAll(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value })
+            .Concat((item.DisabledParams ?? []).Select(p =>
+            {
+                var row = KeyValueViewModel.From(p);
+                row.Enabled = false;
+                return row;
+            })));
         _syncingParams = false;
         Headers.ReplaceAll(item.Headers.Select(KeyValueViewModel.From));
         BodyMode = item.Body.Mode;
@@ -145,6 +151,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public ObservableCollection<string> GrpcLog { get; } = [];
 
     // ---- Params <-> URL ----
+    // The URL holds the enabled params; disabled ones live only in the grid (and RequestItem.DisabledParams), after the enabled ones.
+    // NOTE: a disabled param's position among the enabled ones isn't kept: it moves to the end when the URL is rebuilt or reloaded.
 
     partial void OnUrlChanged(string value)
     {
@@ -183,6 +191,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             Id = _item.Id, Name = _item.Name, Seq = _item.Seq, Parent = _item.Parent, Path = _item.Path,
             Kind = Kind, Method = Method.Trim().ToUpperInvariant(), Url = Url.Trim(),
+            DisabledParams = KeyValues.ToModel(Params.Where(p => !p.Enabled)) is { Count: > 0 } off ? off : null,
             Description = Description.Length == 0 ? null : Description,
             Headers = KeyValues.ToModel(Headers),
             Body = new RequestBody

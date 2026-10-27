@@ -1,7 +1,7 @@
 namespace PostFree.Desktop.Shortcuts;
 
 // Bound in Views/RequestView.xaml (+ RequestView.xaml.cs for Ctrl+L), WebSocketView.xaml, GrpcView.xaml, CodeEditor.Editing.cs
-// and (script steps) ScriptStagesView.axaml.cs.
+// (script steps) ScriptStagesView.axaml.cs and (key-value rows: the row check box) KeyValueGrid.axaml.
 public static partial class AppShortcuts
 {
     const string RequestArea = "Request";
@@ -24,5 +24,6 @@ public static partial class AppShortcuts
         new("Del", "Delete the selected script step", RequestArea),
         new("F2", "Rename the selected script step", RequestArea),
         new("Space", "Enable / disable the selected script step", RequestArea),
+        new("Space", "Enable / disable a params, headers, form or variables row (on its check box; Shift+Tab from the key)", RequestArea),
     ];
 }
