@@ -272,6 +272,8 @@ public sealed class UiPerfTests
             for (var i = 0; i < 4; i++)
                 await Measure($"tab switch, sidebar follows ({(i < 2 ? "first" : "repeat")}, all expanded)", window, () => ws.SelectedTab = i % 2 == 0 ? a : b, 6);
             ws.Sidebar.SelectCollection(null);
+            await ws.CloseTabAsync(b);
+            ws.SelectedTab = ws.Tabs[10]; // the typing below goes to this one
             await Settle(window, 6);
         }
 
