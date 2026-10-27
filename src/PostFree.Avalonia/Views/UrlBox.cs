@@ -29,7 +29,6 @@ public sealed partial class UrlBox : TextBox
     readonly List<Span> _spans = [];
     readonly MarkerLayer _markers;
     TextPresenter? _presenter;
-    bool _adorned;
     bool _pasting;
 
     sealed record Span(int Start, int Length, string Name, VariableEntry? Info);
@@ -60,6 +59,21 @@ public sealed partial class UrlBox : TextBox
     {
         base.OnApplyTemplate(e);
         _presenter = e.NameScope.Find<TextPresenter>("PART_TextPresenter");
+        // A visual child above the template, not an adorner: the adorner layer would draw over overlays such as the command palette.
+        VisualChildren.Add(_markers);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        _markers.Measure(availableSize);
+        return base.MeasureOverride(availableSize);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var size = base.ArrangeOverride(finalSize);
+        _markers.Arrange(new Rect(size));
+        return size;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -118,11 +132,6 @@ public sealed partial class UrlBox : TextBox
                 var name = m.Groups[1].Value;
                 _spans.Add(new Span(m.Index, m.Length, name, VariableMenu.Lookup(ctx, name, env)));
             }
-        }
-        if (_spans.Count > 0 && !_adorned)
-        {
-            AdornerLayer.SetAdorner(this, _markers); // follows this box in and out of the visual tree
-            _adorned = true;
         }
         _markers.InvalidateVisual();
         Perf.Log("url variable highlight", t);

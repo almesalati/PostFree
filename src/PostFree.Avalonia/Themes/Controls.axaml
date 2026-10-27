@@ -122,6 +122,10 @@
     <Style Selector="TabItem:pointerover, TabItem:selected">
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     </Style>
+    <!-- The selection pipe sits at the bottom of the header padding; keep the text and icon clear of it. -->
+    <Style Selector="TabItem /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Margin" Value="0,0,0,5" />
+    </Style>
     <Style Selector="CheckBox">
         <Setter Property="MinHeight" Value="{DynamicResource CheckBoxHeight}" />
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />

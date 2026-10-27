@@ -46,6 +46,10 @@
                             <ContentControl Classes="methodBadge" Content="{Binding}" MinWidth="56" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
+                    <!-- The editable text box already shows the method; the default (ItemTemplate) would draw the badge under it. -->
+                    <ComboBox.SelectionBoxItemTemplate>
+                        <DataTemplate x:DataType="x:String"><Panel /></DataTemplate>
+                    </ComboBox.SelectionBoxItemTemplate>
                 </ComboBox>
             </Panel>
 
