@@ -415,6 +415,21 @@ public sealed class GitTests : IDisposable
     }
 
     [Fact]
+    public void Working_tree_diff_lists_new_files_including_ones_in_new_folders()
+    {
+        var (a, rootA) = Publish();
+        const string added = "collections/API/Added.req.json", nested = "collections/New/Sub/Nested.req.json";
+        File.WriteAllText(Path.Combine(rootA, added), "{}");
+        Directory.CreateDirectory(Path.Combine(rootA, "collections/New/Sub"));
+        File.WriteAllText(Path.Combine(rootA, nested), "{}");
+
+        var changes = a.Diff("HEAD");
+
+        Assert.Contains(new FileChange(added, null, FileChangeKind.Added), changes);
+        Assert.Contains(new FileChange(nested, null, FileChangeKind.Added), changes);
+    }
+
+    [Fact]
     public void Merge_preview_log_and_diff_between_branches()
     {
         var (a, rootA) = Publish();
