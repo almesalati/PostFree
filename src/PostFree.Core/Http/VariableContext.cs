@@ -14,6 +14,8 @@ public sealed partial class VariableContext
     /// <summary>Per-iteration data (collection runner data files).</summary>
     public Dictionary<string, string> Data { get; } = [];
     public Dictionary<string, string> Local { get; } = [];
+    /// <summary>Answers to <c>{{$prompt "Label"}}</c> by label, filled before a send (<see cref="Prompts"/>). An unanswered prompt stays literal.</summary>
+    public Dictionary<string, string> Prompts { get; } = [];
 
     /// <param name="envValues">Local "current values" (incl. secrets) overriding the shared env values.</param>
     public static VariableContext For(Workspace ws, TreeItem item, EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues = null)

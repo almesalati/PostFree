@@ -26,6 +26,10 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 {
     readonly ScriptEngine _scripts = scripts ?? new ScriptEngine(engine);
 
+    /// <summary>Asks for the request's <c>{{$prompt}}</c> values before it runs. Null (unattended runs such as server monitors):
+    /// a request with prompts fails with "needs user input".</summary>
+    public PromptHandler? Prompt { get; set; }
+
     /// <summary>Scripts run against a clone of <paramref name="request"/>; the saved model is never mutated. Variable changes land in <paramref name="vars"/>.</summary>
     public async Task<RunResult> RunAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
     {
