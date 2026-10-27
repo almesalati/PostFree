@@ -2,7 +2,8 @@
 
 Goal: add `src/PostFree.Avalonia`, a second desktop app with the same features and look that
 runs on Windows, macOS and Linux. The WPF app (`src/PostFree.Desktop`) stays the shipping Windows
-client and keeps getting features. Both apps open the same workspaces and talk to the same server.
+client but is feature-frozen (tag `wpf-feature-freeze`): it only gets bug fixes and the
+behaviour-preserving refactors this plan needs (Phase 0). Both apps open the same workspaces and talk to the same server.
 Both keep the same performance budget: no UI-thread step over ~50 ms, Dispatcher work only through
 `InvokeAsync`/`Post`.
 
