@@ -113,6 +113,41 @@ public sealed class HttpOptionsTests : IDisposable
     }
 
     [Fact]
+    public async Task No_timeout_by_default_and_a_hanging_OAuth2_token_endpoint_times_out()
+    {
+        Assert.Equal(0, HttpOptions.Default.TimeoutMs);
+
+        _engine.Options = new HttpOptions { TimeoutMs = 200 };
+        var auth = new AuthConfig { Type = AuthType.OAuth2, Values = { [AuthKeys.TokenUrl] = Local("/slow"), [AuthKeys.ClientId] = "id" } };
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            _engine.SendAsync(new RequestItem { Url = Local("/plain"), Auth = auth }, _vars, TestContext.Current.CancellationToken));
+        Assert.Contains("timed out", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("http://example.com/", true)]
+    [InlineData("http://api.example.com/", true)]      // bare domain covers subdomains (curl)
+    [InlineData("http://notexample.com/", false)]
+    [InlineData("http://host.test:8080/", true)]       // port given: must match
+    [InlineData("http://host.test:9090/", false)]
+    [InlineData("http://[::1]:5000/", true)]           // default list
+    [InlineData("http://other.test/", false)]
+    public void NoProxy_matches_curl_style(string url, bool bypassed)
+    {
+        var o = new HttpOptions { Proxy = new() { Mode = "Manual", Http = "127.0.0.1:1", NoProxy = new ProxyOptions().NoProxy + ", example.com, host.test:8080" } };
+        using var h = o.CreateHandler();
+        Assert.Equal(bypassed, h.Proxy!.IsBypassed(new Uri(url)));
+    }
+
+    [Fact]
+    public async Task Invalid_proxy_address_is_a_clear_request_error()
+    {
+        _engine.Options = new HttpOptions { Proxy = new() { Mode = "Manual", Http = "http://bad host:x" } };
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Get("http://api.example.test/"));
+        Assert.Contains("Invalid proxy address", ex.Message);
+    }
+
+    [Fact]
     public async Task Redirects_follow_up_to_the_limit_or_not_at_all()
     {
         Assert.Equal(200, (await Get(Local("/r/3"))).StatusCode);

@@ -57,7 +57,7 @@ public sealed class MockMatcher
             return new(404, [new KeyValue { Key = "Content-Type", Value = "application/json" }],
                 JsonSerializer.Serialize(new { error = $"No mock example matches {method} {path}." }));
         return new(best.Status,
-            [.. best.Headers.Where(h => h.Enabled).Select(h => new KeyValue { Key = h.Key, Value = _vars.Resolve(h.Value) })],
+            [.. best.Headers.Where(h => h.Enabled).Select(h => new KeyValue { Key = h.Key, Value = _vars.Resolve(h.Value).ReplaceLineEndings(" ") })], // e.g. {{$randomLoremLines}}: CR/LF is invalid in a header
             _vars.Resolve(best.Body));
     }
 
