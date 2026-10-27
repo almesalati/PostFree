@@ -66,6 +66,39 @@ public sealed class DrawnRowsAutomationTests
     });
 
     [Fact]
+    public Task Runner_results_append_in_view_and_are_named_list_items() => Sta.Run(async () =>
+    {
+        var results = new System.Collections.ObjectModel.ObservableCollection<RunRow>();
+        var list = new RunResultList { Items = results, [Avalonia.Automation.AutomationProperties.NameProperty] = "Results" };
+        var window = new Window { Width = 900, Height = 300, Content = new ScrollViewer { Content = list } };
+        window.Show();
+        await Sta.Idle();
+        var peer = FindList(window, "Results");
+        Assert.Empty(peer.GetChildren());
+
+        for (var i = 0; i < 100; i++) results.Add(new RunRow(1, "GET", $"Request {i}", 200, "200 OK", "3 ms", 1, i == 1 ? 1 : 0, i == 1 ? "boom" : null));
+        await Sta.Idle();
+        var rows = peer.GetChildren();
+        Assert.InRange(rows.Count, 5, 30); // only the rows in view
+        Assert.Equal("1, GET Request 0, 200 OK, 3 ms, 1 passed, 0 failed", rows[0].GetName());
+        Assert.Equal("1, GET Request 1, 200 OK, 3 ms, 1 passed, 1 failed, boom", rows[1].GetName());
+        Assert.Equal(100 * rows[0].GetBoundingRectangle().Height, list.Bounds.Height, 3); // the extent covers every row
+
+        window.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.None); // not focused yet: nothing moves
+        rows[0].SetFocus();
+        window.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.None);
+        await Sta.Idle();
+        Assert.Equal("1, GET Request 99, 200 OK, 3 ms, 1 passed, 0 failed", peer.GetChildren()[^1].GetName());
+        Assert.True(peer.GetChildren()[^1].HasKeyboardFocus());
+
+        results.Clear(); // the next run
+        await Sta.Idle();
+        Assert.Empty(peer.GetChildren());
+        Assert.Equal(-1, list.SelectedRow);
+        window.Close();
+    });
+
+    [Fact]
     public Task Diff_lines_name_number_kind_and_text_and_move_with_the_keyboard() => Sta.Run(async () =>
     {
         var vm = DiffViewModel.Build("a\nold value\nc\n", "a\nnew value\nadded\nc\n");

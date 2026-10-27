@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Threading.Channels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -19,10 +20,7 @@ namespace PostFree.Desktop;
 /// </summary>
 public static class Perf
 {
-    // POSTFREE_PERF_LOG redirects the log, so concurrent measurement runs don't interleave.
-    static readonly string LogPath = Environment.GetEnvironmentVariable("POSTFREE_PERF_LOG") ?? Path.Combine(Program.AppDataPath, "perf.log");
-
-    static readonly Lock Gate = new();
+    static PerfLogWriter? _log;
     static long _windowShown;
     static bool _interactive;
 
@@ -34,16 +32,28 @@ public static class Perf
         Auto = args.Contains("--perf-auto", StringComparer.OrdinalIgnoreCase);
         Enabled = Auto || args.Contains("--perf", StringComparer.OrdinalIgnoreCase);
         Command("startup / open workspace");
-#if DEBUG
-        StartWatchdog();
-#else
-        if (Enabled) StartWatchdog();
+#if !DEBUG
+        if (!Enabled) return; // DEBUG builds always watch (and log stalls)
 #endif
+        // POSTFREE_PERF_LOG redirects the log, so concurrent measurement runs don't interleave. Read per Init: tests switch it.
+        var path = Environment.GetEnvironmentVariable("POSTFREE_PERF_LOG") ?? Path.Combine(Program.AppDataPath, "perf.log");
+        if (Interlocked.Exchange(ref _log, new PerfLogWriter(path)) is { } previous) previous.Dispose();
+        else AppDomain.CurrentDomain.ProcessExit += (_, _) => _log?.Dispose();
+        StartWatchdog();
         if (!Enabled) return;
         Write($"--- {DateTime.Now:yyyy-MM-dd HH:mm:ss} run");
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Write("--- crash: " + e.ExceptionObject);
-        Dispatcher.UIThread.UnhandledException += (_, e) => Write("--- crash: " + e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Crash(e.ExceptionObject);
+        Dispatcher.UIThread.UnhandledException += (_, e) => Crash(e.Exception);
     }
+
+    static void Crash(object exception)
+    {
+        Write("--- crash: " + exception);
+        Flush(); // the process may end right after
+    }
+
+    /// <summary>Waits until every line logged so far is in the file (crash, tests).</summary>
+    internal static void Flush() => _log?.Flush();
 
     public static long Now => Stopwatch.GetTimestamp();
 
@@ -204,16 +214,64 @@ public static class Perf
         _ => sender.GetType().Name,
     };
 
-    static void Write(string line)
+    /// <summary>Queues the line; the disk write happens on the log's background task, never on the caller's thread.</summary>
+    static void Write(string line) => _log?.Write(line);
+}
+
+/// <summary>
+/// Appends lines to a file from one background task, in order: callers (the UI thread, the watchdog) only queue the string, so a
+/// slow disk (antivirus scanning an import's thousands of new files) never stalls them. The file stays open (shared for readers)
+/// and is flushed whenever the queue runs dry, on <see cref="Flush"/> and on <see cref="Dispose"/>.
+/// </summary>
+sealed class PerfLogWriter : IDisposable
+{
+    // A string is a line; a TaskCompletionSource is a flush request, completed once everything queued before it is on disk.
+    readonly Channel<object> _queue = Channel.CreateUnbounded<object>(new UnboundedChannelOptions { SingleReader = true });
+    readonly Task _drain;
+
+    public PerfLogWriter(string path) => _drain = Task.Run(() => DrainAsync(path));
+
+    public void Write(string line) => _queue.Writer.TryWrite(line);
+
+    public void Flush()
     {
-        lock (Gate)
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (_queue.Writer.TryWrite(done)) done.Task.Wait(TimeSpan.FromSeconds(5));
+    }
+
+    public void Dispose()
+    {
+        if (_queue.Writer.TryComplete()) _drain.Wait(TimeSpan.FromSeconds(5));
+    }
+
+    async Task DrainAsync(string path)
+    {
+        StreamWriter? file = null;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            file = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // timing is best effort: lines are dropped
+        var reader = _queue.Reader;
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-                File.AppendAllText(LogPath, line + Environment.NewLine);
+                while (reader.TryRead(out var item))
+                {
+                    if (item is string line) file?.WriteLine(line);
+                    else
+                    {
+                        file?.Flush();
+                        ((TaskCompletionSource)item).TrySetResult();
+                    }
+                }
+                file?.Flush();
             }
-            catch (IOException) { /* timing is best effort */ }
+            catch (IOException) { } // a full or vanished disk: the batch is lost (a waiting Flush times out)
         }
+        try { file?.Dispose(); }
+        catch (IOException) { }
     }
 }

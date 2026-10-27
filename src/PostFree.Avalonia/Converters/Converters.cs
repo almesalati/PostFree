@@ -91,13 +91,15 @@ public sealed class MethodBrushConverter : IValueConverter
 public sealed class StatusBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is int code ? code switch
-        {
-            >= 200 and < 300 => "SystemFillColorSuccessBrush",
-            >= 300 and < 400 => "SystemFillColorAttentionBrush",
-            >= 400 and < 500 => "SystemFillColorCautionBrush",
-            _ => "SystemFillColorCriticalBrush",
-        } : "TextFillColorSecondaryBrush";
+        value is int code ? Key(code) : "TextFillColorSecondaryBrush";
+
+    public static string Key(int code) => code switch
+    {
+        >= 200 and < 300 => "SystemFillColorSuccessBrush",
+        >= 300 and < 400 => "SystemFillColorAttentionBrush",
+        >= 400 and < 500 => "SystemFillColorCautionBrush",
+        _ => "SystemFillColorCriticalBrush",
+    };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

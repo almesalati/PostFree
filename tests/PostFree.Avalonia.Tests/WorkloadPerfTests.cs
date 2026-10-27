@@ -57,6 +57,34 @@ public sealed class WorkloadPerfTests
         public void Dispose() => _stop = true;
     }
 
+    /// <summary>PF_GCDIAG: every GC with its generation, type, reason and pause (GCStart to RestartEEEnd), from the runtime's events.</summary>
+    sealed class GcLog : System.Diagnostics.Tracing.EventListener
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Lines = new();
+        public DateTime Start = DateTime.UtcNow;
+        DateTime _suspend;
+        string _gc = "";
+
+        protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource source)
+        {
+            if (source.Name == "Microsoft-Windows-DotNETRuntime")
+                EnableEvents(source, System.Diagnostics.Tracing.EventLevel.Informational, (System.Diagnostics.Tracing.EventKeywords)1);
+        }
+
+        protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs e)
+        {
+            switch (e.EventId) // 9 GCSuspendEEBegin, 1 GCStart, 3 GCRestartEEEnd
+            {
+                case 9: _suspend = e.TimeStamp; break; // events arrive late and batched: use their own time stamps
+                case 1: _gc = $"gen{e.Payload![1]} reason {e.Payload[2]} type {e.Payload[3]}"; break;
+                case 3:
+                    var ms = (e.TimeStamp - _suspend).TotalMilliseconds;
+                    if (ms > 5) Lines.Enqueue($"{(_suspend - Start).TotalMilliseconds:0}: {ms:0} ms {_gc}");
+                    break;
+            }
+        }
+    }
+
     /// <summary>Renders frames (~60 Hz) until <paramref name="done"/>; returns the slowest frame (layout + render).</summary>
     static async Task<double> Frames(Func<bool> done, Action? eachFrame = null)
     {
@@ -264,7 +292,7 @@ public sealed class WorkloadPerfTests
         foreach (var round in new[] { 1, 2, 3 })
         {
             probe.TakeMax();
-            var mark = File.ReadLines(log).Count();
+            var mark = UiPerfTests.LogLines(log).Count();
             List<double> sync = [], layout = [], render = [], steps = [];
             foreach (var ch in "req 15 ord")
             {
@@ -283,7 +311,7 @@ public sealed class WorkloadPerfTests
                 steps.Add(probe.TakeMax());
             }
             Assert.Equal("req 15 ord", vm.Palette.Query);
-            var apply = File.ReadLines(log).Skip(mark).Where(l => l.StartsWith("palette apply", StringComparison.Ordinal))
+            var apply = UiPerfTests.LogLines(log).Skip(mark).Where(l => l.StartsWith("palette apply", StringComparison.Ordinal))
                 .Select(l => double.Parse(l.Split(' ', StringSplitOptions.RemoveEmptyEntries)[2], System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(0).ToList();
             var ui = sync.Select((s, i) => s + layout[i]).ToList();
             Report($"WORKLOAD palette typing (round {round})          UI {ui.Average() + apply.Average(),5:0.0} ms/key (keystroke {sync.Average():0.0} max {sync.Max():0.0}, apply {apply.Average():0.0} max {apply.Max():0.0}, layout {layout.Average():0.0} max {layout.Max():0.0}), headless render {render.Average():0.0} ms, longest UI step {steps.Max(),5:0} ms ({string.Join(" ", steps.Select(x => x.ToString("0", System.Globalization.CultureInfo.InvariantCulture)))})");
@@ -303,11 +331,19 @@ public sealed class WorkloadPerfTests
             var sw = Stopwatch.StartNew();
             var pause = GC.GetTotalPauseDuration();
             var gen2 = GC.CollectionCount(2);
+            using var gcLog = Environment.GetEnvironmentVariable("PF_GCDIAG") is null ? null : new GcLog();
             var import = ws.ImportFilesAsync([file]);
-            List<(double At, double Step)> steps = [];
-            var frame = await Frames(() => import.IsCompleted, () => steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax())));
+            List<(double At, double Step, double Gc)> steps = [];
+            var stepPause = pause;
+            var frame = await Frames(() => import.IsCompleted, () =>
+            {
+                var now = GC.GetTotalPauseDuration();
+                steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax(), (now - stepPause).TotalMilliseconds));
+                stepPause = now;
+            });
             Report($"WORKLOAD import GC: {(GC.GetTotalPauseDuration() - pause).TotalMilliseconds:0} ms paused, {GC.CollectionCount(2) - gen2} gen2");
-            Report("WORKLOAD import steps over 30 ms (at ms: step ms): " + string.Join(", ", steps.Where(s => s.Step > 30).Select(s => $"{s.At:0}: {s.Step:0}")));
+            Report("WORKLOAD import steps over 30 ms (at ms: step ms, GC pause ms in it): " + string.Join(", ", steps.Where(s => s.Step > 30).Select(s => $"{s.At:0}: {s.Step:0}, {s.Gc:0}")));
+            if (gcLog is not null) Report("WORKLOAD import GCs over 5 ms: " + string.Join(" | ", gcLog.Lines));
             try { await import; }
             catch (InvalidOperationException) { } // the summary alert: no desktop lifetime to own it headless
             Assert.Equal(before + 1, ws.Workspace.Collections.Count);
@@ -317,30 +353,42 @@ public sealed class WorkloadPerfTests
             await Frames(() => true);
         }
 
-        // 3. Collection runner: 500 requests against localhost with its window open; the first run pays the DataGrid's first rows.
+        // 3. Collection runner: 500 requests against localhost with its window open (a new window per pass, its first rows painted).
         foreach (var pass in Run("runner") ? new[] { "first run", "second run" } : [])
         {
             var folder = ws.Workspace.Collections.First(c => c.Name == "Runner");
             var runner = new CollectionRunnerViewModel(ws, folder);
             if (Environment.GetEnvironmentVariable("PF_NOWIN") is null) Ui.Show(runner, runner.Cancel);
             await Frames(() => true);
+            // Calibration: the same frames for as long with nothing running. Headless, both windows are painted by Skia on the UI
+            // thread (the app paints on its render thread), so this is the harness's own floor for "longest UI step".
+            probe.TakeMax();
+            var idle = Stopwatch.StartNew();
+            await Frames(() => idle.ElapsedMilliseconds > 400);
+            Report($"WORKLOAD runner calibration: window open, idle      longest UI step {probe.TakeMax(),5:0} ms");
             probe.TakeMax();
             var sw = Stopwatch.StartNew();
+            using var gcLog = Environment.GetEnvironmentVariable("PF_GCDIAG") is null ? null : new GcLog();
+            var pause = GC.GetTotalPauseDuration();
+            var stepPause = pause;
             var run = runner.RunCommand.ExecuteAsync(null);
-            List<(double At, double Step, int Rows)> steps = [];
-            var frame = await Frames(() => run.IsCompleted, () => steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax(), runner.Results.Count)));
+            List<(double At, double Step, int Rows, double Gc)> steps = [];
+            void Step()
+            {
+                var now = GC.GetTotalPauseDuration();
+                steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax(), runner.Results.Count, (now - stepPause).TotalMilliseconds));
+                stepPause = now;
+            }
+            var frame = await Frames(() => run.IsCompleted, Step);
             await run;
-            steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax(), runner.Results.Count));
+            Step();
             var longest = steps.Max(s => s.Step);
-            Report("WORKLOAD runner slowest steps (at ms: step ms, rows): " + string.Join(", ", steps.Select(s => $"{s.At:0}: {s.Step:0}, {s.Rows}")));
+            Report($"WORKLOAD runner GC: {(GC.GetTotalPauseDuration() - pause).TotalMilliseconds:0} ms paused");
+            Report("WORKLOAD runner steps (at ms: step ms, rows, GC pause ms in it): " + string.Join(", ", steps.Select(s => $"{s.At:0}: {s.Step:0}, {s.Rows}, {s.Gc:0}")));
+            if (gcLog is not null) Report("WORKLOAD runner GCs over 5 ms: " + string.Join(" | ", gcLog.Lines));
             var elapsed = sw.Elapsed.TotalSeconds;
             Assert.Equal(500, runner.Results.Count(r => r.StatusCode == 200));
             Report($"WORKLOAD collection runner 500 requests ({pass}) {500 / elapsed,7:0} req/s ({elapsed * 1000:0} ms), longest UI step {longest,5:0} ms, slowest frame {frame,5:0} ms");
-            if (Environment.GetEnvironmentVariable("PF_DIAG") is not null)
-            {
-                var shown = ((Dictionary<object, Window>)typeof(Ui).GetField("Shown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!)[runner];
-                Report($"WORKLOAD runner rows realized: {shown.GetVisualDescendants().OfType<ListBoxItem>().Count()}");
-            }
             Ui.Close(runner);
             await Frames(() => true);
         }
@@ -367,9 +415,9 @@ public sealed class WorkloadPerfTests
 
         listener.Stop();
         window.Close();
-        foreach (var line in (File.Exists(log) ? File.ReadLines(log) : []).Where(l => !l.StartsWith("---", StringComparison.Ordinal)).Where(l =>
+        foreach (var line in UiPerfTests.LogLines(log).Where(l => !l.StartsWith("---", StringComparison.Ordinal)).Where(l =>
             l.Contains("palette", StringComparison.Ordinal) || l.Contains("tree", StringComparison.Ordinal) || l.Contains("stall", StringComparison.Ordinal)
-            || l.Contains("import", StringComparison.Ordinal) || l.Contains("sidebar", StringComparison.Ordinal)).Take(200))
+            || l.Contains("import", StringComparison.Ordinal) || l.Contains("sidebar", StringComparison.Ordinal) || l.Contains("runner", StringComparison.Ordinal)).Take(200))
             Report("PERFLOG " + line);
         try
         {
