@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -46,6 +47,10 @@ public sealed partial class ServerSignInViewModel(ServerSession session) : Obser
         {
             await session.SignInAsync(ServerUrl.Trim(), Email.Trim(), Password, IsRegister, DisplayName);
             CloseRequested?.Invoke();
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Error = "Wrong email or password.";
         }
         catch (HttpRequestException ex)
         {

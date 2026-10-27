@@ -185,8 +185,11 @@ internal static class Ui
         var window = create(viewModel);
         window.DataContext = viewModel;
         if (viewModel is ICloseable closeable) closeable.CloseRequested += window.Close;
-        return await window.ShowDialog<bool?>(Owner);
+        return ShowDialogOverride is { } show ? await show(window) : await window.ShowDialog<bool?>(Owner);
     }
+
+    /// <summary>Tests: shows a dialog's window without an owner (the headless platform has no desktop lifetime to own it).</summary>
+    internal static Func<Window, Task<bool?>>? ShowDialogOverride { get; set; }
 
     /// <summary>View-model type → its modeless window.</summary>
     static readonly Dictionary<Type, Func<object, Window>> Windows = new()
