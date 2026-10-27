@@ -80,6 +80,48 @@
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </ControlTheme>
             <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
+            <!-- Rows of ListBox.sidebarList (its ItemContainerTheme). A control theme, not styles: a list can base its own row
+                 theme on it with another template (a style's template would win over any theme), and a list panel detaches the
+                 containers it recycles, which drops style values (applied again on every reuse) but keeps theme values. -->
+            <ControlTheme x:Key="SidebarListItemTheme" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel Height="{DynamicResource RowHeight}" Background="Transparent">
+                            <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                            <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                                       Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                            <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
+                                    Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                            <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
+                            <ContentPresenter Name="Presenter" Margin="6,0,12,0" VerticalAlignment="Center"
+                                              HorizontalContentAlignment="Stretch"
+                                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ Border#Fill">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                </Style>
+                <Style Selector="^:selected /template/ Border#Fill">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                </Style>
+                <Style Selector="^:selected /template/ Rectangle#Pill">
+                    <Setter Property="IsVisible" Value="True" />
+                </Style>
+                <Style Selector="^:focus-visible /template/ Border#Fill">
+                    <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+                </Style>
+                <Style Selector="^.dropBefore /template/ Border#DropLine">
+                    <Setter Property="IsVisible" Value="True" />
+                </Style>
+                <Style Selector="^.dropInto /template/ Border#Fill">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                </Style>
+            </ControlTheme>
         </ResourceDictionary>
     </Styles.Resources>
 
@@ -835,49 +877,11 @@
     <!-- Compact sidebar rows (WPF SidebarItem): RowHeight, hover / selected fill, accent pill, focus ring, drop indicators
          (.dropBefore: a line above, .dropInto: an accent outline). -->
     <Style Selector="ListBox.sidebarList">
+        <Setter Property="ItemContainerTheme" Value="{StaticResource SidebarListItemTheme}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem">
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="MinHeight" Value="0" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="Template">
-            <ControlTemplate>
-                <Panel Height="{DynamicResource RowHeight}" Background="Transparent">
-                    <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
-                    <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
-                               Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
-                    <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
-                            Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
-                    <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
-                    <ContentPresenter Name="Presenter" Margin="6,0,12,0" VerticalAlignment="Center"
-                                      HorizontalContentAlignment="Stretch"
-                                      Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
-                </Panel>
-            </ControlTemplate>
-        </Setter>
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem:pointerover /template/ Border#Fill">
-        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Border#Fill">
-        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Rectangle#Pill">
-        <Setter Property="IsVisible" Value="True" />
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem:focus-visible /template/ Border#Fill">
-        <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem.dropBefore /template/ Border#DropLine">
-        <Setter Property="IsVisible" Value="True" />
-    </Style>
-    <Style Selector="ListBox.sidebarList ListBoxItem.dropInto /template/ Border#Fill">
-        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
     </Style>
     <!-- Inline rename box inside a row (WPF RenameBox). -->
     <Style Selector="TextBox.renameBox">

@@ -145,23 +145,29 @@ public sealed class UiPerfTests
         var ws = vm.Workspace!;
         await Settle(window, 6);
 
-        async Task Runs(string name, int count, Func<int, Task> action, int frames = 6)
+        async Task<List<double>> Runs(string name, int count, Func<int, Task> action, int frames = 6)
         {
-            List<double> worst = [], wall = [];
+            List<double> worst = [], wall = [], mb = [];
             int gen0 = GC.CollectionCount(0), gen2 = GC.CollectionCount(2);
+            var pause = GC.GetTotalPauseDuration();
             for (var i = 0; i < count; i++)
             {
                 await Settle(window, 2);
                 Stalls.Clear();
+                var bytes = GC.GetTotalAllocatedBytes();
                 var t = Stopwatch.GetTimestamp();
                 await action(i);
                 await Settle(window, frames);
                 wall.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+                mb.Add((GC.GetTotalAllocatedBytes() - bytes) / 1048576.0);
                 worst.Add(Stalls.IsEmpty ? 0 : Stalls.Max());
             }
             worst.Sort();
+            mb.Sort();
             Report($"UIPERF {name,-44} worst UI step p50 {worst[count / 2],5:0} p90 {worst[count * 9 / 10],5:0} max {worst[^1],5:0} ms; "
-                + $"wall p50 {wall.Order().ElementAt(count / 2),5:0} ms; GCs gen0 {GC.CollectionCount(0) - gen0} gen2 {GC.CollectionCount(2) - gen2}");
+                + $"wall p50 {wall.Order().ElementAt(count / 2),5:0} ms; alloc p50 {mb[count / 2],5:0.0} MB/run; "
+                + $"GCs gen0 {GC.CollectionCount(0) - gen0} gen2 {GC.CollectionCount(2) - gen2}, paused {(GC.GetTotalPauseDuration() - pause).TotalMilliseconds:0} ms");
+            return worst;
         }
 
         ws.Sidebar.SelectCollection(null);

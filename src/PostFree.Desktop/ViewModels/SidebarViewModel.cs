@@ -205,7 +205,10 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- Rows ----
 
-    /// <summary>Expansion or the tree changed: rebuild the rows once the current batch of changes is done.</summary>
+    /// <summary>
+    /// Expansion or the tree changed: rebuild the rows once the current batch of changes is done, and after the frame that change
+    /// lays out (a tab switch, the chevrons of expand all) and any queued input, as a step of its own.
+    /// </summary>
     public void RowsChanged()
     {
         if (_applying || _rowsPending) return;
@@ -214,12 +217,13 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         {
             _rowsPending = false;
             _ = RebuildAsync(debounce: false);
-        });
+        }, UiPriority.Background);
     }
 
     /// <summary>
     /// Lays out the rows: snapshot the tree in display order (UI thread, no allocation per node beyond one entry), match the search
     /// and filters on the pool, then one pass that sets depth/counts and hands the row list to <see cref="SidebarRows.Apply"/>.
+    /// A list that grows adds its new slots in slices, one dispatcher job each (see <see cref="GrowSlice"/>).
     /// </summary>
     public async Task RebuildAsync(bool debounce)
     {
@@ -244,9 +248,15 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
                 match = await Task.Run(() => TreeFilter.Compute(nodes, query, keep), cts.Token);
             }
             var applyStart = Perf.Now;
-            Apply(entries, match);
+            var rows = Apply(entries, match);
             ui += Stopwatch.GetElapsedTime(applyStart).TotalMilliseconds;
             Perf.Log("sidebar rows (UI thread)", ui);
+            for (var added = GrowSlice; Rows.Count < rows.Count; added += GrowSlice)
+            {
+                await Ui.YieldAsync(); // the last slice's layout (and queued input) runs first
+                cts.Token.ThrowIfCancellationRequested();
+                Rows.Apply(rows, added < SlicedGrowth ? GrowSlice : int.MaxValue);
+            }
             if (debounce || query.Length > 0) _ = Perf.Rendered("search filter → rendered", t);
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(IsCollectionEmpty));
@@ -263,6 +273,16 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     public bool IsCollectionEmpty => Rows.Count == 0 && _ws.Roots.Count > 0 && !Filtering;
 
     readonly record struct Entry(TreeNodeViewModel Node, int Parent, int Depth);
+
+    /// <summary>
+    /// Each slot the list grows by inside the viewport needs a row container, which the list panel attaches and styles (a few ms
+    /// each, a new one or one from its recycle pool alike): a collapsed tree expanding, or a short collection switching to a long
+    /// one, would do a whole viewport of them in one layout. So the first <see cref="SlicedGrowth"/> new slots are added
+    /// <see cref="GrowSlice"/> per dispatcher job, each laid out before the next; the rest at once, since slots beyond the
+    /// viewport get no container.
+    /// </summary>
+    // NOTE: assumes at most SlicedGrowth rows fit the viewport; a taller list builds the rest of its first screen in one layout.
+    const int GrowSlice = 4, SlicedGrowth = 120;
 
     /// <summary>
     /// <paramref name="all"/>: every collection with its root row; else the active collection's contents with its top level at
@@ -293,7 +313,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     static int MethodOrder(string badge) => Array.IndexOf(BadgeOrder, badge) is var i and >= 0 ? i : BadgeOrder.Length;
     static readonly string[] BadgeOrder = ["GET", "POST", "PUT", "PATCH", "DEL", "HEAD", "OPTIONS", "GQL", "WS", "gRPC"];
 
-    void Apply(List<Entry> entries, (bool[] Visible, bool[] Expand)? match)
+    /// <summary>Sets depths, counts and search expansion and re-points the slots, growing by one slice; returns every row.</summary>
+    List<TreeNodeViewModel> Apply(List<Entry> entries, (bool[] Visible, bool[] Expand)? match)
     {
         _applying = true;
         try
@@ -321,7 +342,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
                 }
                 rows.Add(node);
             }
-            Rows.Apply(rows);
+            Rows.Apply(rows, GrowSlice);
+            return rows;
         }
         finally { _applying = false; }
     }
@@ -606,7 +628,8 @@ public sealed partial class SidebarEnvironment(EnvironmentModel model, Workspace
 /// </summary>
 public sealed class SidebarRows : ObservableCollection<SidebarRow>
 {
-    public void Apply(List<TreeNodeViewModel> target)
+    /// <summary>Shows <paramref name="target"/>, adding at most <paramref name="maxAdd"/> slots (apply again to add more).</summary>
+    public void Apply(List<TreeNodeViewModel> target, int maxAdd = int.MaxValue)
     {
         var shared = Math.Min(Count, target.Count);
         // Point every slot at its node before any slot notifies: a selection change raised for one row writes back through the
@@ -626,8 +649,9 @@ public sealed class SidebarRows : ObservableCollection<SidebarRow>
         if (target.Count > Count)
         {
             var start = Count;
-            var added = new List<SidebarRow>(target.Count - start);
-            for (var i = start; i < target.Count; i++) added.Add(new SidebarRow(target[i]));
+            var end = start + Math.Min(target.Count - start, maxAdd);
+            var added = new List<SidebarRow>(end - start);
+            for (var i = start; i < end; i++) added.Add(new SidebarRow(target[i]));
             ((List<SidebarRow>)Items).AddRange(added);
             Notify(new(NotifyCollectionChangedAction.Add, added, start));
         }
