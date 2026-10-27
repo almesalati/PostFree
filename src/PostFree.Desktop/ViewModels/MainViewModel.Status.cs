@@ -60,7 +60,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    static string Ago(DateTime t) => (DateTime.Now - t) switch
+    internal static string Ago(DateTime t) => (DateTime.Now - t) switch
     {
         { TotalMinutes: < 1 } => "just now",
         { TotalMinutes: < 60 } d => $"{(int)d.TotalMinutes}m ago",

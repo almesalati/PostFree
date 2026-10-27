@@ -31,7 +31,8 @@ public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shor
 }
 
 /// <summary>Things only the view can do (dock panels, focus, layout), requested by the shell commands.</summary>
-public enum ShellViewAction { TogglePanel, ShowSidebar, FocusSidebarSearch, ResetLayout, Pinned, ShowCheatSheet }
+/// <summary><see cref="BranchPicker"/>: the status bar's branch picker; its argument is true to start on New branch.</summary>
+public enum ShellViewAction { TogglePanel, ShowSidebar, FocusSidebarSearch, ResetLayout, Pinned, ShowCheatSheet, BranchPicker }
 
 /// <summary>Shell commands: the registry, tabs (new/close/reopen/cycle/pin), palette, theme, density and zoom.</summary>
 public sealed partial class MainViewModel
@@ -156,6 +157,10 @@ public sealed partial class MainViewModel
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
+            new("Workspace/Branches/Switch branch…", SwitchBranchCommand, AppShortcuts.SwitchBranch, null, "BranchFork24"),
+            new("Workspace/Branches/New branch…", NewBranchCommand, AppShortcuts.NewBranch, null, "Add24"),
+            new("Workspace/Pull requests…", OpenPullRequestsCommand, AppShortcuts.PullRequests, null, "BranchCompare24"),
+            new("Workspace/New pull request…", NewPullRequestCommand, null, null, "BranchCompare24"),
             new("Workspace/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
             new("Workspace/Server administration…", OpenServerAdminCommand, null, null, "ShieldPerson24") { IsVisible = IsServerAdmin },
             Sep("Workspace"),

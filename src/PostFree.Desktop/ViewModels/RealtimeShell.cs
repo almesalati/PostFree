@@ -23,7 +23,12 @@ public sealed partial class MainViewModel
             // The process exit closes the socket anyway; leaving first just tells teammates sooner.
             Ui.OnExit(() => _ = Realtime?.DisposeAsync());
         }
-        if (oldValue is not null) oldValue.PropertyChanged -= OnRealtimeWorkspaceChanged;
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnRealtimeWorkspaceChanged;
+            (oldValue.PullRequests as IDisposable)?.Dispose();
+            ClosePullRequests();
+        }
         if (newValue is not null) newValue.PropertyChanged += OnRealtimeWorkspaceChanged;
         UpdateRealtime();
     }
@@ -35,6 +40,12 @@ public sealed partial class MainViewModel
     }
 
     void UpdateRealtime()
+    {
+        UpdateRealtimeSession();
+        UpdatePullRequestSource();
+    }
+
+    void UpdateRealtimeSession()
     {
         var ws = Workspace;
         Guid? id = ws is not null && session.IsSignedIn

@@ -108,7 +108,7 @@
                 </Button>
                 <Border Classes="toolbarSeparator" />
 
-                <!-- Run, monitors, mocks -->
+                <!-- Run, monitors, mocks, pull requests -->
                 <StackPanel Orientation="Horizontal" Classes="lowPriority">
                     <Button Classes="subtleButton tool" ToolTip.Tip="Run collection…" Command="{Binding RunCollectionCommand}">
                         <StackPanel Orientation="Horizontal">
@@ -137,6 +137,13 @@
                             <TextBlock Classes="captionText secondaryText" Text="{Binding MocksPort}" />
                         </StackPanel>
                     </Button>
+                    <Button Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PullRequests}, Label='Pull requests'}"
+                            Command="{Binding OpenPullRequestsCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <ic:SymbolIcon Symbol="BranchCompare" Classes="inlineIcon" />
+                            <TextBlock Classes="toolLabel" Text="Pull requests" />
+                        </StackPanel>
+                    </Button>
                     <Border Classes="toolbarSeparator" />
                 </StackPanel>
 
@@ -161,7 +168,7 @@
                     </StackPanel>
                 </Button>
 
-                <!-- Narrow window: run / monitors / mocks / cookies live here. -->
+                <!-- Narrow window: run / monitors / mocks / pull requests / cookies live here. -->
                 <Button x:Name="OverflowButton" Classes="subtleButton tool overflow" ToolTip.Tip="More" Click="Overflow_Click">
                     <ic:SymbolIcon Symbol="MoreHorizontal" Classes="inlineIcon" />
                 </Button>
