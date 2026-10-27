@@ -47,6 +47,28 @@ public sealed partial class MainViewModel
         await Ui.ShowDialogAsync(vm);
     }
 
+    ServerAdminViewModel? _admin;
+
+    bool IsServerAdmin() => session.Me?.IsAdmin == true;
+
+    /// <summary>One modeless administration window; it closes when the account signs out or loses the admin role.</summary>
+    [RelayCommand(CanExecute = nameof(IsServerAdmin))]
+    void OpenServerAdmin()
+    {
+        if (_admin is null)
+        {
+            _admin = new ServerAdminViewModel(session);
+            _ = _admin.RefreshCommand.ExecuteAsync(null);
+        }
+        Ui.Show(_admin, () => _admin = null);
+    }
+
+    void OnServerRoleChanged()
+    {
+        OpenServerAdminCommand.NotifyCanExecuteChanged();
+        if (!IsServerAdmin() && _admin is { } admin) Ui.Close(admin);
+    }
+
     [RelayCommand]
     Task ShowWorkspaceHistory() => Workspace?.ShowHistoryAsync(null) ?? Task.CompletedTask;
 }
