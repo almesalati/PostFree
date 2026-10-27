@@ -21,23 +21,10 @@
             <TextBlock DockPanel.Dock="Bottom" Classes="hintText" Text="{Binding Status}" Margin="0,6,0,0" />
             <Border Classes="pane">
                 <ListBox x:Name="FileList" Classes="flat compact" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
-                    <ListBox.Styles>
-                        <Style Selector="Run.location">
-                            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
-                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                        </Style>
-                    </ListBox.Styles>
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChangedFile">
-                            <!-- Two elements per row (a list of hundreds of files realizes fast). -->
-                            <DockPanel ToolTip.Tip="{Binding Tip}">
-                                <ic:SymbolIcon DockPanel.Dock="Left" Classes="inlineIcon" Margin="{StaticResource Gap8R}" VerticalAlignment="Top"
-                                               Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}"
-                                               conv:ThemeBrush.Foreground="{Binding Brush}" />
-                                <TextBlock TextTrimming="CharacterEllipsis">
-                                    <Run Text="{Binding Name}" /><LineBreak /><Run Classes="location" Text="{Binding Location}" />
-                                </TextBlock>
-                            </DockPanel>
+                            <!-- One drawn element per row (a list of hundreds of files realizes fast). -->
+                            <views:ChangedFileRow File="{Binding}" ToolTip.Tip="{Binding Tip}" />
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
