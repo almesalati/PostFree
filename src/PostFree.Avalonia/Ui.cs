@@ -167,6 +167,8 @@ internal static class Ui
         [typeof(SyncConflictViewModel)] = _ => new SyncConflictWindow(),
         [typeof(HistoryViewModel)] = _ => new HistoryWindow(),
         [typeof(MockServerViewModel)] = _ => new MockServerWindow(),
+        // Closes itself after Save (MergeViewModel.Saved); Cancel / the close button leave the file in conflict.
+        [typeof(MergeViewModel)] = _ => new MergeWindow(),
         // Closes with true = Save, false = Don't save; Esc / Cancel / the close button give null = Cancel.
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesDialog(),
         // {{$prompt}} values: true = Send; Esc / Cancel give null = the send is aborted.
@@ -196,6 +198,8 @@ internal static class Ui
         [typeof(CollectionRunnerViewModel)] = _ => new CollectionRunnerWindow(),
         [typeof(MonitorsViewModel)] = _ => new MonitorsWindow(),
         [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
+        [typeof(ChangesViewModel)] = _ => new ChangesWindow(),
+        [typeof(BlameViewModel)] = _ => new BlameWindow(),
         [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
         [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
         [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),

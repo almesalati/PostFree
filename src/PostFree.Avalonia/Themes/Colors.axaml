@@ -53,6 +53,14 @@
             <SolidColorBrush x:Key="JsonKeywordBrush" Color="{StaticResource SyntaxKeyword}" />
             <SolidColorBrush x:Key="JsonKeyBrush" Color="{StaticResource SyntaxProperty}" />
 
+            <!-- Diffs: the changed words inside a removed / added line (over the line's diffRemoved / diffAdded tint), and the
+                 blame gutter tints (one per commit, cycling). -->
+            <SolidColorBrush x:Key="DiffRemovedWordBrush" Color="#4DD13438" />
+            <SolidColorBrush x:Key="DiffAddedWordBrush" Color="#4D107C10" />
+            <SolidColorBrush x:Key="BlameTint1Brush" Color="#0F0063B1" />
+            <SolidColorBrush x:Key="BlameTint2Brush" Color="#148764B8" />
+            <SolidColorBrush x:Key="BlameTint3Brush" Color="#14C19C00" />
+
             <!-- Elevation (BoxShadow): cards and raised rows; flyouts, overlays and the command palette. Darker in dark, where
                  a light shadow would not read. -->
             <BoxShadows x:Key="ShadowCard">0 2 4 0 #14000000</BoxShadows>
@@ -101,6 +109,12 @@
             <SolidColorBrush x:Key="JsonNumberBrush" Color="{StaticResource SyntaxNumber}" />
             <SolidColorBrush x:Key="JsonKeywordBrush" Color="{StaticResource SyntaxKeyword}" />
             <SolidColorBrush x:Key="JsonKeyBrush" Color="{StaticResource SyntaxProperty}" />
+
+            <SolidColorBrush x:Key="DiffRemovedWordBrush" Color="#66FF99A4" />
+            <SolidColorBrush x:Key="DiffAddedWordBrush" Color="#556CCB5F" />
+            <SolidColorBrush x:Key="BlameTint1Brush" Color="#1A60CDFF" />
+            <SolidColorBrush x:Key="BlameTint2Brush" Color="#1AC9A4F1" />
+            <SolidColorBrush x:Key="BlameTint3Brush" Color="#1AFCE100" />
 
             <!-- Elevation (BoxShadow): cards and raised rows; flyouts, overlays and the command palette. Darker in dark, where
                  a light shadow would not read. -->

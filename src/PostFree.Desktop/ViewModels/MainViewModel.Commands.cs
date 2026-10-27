@@ -143,6 +143,8 @@ public sealed partial class MainViewModel
             Sep("Request"),
             new("Request/Run collection…", RunCollectionCommand, null, null, "Play24"),
             new("Request/Request history…", ItemHistoryCommand, null, null, "History24"),
+            new("Request/Compare with…", CompareWithCommand, null, null, "BranchCompare24"),
+            new("Request/Blame", BlameCommand, null, null, "PersonClock24"),
 
             new("Workspace/Switch environment…", OpenPaletteCommand, AppShortcuts.SwitchEnvironment, PaletteMode.Environments, "Globe24"),
             new("Workspace/Switch collection…", OpenPaletteCommand, null, PaletteMode.Collections, "Album24"),
@@ -156,6 +158,8 @@ public sealed partial class MainViewModel
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
+            new("Workspace/Uncommitted changes…", ShowUncommittedChangesCommand, null, null, "DocumentEdit24"),
+            new("Workspace/Compare branches…", CompareBranchesCommand, null, null, "BranchCompare24"),
             new("Workspace/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
             new("Workspace/Server administration…", OpenServerAdminCommand, null, null, "ShieldPerson24") { IsVisible = IsServerAdmin },
             Sep("Workspace"),
@@ -335,8 +339,19 @@ public sealed partial class MainViewModel
     [RelayCommand]
     async Task ItemHistory()
     {
-        if (Workspace?.SelectedTab?.Item is TreeItem item) await Workspace.ShowHistoryAsync(item);
+        if (WorkspaceViewModel.ItemOf(Workspace?.SelectedTab) is { } item) await Workspace!.ShowHistoryAsync(item);
     }
+
+    /// <summary>The open request / folder / environment against another version of its file.</summary>
+    [RelayCommand]
+    Task CompareWith(TabViewModel? tab = null) => Workspace?.CompareWithAsync(WorkspaceViewModel.ItemOf(tab ?? Workspace.SelectedTab)) ?? Task.CompletedTask;
+
+    [RelayCommand]
+    void Blame(TabViewModel? tab = null) => Workspace?.ShowBlame(WorkspaceViewModel.ItemOf(tab ?? Workspace.SelectedTab));
+
+    [RelayCommand] void ShowUncommittedChanges() => Workspace?.ShowUncommittedChanges();
+
+    [RelayCommand] Task CompareBranches() => Workspace?.CompareBranchesAsync() ?? Task.CompletedTask;
 
     [RelayCommand]
     void SyncNow()

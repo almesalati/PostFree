@@ -49,6 +49,8 @@
                      ToggleButton.secretToggle / bulkToggle   editable grid rows (hover and focus reveal grip and delete)
                      ListBox.compact, ListBox.treeRows, ToggleButton.treeChevron(.leaf)   dense log rows, tree rows
                      TextBlock.historyCell / lineNo, Border.diffRemoved / diffAdded   response history and diffs
+                     Button.diffFold, Border.diffHunk, Border.blameTint1…3      diff view folds (DiffView; its
+                                                           lines are drawn by DiffLineView with the same tokens), merge hunk bars, blame
                      Button.sidebarButton(.filtered), ToggleButton.sectionToggle, Thumb.sectionGrip, Border.sectionDivider,
                      ListBox.sidebarList (rows; items .dropBefore / .dropInto), TextBox.renameBox, TextBlock.countText   sidebar
                      Button.actionCard / recentCard        start page cards
@@ -719,6 +721,37 @@
     </Style>
     <Style Selector="Border.diffAdded">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+    </Style>
+    <!-- A collapsed run of unchanged lines: a full-width row, click to expand. -->
+    <Style Selector="Button.diffFold">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="52,1,8,1" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Merge editor: the action bar above each differing block. -->
+    <Style Selector="Border.diffHunk">
+        <Setter Property="Padding" Value="8,4" />
+        <!-- The UI font, not the line list's mono caption text. -->
+        <Setter Property="TextElement.FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+        <Setter Property="TextElement.FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="0,1" />
+    </Style>
+    <!-- Blame: one tint per commit (cycling), so neighbouring commits read apart. -->
+    <Style Selector="Border.blameTint1">
+        <Setter Property="Background" Value="{DynamicResource BlameTint1Brush}" />
+    </Style>
+    <Style Selector="Border.blameTint2">
+        <Setter Property="Background" Value="{DynamicResource BlameTint2Brush}" />
+    </Style>
+    <Style Selector="Border.blameTint3">
+        <Setter Property="Background" Value="{DynamicResource BlameTint3Brush}" />
     </Style>
     <!-- Line number gutter of a diff. -->
     <Style Selector="TextBlock.lineNo">

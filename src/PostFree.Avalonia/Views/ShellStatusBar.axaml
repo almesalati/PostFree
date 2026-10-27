@@ -48,6 +48,11 @@
                         <TextBlock Text="main" />
                     </StackPanel>
                 </Button>
+                <!-- Working tree vs the last commit. -->
+                <Button Classes="statusItem" ToolTip.Tip="Uncommitted changes" Command="{Binding ShowUncommittedChangesCommand}" IsVisible="{Binding HasWorkspace}"
+                        AutomationProperties.Name="Uncommitted changes">
+                    <ic:SymbolIcon Symbol="DocumentEdit" Classes="statusIcon" />
+                </Button>
                 <!-- Account: sign in, or the server's workspaces. -->
                 <Button Classes="statusItem" ToolTip.Tip="{Binding AccountTip}" Click="Account_Click">
                     <StackPanel Orientation="Horizontal">

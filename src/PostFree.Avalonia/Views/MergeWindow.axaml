@@ -1,0 +1,56 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.MergeWindow"
+                  x:DataType="vm:MergeViewModel"
+                  Title="{Binding Title}" Width="1280" Height="820" MinWidth="800" MinHeight="480" CanMinimize="False">
+    <!-- Mine | theirs with a bar per differing block (accept mine / both / theirs), and the editable result below. -->
+    <Grid RowDefinitions="*,8,*,Auto">
+        <Grid RowDefinitions="Auto,*" Margin="16,0,16,0">
+            <Grid ColumnDefinitions="*,*">
+                <TextBlock Classes="fieldLabel bodyStrongText" Text="Mine (local)" />
+                <TextBlock Grid.Column="1" Classes="fieldLabel bodyStrongText" Text="Theirs" />
+            </Grid>
+            <Border Grid.Row="1" Classes="pane">
+                <views:DiffView DataContext="{Binding Diff}" />
+            </Border>
+        </Grid>
+        <GridSplitter Grid.Row="1" Background="Transparent" ResizeDirection="Rows" />
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="16,0,16,16">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="subtleButton" Command="{Binding ResetCommand}" ToolTip.Tip="Rebuild the result from the hunk choices">
+                    <StackPanel Classes="iconLabel">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowReset" />
+                        <TextBlock Text="Reset result" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Classes="fieldLabel bodyStrongText" Text="Result" />
+            </DockPanel>
+            <Border Grid.Row="1" Classes="pane">
+                <views:CodeEditor Code="{Binding Result}" Syntax="Json" />
+            </Border>
+        </Grid>
+        <Border Grid.Row="3" Classes="dialogFooter">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
+                    <Button Classes="accent primaryButton" Command="{Binding SaveCommand}" ToolTip.Tip="Check the result and mark the file resolved">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Checkmark" />
+                            <TextBlock Text="Save result" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+                </StackPanel>
+                <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
+                                   Margin="{DynamicResource Gap8R}" IsVisible="{Binding IsBusy}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="errorText" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Classes="hintText" Text="{Binding Hint}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>
