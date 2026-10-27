@@ -191,7 +191,7 @@ public static class VariableMenu
         {
             var q = search.Text?.Trim() ?? "";
             var items = new List<ListBoxItem>();
-            foreach (var group in FakeData.All.Where(g => q.Length == 0 || g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+            foreach (var group in FakeData.All.Where(g => g.Name != Prompts.Name).Where(g => q.Length == 0 || g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
                          || g.Description.Contains(q, StringComparison.OrdinalIgnoreCase) || g.Category.Contains(q, StringComparison.OrdinalIgnoreCase))
                          .GroupBy(g => g.Category))
             {
