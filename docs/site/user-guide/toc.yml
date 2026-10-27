@@ -1,0 +1,66 @@
+- name: Overview
+  href: index.md
+- name: Install
+  href: install.md
+- name: Workspaces
+  href: workspaces.md
+- name: Requests
+  items:
+  - name: HTTP requests
+    href: http-requests.md
+  - name: GraphQL
+    href: graphql.md
+  - name: WebSocket
+    href: websocket.md
+  - name: gRPC
+    href: grpc.md
+  - name: Authentication
+    href: authentication.md
+  - name: Code snippets
+    href: code-snippets.md
+- name: Variables
+  items:
+  - name: Variables and environments
+    href: variables.md
+  - name: Dynamic variables
+    href: dynamic-variables.md
+  - name: Cookies
+    href: cookies.md
+- name: Responses
+  items:
+  - name: Response viewer
+    href: responses.md
+  - name: History and compare
+    href: response-history.md
+- name: Scripts and automation
+  items:
+  - name: Scripts
+    href: scripts.md
+  - name: pm API reference
+    href: pm-api.md
+  - name: Collection runner
+    href: collection-runner.md
+  - name: Mock servers
+    href: mocks.md
+  - name: Monitors
+    href: monitors.md
+  - name: Import and export
+    href: import-export.md
+- name: Git and collaboration
+  items:
+  - name: Git
+    href: git.md
+  - name: Pull requests
+    href: pull-requests.md
+  - name: Collaboration server
+    href: collaboration.md
+- name: The app
+  items:
+  - name: Command palette and quick open
+    href: command-palette.md
+  - name: Preferences
+    href: preferences.md
+  - name: Keyboard shortcuts
+    href: keyboard-shortcuts.md
+  - name: Themes and density
+    href: themes.md

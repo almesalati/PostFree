@@ -1,0 +1,10 @@
+- name: User guide
+  href: user-guide/
+- name: Workspace format
+  href: workspace-format/
+- name: Server
+  href: server/
+- name: Developer guide
+  href: developer/
+- name: API reference
+  href: api/

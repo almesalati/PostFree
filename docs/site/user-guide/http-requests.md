@@ -1,0 +1,148 @@
+# HTTP requests
+
+An HTTP request tab has a breadcrumb, the request line (method, URL, **Send**, **Save**), the editor sub-tabs and the response. The response appears below the editor, or beside it with **View > Request beside response** (Ctrl+Alt+L). The response pane is described in [Response viewer](responses.md).
+
+Create a request with Ctrl+N or any of the **New** commands (see [Workspaces](workspaces.md#creating-items)).
+
+## Breadcrumb
+
+The top line shows the request's collection and folders, then its name and description. Click a collection or folder to reveal it in the sidebar. Click the name to rename the request (Enter applies, Esc cancels) and the description box to edit a one-line description; the full description editor is under **Settings**.
+
+## Method
+
+The method box lists GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS and TRACE, and accepts any custom method you type. Methods are saved in upper case.
+
+## URL
+
+Type the URL, using `{{variables}}` anywhere (for example `{{baseUrl}}/users`). Ctrl+L focuses the URL box. Variables are highlighted as you type; see [Variables and environments](variables.md#variables-in-editors).
+
+**Pasting a cURL command** into the URL box doesn't insert the text: PostFree asks "Import cURL?" and, if you confirm with **Import**, replaces the request's method, URL, headers, body and auth with the command's.
+
+## Params
+
+**Params** (Ctrl+Alt+1) edits the URL's query string as rows. The URL and the rows stay in sync both ways: typing in the URL updates the rows, editing a row rewrites the URL. The tab header shows the number of enabled params.
+
+Unchecking a row removes it from the URL but keeps it in the request (saved with its position), so checking it again puts it back where it was. Keys and values are not URL-encoded by the grid, so `{{variables}}` stay exactly as typed.
+
+## Headers
+
+**Headers** (Ctrl+Alt+2) is a key-value grid. Ctrl+Space in a key suggests common header names, and in a value suggests values for that header. The tab header shows the number of enabled headers.
+
+Some headers are added by PostFree when you don't set them:
+
+| Header | Added when |
+|---|---|
+| `Content-Type` | The body has one (see [Body](#body)). A `Content-Type` header you set wins over the body's. |
+| `Authorization` (or the API key header) | The request's auth produces one, and you haven't set that header yourself. See [Authentication](authentication.md). |
+| `User-Agent: PostFree/1.0` | You haven't set a `User-Agent`. |
+| `Cookie` | The workspace's cookie jar has cookies for the URL. See [Cookies](cookies.md). |
+
+### Working with key-value grids
+
+Params, headers, form fields, collection variables, globals and environment variables all use the same grid:
+
+- The checkbox on each row enables or disables it; the checkbox in the header row enables or disables all. Space toggles the row's checkbox when it has focus.
+- Drag a row by its grip to reorder.
+- Params, headers and form rows have a **Description** column.
+- **Bulk edit** switches the grid to text: one `key: value` per line, and a line starting with `//` is disabled. **Preferences > General > Bulk editor for headers** opens header tables as text by default.
+- The right-click menu has **Cut**, **Copy**, **Paste**, **Copy rows** (**Row**, **All as JSON**, **All as key: value**), **Paste rows** (a JSON object, a JSON array of `{key, value}` objects, or `key: value` lines), **Duplicate row**, **Enable row** / **Disable row**, **Delete row**, and **Insert variable**.
+
+## Body
+
+**Body** (Ctrl+Alt+3) has a body type selector. A dot on the tab header shows that the request has a body.
+
+| Body type | What is sent | Default `Content-Type` |
+|---|---|---|
+| `None` | No body. | none |
+| `Raw` | The text as typed, UTF-8. | `text/plain` |
+| `Json` | The text as typed, UTF-8, edited in a JSON editor. | `application/json` |
+| `FormUrlEncoded` | The enabled rows as `key=value&…`. | `application/x-www-form-urlencoded` |
+| `FormData` | A multipart body with one part per enabled row, in row order. | `multipart/form-data` with a generated boundary |
+| `Binary` | The contents of a file, streamed from disk. | `application/octet-stream` |
+| `GraphQL` | `{"query": …, "variables": …}` as JSON, sent as POST. See [GraphQL](graphql.md). | `application/json` |
+
+`{{variables}}` are resolved in every body type: in the text, in form keys and values, in file paths and in the content type.
+
+**Content-Type override**: for `Raw`, `Json` and `Binary`, a box next to the type selector sets the body's content type (for example `application/xml` for a raw XML body).
+
+**Json**: **Beautify** (Ctrl+Alt+F) indents the body and **Minify** removes whitespace. While you type, the body is checked for JSON errors and an error bar shows the first problem; click it to jump to the position. `{{variables}}` used as values (unquoted) don't count as errors.
+
+**FormData** rows have extra controls:
+
+- **File**: the value is a file path, sent as a file part with the file's name.
+- The browse button picks files; picking several adds one row per file under the same key.
+- **Content-Type**: this part's content type. Empty means `text/plain` for text parts, and for file parts a type guessed from the file extension (`application/octet-stream` for unknown extensions).
+- A warning marks a file that doesn't exist. A path that still contains unresolved `{{variables}}` is checked when the request is sent instead.
+
+**Binary**: type a file path or use **Browse**. The file is streamed while sending, never read into memory first.
+
+## Auth, Scripts, Settings and Examples
+
+| Tab | Shortcut | Contents |
+|---|---|---|
+| **Auth** | Ctrl+Alt+4 | The request's authentication. A dot shows that the request sets its own. See [Authentication](authentication.md). |
+| **Scripts** | Ctrl+Alt+5 | Pre-request and post-response scripts. See [Scripts](scripts.md). |
+| **Settings** | Ctrl+Alt+6 | The request's description. |
+| **Examples** | Ctrl+Alt+7 | Saved example responses. See [Examples](#examples). |
+
+Request behaviour such as timeouts, redirects, certificate validation, HTTP version and proxy is set for the whole app, not per request. See [Request options](#request-options).
+
+## Sending
+
+Click **Send** or press Ctrl+Enter. While the request runs, **Send** becomes **Cancel** (Esc). A cancelled request shows "Request cancelled."
+
+When you send, PostFree:
+
+1. builds the request from the tab as it is now, including unsaved edits;
+2. asks for any `{{$prompt}}` values (see [Dynamic variables](dynamic-variables.md#prompt));
+3. runs the pre-request scripts of the collection, each folder and the request, in that order;
+4. resolves variables and sends the request;
+5. runs the post-response scripts in the same order;
+6. shows the response, test results and console output.
+
+Environment variables that scripts set during the send become current values of the active environment. The cookie jar is saved after every send.
+
+The arrow next to **Send** has more options:
+
+| Entry | Action |
+|---|---|
+| **Send** | Same as the button. |
+| **Send and download** | Sends, then asks where to save the response body. The file name comes from the URL, or `response` with an extension that matches the content type. |
+| **Send with environment** | Sends once with the environment you pick instead of the active one. Script changes to that environment are not kept. |
+| **Copy as cURL** | Copies the request as a curl command, variables resolved (Ctrl+Shift+C). |
+| **Generate code** | Opens the code snippet panel (Ctrl+Alt+C). See [Code snippets](code-snippets.md). |
+
+## Saving
+
+Ctrl+S or **Save** writes the request to its file. The arrow next to **Save** has **Save as**, which lists every collection and folder: the edited request is saved as a new request there and opened in its own tab, while the current tab keeps its edits. Saving as into the same folder names the copy "<name> Copy".
+
+Unsaved edits survive restarts as drafts. See [Workspaces](workspaces.md#drafts-and-unsaved-changes).
+
+## Examples
+
+**Examples** holds saved responses for the request. Mock servers return them. See [Mock servers](mocks.md).
+
+- **New example** adds an empty one ("New Example", status 200).
+- **Save current response as example** copies the last response's status, headers and body, named after the status line.
+- **Delete example** removes the selected one.
+
+Each example has a name, a status code, a **Body** and **Headers**. Examples are saved with the request.
+
+## Request options
+
+These settings apply to every request in the app and are set in **Preferences > General** (under **Request / Response**) and **Preferences > Proxy**. See [Preferences](preferences.md).
+
+| Setting | Default | Effect |
+|---|---|---|
+| **Validate certificates** | On | Off: self-signed and expired TLS certificates are accepted. Applies to HTTP, WebSocket and gRPC. |
+| **Follow redirects** | On | Follow redirect responses automatically. |
+| **Maximum redirects** | 10 | How many redirects to follow (1 to 100). |
+| **Request timeout (ms)** | 0 | Covers the whole exchange including the body download. 0 means no timeout. A timed-out request shows "Request timed out after … s". |
+| **Preferred HTTP version** | Default | `1.1` is used exactly. `2` and `3` are preferred, and fall back to an older version when the server doesn't offer them. |
+| **Proxy > Mode** | System | `System` uses the operating system's proxy settings, `None` connects directly, `Manual` uses the addresses below. |
+| **HTTP proxy** / **HTTPS proxy** | empty | Manual mode: the proxy for `http://`/`ws://` and for `https://`/`wss://` URLs, as `host:port` or a URL. Empty connects directly. |
+| **No proxy for** | `localhost,127.0.0.1,::1` | Manual mode: comma-separated hosts that connect directly. `example.com` also matches its subdomains, `*.internal` matches a domain and its subdomains, `host:8080` matches that port only, and `*` matches everything. |
+
+Responses compressed with gzip, deflate or Brotli are decompressed automatically.
+
+Requests using Digest or NTLM auth use a fresh connection for every send.

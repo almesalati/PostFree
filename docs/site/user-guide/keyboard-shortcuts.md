@@ -1,0 +1,170 @@
+# Keyboard shortcuts
+
+Every shortcut in PostFree comes from one registry, so menus, tooltips, the command palette, the cheat sheet and Preferences always show the same keys.
+
+- **Cheat sheet**: press `F1` or `Ctrl+/` (Help > Keyboard shortcuts) for a window listing every shortcut by area, with a filter (`Filter by action, key or area`). `Esc` closes it. It shows your current keys, including any you have rebound.
+- **Rebinding**: Preferences > Keyboard. Shortcuts marked "fixed" below are handled by a control or a key pattern and can't be rebound. See [Preferences](preferences.md#keyboard).
+
+## macOS
+
+The registry writes `Ctrl`; on macOS every `Ctrl` shortcut uses `Cmd` instead and is displayed as `Cmd` (for example `Cmd+Shift+P`). The exception is `Ctrl+Space` (suggestions), which stays on the physical `Ctrl` key because `Cmd+Space` is Spotlight. `Alt` is the Option key.
+
+## Tabs
+
+Window-level: these work wherever focus is.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+N` | New HTTP request |
+| `Ctrl+Shift+N` | New collection |
+| `Ctrl+S` | Save |
+| `Ctrl+Enter` | Send request / connect / invoke |
+| `Ctrl+W` | Close tab |
+| `Ctrl+Shift+T` | Reopen closed tab |
+| `Ctrl+Tab` | Next tab (most recently used), fixed |
+| `Ctrl+Shift+Tab` | Previous tab (most recently used), fixed |
+| `Ctrl+1…9` | Go to tab 1…9 (`Ctrl+9` is the last tab), fixed |
+
+## Navigation
+
+Window-level.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+P` | Quick open request |
+| `Ctrl+Shift+P` | Command palette |
+| `Ctrl+E` | Switch environment |
+| `Ctrl+B` | Show / hide sidebar |
+| `Ctrl+Shift+F` | Search the sidebar |
+| `Ctrl+Alt+Down` | Sidebar: next collection |
+| `Ctrl+Alt+Up` | Sidebar: previous collection |
+
+## Workspace
+
+Window-level.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Shift+S` | Sync workspace |
+| `F1`, `Ctrl+/` | Keyboard shortcuts |
+| `Ctrl+,` | Preferences |
+| `Ctrl+Alt+B` | Switch branch |
+| `Ctrl+Shift+B` | New branch |
+| `Ctrl+Shift+R` | Pull requests |
+
+## View
+
+Window-level.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+=` | Zoom in |
+| `Ctrl+-` | Zoom out |
+| `Ctrl+0` | Reset zoom |
+
+## Sidebar
+
+With focus in the sidebar tree or the environment list.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Shift+F` | Search the sidebar (the same action as in Navigation; rebinding one rebinds both) |
+| `Enter` | Open |
+| `Ctrl+Enter` | Open and send |
+| `F2` | Rename |
+| `Del` | Delete |
+| `Ctrl+D` | Duplicate |
+| `Ctrl+C` | Copy request or folder |
+| `Ctrl+V` | Paste into the selected folder |
+| `Alt+Up` / `Alt+Down` | Move up / down, fixed |
+| `Right` / `Left` | Expand / collapse (or go to child / parent), fixed |
+| `*` | Expand everything under the item, fixed |
+| `A-Z` | Jump to the next item starting with the typed text, fixed |
+| `Esc` | Clear the search, fixed |
+
+## Request
+
+With focus in a request tab (HTTP, GraphQL, WebSocket, gRPC).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Enter` | Send request (WebSocket: connect / send message; gRPC: invoke / send) |
+| `Esc` | Cancel the running request |
+| `Ctrl+S` | Save request |
+| `Ctrl+L` | Focus the URL |
+| `Ctrl+Alt+1…7` | Params, Headers, Body, Auth, Scripts, Settings, Examples, fixed |
+| `Ctrl+Alt+F` | Beautify JSON body |
+| `Ctrl+Alt+C` | Show / hide the code snippet panel |
+| `Ctrl+Shift+C` | Copy request as cURL |
+| `Ctrl+Alt+L` | Response below / beside the request |
+| `Ctrl+F` / `Ctrl+H` | Find / replace in an editor, fixed |
+| `Ctrl+Space` | Suggestions: header names and values; in scripts pm.*, variables and response fields, fixed |
+| `Alt+Up` / `Alt+Down` | Move the selected script step up / down, fixed |
+| `Insert` | Add a script step after the selected one |
+| `Del` | Delete the selected script step |
+| `F2` | Rename the selected script step |
+| `Space` | Enable / disable the selected script step |
+| `Space` | Enable / disable a params, headers, form or variables row (on its check box; Shift+Tab from the key), fixed |
+
+## gRPC
+
+With focus in a gRPC request tab.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Enter` | Invoke the method; on an open client / bidi stream, send the composer's message |
+| `Ctrl+Shift+Enter` | End the request stream |
+| `Esc` | Cancel the call |
+| `Ctrl+Space` | Message fields and enum values at the caret, fixed |
+| `Ctrl+Shift+G` | Copy the call as grpcurl |
+
+## Response
+
+With focus inside the response pane.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+F` | Find in the response body |
+| `Ctrl+Shift+F` | JSONPath filter |
+| `Ctrl+Alt+1` | Body: Pretty |
+| `Ctrl+Alt+2` | Body: Raw |
+| `Ctrl+Alt+3` | Body: Tree |
+| `Ctrl+Alt+4` | Body: Preview |
+| `Ctrl+Shift+H` | Response history |
+| `Ctrl+Shift+Y` | Copy response body |
+
+## Drafts
+
+Window-level.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+S` | Save all unsaved tabs |
+| `Ctrl+Alt+U` | Show unsaved changes |
+
+## Diff
+
+In any diff view (changes browser, history, compare, merge). Click the diff first to give it focus.
+
+| Keys | Action |
+| --- | --- |
+| `F7` | Next change |
+| `Shift+F7` | Previous change |
+
+## Other keys
+
+These are not in the registry and can't be rebound:
+
+| Where | Keys | Action |
+| --- | --- | --- |
+| Command palette and quick open | `Up` / `Down`, `Page Up` / `Page Down` | Move the selection |
+| Command palette and quick open | `Enter`, `Ctrl+Enter` | Run or open; open and send a request |
+| Command palette and quick open | `Esc` | Close |
+| Diff view | `Up`, `Down`, `Home`, `End`, `Page Up`, `Page Down`, `Enter` | Move the current row; expand a folded run |
+| Branch picker | `Up` / `Down`, `Enter` | Move; switch to the branch (or start a new branch when nothing matches) |
+
+See [Command palette](command-palette.md) and [Git](git.md#diff-view).
+
+## Same keys in different areas
+
+Some default keys appear in several areas on purpose (for example `Ctrl+S`, `Ctrl+Shift+F`, `Ctrl+Alt+1…4`, `Ctrl+Enter`). The binding of the area that has focus takes the key: with focus in a request, `Ctrl+S` saves that request rather than running the window's Save. Preferences > Keyboard only warns about clashes that involve a shortcut you changed.

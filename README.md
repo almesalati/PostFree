@@ -262,6 +262,10 @@ dotnet test --project tests/PostFree.Core.Tests --filter-class "*StorageTests"
 # Benchmarks
 dotnet test --project tests/PostFree.Core.Tests -c Release -- --explicit only
 
+# Docs (docfx site in docs/site, output in artifacts/docs); --serve previews at http://localhost:8080
+dotnet tool restore
+dotnet docfx docs/site/docfx.json --serve
+
 # Desktop timing log and UI-stall watchdog → %AppData%/PostFree/perf.log
 PostFree.Desktop.exe --perf
 ```

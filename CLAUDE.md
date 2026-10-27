@@ -33,6 +33,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Benchmarks: `dotnet test --project tests/PostFree.Core.Tests -c Release -- --explicit only`
 - Server stack: `docker compose -f docker/compose.yaml up -d --build` (tear down with `down -v`).
 - Run the app: `dotnet run --project src/PostFree.Avalonia` (timing: add `--perf`).
+- Docs: `dotnet tool restore && dotnet docfx docs/site/docfx.json` (docfx site in `docs/site/`, output `artifacts/docs/`, must build with 0 warnings); preview with `dotnet docfx docs/site/docfx.json --serve`.
 
 ## Conventions
 - Central package versions in `Directory.Packages.props` (no `Version` in csproj).

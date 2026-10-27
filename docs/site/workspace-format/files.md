@@ -1,0 +1,425 @@
+# File reference
+
+This page lists every field of every workspace file. The classes live in `PostFree.Core.Model` (`Model.cs`) and are serialized by `WorkspaceStore` (see [Workspace layout](index.md) for where each file lives and how it is written).
+
+## Serialization rules
+
+These rules apply to every file on this page:
+
+- Property names are the C# property names in camelCase (`DisabledParams` → `disabledParams`, `GraphQLVariables` → `graphQLVariables`).
+- Enums are written as their member names, for example `"Http"`, `"FormUrlEncoded"`, `"OAuth2"`.
+- Properties whose value is `null` are omitted. Every other value is written, including `false`, `0`, `""` and empty lists. The one exception is `grpc.skipTlsVerify`, which is written only when `true`.
+- Ids are GUIDs in the standard `8-4-4-4-12` form.
+- On read, a missing property takes the default listed in the tables below, property names match case-insensitively, and unknown properties are ignored.
+
+In the tables, "Default" is the value a new item gets and the value used when the property is missing from the file.
+
+## workspace.json
+
+One per workspace, at the root. Model: `WorkspaceInfo`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Workspace id. The link between a local folder and a server workspace is not stored here but in the app settings (see [Local state](local-state.md#application-data)). | new GUID |
+| `name` | string | Display name. | `""` |
+| `globals` | [key-value](#key-value-rows) list | Global variables, the widest variable scope. | `[]` |
+
+```json
+{
+  "id": "d17200dd-b6f6-44ec-b0ba-16303211b836",
+  "name": "Acme API",
+  "globals": [
+    {
+      "key": "region",
+      "value": "eu",
+      "enabled": true,
+      "isFile": false
+    }
+  ]
+}
+```
+
+## Common tree item fields
+
+Collections, folders and requests share these fields (base class `TreeItem`). In the files they come after the fields specific to the item type.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Identity of the item. References and sync use it, not the file name. | new GUID |
+| `name` | string | Display name; the file or directory name is derived from it. | `""` |
+| `seq` | integer | Sort position among siblings (see [Ordering](index.md#ordering)). | `0` |
+| `description` | string | Free-text description. Omitted when not set. | `null` |
+| `auth` | [auth](#auth) object | Authentication for this item. | `{"type": "Inherit", "values": {}}` |
+| `scripts` | [scripts](#scripts) object | Pre-request and post-response scripts. | `{}` |
+
+## folder.json
+
+A collection is a folder with no parent: `collections/<name>/folder.json`. A folder is any `folder.json` in a subdirectory of a collection. Model: `Folder`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `variables` | [key-value](#key-value-rows) list | Collection variables. Only used on the collection (root folder); written as `[]` on folders. | `[]` |
+| *common fields* | | See [Common tree item fields](#common-tree-item-fields). | |
+
+The child folders and requests are not listed in the file; they are the subdirectories and `*.req.json` files next to it.
+
+```json
+{
+  "variables": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.example.com",
+      "enabled": true,
+      "isFile": false
+    }
+  ],
+  "id": "a6f3bb91-48dd-4d0a-8af5-c480650e2aaa",
+  "name": "Users API",
+  "seq": 0,
+  "description": "User endpoints",
+  "auth": {
+    "type": "Bearer",
+    "values": {
+      "token": "{{token}}"
+    }
+  },
+  "scripts": {
+    "preRequest": "pm.variables.set(\u0027ts\u0027, Date.now());"
+  }
+}
+```
+
+## Request files (*.req.json)
+
+One file per request, in its collection's or folder's directory. Model: `RequestItem`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `kind` | `Http`, `GraphQL`, `WebSocket`, `Grpc` | Request type. | `Http` |
+| `method` | string | HTTP method. A GraphQL request is always sent as POST. Written for every kind. | `GET` (`POST` for new GraphQL requests) |
+| `url` | string | HTTP and GraphQL: the URL, including the enabled query parameters. WebSocket: the `ws://` or `wss://` URL. gRPC: the host address, for example `https://localhost:5001`. | `""` |
+| `disabledParams` | [key-value](#key-value-rows) list | Disabled query parameters. The URL holds only the enabled ones, so disabled rows are kept here with their `index`. Omitted when there are none. | `null` |
+| `headers` | [key-value](#key-value-rows) list | HTTP headers, WebSocket handshake headers, or gRPC metadata. | `[]` |
+| `body` | [body](#body) object | Request body. | `{"mode": "None", "form": []}` |
+| `examples` | [example](#examples) list | Saved responses, also served by mock servers. | `[]` |
+| `webSocket` | [WebSocket](#websocket) object | WebSocket settings. Present on WebSocket requests. | `null` |
+| `grpc` | [gRPC](#grpc) object | gRPC settings. Present on gRPC requests. | `null` |
+| *common fields* | | See [Common tree item fields](#common-tree-item-fields). | |
+
+```json
+{
+  "kind": "Http",
+  "method": "GET",
+  "url": "{{baseUrl}}/users/42?expand=roles",
+  "disabledParams": [
+    {
+      "key": "debug",
+      "value": "1",
+      "enabled": false,
+      "isFile": false,
+      "index": 1
+    }
+  ],
+  "headers": [
+    {
+      "key": "Accept",
+      "value": "application/json",
+      "enabled": true,
+      "isFile": false
+    }
+  ],
+  "body": {
+    "mode": "None",
+    "form": []
+  },
+  "examples": [
+    {
+      "name": "OK",
+      "status": 200,
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true,
+          "isFile": false
+        }
+      ],
+      "body": "{\u0022id\u0022: 42}"
+    }
+  ],
+  "id": "ea25d5c8-bbc6-48aa-a858-5c8454cac8f7",
+  "name": "Get user",
+  "seq": 0,
+  "auth": {
+    "type": "Inherit",
+    "values": {}
+  },
+  "scripts": {
+    "postResponseSteps": [
+      {
+        "name": "status",
+        "code": "pm.test(\u0027ok\u0027, () =\u003E pm.response.to.have.status(200));",
+        "enabled": true
+      },
+      {
+        "name": "save id",
+        "code": "pm.environment.set(\u0027id\u0027, pm.response.json().id);",
+        "enabled": false
+      }
+    ]
+  }
+}
+```
+
+## Key-value rows
+
+Variables, headers, query parameters, form fields and example headers all use the same row type, `KeyValue`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `key` | string | Name. | `""` |
+| `value` | string | Value. For a form-data file row, the file path. | `""` |
+| `enabled` | boolean | Disabled rows are kept but not sent or resolved. | `true` |
+| `isFile` | boolean | Form-data only: `value` is a file path to upload. | `false` |
+| `description` | string | Free-text description. Omitted when not set. | `null` |
+| `contentType` | string | Form-data only: this part's Content-Type. When not set, text parts are `text/plain` and file parts are guessed from the file extension. | `null` |
+| `index` | integer | `disabledParams` only: the row's position among all query parameters, so it returns to its place when re-enabled. | `null` |
+
+## Auth
+
+The `auth` object on every collection, folder and request (`AuthConfig`).
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `type` | `Inherit`, `None`, `Basic`, `Bearer`, `ApiKey`, `Digest`, `Ntlm`, `OAuth2` | Auth scheme. `Inherit` walks up to the parent folder and collection; the first non-`Inherit` value wins, and if nothing is set the request uses `None`. | `Inherit` |
+| `values` | object of string to string | Scheme settings, keyed as below. Values may contain `{{variables}}`. | `{}` |
+
+Keys used in `values`, by type:
+
+| Type | Keys |
+| --- | --- |
+| `Basic` | `username`, `password` |
+| `Bearer` | `token` |
+| `ApiKey` | `key` (header or parameter name), `value`, `in` (`query` sends it as a query parameter; anything else sends it as a header) |
+| `Digest` | `username`, `password` |
+| `Ntlm` | `username`, `password`, `domain` |
+| `OAuth2` | `grantType` (`client_credentials`, `password` or `authorization_code`; default `client_credentials`), `authUrl`, `tokenUrl`, `clientId`, `clientSecret`, `scope`, `redirectUri`, `accessToken` (used as is when set; otherwise a token is fetched), and `username` / `password` for the password grant |
+
+```json
+"auth": {
+  "type": "ApiKey",
+  "values": {
+    "key": "X-Api-Key",
+    "value": "{{apiKey}}",
+    "in": "header"
+  }
+}
+```
+
+> [!WARNING]
+> Auth values are part of the shared file and are committed with the workspace. Put secrets in a secret environment variable and reference it, as in `{{apiKey}}` above. See [Variables](../user-guide/variables.md) and [Authentication](../user-guide/authentication.md).
+
+## Body
+
+The `body` object of a request (`RequestBody`).
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `mode` | `None`, `Raw`, `Json`, `FormUrlEncoded`, `FormData`, `Binary`, `GraphQL` | Body type. | `None` |
+| `raw` | string | `Raw` and `Json`: the body text. `GraphQL`: the query. Omitted when not set. | `null` |
+| `graphQLVariables` | string | `GraphQL`: the variables as JSON text. Omitted when not set. | `null` |
+| `contentType` | string | Overrides the Content-Type of a `Raw`, `Json` or `Binary` body (defaults: `text/plain`, `application/json`, `application/octet-stream`). Omitted when not set. | `null` |
+| `form` | [key-value](#key-value-rows) list | `FormUrlEncoded` and `FormData` fields. Always written, empty for other modes. | `[]` |
+| `filePath` | string | `Binary`: path of the file to send. Omitted when not set. | `null` |
+
+Multipart form data:
+
+```json
+"body": {
+  "mode": "FormData",
+  "form": [
+    {
+      "key": "name",
+      "value": "Ann",
+      "enabled": true,
+      "isFile": false
+    },
+    {
+      "key": "avatar",
+      "value": "C:/img/ann.png",
+      "enabled": true,
+      "isFile": true,
+      "contentType": "image/png"
+    }
+  ]
+}
+```
+
+GraphQL (a request with `"kind": "GraphQL"`; the query and variables are sent as a JSON POST body):
+
+```json
+"body": {
+  "mode": "GraphQL",
+  "raw": "query($q: String!) { users(q: $q) { id } }",
+  "graphQLVariables": "{ \u0022q\u0022: \u0022ann\u0022 }",
+  "form": []
+}
+```
+
+## Scripts
+
+The `scripts` object on every collection, folder and request (`ScriptSet`). Each of the two stages, pre-request and post-response, is stored in one of two forms:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `preRequest` | string | Pre-request stage as a single script. |
+| `test` | string | Post-response stage as a single script (named "test" as in Postman). |
+| `preRequestSteps` | step list | Pre-request stage as a list of steps. |
+| `postResponseSteps` | step list | Post-response stage as a list of steps. |
+
+A stage that is exactly one enabled, unnamed script is stored as the plain string (`preRequest` or `test`). Anything else (several steps, a named step, a disabled step) is stored as the step list. An empty stage is omitted, so a set with no scripts is `{}`. Each file is normalized this way on load and on save, so only one form per stage is ever written; if a hand-merged file has both, the plain script becomes the first step.
+
+Each step (`ScriptStep`):
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `name` | string | Step name; an unnamed step is shown as "Step n". | `""` |
+| `code` | string | JavaScript source. | `""` |
+| `enabled` | boolean | Disabled steps are skipped. Steps run in list order. | `true` |
+
+```json
+"scripts": {
+  "preRequest": "pm.variables.set(\u0027ts\u0027, Date.now());",
+  "postResponseSteps": [
+    { "name": "status", "code": "pm.test(\u0027ok\u0027, () =\u003E pm.response.to.have.status(200));", "enabled": true },
+    { "name": "save id", "code": "pm.environment.set(\u0027id\u0027, pm.response.json().id);", "enabled": false }
+  ]
+}
+```
+
+See [Scripts](../user-guide/scripts.md) and the [pm API](../user-guide/pm-api.md) for what scripts can do.
+
+## Examples
+
+Saved responses of a request (`ResponseExample`). Mock servers answer with them; see [Mocks](../user-guide/mocks.md).
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `name` | string | Example name. | `""` |
+| `status` | integer | HTTP status code. | `200` |
+| `headers` | [key-value](#key-value-rows) list | Response headers. | `[]` |
+| `body` | string | Response body text. Omitted when not set. | `null` |
+
+## WebSocket
+
+The `webSocket` object of a WebSocket request (`WebSocketSettings`). The URL is the request's `url` and the handshake headers are its `headers`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `messages` | string list | Saved messages that can be sent (or re-sent). | `[]` |
+| `subprotocols` | string list | Subprotocols requested in the handshake. | `[]` |
+
+```json
+"webSocket": {
+  "messages": [
+    "{\u0022subscribe\u0022: \u0022users\u0022}"
+  ],
+  "subprotocols": [
+    "json"
+  ]
+}
+```
+
+## gRPC
+
+The `grpc` object of a gRPC request (`GrpcSettings`). The host address is the request's `url` and the metadata is its `headers`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `service` | string | Fully qualified service name, for example `greet.Greeter`. | `""` |
+| `method` | string | Method name. | `""` |
+| `useReflection` | boolean | `true`: discover the schema through server reflection. `false`: use `protoFiles`. | `true` |
+| `protoFiles` | string list | `.proto` paths, relative to the workspace root or absolute. | `[]` |
+| `message` | string | Request message as JSON. For streaming calls, one JSON message per line. | `"{}"` |
+| `plaintext` | boolean | Connect without TLS. | `false` |
+| `importPaths` | string list | Extra directories that `.proto` imports resolve against, relative to the workspace root or absolute. Omitted when there are none. | `null` |
+| `timeoutSeconds` | integer | Deadline for unary and server-streaming calls. Omitted means 30 seconds; `0` means no deadline. | `null` |
+| `skipTlsVerify` | boolean | Accept any server certificate (local development). Written only when `true`. | `false` |
+
+```json
+"grpc": {
+  "service": "greet.Greeter",
+  "method": "SayHello",
+  "useReflection": true,
+  "protoFiles": [],
+  "message": "{ \u0022name\u0022: \u0022Ann\u0022 }",
+  "plaintext": false
+}
+```
+
+## Environment files (*.env.json)
+
+One file per environment in `environments/`. Model: `EnvironmentModel`.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Environment id; monitors and local state refer to it. | new GUID |
+| `name` | string | Display name. | `""` |
+| `variables` | variable list | The environment's variables. | `[]` |
+
+Each variable (`EnvVariable`):
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `key` | string | Variable name. | `""` |
+| `value` | string | The shared ("initial") value, committed with the workspace. Empty for secrets. | `""` |
+| `secret` | boolean | The real value is kept only on each machine, encrypted, in local state, and is never written to this file. | `false` |
+| `enabled` | boolean | Disabled variables are not resolved. | `true` |
+
+Per-machine "current values", which override `value`, are not in this file either; they live in `.postfree/state.json` (see [Local state](local-state.md)).
+
+```json
+{
+  "id": "e427ed4b-a24e-4d5a-913b-10d3dcadc456",
+  "name": "Staging",
+  "variables": [
+    {
+      "key": "baseUrl",
+      "value": "https://staging.example.com",
+      "secret": false,
+      "enabled": true
+    },
+    {
+      "key": "token",
+      "value": "",
+      "secret": true,
+      "enabled": true
+    }
+  ]
+}
+```
+
+## Monitor files (*.monitor.json)
+
+One file per monitor in `monitors/`. A monitor is a scheduled run of a collection, run by the server and by the desktop app while the workspace is open. Model: `MonitorModel`. See [Monitors](../user-guide/monitors.md).
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Monitor id. | new GUID |
+| `name` | string | Display name. | `""` |
+| `collectionId` | GUID | The collection to run. | all zeros (set on creation) |
+| `folderId` | GUID | Optional: run only this folder of the collection. Omitted when not set. | `null` |
+| `environmentId` | GUID | Optional: the environment to run with. Omitted when not set. | `null` |
+| `intervalMinutes` | integer | Minutes between runs. | `60` |
+| `enabled` | boolean | Disabled monitors don't run. | `true` |
+
+```json
+{
+  "id": "b35657db-20a8-41bc-971d-fecea8c8feac",
+  "name": "Nightly",
+  "collectionId": "a6f3bb91-48dd-4d0a-8af5-c480650e2aaa",
+  "environmentId": "e427ed4b-a24e-4d5a-913b-10d3dcadc456",
+  "intervalMinutes": 1440,
+  "enabled": true
+}
+```
