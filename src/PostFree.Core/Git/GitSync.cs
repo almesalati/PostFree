@@ -19,7 +19,7 @@ public delegate (string User, string Password) GitCredentials();
 /// All git access for a workspace. Each call opens the repo briefly (no long-lived handles/locks).
 /// Paths are workspace-relative; either slash works.
 /// </summary>
-public sealed class GitSync(string root)
+public sealed partial class GitSync(string root)
 {
     const string Origin = "origin";
 
