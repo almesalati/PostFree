@@ -1,6 +1,7 @@
 namespace PostFree.Desktop.Shortcuts;
 
-// Bound in Views/RequestView.xaml (+ RequestView.xaml.cs for Ctrl+L), WebSocketView.xaml, GrpcView.xaml and CodeEditor.Editing.cs.
+// Bound in Views/RequestView.xaml (+ RequestView.xaml.cs for Ctrl+L), WebSocketView.xaml, GrpcView.xaml, CodeEditor.Editing.cs
+// and (script steps) ScriptStagesView.axaml.cs.
 public static partial class AppShortcuts
 {
     const string RequestArea = "Request";
@@ -18,5 +19,10 @@ public static partial class AppShortcuts
         new("Ctrl+Alt+L", "Response below / beside the request", RequestArea),
         new("Ctrl+F / Ctrl+H", "Find / replace in an editor", RequestArea),
         new("Ctrl+Space", "Header name and value suggestions", RequestArea),
+        new("Alt+Up / Alt+Down", "Move the selected script step up / down", RequestArea),
+        new("Insert", "Add a script step after the selected one", RequestArea),
+        new("Del", "Delete the selected script step", RequestArea),
+        new("F2", "Rename the selected script step", RequestArea),
+        new("Space", "Enable / disable the selected script step", RequestArea),
     ];
 }

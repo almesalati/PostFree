@@ -315,7 +315,7 @@ public static class PostmanConverter
     static JsonArray? WriteEvents(ScriptSet s)
     {
         JsonArray events = [];
-        foreach (var (listen, code) in new[] { ("prerequest", s.PreRequest), ("test", s.Test) })
+        foreach (var (listen, code) in new[] { ("prerequest", Joined(s, ScriptStage.PreRequest)), ("test", Joined(s, ScriptStage.PostResponse)) })
             if (!string.IsNullOrEmpty(code))
                 events.Add(new JsonObject
                 {
@@ -323,6 +323,15 @@ public static class PostmanConverter
                     ["script"] = new JsonObject { ["type"] = "text/javascript", ["exec"] = new JsonArray([.. code.Split('\n').Select(l => (JsonNode)l)]) },
                 });
         return events.Count > 0 ? events : null;
+    }
+
+    /// <summary>Postman has one script per event: a plain script as is, several steps as the enabled ones under "// step: Name" headers.</summary>
+    static string? Joined(ScriptSet s, ScriptStage stage)
+    {
+        var steps = s.Steps(stage);
+        if (steps is [{ Enabled: true } only] && string.IsNullOrEmpty(only.Name)) return only.Code;
+        var parts = steps.Select((step, i) => (step, i)).Where(p => p.step.Enabled).Select(p => $"// step: {p.step.Label(p.i)}\n{p.step.Code}").ToList();
+        return parts.Count > 0 ? string.Join("\n", parts) : null;
     }
 
     static JsonObject? WriteBody(RequestBody b) => b.Mode switch
