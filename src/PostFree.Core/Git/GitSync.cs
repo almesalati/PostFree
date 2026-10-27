@@ -13,6 +13,14 @@ public sealed record SyncResult(IReadOnlyList<string> Conflicts, bool Pulled, bo
     public bool HasConflicts => Conflicts.Count > 0;
 }
 
+/// <summary>
+/// The remote refused the credentials: an expired or revoked sign-in, or a wrong password. Derives from
+/// <see cref="LibGit2SharpException"/> so existing handlers still catch it; they now show a readable message instead of
+/// libgit2's "too many redirects or authentication replays".
+/// </summary>
+public sealed class GitAuthenticationException(Exception inner)
+    : LibGit2SharpException("The server didn't accept your sign-in (it expired or was revoked). Sign in again to sync.", inner);
+
 /// <summary>Returns (user, password) for the remote; the PostFree server takes the access token as the password.</summary>
 public delegate (string User, string Password) GitCredentials();
 
@@ -49,7 +57,7 @@ public sealed partial class GitSync(string root)
         // No checkout during the clone: the repo config has to be in place first (see Configure).
         var options = new CloneOptions { Checkout = false };
         options.FetchOptions.CredentialsProvider = Provider(credentials);
-        Repository.Clone(url, path, options);
+        Remote(() => Repository.Clone(url, path, options));
         using (var repo = new Repository(path))
         {
             Configure(repo);
@@ -234,7 +242,7 @@ public sealed partial class GitSync(string root)
     SyncResult FetchAndMerge(Repository repo, GitAuthor author, GitCredentials? credentials)
     {
         var fetch = new FetchOptions { CredentialsProvider = Provider(credentials) };
-        Commands.Fetch(repo, Origin, [], fetch, null);
+        Remote(() => Commands.Fetch(repo, Origin, [], fetch, null));
         var remote = RemoteBranch(repo);
         if (remote?.Tip is null) return new([], false, false); // empty remote / branch not published yet
         var result = repo.Merge(remote.Tip, Sig(author), new MergeOptions
@@ -261,7 +269,7 @@ public sealed partial class GitSync(string root)
         };
         try
         {
-            repo.Network.Push(repo.Network.Remotes[Origin], $"{repo.Head.CanonicalName}:{repo.Head.CanonicalName}", options);
+            Remote(() => repo.Network.Push(repo.Network.Remotes[Origin], $"{repo.Head.CanonicalName}:{repo.Head.CanonicalName}", options));
         }
         catch (NonFastForwardException) { return false; }
         if (rejected) return false;
@@ -294,6 +302,23 @@ public sealed partial class GitSync(string root)
     string Full(string relativePath) => Path.Combine(Root, Rel(relativePath));
 
     static string Rel(string path) => path.Replace('\\', '/').TrimStart('/');
+
+    /// <summary>Runs a network operation (clone, fetch, push), turning a refused sign-in into <see cref="GitAuthenticationException"/>.
+    /// libgit2 retries rejected credentials and then reports "too many redirects or authentication replays" (or a bare 401).</summary>
+    internal static void Remote(Action op)
+    {
+        try { op(); }
+        catch (LibGit2SharpException ex) when (ex is not GitAuthenticationException && IsAuthFailure(ex.Message))
+        {
+            throw new GitAuthenticationException(ex);
+        }
+    }
+
+    static bool IsAuthFailure(string message) =>
+        message.Contains("authentication replays", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("401", StringComparison.Ordinal)
+        || message.Contains("authentication required", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase);
 
     static Signature Sig(GitAuthor a) => new(a.Name, a.Email, DateTimeOffset.Now);
 

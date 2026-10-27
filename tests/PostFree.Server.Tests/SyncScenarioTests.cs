@@ -163,7 +163,7 @@ public sealed class SyncScenarioTests(ServerFixture server)
 
         var login = await Assert.ThrowsAsync<HttpRequestException>(() => server.CreateClient().LoginAsync(me.Email, "Wrong-passw0rd", Ct));
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
-        Assert.ThrowsAny<LibGit2SharpException>(() => GitSync.Clone(url, server.NewTempDir(), () => ("postfree", "not-a-token")));
+        Assert.Throws<GitAuthenticationException>(() => GitSync.Clone(url, server.NewTempDir(), () => ("postfree", "not-a-token")));
         Assert.ThrowsAny<LibGit2SharpException>(() => GitSync.Clone(url, server.NewTempDir(), () => ("postfree", stranger.AccessToken)));
 
         var invite = await a.Api.CreateInviteAsync(id, WorkspaceRole.Editor, Ct);
@@ -205,7 +205,10 @@ public sealed class SyncScenarioTests(ServerFixture server)
 
         await Task.Delay(TimeSpan.FromSeconds(3), Ct);
         var stale = api.AccessToken;
-        Assert.ThrowsAny<LibGit2SharpException>(() => git.Sync(new("A", "a@test.local"), () => ("postfree", stale))); // 401 until libgit2 gives up
+        // libgit2 replays the refused token until it gives up; GitSync reports that as a readable sign-in error.
+        var expired = Assert.Throws<GitAuthenticationException>(() => git.Sync(new("A", "a@test.local"), () => ("postfree", stale)));
+        Assert.Contains("Sign in again", expired.Message);
+        Assert.DoesNotContain("replays", expired.Message);
         using (var http = new HttpClient { BaseAddress = host.ClientOptions.BaseAddress })
         using (var probe = await http.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"git/{ws.Id}.git/info/refs?service=git-upload-pack")
                { Headers = { Authorization = new("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("u:" + stale))) } }, Ct))

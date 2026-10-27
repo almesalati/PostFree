@@ -166,10 +166,25 @@ public sealed partial class WorkspaceViewModel
             await FlushCommitAsync();
             var credentials = await _session.GitCredentialsAsync();
             var author = _session.Author;
-            result = await RunGitAsync(g => g.Sync(author, credentials));
+            try { result = await RunGitAsync(g => g.Sync(author, credentials)); }
+            catch (GitAuthenticationException)
+            {
+                // The token was refused although it looked valid (revoked, server keys rotated): one forced refresh, one retry.
+                var fresh = await _session.GitCredentialsAsync(forceRefresh: true);
+                result = await RunGitAsync(g => g.Sync(author, fresh));
+            }
             pulled = result.Pulled;
             IsReadOnly = false;
             SyncStatus = result.HasConflicts ? $"{result.Conflicts.Count} conflicting file(s): Sync to resolve" : $"Synced {DateTime.Now:t}";
+        }
+        catch (GitAuthenticationException)
+        {
+            _session.Expire();
+            SyncStatus = "Session expired: sign in again";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            SyncStatus = "Session expired: sign in again"; // the refresh itself was refused; the session already signed out
         }
         catch (Exception ex) when (IsForbidden(ex))
         {
