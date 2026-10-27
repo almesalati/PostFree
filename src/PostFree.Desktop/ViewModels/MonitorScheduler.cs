@@ -28,8 +28,10 @@ public sealed class MonitorScheduler : IDisposable
     readonly Lock _lock = new(), _fileLock = new();
     readonly HashSet<Guid> _running = [];
     readonly string _runsPath, _prefsPath;
-    readonly Dictionary<Guid, List<MonitorRunDto>> _runs;
-    readonly HashSet<Guid> _serverOnly;
+    readonly Dictionary<Guid, List<MonitorRunDto>> _runs = [];
+    readonly HashSet<Guid> _serverOnly = [];
+    /// <summary>Run history and preferences, read on the pool (history can be megabytes).</summary>
+    readonly Task _loaded;
 
     MonitorScheduler(WorkspaceViewModel ws, ServerSession? session, Func<Guid?> serverWorkspaceId)
     {
@@ -37,8 +39,17 @@ public sealed class MonitorScheduler : IDisposable
         var dir = Path.Combine(ws.Workspace.Root, WorkspaceStore.LocalDir);
         _runsPath = Path.Combine(dir, "monitor-runs.json");
         _prefsPath = Path.Combine(dir, "monitor-prefs.json");
-        _runs = Read<Dictionary<Guid, List<MonitorRunDto>>>(_runsPath) ?? [];
-        _serverOnly = Read<HashSet<Guid>>(_prefsPath) ?? [];
+        // NOTE: until this finishes (milliseconds after the workspace opens) the Monitors window shows no history.
+        _loaded = Task.Run(() =>
+        {
+            var runs = Read<Dictionary<Guid, List<MonitorRunDto>>>(_runsPath) ?? [];
+            var serverOnly = Read<HashSet<Guid>>(_prefsPath) ?? [];
+            lock (_lock)
+            {
+                foreach (var (id, list) in runs) _runs.TryAdd(id, list);
+                _serverOnly.UnionWith(serverOnly);
+            }
+        });
     }
 
     /// <summary>Raised on the UI thread after every local run.</summary>
@@ -100,7 +111,7 @@ public sealed class MonitorScheduler : IDisposable
             if (!(value ? _serverOnly.Add(monitorId) : _serverOnly.Remove(monitorId))) return;
             json = JsonSerializer.Serialize(_serverOnly, WorkspaceStore.Json);
         }
-        WriteAtomic(_prefsPath, json);
+        _ = Task.Run(() => WriteAtomic(_prefsPath, json));
     }
 
     /// <summary>Server-only only applies while the workspace is linked to a server.</summary>
@@ -113,6 +124,7 @@ public sealed class MonitorScheduler : IDisposable
         using var timer = new PeriodicTimer(TickInterval);
         try
         {
+            await _loaded;
             do
             {
                 // Pick due monitors and snapshot their env values on the UI thread, which owns the workspace model.
@@ -145,8 +157,14 @@ public sealed class MonitorScheduler : IDisposable
             if (!_running.Add(monitor.Id)) return null;
         try
         {
-            var run = await Task.Run(() => ExecuteAsync(monitor, values, ct));
-            Record(monitor.Id, run);
+            // Run and record (serialize + write the history) on the pool; only the event comes back to the UI thread.
+            var run = await Task.Run(async () =>
+            {
+                var r = await ExecuteAsync(monitor, values, ct).ConfigureAwait(false);
+                await _loaded.ConfigureAwait(false);
+                Record(monitor.Id, r);
+                return r;
+            });
             Post(() => RunCompleted?.Invoke(monitor, run));
             return run;
         }
@@ -160,7 +178,12 @@ public sealed class MonitorScheduler : IDisposable
         }
     }
 
-    // NOTE: the run reads the live workspace model off the UI thread; an edit saved mid-run can surface as a run error.
+    /// <summary>
+    /// Pool thread. Runs against a snapshot re-read from disk (the saved state, which is what a monitor runs), never the live
+    /// model the UI thread mutates.
+    /// </summary>
+    // NOTE: a whole-workspace read per run (~0.1-0.3 s at 5,000 requests, off the UI thread); a folder moved during that read
+    // surfaces as a run error and the next interval retries.
     async Task<MonitorRunDto> ExecuteAsync(MonitorModel monitor, IReadOnlyDictionary<string, string>? values, CancellationToken ct)
     {
         var started = DateTimeOffset.Now;
@@ -170,7 +193,8 @@ public sealed class MonitorScheduler : IDisposable
         var wsId = _ws.Workspace.Info.Id;
         try
         {
-            var s = await MonitorRunner.RunAsync(_ws.Workspace, monitor, _ => values, _ws.Engine, timeout.Token);
+            var snapshot = new WorkspaceStore(_ws.Workspace.Root).Load();
+            var s = await MonitorRunner.RunAsync(snapshot, monitor, _ => values, _ws.Engine, timeout.Token);
             return new(Guid.NewGuid(), wsId, monitor.Id, started, s.Duration, s.TotalTests, s.PassedTests, s.FailedTests, s.Errors,
                 [.. s.Results.Select(r => new MonitorRequestResult(r.Request.Name, r.Response?.StatusCode,
                     (long)(r.Response?.Elapsed.TotalMilliseconds ?? 0), [.. r.Tests.Where(t => !t.Passed).Select(t => t.Name)], r.Error))]);

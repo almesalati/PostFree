@@ -51,7 +51,8 @@ public sealed record Peer(string ConnectionId, string UserId, string DisplayName
 /// <summary>
 /// Live collaboration for one open, server-linked workspace: sends local file changes to teammates, applies theirs,
 /// and tracks who is viewing what. Git stays the source of truth; this only makes open clients converge before the next sync.
-/// Threading: file I/O and sends run off the UI thread; only peers, status and the final reload are posted to it.
+/// Threading: reads and sends run off the UI thread; peers, status and incoming changes (one small file each, applied
+/// through the workspace's ApplyRemote* funnel; a deleted folder is moved aside and removed on the pool) are posted to it.
 /// </summary>
 public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
 {
@@ -240,7 +241,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         }
         else
         {
-            var name = p.ItemId is { } id ? Owner.Workspace.AllItems().FirstOrDefault(t => t.Id == id)?.Name ?? "an item" : null;
+            var name = p.ItemId is { } id ? Owner.FindItem(id)?.Name ?? "an item" : null;
             var peer = new Peer(p.ConnectionId, p.UserId, p.DisplayName, p.ItemId, name is null ? "Online" : $"Viewing {name}");
             if (i >= 0) Peers[i] = peer;
             else Peers.Add(peer);
@@ -346,7 +347,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         lock (_gate) _echo[path] = DateTime.UtcNow + EchoWindow;
     }
 
-    bool IsEcho(string path)
+    internal bool IsEcho(string path)
     {
         var now = DateTime.UtcNow;
         lock (_gate)
@@ -356,7 +357,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         }
     }
 
-    // ---- Incoming (SignalR thread: file I/O here, never on the UI thread) ----
+    // ---- Incoming (SignalR thread: validation and echo marks here; the apply is posted to the UI thread) ----
 
     void Incoming(Guid workspaceId, Action apply)
     {
@@ -365,7 +366,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trace.TraceWarning($"Realtime: could not apply a teammate's change ({ex.Message})"); }
     }
 
-    void ApplyIncomingChange(string path, string json, string userId)
+    internal void ApplyIncomingChange(string path, string json, string userId)
     {
         if (Resolve(path) is null || !IsValidItem(path, json)) return;
         Suppress(path);
@@ -379,7 +380,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         Apply(userId, () => Owner.ApplyRemoteDelete(path));
     }
 
-    void ApplyIncomingMove(string oldPath, string newPath, string userId)
+    internal void ApplyIncomingMove(string oldPath, string newPath, string userId)
     {
         if (Resolve(oldPath) is null || Resolve(newPath) is null) return;
         Suppress(oldPath);

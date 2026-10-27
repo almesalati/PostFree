@@ -100,11 +100,15 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>Workspace is being replaced or the app exits: persist the session, commit pending changes, end live sessions.</summary>
-    public void Close()
+    public void Close() => _ = CloseAsync();
+
+    /// <summary><see cref="Close"/>; completes when the pending auto-commit is in git.</summary>
+    internal Task CloseAsync()
     {
-        FlushOnExit();
+        var flushed = FlushOnExit();
         foreach (var tab in Tabs) tab.OnClosed();
         Mocks?.Stop();
+        return flushed;
     }
 
     // ---- Postman import ----
@@ -118,9 +122,14 @@ public sealed partial class WorkspaceViewModel
             Multiselect = true,
         };
         if (dlg.ShowDialog() != true) return;
+        await ImportFilesAsync(dlg.FileNames);
+    }
 
+    internal async Task ImportFilesAsync(IEnumerable<string> files)
+    {
+        Perf.Command("import");
         TreeItem? reveal = null;
-        foreach (var file in dlg.FileNames)
+        foreach (var file in files)
         {
             // Parse and write files on the pool against a scratch copy of the lists; adopt the new items here on the UI thread.
             var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
@@ -165,6 +174,6 @@ public sealed partial class WorkspaceViewModel
                 await Dialogs.ErrorAsync($"Could not import \"{Path.GetFileName(file)}\": {ex.Message}");
             }
         }
-        if (reveal is not null) RebuildTree(reveal);
+        if (reveal is not null) Reveal(reveal);
     }
 }
