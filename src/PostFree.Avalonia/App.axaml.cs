@@ -24,6 +24,10 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        // The UI thread outranks the pool and other processes, so a saturated CPU doesn't queue it behind them: an import's thousands
+        // of new files keep the antivirus busy on every core, which left input waiting 300-700 ms at Normal (under 60 ms here).
+        // It only ever runs short steps, so it can't starve the threads it outranks.
+        Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
         AvaloniaXamlLoader.Load(this);
         // The bundled JetBrains Mono NL with the OS UI font behind it; Preferences → Interface font replaces it (Ui.ApplyPreferences).
         Resources["ContentControlThemeFontFamily"] = Fonts.Family("", ligatures: false);
