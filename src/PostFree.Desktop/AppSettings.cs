@@ -7,11 +7,10 @@ namespace PostFree.Desktop;
 /// <summary>Control and row sizes: Compact (~28px, 13px text) or Comfortable (32-36px, 14px text).</summary>
 public enum Density { Compact, Comfortable }
 
-/// <summary>Per-user app settings in %AppData%/<see cref="Ui.AppDataFolder"/>/settings.json.</summary>
+/// <summary>Per-user app settings in <see cref="Ui.AppDataPath"/>/settings.json (%AppData%/<see cref="Ui.AppDataFolder"/> by default).</summary>
 public sealed class AppSettings
 {
-    static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Ui.AppDataFolder, "settings.json");
+    static readonly string FilePath = Path.Combine(Ui.AppDataPath, "settings.json");
 
     /// <summary>The app's settings, for views and view-models that persist layout (splits, sidebar sections, request layout).</summary>
     public static AppSettings? Current { get; set; }

@@ -18,8 +18,7 @@ namespace PostFree.Desktop.ViewModels;
 /// </summary>
 public sealed partial class ServerSession(AppSettings settings) : ObservableObject
 {
-    static readonly string SessionPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Ui.AppDataFolder, "session.bin");
+    static readonly string SessionPath = Path.Combine(Ui.AppDataPath, "session.bin");
 
     static readonly Lock Gate = new();
     static long persistSeq, writtenSeq;

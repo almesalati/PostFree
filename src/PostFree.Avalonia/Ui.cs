@@ -27,6 +27,7 @@ internal static class Ui
 {
     /// <summary>Folder under ApplicationData for settings, dock layout, server session and perf log.</summary>
     public const string AppDataFolder = Program.AppDataFolder;
+    public static string AppDataPath => Program.AppDataPath;
 
     static IClassicDesktopStyleApplicationLifetime? Desktop => Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
 

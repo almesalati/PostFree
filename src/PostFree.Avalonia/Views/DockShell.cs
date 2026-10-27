@@ -42,8 +42,7 @@ public sealed class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, DocumentsId = "documents";
 
-    static readonly string LayoutPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Program.AppDataFolder, "layout.json");
+    static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
 
     static readonly DockSerializer Serializer = new();
 
