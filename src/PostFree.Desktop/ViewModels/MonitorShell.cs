@@ -17,11 +17,14 @@ public sealed partial class MainViewModel
             MonitorsWindow.CloseFor(oldValue);
             MonitorScheduler.For(oldValue)?.Dispose();
         }
-        if (newValue is null) return;
-        var root = Path.GetFullPath(newValue.Workspace.Root);
-        var scheduler = MonitorScheduler.Start(newValue, session,
-            () => settings.ServerWorkspaces.TryGetValue(root, out var id) ? id : null);
-        scheduler.RunCompleted += OnMonitorRun;
+        if (newValue is not null)
+        {
+            var root = Path.GetFullPath(newValue.Workspace.Root);
+            var scheduler = MonitorScheduler.Start(newValue, session,
+                () => settings.ServerWorkspaces.TryGetValue(root, out var id) ? id : null);
+            scheduler.RunCompleted += OnMonitorRun;
+        }
+        ShellWorkspaceChanged(oldValue, newValue);
     }
 
     static void OnMonitorRun(MonitorModel monitor, MonitorRunDto run)

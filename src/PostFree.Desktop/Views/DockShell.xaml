@@ -1,0 +1,195 @@
+<UserControl x:Class="PostFree.Desktop.Views.DockShell"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:ad="https://github.com/Dirkster99/AvalonDock"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:MainViewModel}">
+    <UserControl.Resources>
+        <views:ActiveTabConverter x:Key="ActiveTab" />
+        <views:TabBadgeConverter x:Key="TabBadge" />
+
+        <!-- Document content: the remote-change bar and presence banner of that tab, over its editor. -->
+        <ControlTemplate x:Key="DocumentChrome" TargetType="ContentControl">
+            <Grid Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <ui:InfoBar Margin="8,6,8,0" IsClosable="False" Severity="Warning" Title="{Binding RemoteMessage}"
+                            IsOpen="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed|Deleted, Mode=OneWay, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <ui:Button Content="Reload (discard mine)" Command="{Binding TakeRemoteCommand}" Margin="0,0,6,0"
+                                   Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
+                        <ui:Button Content="Keep mine (overwrite on save)" Command="{Binding KeepMineCommand}" Margin="0,0,6,0"
+                                   Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
+                        <ui:Button Content="Compare" Command="{Binding CompareCommand}"
+                                   Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
+                        <ui:Button Content="Save as new" Appearance="Primary" Command="{Binding SaveAsNewCommand}" Margin="0,0,6,0"
+                                   Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Deleted}" />
+                        <ui:Button Content="Close" Command="{Binding DiscardCommand}"
+                                   Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Deleted}" />
+                    </StackPanel>
+                </ui:InfoBar>
+                <ContentPresenter Grid.Row="1" />
+                <views:PresenceBanner Grid.Row="1" Item="{Binding Item}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" />
+            </Grid>
+        </ControlTemplate>
+
+        <DataTemplate x:Key="HttpDocument">
+            <ContentControl Template="{StaticResource DocumentChrome}" Focusable="False"><views:RequestView /></ContentControl>
+        </DataTemplate>
+        <DataTemplate x:Key="WebSocketDocument">
+            <ContentControl Template="{StaticResource DocumentChrome}" Focusable="False"><views:WebSocketView /></ContentControl>
+        </DataTemplate>
+        <DataTemplate x:Key="GrpcDocument">
+            <ContentControl Template="{StaticResource DocumentChrome}" Focusable="False"><views:GrpcView /></ContentControl>
+        </DataTemplate>
+        <DataTemplate x:Key="FolderDocument">
+            <ContentControl Template="{StaticResource DocumentChrome}" Focusable="False"><views:FolderView /></ContentControl>
+        </DataTemplate>
+        <DataTemplate x:Key="EnvironmentsDocument">
+            <ContentControl Template="{StaticResource DocumentChrome}" Focusable="False"><views:EnvironmentsView /></ContentControl>
+        </DataTemplate>
+
+        <!-- Tab header. DataContext: the LayoutDocument; Content is the TabViewModel. -->
+        <DataTemplate x:Key="DocumentHeader">
+            <Grid x:Name="Root" Background="Transparent" ToolTip="" ToolTipOpening="Header_ToolTipOpening">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ContentControl Content="{Binding Content}" Focusable="False" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <ContentControl.Resources>
+                        <DataTemplate DataType="{x:Type vm:RequestTabViewModel}">
+                            <ContentControl Style="{StaticResource MethodBadge}" MinWidth="0">
+                                <ContentControl.Content>
+                                    <MultiBinding Converter="{StaticResource TabBadge}">
+                                        <Binding Path="Kind" />
+                                        <Binding Path="Method" />
+                                    </MultiBinding>
+                                </ContentControl.Content>
+                            </ContentControl>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:FolderTabViewModel}">
+                            <ui:SymbolIcon Symbol="Folder24" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:EnvironmentsTabViewModel}">
+                            <ui:SymbolIcon Symbol="Globe24" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </DataTemplate>
+                    </ContentControl.Resources>
+                </ContentControl>
+                <TextBlock Grid.Column="1" Text="{Binding Content.Title}" MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <views:PresenceAvatars Grid.Column="2" ItemId="{Binding Content.Item.Id, FallbackValue={x:Null}}" Margin="6,0,0,0" />
+                <Grid Grid.Column="3" Width="16" Height="16" Margin="6,0,0,0">
+                    <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
+                    <ui:Button x:Name="Close" Appearance="Transparent" BorderThickness="0" Padding="0" Width="16" Height="16" MinWidth="0" MinHeight="0"
+                               Icon="{ui:SymbolIcon Dismiss12}" Command="{Binding Content.CloseCommand}" ToolTip="Close (Ctrl+W)" Visibility="Hidden" Focusable="False" />
+                    <ui:Button x:Name="Pin" Appearance="Transparent" BorderThickness="0" Padding="0" Width="16" Height="16" MinWidth="0" MinHeight="0"
+                               Icon="{ui:SymbolIcon Pin12}" Click="Unpin_Click" ToolTip="Pinned: click to unpin" Visibility="Collapsed" Focusable="False" />
+                </Grid>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Close" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Content.IsDirty}" Value="True">
+                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Close" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
+                    <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="Close" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Content.IsPinned}" Value="True">
+                    <Setter TargetName="Dot" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="Close" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="Pin" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Anchorable caption / tab: title only. -->
+        <DataTemplate x:Key="AnchorableTitle">
+            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Non-blocking workspace notice (e.g. a corrupt local file was set aside). -->
+        <ui:InfoBar Margin="8,4,8,4" Title="Workspace" Severity="Warning" IsClosable="True"
+                    Message="{Binding Workspace.Notice}" IsOpen="{Binding Workspace.HasNotice, Mode=TwoWay, FallbackValue=False}" />
+
+        <ad:DockingManager x:Name="Dock" Grid.Row="1"
+                           DocumentsSource="{Binding Workspace.Tabs}"
+                           ActiveContent="{Binding Workspace.SelectedTab, Mode=TwoWay, Converter={StaticResource ActiveTab}}"
+                           IsVirtualizingDocument="False"
+                           ShowNavigator="False"
+                           AllowMixedOrientation="True"
+                           GridSplitterWidth="4" GridSplitterHeight="4"
+                           DocumentHeaderTemplate="{StaticResource DocumentHeader}"
+                           AnchorableHeaderTemplate="{StaticResource AnchorableTitle}"
+                           AnchorableTitleTemplate="{StaticResource AnchorableTitle}"
+                           Background="Transparent">
+            <ad:LayoutRoot>
+                <ad:LayoutPanel Orientation="Horizontal">
+                    <ad:LayoutAnchorablePane DockWidth="300" DockMinWidth="200">
+                        <ad:LayoutAnchorable ContentId="sidebar" Title="Collections" CanClose="False" AutoHideWidth="300">
+                            <views:SidebarView x:Name="Sidebar" />
+                        </ad:LayoutAnchorable>
+                    </ad:LayoutAnchorablePane>
+                    <ad:LayoutDocumentPane />
+                </ad:LayoutPanel>
+                <ad:LayoutRoot.BottomSide>
+                    <ad:LayoutAnchorSide>
+                        <ad:LayoutAnchorGroup>
+                            <ad:LayoutAnchorable ContentId="console" Title="Console" CanClose="False" AutoHideHeight="220">
+                                <Grid x:Name="ConsolePane" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                                    <TextBlock Margin="12" Style="{StaticResource HintText}" Text="Script console output of the active request shows here after a send."
+                                               Visibility="{Binding Workspace.SelectedTab.Response.Console.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0, FallbackValue=Visible}" />
+                                    <ListBox ItemsSource="{Binding Workspace.SelectedTab.Response.Console}" Background="Transparent" BorderThickness="0"
+                                             FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" />
+                                </Grid>
+                            </ad:LayoutAnchorable>
+                        </ad:LayoutAnchorGroup>
+                    </ad:LayoutAnchorSide>
+                </ad:LayoutRoot.BottomSide>
+            </ad:LayoutRoot>
+        </ad:DockingManager>
+
+        <!-- Empty document area: what to do next. Hit-test invisible so the dock stays usable. -->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Margin="300,0,0,0"
+                    Visibility="{Binding Workspace.Tabs.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0, FallbackValue=Collapsed}">
+            <ui:SymbolIcon Symbol="Send24" FontSize="{StaticResource IconSizeHero}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,16" />
+            <ItemsControl ItemsSource="{x:Static views:DockShell.EmptyHints}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Action}" HorizontalAlignment="Right" Margin="0,0,12,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <Border Grid.Column="1" Padding="6,1" CornerRadius="{StaticResource RadiusSmall}" BorderThickness="1"
+                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource ControlFillColorDefaultBrush}">
+                                <TextBlock Text="{Binding Keys}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Grid>
+</UserControl>

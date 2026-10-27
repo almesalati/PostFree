@@ -6,191 +6,110 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
                  xmlns:views="clr-namespace:PostFree.Desktop.Views"
-                 xmlns:model="clr-namespace:PostFree.Core.Model;assembly=PostFree.Core"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance vm:MainViewModel}"
-                 Title="PostFree" Width="1400" Height="860" MinWidth="900" MinHeight="560"
+                 Title="{Binding Workspace.Name, StringFormat='PostFree — {0}', FallbackValue=PostFree, TargetNullValue=PostFree}"
+                 Width="1400" Height="860" MinWidth="720" MinHeight="480"
                  WindowStartupLocation="CenterScreen"
                  WindowBackdropType="Mica"
                  ExtendsContentIntoTitleBar="True">
-    <Window.InputBindings>
-        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
-        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
-    </Window.InputBindings>
-
-    <Window.Resources>
-        <!-- Request tabs pick an editor by kind. -->
-        <DataTemplate DataType="{x:Type vm:RequestTabViewModel}">
-            <ContentControl Content="{Binding}">
-                <ContentControl.Style>
-                    <Style TargetType="ContentControl">
-                        <Setter Property="ContentTemplate">
-                            <Setter.Value>
-                                <DataTemplate><views:RequestView /></DataTemplate>
-                            </Setter.Value>
-                        </Setter>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static model:RequestKind.WebSocket}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate><views:WebSocketView /></DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static model:RequestKind.Grpc}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate><views:GrpcView /></DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </ContentControl.Style>
-            </ContentControl>
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:FolderTabViewModel}">
-            <views:FolderView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:EnvironmentsTabViewModel}">
-            <views:EnvironmentsView />
-        </DataTemplate>
-        <DataTemplate x:Key="NoContent" />
-    </Window.Resources>
-
+    <!-- Root stays a Grid: MonitorsWindow adds its snackbar presenter to it. -->
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="{Binding Workspace.Name, StringFormat='PostFree — {0}', FallbackValue=PostFree, TargetNullValue=PostFree}">
+        <!-- Title bar: app icon and menu bar (the workspace name is in the toolbar switcher). -->
+        <ui:TitleBar x:Name="TitleBar" Grid.Row="0" Height="34" Padding="8,0,0,0" Title="">
             <ui:TitleBar.Icon>
                 <ui:SymbolIcon Symbol="Send24" />
             </ui:TitleBar.Icon>
+            <ui:TitleBar.Header>
+                <Menu x:Name="MenuBar" Height="28" VerticalAlignment="Center" HorizontalAlignment="Left" Background="Transparent" FontSize="13">
+                    <Menu.ItemContainerStyle>
+                        <!-- Compact top-level header (the default one needs ~48px); submenus keep the Fluent item style. -->
+                        <Style TargetType="MenuItem">
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="Padding" Value="8,0" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="MenuItem">
+                                        <Border x:Name="Bd" Margin="1,3" Padding="{TemplateBinding Padding}" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent">
+                                            <Grid>
+                                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                                                <Popup x:Name="PART_Popup" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                                       Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                                    <Border Margin="0,4,8,8" Padding="4" MinWidth="220" CornerRadius="{StaticResource RadiusMedium}" BorderThickness="1"
+                                                            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
+                                                        <Border.Effect>
+                                                            <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.25" />
+                                                        </Border.Effect>
+                                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle" />
+                                                        </ScrollViewer>
+                                                    </Border>
+                                                </Popup>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsHighlighted" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSubmenuOpen" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Menu.ItemContainerStyle>
+                </Menu>
+            </ui:TitleBar.Header>
         </ui:TitleBar>
 
-        <!-- Toolbar: global actions left, environment selector right. -->
-        <Grid Grid.Row="1" Margin="12,0,12,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal">
-                <ui:Button Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip="Import a Postman collection or environment" Margin="0,0,6,0" />
-                <ui:Button Content="Sync" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding Workspace.SyncCommand}" IsEnabled="{Binding HasWorkspace}"
-                           ToolTip="Commit, pull and push this workspace (needs a server remote)" Margin="0,0,6,0" />
-                <ui:Button Content="Mocks" Icon="{ui:SymbolIcon Server24}" Command="{Binding OpenMocksCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip="Local mock server" Margin="0,0,6,0" />
-                <ui:Button Content="Monitors" Icon="{ui:SymbolIcon Pulse24}" Command="{Binding OpenMonitorsCommand}" IsEnabled="{Binding HasWorkspace}" ToolTip="Scheduled collection runs" Margin="0,0,6,0" />
-                <ui:Button Content="Sign in" Icon="{ui:SymbolIcon CloudSync24}" Command="{Binding SignInCommand}" ToolTip="Sign in to a PostFree server"
-                           Visibility="{Binding Session.IsSignedOut, Converter={StaticResource BoolToVis}}" />
-                <!-- Account menu (signed in), sync spinner and non-blocking status. -->
-                <Menu Visibility="{Binding Session.IsSignedIn, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
-                    <MenuItem Header="{Binding Session.UserLabel}" Icon="{ui:SymbolIcon Person24}" ToolTip="{Binding Session.ServerUrl}">
-                        <MenuItem Header="Server workspaces…" Icon="{ui:SymbolIcon CloudSync24}" Command="{Binding OpenServerWorkspacesCommand}" />
-                        <MenuItem Header="Workspace history…" Icon="{ui:SymbolIcon History24}" Command="{Binding ShowWorkspaceHistoryCommand}" />
-                        <Separator />
-                        <MenuItem Header="Sign out" Icon="{ui:SymbolIcon SignOut24}" Command="{Binding SignOutCommand}" />
-                    </MenuItem>
-                </Menu>
-                <ui:ProgressRing IsIndeterminate="True" Width="16" Height="16" Margin="8,0,0,0"
-                                 Visibility="{Binding Workspace.IsSyncing, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
-                <TextBlock Text="{Binding Workspace.SyncStatus}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="360" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding Workspace.SyncStatus}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="{Binding Session.Status}" VerticalAlignment="Center" Margin="8,0,0,0" MaxWidth="280" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding Session.Status}" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
-                <views:PresenceBar DataContext="{Binding Realtime}" Margin="12,0,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding HasWorkspace}">
-                <ComboBox Width="220" Margin="0,0,6,0"
-                          ItemsSource="{Binding Workspace.EnvironmentOptions}"
-                          SelectedItem="{Binding Workspace.SelectedEnvironment}"
-                          DisplayMemberPath="Name" ToolTip="Active environment" />
-                <ui:Button Icon="{ui:SymbolIcon Globe24}" ToolTip="Manage environments" Command="{Binding OpenEnvironmentsCommand}" Margin="0,0,6,0" />
-                <ui:Button Icon="{ui:SymbolIcon Cookies24}" ToolTip="Cookies" Command="{Binding OpenCookiesCommand}" Margin="0,0,6,0" />
-                <ui:Button Icon="{ui:SymbolIcon DarkTheme24}" ToolTip="{Binding ThemeLabel}" Command="{Binding ToggleThemeCommand}" />
-            </StackPanel>
-        </Grid>
+        <!-- Everything below the title bar scales with View > Zoom. -->
+        <Grid Grid.Row="1">
+            <Grid.LayoutTransform>
+                <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+            </Grid.LayoutTransform>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <Grid Grid.Row="2" views:Splits.Key="main">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" MinWidth="200" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+            <views:ShellToolbar Grid.Row="0" />
+            <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
-            <views:SidebarView Grid.Column="0" />
-            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="Transparent" />
+            <!-- Hidden, not collapsed, without a workspace: the dock keeps its template applied. -->
+            <views:DockShell x:Name="Dock" Grid.Row="1">
+                <views:DockShell.Style>
+                    <Style TargetType="views:DockShell">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasWorkspace}" Value="False">
+                                <Setter Property="Visibility" Value="Hidden" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </views:DockShell.Style>
+            </views:DockShell>
+            <views:WelcomeView Grid.Row="1" Visibility="{Binding HasWorkspace, Converter={StaticResource InverseBoolToVis}}" />
 
-            <Border Grid.Column="2" Margin="0,0,8,8" CornerRadius="8"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               Text="Open or create a workspace, then pick a request from the sidebar."
-                               Visibility="{Binding Workspace.SelectedTab, Converter={StaticResource NullToVis}, ConverterParameter=invert, FallbackValue=Visible}" />
+            <views:ShellStatusBar Grid.Row="2" />
 
-                    <!-- Non-blocking workspace notice (e.g. a corrupt local file was set aside). -->
-                    <ui:InfoBar Grid.Row="0" Margin="8,8,8,0" Title="Workspace" Severity="Warning" IsClosable="True"
-                                Message="{Binding Workspace.Notice}" IsOpen="{Binding Workspace.HasNotice, Mode=TwoWay, FallbackValue=False}" />
+            <!-- Opening a workspace: files load off the UI thread. -->
+            <Grid Grid.Row="1" Background="{DynamicResource ApplicationBackgroundBrush}"
+                  Visibility="{Binding LoadingText, Converter={StaticResource NullToVis}}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <ui:ProgressRing IsIndeterminate="True" />
+                    <TextBlock Text="{Binding LoadingText}" Margin="0,12,0,0" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
 
-                    <!-- Tab strip only: content lives in the keep-alive TabHost below. -->
-                    <TabControl Grid.Row="1" ItemsSource="{Binding Workspace.Tabs}" SelectedItem="{Binding Workspace.SelectedTab}"
-                                ContentTemplate="{StaticResource NoContent}"
-                                Visibility="{Binding Workspace.SelectedTab, Converter={StaticResource NullToVis}, FallbackValue=Collapsed}">
-                        <TabControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:TabViewModel}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                    <TextBlock Text=" ●" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"
-                                               Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" ToolTip="Unsaved changes" />
-                                    <views:PresenceAvatars ItemId="{Binding Item.Id, FallbackValue={x:Null}}" Margin="6,0,0,0" />
-                                    <ui:Button Icon="{ui:SymbolIcon Dismiss12}" Appearance="Transparent" Padding="4" Margin="6,0,0,0"
-                                               Command="{Binding CloseCommand}" ToolTip="Close" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </TabControl.ItemTemplate>
-                    </TabControl>
-
-                    <!-- Remote change to the item behind a dirty tab. -->
-                    <ui:InfoBar Grid.Row="2" Margin="8,0,8,4" IsClosable="False" Severity="Warning" DataContext="{Binding Workspace.SelectedTab}"
-                                Title="{Binding RemoteMessage}"
-                                IsOpen="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed|Deleted, Mode=OneWay, FallbackValue=False}">
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <ui:Button Content="Reload (discard mine)" Command="{Binding TakeRemoteCommand}" Margin="0,0,6,0"
-                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
-                            <ui:Button Content="Keep mine (overwrite on save)" Command="{Binding KeepMineCommand}" Margin="0,0,6,0"
-                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
-                            <ui:Button Content="Compare" Command="{Binding CompareCommand}"
-                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Changed}" />
-                            <ui:Button Content="Save as new" Appearance="Primary" Command="{Binding SaveAsNewCommand}" Margin="0,0,6,0"
-                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Deleted}" />
-                            <ui:Button Content="Close" Command="{Binding DiscardCommand}"
-                                       Visibility="{Binding Remote, Converter={StaticResource EqualsToVis}, ConverterParameter=Deleted}" />
-                        </StackPanel>
-                    </ui:InfoBar>
-
-                    <views:TabHost Grid.Row="3" ItemsSource="{Binding Workspace.Tabs}" SelectedItem="{Binding Workspace.SelectedTab}" />
-
-                    <views:PresenceBanner Grid.Row="3" Item="{Binding Workspace.SelectedTab.Item}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" />
-
-                    <!-- Opening a workspace: files load off the UI thread. -->
-                    <StackPanel Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Visibility="{Binding LoadingText, Converter={StaticResource NullToVis}}">
-                        <ui:ProgressRing IsIndeterminate="True" />
-                        <TextBlock Text="{Binding LoadingText}" Margin="0,12,0,0" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <views:CommandPalette Grid.Row="0" Grid.RowSpan="3" DataContext="{Binding Palette}" />
         </Grid>
     </Grid>
 </ui:FluentWindow>

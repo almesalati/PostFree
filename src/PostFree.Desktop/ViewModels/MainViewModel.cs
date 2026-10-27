@@ -131,8 +131,21 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
         new CookieManagerWindow { DataContext = new CookieManagerViewModel(Workspace.Engine.Cookies, Workspace.SaveCookies), Owner = Application.Current.MainWindow }.ShowDialog();
     }
 
-    [RelayCommand] async Task Import() { if (Workspace is not null) await Workspace.ImportAsync(); }
-    [RelayCommand] void OpenMocks() { if (Workspace is not null) MockServerWindow.ShowFor(Workspace.GetMocks()); }
+    /// <summary>Without a workspace (welcome screen) this creates one first.</summary>
+    [RelayCommand]
+    async Task Import()
+    {
+        if (Workspace is null) await NewWorkspace();
+        if (Workspace is not null) await Workspace.ImportAsync();
+    }
+    [RelayCommand]
+    void OpenMocks()
+    {
+        if (Workspace is null) return;
+        var mocks = Workspace.GetMocks();
+        HookMocks(mocks);
+        MockServerWindow.ShowFor(mocks);
+    }
 
     // ---- Theme ----
 

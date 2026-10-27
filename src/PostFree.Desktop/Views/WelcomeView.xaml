@@ -1,0 +1,102 @@
+<UserControl x:Class="PostFree.Desktop.Views.WelcomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:MainViewModel}">
+    <!-- No workspace open: start actions and recent workspaces. -->
+    <UserControl.Resources>
+        <Style x:Key="ActionCard" TargetType="ui:Button" BasedOn="{StaticResource DefaultUiButtonStyle}">
+            <Setter Property="Width" Value="196" />
+            <Setter Property="Height" Value="96" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="860" Margin="32,40,32,32" HorizontalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
+                <ui:SymbolIcon Symbol="Send24" FontSize="32" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="{StaticResource Gap8R}" />
+                <TextBlock Text="PostFree" Style="{StaticResource TitleText}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="Offline-first API client. A workspace is a folder (a git repository) of collections, environments and monitors."
+                       Style="{StaticResource HintText}" FontSize="13" Margin="{StaticResource Gap16B}" />
+
+            <TextBlock Text="Start" Style="{StaticResource SubtitleText}" FontSize="16" Margin="{StaticResource Gap8B}" />
+            <WrapPanel Margin="{StaticResource Gap16B}">
+                <ui:Button Style="{StaticResource ActionCard}" Command="{Binding NewWorkspaceCommand}">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="24" HorizontalAlignment="Left" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Create workspace" Style="{StaticResource BodyStrongText}" Margin="0,8,0,2" />
+                        <TextBlock Text="In a new or empty folder" Style="{StaticResource HintText}" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button Style="{StaticResource ActionCard}" Command="{Binding OpenWorkspaceCommand}">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="FolderOpen24" FontSize="24" HorizontalAlignment="Left" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Open folder" Style="{StaticResource BodyStrongText}" Margin="0,8,0,2" />
+                        <TextBlock Text="An existing PostFree workspace" Style="{StaticResource HintText}" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button Style="{StaticResource ActionCard}" Command="{Binding ImportCommand}">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="ArrowImport24" FontSize="24" HorizontalAlignment="Left" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Import from Postman" Style="{StaticResource BodyStrongText}" Margin="0,8,0,2" />
+                        <TextBlock Text="Collection or environment (v2.1) into a new workspace" Style="{StaticResource HintText}" />
+                    </StackPanel>
+                </ui:Button>
+                <ui:Button Style="{StaticResource ActionCard}" Command="{Binding OpenServerWorkspacesCommand}">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="CloudSync24" FontSize="24" HorizontalAlignment="Left" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Sign in" Style="{StaticResource BodyStrongText}" Margin="0,8,0,2" />
+                        <TextBlock Text="Open a shared workspace from a PostFree server" Style="{StaticResource HintText}" />
+                    </StackPanel>
+                </ui:Button>
+            </WrapPanel>
+
+            <TextBlock Text="Recent" FontSize="16" Margin="{StaticResource Gap8B}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource SubtitleText}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding RecentWorkspaces.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <ItemsControl ItemsSource="{Binding RecentWorkspaces}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ui:Button Width="268" Height="64" Margin="0,0,12,12" Padding="12,8" HorizontalContentAlignment="Left"
+                                   Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                   CommandParameter="{Binding}" ToolTip="{Binding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon Symbol="Folder24" FontSize="20" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Converter={x:Static views:WelcomeView.FolderName}}" Style="{StaticResource BodyStrongText}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding}" Style="{StaticResource CaptionText}" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </ui:Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Tip: F1 lists every keyboard shortcut; Ctrl+Shift+P runs any command." Style="{StaticResource HintText}" Margin="0,12,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

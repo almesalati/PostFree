@@ -1,0 +1,95 @@
+<UserControl x:Class="PostFree.Desktop.Views.CommandPalette"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance views:CommandPaletteViewModel}"
+             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}">
+    <!-- Overlay: a click outside the card closes it. -->
+    <Grid Background="#01000000" MouseDown="Backdrop_MouseDown">
+        <Border Width="640" MaxHeight="460" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,8,0,0"
+                CornerRadius="{StaticResource RadiusMedium}" BorderThickness="1" Padding="6"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
+                MouseDown="Card_MouseDown">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.3" />
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ui:TextBox x:Name="QueryBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{Binding Placeholder}"
+                            Icon="{ui:SymbolIcon Search24}" PreviewKeyDown="QueryBox_PreviewKeyDown" ClearButtonEnabled="False" />
+                <ListBox x:Name="List" Grid.Row="1" Margin="0,6,0,0" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                         Background="Transparent" BorderThickness="0" Focusable="False"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="List_SelectionChanged"
+                         MouseUp="List_MouseUp">
+                    <ListBox.ItemContainerStyle>
+                        <!-- Subtle selection, so method badges stay readable on the selected row. -->
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="8,2" />
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Grid>
+                                            <Border x:Name="Bd" CornerRadius="{StaticResource RadiusSmall}" Padding="{TemplateBinding Padding}" Background="Transparent">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <Border x:Name="Bar" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Visibility="Collapsed"
+                                                    Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type views:PaletteItem}">
+                            <Grid Height="34">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentControl Style="{StaticResource MethodBadge}" Content="{Binding Badge}" HorizontalAlignment="Left"
+                                                Visibility="{Binding Badge, Converter={StaticResource NullToVis}}" />
+                                <ui:SymbolIcon Symbol="{Binding Icon}" FontSize="{StaticResource IconSize}" HorizontalAlignment="Left"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Visibility="{Binding Badge, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                               Visibility="{Binding Detail, Converter={StaticResource NullToVis}}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding Hint}" MaxWidth="240" Margin="12,0,0,0" FontSize="11" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="1" Margin="8,12" Style="{StaticResource HintText}" Text="No matches"
+                           Visibility="{Binding Items.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0}" />
+                <TextBlock Grid.Row="2" Margin="6,6,6,0" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           Text="↑↓ navigate   Enter open   Ctrl+Enter open and send   Esc close" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
