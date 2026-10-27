@@ -50,3 +50,25 @@ public static class Repos
         Directory.Delete(path, recursive: true);
     }
 }
+
+/// <summary>
+/// One writer at a time per workspace repo: a push (receive-pack plus its ownership check and bookkeeping), a pull request
+/// merge and a branch delete never interleave.
+/// NOTE: in-process and never evicted (one semaphore per workspace touched); scaling out needs a distributed lock.
+/// </summary>
+public sealed class RepoLocks
+{
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> _locks = new();
+
+    public async Task<IDisposable> AcquireAsync(Guid workspaceId, CancellationToken ct)
+    {
+        var s = _locks.GetOrAdd(workspaceId, _ => new(1, 1));
+        await s.WaitAsync(ct);
+        return new Held(s);
+    }
+
+    sealed class Held(SemaphoreSlim s) : IDisposable
+    {
+        public void Dispose() => s.Release();
+    }
+}

@@ -36,6 +36,48 @@ public sealed class Workspace
     [MaxLength(200)] public required string Name { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public required string CreatedBy { get; init; }
+    /// <summary>Editors reach the default branch through pull requests only.</summary>
+    public bool RequirePullRequests { get; set; }
+    /// <summary>Last pull request number handed out (numbers are per workspace, from 1).</summary>
+    public int PullRequestCount { get; set; }
+}
+
+/// <summary>Who owns a branch of the workspace repo: whoever pushed it first. The default branch's row is informational
+/// (its owners are the workspace's Owners).</summary>
+public sealed class Branch
+{
+    public Guid WorkspaceId { get; init; }
+    [MaxLength(255)] public required string Name { get; init; }
+    public required string OwnerId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class PullRequest
+{
+    public Guid WorkspaceId { get; init; }
+    public int Number { get; init; }
+    [MaxLength(200)] public required string Title { get; set; }
+    [MaxLength(20000)] public string? Description { get; set; }
+    [MaxLength(255)] public required string SourceBranch { get; init; }
+    [MaxLength(255)] public required string TargetBranch { get; init; }
+    /// <summary>User id; not a foreign key so pull requests outlive deleted accounts.</summary>
+    public required string AuthorId { get; init; }
+    public PullRequestState State { get; set; }
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string? MergedById { get; set; }
+    public DateTimeOffset? MergedAt { get; set; }
+    [MaxLength(64)] public string? MergeSha { get; set; }
+}
+
+public sealed class PullRequestComment
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; init; }
+    public int Number { get; init; }
+    public required string AuthorId { get; init; }
+    [MaxLength(10000)] public required string Body { get; init; }
+    public DateTimeOffset At { get; init; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class WorkspaceMember
@@ -92,6 +134,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<MockSettings> MockSettings => Set<MockSettings>();
     public DbSet<MonitorRun> MonitorRuns => Set<MonitorRun>();
     public DbSet<ServerSettings> Settings => Set<ServerSettings>();
+    public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<PullRequest> PullRequests => Set<PullRequest>();
+    public DbSet<PullRequestComment> PullRequestComments => Set<PullRequestComment>();
 
     /// <summary>Ids of users in the <see cref="User.AdminRole"/> role.</summary>
     public IQueryable<string> AdminIds =>
@@ -137,6 +182,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
             e.HasIndex(r => new { r.WorkspaceId, r.MonitorId, r.StartedAt });
             e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             e.Property(r => r.Results).HasColumnType("jsonb");
+        });
+
+        b.Entity<Branch>(e =>
+        {
+            e.HasKey(x => new { x.WorkspaceId, x.Name });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            // A deleted account's branches lose their owner row; only workspace Owners can then move them.
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PullRequest>(e =>
+        {
+            e.HasKey(p => new { p.WorkspaceId, p.Number });
+            e.HasOne<Workspace>().WithMany().HasForeignKey(p => p.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(p => p.State).HasConversion<string>().HasMaxLength(16);
+            // At most one open pull request per source -> target.
+            e.HasIndex(p => new { p.WorkspaceId, p.SourceBranch, p.TargetBranch }).IsUnique().HasFilter("\"State\" = 'Open'");
+        });
+
+        b.Entity<PullRequestComment>(e =>
+        {
+            e.HasIndex(c => new { c.WorkspaceId, c.Number, c.At });
+            e.HasOne<PullRequest>().WithMany().HasForeignKey(c => new { c.WorkspaceId, c.Number }).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<ServerSettings>(e =>

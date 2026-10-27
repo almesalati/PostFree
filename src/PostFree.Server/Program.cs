@@ -39,6 +39,7 @@ builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, o
 builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024 * 1024);
 builder.Services.AddSingleton<PresenceTracker>();
 builder.Services.AddSingleton<WorkspaceMirrors>();
+builder.Services.AddSingleton<RepoLocks>();
 builder.Services.AddSingleton<MonitorScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MonitorScheduler>());
 
