@@ -6,32 +6,6 @@
              x:Class="PostFree.Desktop.Views.WelcomeView"
              x:DataType="vm:MainViewModel">
     <!-- No workspace open: start actions and recent workspaces. DataContext: MainViewModel. -->
-    <UserControl.Styles>
-        <!-- THEME: lift. Start action card (WPF ActionCard). -->
-        <Style Selector="Button.actionCard">
-            <Setter Property="Width" Value="196" />
-            <Setter Property="Height" Value="96" />
-            <Setter Property="Margin" Value="0,0,12,12" />
-            <Setter Property="Padding" Value="16,12" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="VerticalContentAlignment" Value="Top" />
-        </Style>
-        <!-- THEME: lift. Recent workspace card. -->
-        <Style Selector="Button.recentCard">
-            <Setter Property="Width" Value="268" />
-            <Setter Property="Height" Value="64" />
-            <Setter Property="Margin" Value="0,0,12,12" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <!-- THEME: lift. Card icon (24 px, as WPF). -->
-        <Style Selector="Button.actionCard ic|SymbolIcon">
-            <Setter Property="FontSize" Value="24" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-        </Style>
-    </UserControl.Styles>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="860" Margin="32,40,32,32" HorizontalAlignment="Center">
             <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">

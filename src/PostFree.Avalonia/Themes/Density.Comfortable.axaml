@@ -30,5 +30,6 @@
     <Thickness x:Key="MenuBarItemButtonPadding">10,0</Thickness>
     <Thickness x:Key="MenuFlyoutItemThemePadding">11,8,11,9</Thickness>
     <sys:Double x:Key="TabItemMinHeight">36</sys:Double>
+    <sys:Double x:Key="TabItemHeaderFontSize">14</sys:Double>
     <sys:Double x:Key="CheckBoxHeight">32</sys:Double>
 </ResourceDictionary>

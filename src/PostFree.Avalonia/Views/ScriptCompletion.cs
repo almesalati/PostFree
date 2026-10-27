@@ -34,7 +34,7 @@ public static class ScriptCompletion
     public static void SetStage(CodeEditor editor, ScriptStage value) => editor.SetValue(StageProperty, value);
 
     const int MaxRecent = 50;
-    static readonly Uri StylesUri = new("avares://PostFree.Avalonia/Views/ScriptCompletion.axaml");
+    static readonly Uri StylesUri = new("avares://PostFree.Avalonia/Themes/Completion.axaml");
 
     /// <summary>Accepted labels, most recent first (ranking tie-break, this session only).</summary>
     static readonly List<string> Recent = [];

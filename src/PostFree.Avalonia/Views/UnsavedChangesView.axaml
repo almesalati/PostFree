@@ -13,24 +13,6 @@
         The WPF GroupStyle becomes header rows in one flat list (built in code-behind, see UnsavedChangesView.axaml.cs).
     -->
     <UserControl.Styles>
-        <!-- THEME: lift. Remote-conflict pill next to a row title (WPF ConflictPill). -->
-        <Style Selector="Border.conflictPill">
-            <Setter Property="Margin" Value="6,0,0,0" />
-            <Setter Property="Padding" Value="6,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
-        </Style>
-        <Style Selector="Border.conflictPill.deleted">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
-        </Style>
-        <Style Selector="Border.conflictPill > TextBlock">
-            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
-            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
-        </Style>
-        <Style Selector="Border.conflictPill.deleted > TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-        </Style>
         <Style Selector="ListBox#List ListBoxItem">
             <Setter Property="Padding" Value="8,2" />
             <Setter Property="Margin" Value="4,1" />

@@ -33,20 +33,6 @@
         <Style Selector="Button ic|SymbolIcon">
             <Setter Property="FontSize" Value="{StaticResource IconSize}" />
         </Style>
-        <!-- THEME: lift (section page padding and column header text) -->
-        <Style Selector="Grid.page, StackPanel.page">
-            <Setter Property="Margin" Value="24,16,24,16" />
-        </Style>
-        <Style Selector="TextBlock.columnHeader">
-            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style Selector="ProgressBar.sectionBusy">
-            <Setter Property="IsIndeterminate" Value="True" />
-            <Setter Property="MinHeight" Value="3" />
-            <Setter Property="Margin" Value="{StaticResource Gap8B}" />
-        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="34,*">
@@ -208,8 +194,7 @@
                                         <TextBlock Text="Reset password…" />
                                     </StackPanel>
                                 </Button>
-                                <!-- THEME: lift (danger button style) -->
-                                <Button Command="{Binding DeleteUserCommand}" ToolTip.Tip="Delete this account">
+                                <Button Classes="danger" Command="{Binding DeleteUserCommand}" ToolTip.Tip="Delete this account">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <ic:SymbolIcon Symbol="Delete" />
                                         <TextBlock Text="Delete…" />
@@ -266,8 +251,7 @@
                                         <TextBlock Text="{Binding SelectedWorkspace.Name}" Classes="subtitleText" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding SelectedWorkspace.CreatedText, StringFormat='Created {0}'}" Classes="hintText" />
                                     </StackPanel>
-                                    <!-- THEME: lift (danger button style) -->
-                                    <Button Grid.Column="1" VerticalAlignment="Top" Command="{Binding DeleteWorkspaceCommand}"
+                                    <Button Classes="danger" Grid.Column="1" VerticalAlignment="Top" Command="{Binding DeleteWorkspaceCommand}"
                                             ToolTip.Tip="Delete the workspace from the server" AutomationProperties.Name="Delete workspace">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <ic:SymbolIcon Symbol="Delete" />
@@ -357,14 +341,11 @@
         </ui:FANavigationView>
 
         <!-- ===== Sheet: create user / reset password / delete workspace ===== -->
-        <!-- THEME: lift (modal sheet: smoke layer and solid surface) -->
-        <Border x:Name="SheetLayer" Grid.Row="1" Background="{DynamicResource SmokeFillColorDefaultBrush}" IsVisible="{Binding IsSheetOpen}">
+        <Border x:Name="SheetLayer" Grid.Row="1" Classes="sheetScrim" IsVisible="{Binding IsSheetOpen}">
             <Border.KeyBindings>
                 <KeyBinding Gesture="Enter" Command="{Binding SubmitSheetCommand}" />
             </Border.KeyBindings>
-            <Border Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True" BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <Border Width="460" Classes="sheetSurface">
                 <Grid RowDefinitions="Auto,Auto">
                     <StackPanel Margin="{StaticResource Space24}" Spacing="8">
                         <TextBlock Text="{Binding SheetTitle}" Classes="subtitleText" TextWrapping="Wrap" Margin="{StaticResource Gap8B}" />

@@ -189,7 +189,7 @@
                                                                    IsVisible="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToBool}}" />
                                                         <!-- Flat, virtualized list of the visible rows (JsonTree.Rows); nodes are created as levels expand.
                                                              Right / Left expand and collapse, Enter or double-click toggles; the menu acts on the selected row. -->
-                                                        <ListBox x:Name="JsonTree" ItemsSource="{Binding Response.Shown.Tree.Rows}" Background="Transparent" BorderThickness="0"
+                                                        <ListBox x:Name="JsonTree" Classes="treeRows" ItemsSource="{Binding Response.Shown.Tree.Rows}" Background="Transparent" BorderThickness="0"
                                                                  FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}"
                                                                  KeyDown="JsonTree_KeyDown" DoubleTapped="JsonTree_DoubleTapped">
                                                             <ListBox.ContextMenu>
