@@ -116,7 +116,7 @@ The Avalonia app must look like the WPF app, not like a generic Avalonia app.
 | Icons | Fluent System Icons, regular, 16 / 14 / 48 px (`IconSize*` tokens) | Same set and variant; sizes from the same tokens |
 | Typography | WPF-UI's Segoe UI family, 13 px compact (`ControlContentThemeFontSize`); Cascadia Mono | Bundled JetBrains Mono NL for the interface (`ContentControlThemeFontFamily`) and code (`MonoFont`), same on every OS; chain chosen font → bundled → OS UI font (`Fonts.Chain`); Preferences font pickers and a Ligatures toggle (JetBrains Mono family). Same sizes from the density dictionaries |
 | Tokens + density | `Tokens.xaml`, `Density.Compact/Comfortable.xaml` | Copied with the same keys. FA reads the same WinUI size keys (`ControlContentThemeFontSize`, `TextControlThemeMinHeight`, `TextControlThemePadding`, `ListViewItemMinHeight`, `TreeViewItemMinHeight`), so density swaps one merged dictionary as in WPF. WPF-UI keyed `BasedOn` styles become selector styles |
-| Shared styles | `MethodBadge`, `IconButton`, text styles in `Controls.xaml` | Ported as style classes (`Button.icon`, `TextBlock.caption`, …) |
+| Shared styles | `MethodBadge`, `IconButton`, text styles in `Controls.xaml` | Ported as control themes (`IconButtonTheme`, `CaptionTextTheme`, …; first as style classes, which cost a style instance on every control of the type) |
 | Check | – | Side-by-side screenshots per view on Windows in light and dark, compact and comfortable (Risks)
 
 ## XAML translation rules
@@ -124,7 +124,7 @@ The Avalonia app must look like the WPF app, not like a generic Avalonia app.
 The Avalonia views are written fresh from the WPF ones. Apply these rules mechanically, one view at a time:
 
 - `Visibility` + `BoolToVis`/`InverseBoolToVis` → `IsVisible="{Binding X}"` / `{Binding !X}`. `Hidden` (keeps layout) → `Opacity="0"`.
-- `DataTrigger` (102) → style classes (`Classes.error="{Binding HasError}"` + a `Style Selector="Border.error"`) or a direct binding with a converter. Use `DataTriggerBehavior` (`Xaml.Behaviors.Avalonia`) only where neither fits.
+- `DataTrigger` (102) → a state class on a themed control (`Classes.error="{Binding HasError}"` + a nested `^.error` style in its control theme) or a direct binding with a converter. Use `DataTriggerBehavior` (`Xaml.Behaviors.Avalonia`) only where neither fits.
 - Property triggers / `IsMouseOver` → pseudo-class selectors (`:pointerover`, `:selected`, `:focus`).
 - `ItemContainerStyle` → `<ListBox.Styles><Style Selector="ListBoxItem">…`.
 - `RelativeSource AncestorType` → `$parent[Type]`; `ElementName` → `#name`.

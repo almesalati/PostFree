@@ -22,7 +22,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - `src/PostFree.Desktop` (deprecated WPF app, reference only). Its shared parts, linked into the Avalonia app:
   - `WorkspaceViewModel*` partials are the single mutation funnel for a workspace (Id indexes, `ApplyRemoteChange/Delete/Move`, session drafts, sync, auto-commit via `Changed()`).
   - `Shortcuts/` is the shortcut registry shown in the cheat sheet; register every new shortcut there.
-- Avalonia `Themes/` holds the design system (tokens, light/dark `ThemeDictionaries`, density, the style-class catalogue at the top of `Controls.axaml`). Use these keys and classes; don't hardcode colors or sizes.
+- Avalonia `Themes/` holds the design system (tokens, light/dark `ThemeDictionaries`, density, the control-theme catalogue at the top of `Controls.axaml`). Use these keys and themes (`Theme="{StaticResource HintTextTheme}"`), not new class styles: a style ending in a class is attached to every control of its type; don't hardcode colors or sizes.
 - Avalonia `Perf.cs`: `--perf` timing log and UI-stall watchdog (`ApplicationData/PostFree.Avalonia/perf.log`).
 - `src/PostFree.Server`: ASP.NET Core minimal APIs (vertical slices under `Features/`), ASP.NET Core Identity bearer tokens, EF Core + PostgreSQL, `git http-backend` proxy, SignalR hub, workspace mirrors, hosted mocks, monitor scheduler. Runs in Docker (`docker/`).
 - `tests/*`: xUnit v3 on Microsoft.Testing.Platform.
