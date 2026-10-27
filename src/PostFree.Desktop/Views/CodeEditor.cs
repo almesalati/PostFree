@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Folding;
 using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Search;
 using PostFree.Desktop.Themes;
@@ -53,6 +54,11 @@ public sealed partial class CodeEditor : TextEditor
         Options.EnableEmailHyperlinks = false;
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         SetResourceReference(LineNumbersForegroundProperty, "TextFillColorTertiaryBrush");
+        // Folding markers (inherited by the margin ResponseFolding installs): AvalonEdit's default is a white box.
+        SetValue(FoldingMargin.FoldingMarkerBackgroundBrushProperty, Brushes.Transparent);
+        SetResourceReference(FoldingMargin.FoldingMarkerBrushProperty, "TextFillColorTertiaryBrush");
+        SetResourceReference(FoldingMargin.SelectedFoldingMarkerBackgroundBrushProperty, "SubtleFillColorSecondaryBrush");
+        SetResourceReference(FoldingMargin.SelectedFoldingMarkerBrushProperty, "TextFillColorPrimaryBrush");
         TextArea.SetResourceReference(ICSharpCode.AvalonEdit.Editing.TextArea.SelectionBrushProperty, "EditorSelectionBrush");
         TextArea.SelectionBorder = null;
         TextArea.SetResourceReference(ICSharpCode.AvalonEdit.Editing.TextArea.SelectionForegroundProperty, "TextFillColorPrimaryBrush");

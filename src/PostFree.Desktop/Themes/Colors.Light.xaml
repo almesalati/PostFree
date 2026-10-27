@@ -3,6 +3,13 @@
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
     <!-- Light palette. Same keys as Colors.Dark.xaml; ThemeResources swaps the two on theme change. -->
 
+    <!-- System text colors (see Colors.Dark.xaml): WPF-UI's TextFillColorPrimary / TextFillColorDisabled. -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#E4000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#E4000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#E4000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InfoTextBrushKey}" Color="#E4000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#5C000000" po:Freeze="True" />
+
     <!-- HTTP method / request kind badges: darker shades with enough contrast on white. -->
     <SolidColorBrush x:Key="MethodGetBrush" Color="#1A7F37" po:Freeze="True" />
     <SolidColorBrush x:Key="MethodPostBrush" Color="#A85E00" po:Freeze="True" />

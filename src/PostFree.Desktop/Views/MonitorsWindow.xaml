@@ -4,6 +4,7 @@
                  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:conv="clr-namespace:PostFree.Desktop.Converters"
                  xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance vm:MonitorsViewModel}"
@@ -31,15 +32,15 @@
             <!-- Monitor list -->
             <DockPanel>
                 <ui:Button DockPanel.Dock="Top" Content="New monitor" Icon="{ui:SymbolIcon Add24}" Command="{Binding NewCommand}" Margin="0,0,0,8" />
-                <ListView ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
-                    <ListView.ItemTemplate>
+                <ui:ListView ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                    <ui:ListView.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:MonitorItemViewModel}">
                             <StackPanel Margin="4,6">
                                 <StackPanel.Style>
                                     <Style TargetType="StackPanel">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Enabled}" Value="False">
-                                                <Setter Property="Opacity" Value="0.55" />
+                                                <Setter Property="Opacity" Value="0.7" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -63,8 +64,8 @@
                                 </TextBlock>
                             </StackPanel>
                         </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                    </ui:ListView.ItemTemplate>
+                </ui:ListView>
             </DockPanel>
 
             <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
@@ -152,7 +153,7 @@
                                                 <DataGridTemplateColumn Header="Status" Width="70">
                                                     <DataGridTemplateColumn.CellTemplate>
                                                         <DataTemplate>
-                                                            <TextBlock Text="{Binding Status}" Foreground="{Binding StatusCode, Converter={StaticResource StatusBrush}}" />
+                                                            <TextBlock Text="{Binding Status}" conv:ThemeBrush.Foreground="{Binding StatusCode, Converter={StaticResource StatusBrush}}" />
                                                         </DataTemplate>
                                                     </DataGridTemplateColumn.CellTemplate>
                                                 </DataGridTemplateColumn>
