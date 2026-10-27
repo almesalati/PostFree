@@ -15,6 +15,12 @@
         <Style Selector="Button ic|SymbolIcon">
             <Setter Property="FontSize" Value="{StaticResource IconSize}" />
         </Style>
+        <!-- Step header too narrow for name, "Enabled" and three buttons: the check box keeps its box and tooltip, drops the label. -->
+        <ContainerQuery Name="StepHeader" Query="max-width:300">
+            <Style Selector="TextBlock.enabledLabel">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ContainerQuery>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="280,*">
@@ -112,16 +118,20 @@
         </Border>
 
         <!-- ===== Selected step ===== -->
-        <Panel Grid.Column="1">
+        <Panel Grid.Column="1" ClipToBounds="True">
             <TextBlock Classes="hintText" IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Text="Select a step on the left, or add one with +." />
 
             <DockPanel IsVisible="{Binding PreRequest.IsActive}">
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
+                      Container.Name="StepHeader" Container.Sizing="Width"
                       DataContext="{Binding PreRequest.SelectedStep}" x:DataType="vm:ScriptStepViewModel">
                     <TextBox x:Name="PreName" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{Binding DisplayName}"
                              ToolTip.Tip="Step name (F2). Shown in console lines and errors." AutomationProperties.Name="Step name" />
-                    <CheckBox Grid.Column="1" Margin="8,0,4,0" Content="Enabled" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)" />
+                    <CheckBox Grid.Column="1" Margin="8,0,4,0" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)"
+                              AutomationProperties.Name="Enabled">
+                        <TextBlock Classes="enabledLabel" Text="Enabled" />
+                    </CheckBox>
                     <Button Grid.Column="2" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveUpCommand}"
                             ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
                         <ic:SymbolIcon Symbol="ArrowUp" />
@@ -141,10 +151,14 @@
 
             <DockPanel IsVisible="{Binding PostResponse.IsActive}">
                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
+                      Container.Name="StepHeader" Container.Sizing="Width"
                       DataContext="{Binding PostResponse.SelectedStep}" x:DataType="vm:ScriptStepViewModel">
                     <TextBox x:Name="PostName" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{Binding DisplayName}"
                              ToolTip.Tip="Step name (F2). Shown in console lines and errors." AutomationProperties.Name="Step name" />
-                    <CheckBox Grid.Column="1" Margin="8,0,4,0" Content="Enabled" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)" />
+                    <CheckBox Grid.Column="1" Margin="8,0,4,0" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)"
+                              AutomationProperties.Name="Enabled">
+                        <TextBlock Classes="enabledLabel" Text="Enabled" />
+                    </CheckBox>
                     <Button Grid.Column="2" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveUpCommand}"
                             ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
                         <ic:SymbolIcon Symbol="ArrowUp" />

@@ -102,15 +102,47 @@ public partial class SidebarView : UserControl
         SearchBox.SelectAll();
     }
 
-    /// <summary>Scrolls the row into view and puts keyboard focus on it (after the list has laid out the new rows).</summary>
-    void Reveal(TreeNodeViewModel node)
+    /// <summary>
+    /// After the next frame's layout (so new rows are in the list's extent): selects the row, scrolls it just into view if it isn't,
+    /// and focuses it (a row in rename mode focuses its own box). ListBox.ScrollIntoView (and AutoScrollToSelectedItem, off in the
+    /// XAML) on a row that isn't realized yet runs up to two synchronous layouts of the whole window and re-realizes every row,
+    /// 50-300 ms with a just-opened tab; a computed offset scrolls in the next frame and realizes only the rows that come into view.
+    /// </summary>
+    void Reveal(TreeNodeViewModel node) => AfterLayout(() =>
     {
-        Tree.ScrollIntoView(node);
-        Dispatcher.UIThread.Post(() =>
+        Tree.SelectedItem = node;
+        ScrollIntoView(node);
+        if (node.IsEditing) return;
+        if (Tree.ContainerFromItem(node) is { } row) row.Focus(NavigationMethod.Directional);
+        else AfterLayout(() => Tree.ContainerFromItem(node)?.Focus(NavigationMethod.Directional));
+    });
+
+    void AfterLayout(Action action) =>
+        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => Dispatcher.UIThread.Post(action, DispatcherPriority.Render));
+
+    /// <summary>Moves the list's scroll offset by the least amount that shows the whole row; nothing if it is already visible.</summary>
+    // NOTE: assumes rows of one height (one template, the RowHeight token); variable-height rows would need the panel's own
+    // estimate (ListBox.ScrollIntoView) again.
+    void ScrollIntoView(TreeNodeViewModel node)
+    {
+        var index = Tree.Items.IndexOf(node);
+        if (index < 0) return;
+        if (Tree.Scroll is not ScrollViewer viewer || Tree.GetRealizedContainers().FirstOrDefault() is not { } sample
+            || sample.TranslatePoint(default, viewer) is not { } at)
         {
-            Tree.SelectedItem = node;
-            if (!node.IsEditing && Tree.ContainerFromItem(node) is ListBoxItem item) item.Focus(NavigationMethod.Directional);
-        }, DispatcherPriority.Loaded);
+            Tree.ScrollIntoView(index);
+            return;
+        }
+        var height = sample.Bounds.Height;
+        var top = at.Y + (index - Tree.IndexFromContainer(sample)) * height;
+        var dy = top < 0 ? top : Math.Max(0, top + height - viewer.Viewport.Height);
+        if (dy == 0) return;
+        // Scrolling straight to the end of the list before its last row is realized makes the panel re-anchor on that row and
+        // recycle every realized row (VirtualizingStackPanel treats it as a jump to the end). Stop 1 px short, let that layout
+        // realize the row, then take the last pixel.
+        var atEnd = index == Tree.ItemCount - 1 && dy > 1;
+        viewer.Offset = viewer.Offset.WithY(viewer.Offset.Y + (atEnd ? dy - 1 : dy));
+        if (atEnd) AfterLayout(() => viewer.Offset = viewer.Offset.WithY(viewer.Offset.Y + 1));
     }
 
     void Select(TreeNodeViewModel? node)
