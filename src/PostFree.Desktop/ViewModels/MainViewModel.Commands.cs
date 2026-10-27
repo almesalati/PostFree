@@ -147,6 +147,8 @@ public sealed partial class MainViewModel
             new("Request/Compare with…", CompareWithCommand, null, null, "BranchCompare24"),
             new("Request/Blame", BlameCommand, null, null, "PersonClock24"),
 
+            new("Workspace/Home", OpenHomeCommand, AppShortcuts.WorkspaceHome, null, "Home24"),
+            Sep("Workspace"),
             new("Workspace/Switch environment…", OpenPaletteCommand, AppShortcuts.SwitchEnvironment, PaletteMode.Environments, "Globe24"),
             new("Workspace/Switch collection…", OpenPaletteCommand, null, PaletteMode.Collections, "Album24"),
             new("Workspace/Next collection", CycleCollectionCommand, AppShortcuts.NextCollection, 1, "ArrowDown24"),

@@ -176,7 +176,7 @@ public sealed class UiPerfTests
         ws.Open(requests[0]);
         ws.Open(requests[^1]);
         await Settle(window, 6);
-        var (a, b) = (ws.Tabs[0], ws.Tabs[1]);
+        var (a, b) = (ws.Tabs[^2], ws.Tabs[^1]);
         ws.Sidebar.SelectCollection(requests[^1].Collection);
         ws.Sidebar.ExpandAllCommand.Execute(null);
         await Settle(window, 6);

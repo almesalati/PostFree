@@ -27,6 +27,7 @@ public sealed class ViewMap : IDataTemplate
         },
         [typeof(FolderTabViewModel)] = _ => new FolderView(),
         [typeof(EnvironmentsTabViewModel)] = _ => new EnvironmentsView(),
+        [typeof(WorkspaceHomeViewModel)] = _ => new WorkspaceHomeView(),
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesView(),
     };
 

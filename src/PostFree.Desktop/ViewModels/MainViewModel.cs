@@ -98,6 +98,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
             var t = Perf.Now;
             var next = new WorkspaceViewModel(loaded) { OpenLock = openLock };
             openLock = null;
+            if (next.Tabs.Count == 0) next.OpenHome(); // nothing restored: the home page, not an empty document area
             Perf.Log("workspace view-models built", t);
             await Ui.YieldAsync(); // building and binding are each a UI-thread step of their own
             if (Workspace is { } previous) _closing = (previous.Workspace.Root, previous.CloseAsync());
@@ -129,6 +130,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
 
     [RelayCommand] void NewCollection() => Workspace?.NewCollection();
     [RelayCommand] void OpenEnvironments() => Workspace?.OpenEnvironments();
+    [RelayCommand] void OpenHome() => Workspace?.OpenHome();
     [RelayCommand] void Save() => Workspace?.SelectedTab?.Save();
 
     /// <summary>Ctrl+Enter.</summary>
