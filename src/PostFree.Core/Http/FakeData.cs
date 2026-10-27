@@ -73,6 +73,8 @@ public static partial class FakeData
     public static string? Describe(string tokenText)
     {
         if (Find(tokenText) is not { } g) return null;
+        if (Prompts.Parse(Inner(tokenText)) is { } prompt)
+            return $"{g.Name} {g.Args} · {g.Category}\nAsks for a value when sent: {prompt.Label}" + (prompt.Secret ? " (secret)" : "");
         var sample = Generate(Inner(tokenText));
         return $"{g.Name}{(g.Args.Length > 0 ? " " + g.Args : "")} · {g.Category}\n{g.Description}\n"
             + (sample is null ? "These arguments don't apply; the token is sent as-is." : "Sample: " + Clip(sample));
@@ -407,6 +409,11 @@ public static partial class FakeData
             ("Sports", "sports"), ("Transport", "transport"),
         })
             Add($"$random{name}Image", $"Image URL ({topic}).", () => Image(topic));
+
+        Cat("Input");
+        // Never generated: VariableContext resolves it to the user's answer (Prompts), so Run throws and Generate returns null.
+        AddArgs(Prompts.Name, "\"Label\" [default=value] [secret] [remember]", "\"Label\"",
+            "Asks for a value when the request is sent (one-time code, password).", _ => throw new ArgumentException("asked at send time"));
 
         Cat("Other");
         AddArgs("$randomBase64", "[bytes]", "16", "Base64 of random bytes (default 16).", a => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Len(a, 0, 16))));

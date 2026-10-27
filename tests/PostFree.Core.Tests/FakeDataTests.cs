@@ -129,7 +129,7 @@ public class FakeDataTests
             var value = Vars.Resolve("{{" + name + "}}");
             Assert.False(value.Length == 0 || value.Contains("{{", StringComparison.Ordinal), name);
         }
-        Assert.All(FakeData.All, g => Assert.NotNull(FakeData.Generate(g.Name + " " + g.Placeholder)));
+        Assert.All(FakeData.All.Where(g => g.Name != Prompts.Name), g => Assert.NotNull(FakeData.Generate(g.Name + " " + g.Placeholder)));
         Assert.Equal(FakeData.All.Count, FakeData.Names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 

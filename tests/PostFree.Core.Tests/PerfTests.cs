@@ -208,6 +208,25 @@ public sealed class PerfTests : IDisposable
     }
 
     [Fact(Explicit = true)]
+    public void Prompt_scan_100k_without_prompts()
+    {
+        var col = new Folder { Name = "C" };
+        var req = RealisticRequest(col, 1);
+        req.Body.Mode = BodyMode.Json;
+        req.Body.Raw = string.Concat(Enumerable.Repeat("""{"name": "{{$randomFullName}}", "tags": ["a", "b"]},""", 300)); // ~15 KB
+        var vars = new VariableContext { Collection = { ["baseUrl"] = "http://api.test", ["userId"] = "7", ["token"] = "t" } };
+        for (var i = 0; i < 1000; i++) Prompts.Find(req, vars);
+        long allocated = 0;
+        Report("Prompts.Find x100k (no prompts, 15 KB body)", Time(() =>
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100_000; i++) Prompts.Find(req, vars);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }), 100_000);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact(Explicit = true)]
     public void Variable_resolve_100k()
     {
         var vars = new VariableContext();

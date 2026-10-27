@@ -6,7 +6,8 @@ namespace PostFree.Core.Import;
 /// <summary>
 /// Insomnia template tags that have a dynamic-variable equivalent: <c>{% faker 'randomEmail' %}</c> → <c>{{$randomEmail}}</c>,
 /// <c>{% now 'iso-8601' %}</c> / <c>'millis'</c> / <c>'unix'</c> / <c>'custom', 'YYYY-MM-DD'</c> → <c>{{$now …}}</c>,
-/// <c>{% uuid 'v4' %}</c> → <c>{{$uuid}}</c>. Other tags are left as text.
+/// <c>{% uuid 'v4' %}</c> → <c>{{$uuid}}</c>, <c>{% prompt 'Title', 'Label', 'default', 'storageKey', true, true %}</c> →
+/// <c>{{$prompt "Label" default="default" secret remember}}</c>. Other tags are left as text.
 /// </summary>
 static partial class InsomniaTemplateTags
 {
@@ -14,7 +15,8 @@ static partial class InsomniaTemplateTags
 
     static string Replace(Match m)
     {
-        var args = ArgPattern().Matches(m.Groups[2].Value).Select(a => a.Groups[1].Success ? a.Groups[1].Value : a.Groups[2].Value).ToList();
+        var args = ArgPattern().Matches(m.Groups[2].Value)
+            .Select(a => a.Groups[1].Success ? a.Groups[1].Value : a.Groups[2].Success ? a.Groups[2].Value : a.Groups[3].Value).ToList();
         var first = args.Count > 0 ? args[0] : "";
         return m.Groups[1].Value switch
         {
@@ -28,8 +30,20 @@ static partial class InsomniaTemplateTags
                 "custom" when args.Count > 1 && args[1].Length > 0 => "{{$now \"" + MomentToDotNet(args[1]) + "\"}}",
                 _ => "{{$now iso}}",
             },
+            "prompt" => Prompt(args),
             _ => m.Value,
         };
+    }
+
+    /// <summary>Insomnia's argument order: title, label, default value, storage key, mask text, save last value. The label falls back
+    /// to the title. NOTE: the storage key is dropped; remembered answers are keyed by label.</summary>
+    static string Prompt(List<string> a)
+    {
+        string Arg(int i) => i < a.Count ? a[i] : "";
+        static string Q(string s) => s.Contains('"', StringComparison.Ordinal) ? "'" + s + "'" : "\"" + s + "\"";
+        var label = Arg(1).Length > 0 ? Arg(1) : Arg(0).Length > 0 ? Arg(0) : Http.Prompts.DefaultLabel;
+        return "{{$prompt " + Q(label) + (Arg(2).Length > 0 ? " default=" + Q(Arg(2)) : "")
+            + (Arg(4) == "true" ? " secret" : "") + (Arg(5) == "true" ? " remember" : "") + "}}";
     }
 
     /// <summary>
@@ -64,9 +78,10 @@ static partial class InsomniaTemplateTags
         return sb.ToString();
     }
 
-    [GeneratedRegex(@"\{%\s*(faker|now|uuid)\b(.*?)%\}")]
+    [GeneratedRegex(@"\{%\s*(faker|now|uuid|prompt)\b(.*?)%\}")]
     private static partial Regex TagPattern();
 
-    [GeneratedRegex(@"'([^']*)'|""([^""]*)""")]
+    /// <summary>A quoted argument, or a bare boolean (prompt's mask / save flags).</summary>
+    [GeneratedRegex(@"'([^']*)'|""([^""]*)""|\b(true|false)\b")]
     private static partial Regex ArgPattern();
 }
