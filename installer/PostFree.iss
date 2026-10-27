@@ -63,4 +63,4 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
-; User data (%AppData%\PostFree, workspace folders and their .postfree\ state) is left in place on uninstall.
+; User data (%AppData%\PostFree.Avalonia, workspace folders and their .postfree\ state) is left in place on uninstall.

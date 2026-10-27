@@ -192,7 +192,7 @@ public static class ScriptCompletions
         ["body"] =
         [
             new("raw", "raw: string | null", "The raw body text; assign to change it.", PreBoost: true),
-            new("mode", "mode: string", "'none', 'raw', 'formdata', 'urlencoded', 'graphql', ...", PreBoost: true),
+            new("mode", "mode: string", "'none', 'raw', 'json', 'formurlencoded', 'formdata', 'binary' or 'graphql'", PreBoost: true),
         ],
         ["requestHeaders"] =
         [

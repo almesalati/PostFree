@@ -139,18 +139,15 @@ pm.test("Created", () => {
 
 These words return the same assertion and only make the chain readable:
 
-`to`, `be`, `been`, `is`, `that`, `which`, `and`, `has`, `have`, `with`, `at`, `of`, `same`, `does`, `deep`
+`to`, `be`, `been`, `is`, `that`, `which`, `and`, `has`, `have`, `with`, `at`, `of`, `same`, `does`
 
-`not` negates every assertion after it in the chain.
-
-> [!WARNING]
-> `deep` has no effect. `equal` always compares with `===`, so `pm.expect({a: 1}).to.deep.equal({a: 1})` fails. Use `eql` for deep equality.
+`not` negates every assertion after it in the chain. `deep` makes a following `equal` compare deeply, like `eql`: `pm.expect({a: 1}).to.deep.equal({a: 1})` passes.
 
 ### Assertions
 
 | Assertion | Aliases | Passes when |
 | --- | --- | --- |
-| `equal(v)` | `equals`, `eq` | `value === v` |
+| `equal(v)` | `equals`, `eq` | `value === v` (after `deep`: as `eql`) |
 | `eql(v)` | `eqls` | Deep equality of objects and arrays (same keys, equal values; `NaN` equals `NaN`). |
 | `true` | | `value === true` |
 | `false` | | `value === false` |

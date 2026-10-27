@@ -186,13 +186,15 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
           let assertionClass;
           const defineAssertion = () => {
           class Assertion {
-            constructor(obj) { this._obj = obj; this._not = false; }
+            constructor(obj) { this._obj = obj; this._not = false; this._deep = false; }
             _assert(ok, msg) {
               if (!!ok === this._not) throw new AssertionError('expected ' + fmt(this._obj) + ' to ' + (this._not ? 'not ' : '') + msg);
               return this;
             }
             get not() { this._not = !this._not; return this; }
-            equal(v) { return this._assert(this._obj === v, 'equal ' + fmt(v)); }
+            // As in Chai: .deep.equal compares like .eql.
+            get deep() { this._deep = true; return this; }
+            equal(v) { return this._deep ? this.eql(v) : this._assert(this._obj === v, 'equal ' + fmt(v)); }
             eql(v) { return this._assert(deepEq(this._obj, v), 'deeply equal ' + fmt(v)); }
             get true() { return this._assert(this._obj === true, 'be true'); }
             get false() { return this._assert(this._obj === false, 'be false'); }
@@ -235,7 +237,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             ['contain', 'include'], ['contains', 'include'], ['gt', 'above'], ['greaterThan', 'above'], ['lt', 'below'],
             ['lessThan', 'below'], ['gte', 'least'], ['lte', 'most'], ['matches', 'match']])
             P[alias] = P[target];
-          for (const w of ['to', 'be', 'been', 'is', 'that', 'which', 'and', 'has', 'have', 'with', 'at', 'of', 'same', 'does', 'deep'])
+          for (const w of ['to', 'be', 'been', 'is', 'that', 'which', 'and', 'has', 'have', 'with', 'at', 'of', 'same', 'does'])
             Object.defineProperty(P, w, { get() { return this; } });
           return Assertion;
           };
