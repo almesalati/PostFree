@@ -1,0 +1,390 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
+using PostFree.Desktop.ViewModels;
+
+namespace PostFree.Desktop.Views;
+
+/// <summary>
+/// Sidebar glue: click-to-open, inline rename focus, tree keyboard (Shortcuts.Sidebar.cs), drag/drop with a drop indicator,
+/// row context menus, section resizing, and Ctrl+Shift+F on the window.
+/// </summary>
+public partial class SidebarView : UserControl
+{
+    static readonly DataFormat<TreeNodeViewModel> NodeFormat = DataFormat.CreateInProcessFormat<TreeNodeViewModel>("PostFree.SidebarNode");
+
+    /// <summary>Pointer within this many pixels of a row's top edge drops "before" it; elsewhere on a folder drops "into" it.</summary>
+    const double BeforeEdge = 6;
+
+    PointerPressedEventArgs? _press;
+    Point _pressAt;
+    TreeNodeViewModel? _dragNode;
+    ListBoxItem? _dropTarget;
+    MainViewModel? _main;
+    SidebarViewModel? _sidebar;
+    Window? _window;
+    readonly KeyBinding _focusSearch;
+
+    public SidebarView()
+    {
+        InitializeComponent();
+        _focusSearch = new KeyBinding { Gesture = new KeyGesture(Key.F, Cmd | KeyModifiers.Shift), Command = new RelayCommand(FocusSearch) };
+
+        // Tunnel: these run before the TextBox / ListBox handle the keys and pointer themselves.
+        SearchBox.AddHandler(KeyDownEvent, SearchBox_KeyDown, RoutingStrategies.Tunnel);
+        Tree.AddHandler(KeyDownEvent, Tree_KeyDown, RoutingStrategies.Tunnel);
+        EnvironmentList.AddHandler(KeyDownEvent, EnvironmentList_KeyDown, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerPressedEvent, Tree_PointerPressed, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerMovedEvent, Tree_PointerMoved, RoutingStrategies.Tunnel);
+        Tree.AddHandler(PointerReleasedEvent, (_, _) => EndPress(), RoutingStrategies.Tunnel);
+        Tree.AddHandler(DragDrop.DragOverEvent, Tree_DragOver);
+        Tree.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowDrop(null, into: false));
+        Tree.AddHandler(DragDrop.DropEvent, Tree_Drop);
+        Tree.ContextRequested += Tree_ContextRequested;
+        EnvironmentList.ContextRequested += EnvironmentList_ContextRequested;
+    }
+
+    /// <summary>Ctrl on Windows/Linux, Cmd on macOS.</summary>
+    static KeyModifiers Cmd => Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+
+    WorkspaceViewModel? Workspace => _main?.Workspace;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _window = TopLevel.GetTopLevel(this) as Window;
+        if (_window is not null && !_window.KeyBindings.Contains(_focusSearch)) _window.KeyBindings.Add(_focusSearch);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _window?.KeyBindings.Remove(_focusSearch);
+        _window = null;
+    }
+
+    /// <summary>Follows workspace switches so reveal requests reach this view.</summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_main is not null) _main.PropertyChanged -= OnMainChanged;
+        _main = DataContext as MainViewModel;
+        if (_main is not null) _main.PropertyChanged += OnMainChanged;
+        Attach();
+    }
+
+    void OnMainChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.Workspace)) Attach();
+    }
+
+    void Attach()
+    {
+        if (_sidebar is not null) _sidebar.RevealRequested -= Reveal;
+        _sidebar = Workspace?.Sidebar;
+        if (_sidebar is not null) _sidebar.RevealRequested += Reveal;
+    }
+
+    public void FocusSearch()
+    {
+        SearchBox.Focus(NavigationMethod.Tab);
+        SearchBox.SelectAll();
+    }
+
+    /// <summary>Scrolls the row into view and puts keyboard focus on it (after the list has laid out the new rows).</summary>
+    void Reveal(TreeNodeViewModel node)
+    {
+        Tree.ScrollIntoView(node);
+        Dispatcher.UIThread.Post(() =>
+        {
+            Tree.SelectedItem = node;
+            if (!node.IsEditing && Tree.ContainerFromItem(node) is ListBoxItem item) item.Focus(NavigationMethod.Directional);
+        }, DispatcherPriority.Loaded);
+    }
+
+    void Select(TreeNodeViewModel? node)
+    {
+        if (node is null) return;
+        Tree.SelectedItem = node;
+        Reveal(node);
+    }
+
+    // ---- Mouse ----
+
+    /// <summary>Click a request: open it. Click a folder: expand/collapse (double-click also opens its settings).</summary>
+    void Node_Tapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not TreeNodeViewModel { IsEditing: false } node) return;
+        if (node.IsFolder) node.IsExpanded = !node.IsExpanded;
+        else node.OpenCommand.Execute(null);
+    }
+
+    void Environment_Tapped(object? sender, TappedEventArgs e)
+    {
+        if (FromButton(e)) return; // the active-environment toggle
+        if ((sender as Control)?.DataContext is SidebarEnvironment { IsEditing: false } env) env.EditCommand.Execute(null);
+    }
+
+    void History_Tapped(object? sender, TappedEventArgs e) =>
+        _sidebar?.OpenHistoryCommand.Execute((sender as Control)?.DataContext as SidebarHistoryEntry);
+
+    void Monitor_Tapped(object? sender, TappedEventArgs e) =>
+        _sidebar?.OpenMonitorCommand.Execute((sender as Control)?.DataContext as SidebarMonitor);
+
+    static bool FromButton(RoutedEventArgs e) => (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not null;
+
+    void ClearAll_Click(object? sender, RoutedEventArgs e)
+    {
+        _sidebar?.ClearFiltersCommand.Execute(null);
+        if (Workspace is { } ws) ws.SearchText = "";
+    }
+
+    // ---- Context menus ----
+
+    void Tree_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (ContainerFrom(e.Source) is { DataContext: TreeNodeViewModel node } item)
+        {
+            Tree.SelectedItem = node;
+            OpenMenu(node.Kind switch { "collection" => "CollectionMenu", "folder" => "FolderMenu", _ => "RequestMenu" }, node, item);
+        }
+        else OpenMenu("TreeMenu", _main, Tree);
+        e.Handled = true;
+    }
+
+    void EnvironmentList_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (ContainerFrom(e.Source) is not { DataContext: SidebarEnvironment env } item) return;
+        EnvironmentList.SelectedItem = env;
+        OpenMenu("EnvironmentMenu", env, item);
+        e.Handled = true;
+    }
+
+    /// <summary>One shared menu per row kind (in the resources) instead of a menu per row.</summary>
+    void OpenMenu(string key, object? dataContext, Control target)
+    {
+        if (!Resources.TryGetResource(key, null, out var resource) || resource is not ContextMenu menu) return;
+        menu.DataContext = dataContext;
+        menu.Open(target);
+    }
+
+    // ---- Rename ----
+
+    void RenameBox_PropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != IsVisibleProperty || e.NewValue is not true || sender is not TextBox box) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            box.Focus(NavigationMethod.Tab);
+            box.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+
+    void RenameBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None) return;
+        var command = (e.Key, (sender as Control)?.DataContext) switch
+        {
+            (Key.Enter, TreeNodeViewModel n) => n.CommitRenameCommand,
+            (Key.Escape, TreeNodeViewModel n) => n.CancelRenameCommand,
+            (Key.Enter, SidebarEnvironment env) => env.CommitRenameCommand,
+            (Key.Escape, SidebarEnvironment env) => env.CancelRenameCommand,
+            _ => null,
+        };
+        if (command is null) return;
+        command.Execute(null);
+        e.Handled = true;
+    }
+
+    void RenameBox_LostFocus(object? sender, RoutedEventArgs e)
+    {
+        switch ((sender as Control)?.DataContext)
+        {
+            case TreeNodeViewModel node: node.CommitRenameCommand.Execute(null); break;
+            case SidebarEnvironment env: env.CommitRenameCommand.Execute(null); break;
+        }
+    }
+
+    // ---- Keyboard (listed in Shortcuts.Sidebar.cs) ----
+
+    void SearchBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && Workspace is { SearchText.Length: > 0 } ws)
+        {
+            ws.SearchText = "";
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && _sidebar is { Rows.Count: > 0 } sidebar)
+        {
+            Select(Tree.SelectedItem as TreeNodeViewModel ?? sidebar.Rows[0]);
+            e.Handled = true;
+        }
+    }
+
+    void Tree_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Workspace is not { } ws || _sidebar is not { } sidebar) return;
+        var mods = e.KeyModifiers;
+        var cmd = Cmd;
+        if (Tree.SelectedItem is not TreeNodeViewModel node)
+        {
+            if (e.Key == Key.V && mods == cmd)
+            {
+                sidebar.Paste(null);
+                e.Handled = true;
+            }
+            return;
+        }
+        if (node.IsEditing || e.Source is TextBox) return;
+        switch (e.Key)
+        {
+            case Key.Enter when mods == KeyModifiers.None: node.OpenCommand.Execute(null); break;
+            case Key.Enter when mods == cmd && node.IsRequest: node.SendCommand.Execute(null); break;
+            case Key.F2 when mods == KeyModifiers.None: node.BeginRenameCommand.Execute(null); break;
+            case Key.Delete when mods == KeyModifiers.None: node.DeleteCommand.Execute(null); break;
+            case Key.D when mods == cmd: node.DuplicateCommand.Execute(null); break;
+            case Key.C when mods == cmd: sidebar.Copy(node); break;
+            case Key.V when mods == cmd: sidebar.Paste(node); break;
+            case Key.Up or Key.Down when mods == KeyModifiers.Alt:
+                ws.MoveSibling(node.Item, e.Key == Key.Up ? -1 : 1);
+                _ = sidebar.RevealAsync(node.Item);
+                break;
+            case Key.Right when mods == KeyModifiers.None && node.IsFolder:
+                if (!node.IsExpanded) node.IsExpanded = true;
+                else if (Next(sidebar, node) is { } child && child.Depth > node.Depth) Select(child);
+                break;
+            case Key.Left when mods == KeyModifiers.None:
+                if (node.IsFolder && node.IsExpanded) node.IsExpanded = false;
+                else if (node.Item.Parent is { } parent) Select(ws.FindNode(parent));
+                break;
+            case Key.Multiply:
+            case Key.D8 when mods == KeyModifiers.Shift:
+                sidebar.SetExpanded(node, true);
+                break;
+            case Key.Escape when mods == KeyModifiers.None && ws.SearchText.Length > 0: ws.SearchText = ""; break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    static TreeNodeViewModel? Next(SidebarViewModel sidebar, TreeNodeViewModel node) =>
+        sidebar.Rows.IndexOf(node) is var i and >= 0 && i + 1 < sidebar.Rows.Count ? sidebar.Rows[i + 1] : null;
+
+    void EnvironmentList_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (EnvironmentList.SelectedItem is not SidebarEnvironment { IsEditing: false } env || e.Source is TextBox) return;
+        var mods = e.KeyModifiers;
+        switch (e.Key)
+        {
+            case Key.Enter when mods == KeyModifiers.None: env.EditCommand.Execute(null); break;
+            case Key.F2 when mods == KeyModifiers.None: env.BeginRenameCommand.Execute(null); break;
+            case Key.Delete when mods == KeyModifiers.None: env.DeleteCommand.Execute(null); break;
+            case Key.D when mods == Cmd: env.DuplicateCommand.Execute(null); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    // ---- Section resizing ----
+
+    void SectionGrip_DragDelta(object? sender, VectorEventArgs e)
+    {
+        if ((sender as Control)?.Tag is SidebarSection section)
+            section.Height = Math.Clamp(section.Height - e.Vector.Y, 40, 600);
+    }
+
+    void SectionGrip_DragCompleted(object? sender, VectorEventArgs e) => ((sender as Control)?.Tag as SidebarSection)?.Save();
+
+    // ---- Drag / drop ----
+
+    void Tree_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        EndPress();
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed) return;
+        _press = e;
+        _pressAt = e.GetPosition(Tree);
+        _dragNode = ContainerFrom(e.Source)?.DataContext as TreeNodeViewModel;
+        if (e.ClickCount == 2 && _dragNode is { IsFolder: true, IsEditing: false } folder) folder.OpenCommand.Execute(null);
+    }
+
+    void EndPress()
+    {
+        _press = null;
+        _dragNode = null;
+    }
+
+    async void Tree_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_press is not { } press || _dragNode is not { IsEditing: false } node) return;
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed)
+        {
+            EndPress();
+            return;
+        }
+        var delta = e.GetPosition(Tree) - _pressAt;
+        var slop = Application.Current?.PlatformSettings?.GetTapSize(e.Pointer.Type) ?? new Size(4, 4);
+        if (Math.Abs(delta.X) <= slop.Width && Math.Abs(delta.Y) <= slop.Height) return;
+        EndPress();
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(NodeFormat, node));
+        try
+        {
+            await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+        }
+        finally
+        {
+            ShowDrop(null, into: false);
+        }
+    }
+
+    /// <summary>Where a drop on the row under the pointer would land: null if nowhere, else "into" the folder or "before" the row.</summary>
+    (TreeNodeViewModel Source, ListBoxItem Item, TreeNodeViewModel Target, bool Before)? DropAt(DragEventArgs e)
+    {
+        if (e.DataTransfer.TryGetValue(NodeFormat) is not { } source
+            || ContainerFrom(e.Source) is not { DataContext: TreeNodeViewModel target } item
+            || target == source)
+            return null;
+        // Top edge of a row = "place before"; anywhere else on a folder = "move into" (WorkspaceViewModel.Drop).
+        var before = e.GetPosition(item).Y < BeforeEdge || !target.IsFolder;
+        // Collections only reorder among themselves; nothing else goes before a collection.
+        if (source.IsCollection != target.IsCollection && (source.IsCollection || before)) return null;
+        return (source, item, target, before);
+    }
+
+    void Tree_DragOver(object? sender, DragEventArgs e)
+    {
+        var drop = DropAt(e);
+        e.DragEffects = drop is null ? DragDropEffects.None : DragDropEffects.Move;
+        ShowDrop(drop?.Item, into: drop is { Before: false });
+        e.Handled = true;
+    }
+
+    void Tree_Drop(object? sender, DragEventArgs e)
+    {
+        var drop = DropAt(e);
+        ShowDrop(null, into: false);
+        if (drop is not { } d) return;
+        Workspace?.Drop(d.Source.Item, d.Target.Item, d.Before);
+        e.Handled = true;
+    }
+
+    /// <summary>Drop indicator: an accent line on top of the row ("before") or an accent outline on the folder ("into").</summary>
+    void ShowDrop(ListBoxItem? item, bool into)
+    {
+        if (_dropTarget is not null)
+        {
+            _dropTarget.Classes.Remove("dropBefore");
+            _dropTarget.Classes.Remove("dropInto");
+        }
+        _dropTarget = item;
+        item?.Classes.Add(into ? "dropInto" : "dropBefore");
+    }
+
+    static ListBoxItem? ContainerFrom(object? source) => (source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+}
