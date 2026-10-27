@@ -55,19 +55,21 @@ public sealed partial class WorkspaceViewModel
         var t = Perf.Now;
         await FlushCommitAsync();
         var author = Author;
+        IReadOnlyList<string>? changed = null;
         if (!await BranchStepAsync("Switch branch", g =>
             {
                 var c = Perf.Now;
                 g.CommitAll("Local changes", author);
                 Perf.Log("branch switch: commit pending (pool)", c);
                 c = Perf.Now;
-                g.Checkout(name);
+                changed = g.Checkout(name);
                 Perf.Log("branch switch: checkout (pool)", c);
             }))
             return false;
         CurrentBranch = name;
         Perf.Log("branch switch: commit + checkout", t);
-        await ReloadFromDiskAsync();
+        // Pending edits were committed first, so the files the checkout didn't touch hold what the live model holds.
+        await ReloadFromDiskAsync(changed: changed);
         Perf.Log("branch switch → workspace reloaded", t);
         return true;
     }

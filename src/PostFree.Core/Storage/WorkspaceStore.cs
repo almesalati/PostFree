@@ -48,7 +48,13 @@ public sealed class WorkspaceStore(string root)
         return store.Load();
     }
 
-    public Workspace Load()
+    public Workspace Load() => Load(null);
+
+    /// <summary>
+    /// Reads the workspace. <paramref name="reuse"/>: a request already in memory for a request file (full path) known to be unchanged,
+    /// used instead of reading and parsing it (null: read it); its Path and Parent are set here like a read one's.
+    /// </summary>
+    public Workspace Load(Func<string, RequestItem?>? reuse)
     {
         var ws = new Workspace { Root = Root, Info = Read<WorkspaceInfo>(System.IO.Path.Combine(Root, WorkspaceFile)) };
         List<Folder> folders = [];
@@ -61,7 +67,7 @@ public sealed class WorkspaceStore(string root)
 
         // Requests are ~all of the files: deserialize them in parallel, then attach in enumeration order (deterministic).
         var requests = new RequestItem[requestFiles.Count];
-        try { Parallel.For(0, requests.Length, i => requests[i] = Read<RequestItem>(requestFiles[i].File)); }
+        try { Parallel.For(0, requests.Length, i => requests[i] = reuse?.Invoke(requestFiles[i].File) ?? Read<RequestItem>(requestFiles[i].File)); }
         catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]); } // callers catch JsonException/IOException
         for (var i = 0; i < requests.Length; i++)
         {

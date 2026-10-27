@@ -517,9 +517,15 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>Ids of the items in <paramref name="fresh"/> whose saved content equals the live item's (any thread).</summary>
-    internal static HashSet<Guid> UnchangedContent(Dictionary<Guid, TreeItem> live, Workspace fresh) =>
-        [.. fresh.AllItems().Where(f => live.GetValueOrDefault(f.Id) is { } current && current.GetType() == f.GetType() && SameContent(current, f))
+    /// <param name="changedFiles">Full paths of the only files that changed (null: compare every item): an item at the same path
+    /// whose file isn't among them is unchanged without serializing both copies (~20 µs an item).</param>
+    internal static HashSet<Guid> UnchangedContent(Dictionary<Guid, TreeItem> live, Workspace fresh, IReadOnlySet<string>? changedFiles = null) =>
+        [.. fresh.AllItems().Where(f => live.GetValueOrDefault(f.Id) is { } current && current.GetType() == f.GetType()
+                && (changedFiles is not null && SamePath(current.Path, f.Path) && !changedFiles.Contains(Path.GetFullPath(FileOf(f))) || SameContent(current, f)))
             .Select(f => f.Id)];
+
+    /// <summary>The file an item is saved in: a request's own file, a folder's folder.json.</summary>
+    static string FileOf(TreeItem item) => item is Folder ? Path.Combine(item.Path, WorkspaceStore.FolderFile) : item.Path;
 
     TreeItem Adopt(TreeItem fresh, Folder? parent, Dictionary<Guid, TreeItem> before, List<(TreeItem, ChangeKind)> changes,
         IReadOnlySet<Guid>? unchanged)

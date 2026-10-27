@@ -245,10 +245,17 @@ public sealed partial class WorkspaceViewModel
     /// <summary>
     /// Re-reads the workspace (off the UI thread) after git changed files and reconciles it into the live model: items keep their
     /// identity, clean tabs refresh in place, dirty tabs get a conflict bar instead of being overwritten.
-    /// <paramref name="force"/> replaces that item's tab even if it has unsaved edits (history restore).
+    /// <paramref name="force"/> replaces that item's tab even if it has unsaved edits (history restore). <paramref name="changed"/>:
+    /// the workspace-relative files ('/') that are all that changed on disk since the live model was saved (a checkout's diff); the
+    /// other items are taken as unchanged without comparing their content.
     /// </summary>
-    public async Task ReloadFromDiskAsync(Guid? force = null)
+    static readonly Func<object, object> ShallowCopy = typeof(object).GetMethod("MemberwiseClone",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.CreateDelegate<Func<object, object>>();
+
+    public async Task ReloadFromDiskAsync(Guid? force = null, IReadOnlyList<string>? changed = null)
     {
+        HashSet<string>? changedFiles = changed is null ? null : new(changed.Select(p => Path.GetFullPath(Path.Combine(Workspace.Root, p))),
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         Workspace fresh;
         HashSet<Guid>? unchanged;
         int seen;
@@ -262,8 +269,13 @@ public sealed partial class WorkspaceViewModel
                 var live = new Dictionary<Guid, TreeItem>(_items);
                 (fresh, unchanged) = await Task.Run(() =>
                 {
-                    var w = Store.Load();
-                    try { return (w, (HashSet<Guid>?)UnchangedContent(live, w)); }
+                    // Unchanged request files: a copy of the live request instead of a read and parse (the copy shares its
+                    // sub-objects, which reconciling assigns back to the live item unchanged).
+                    Dictionary<string, RequestItem>? byFile = changedFiles is null ? null
+                        : live.Values.OfType<RequestItem>().ToDictionary(r => Path.GetFullPath(r.Path), changedFiles.Comparer);
+                    var w = Store.Load(byFile is null ? null : file => !changedFiles!.Contains(file) && byFile.TryGetValue(Path.GetFullPath(file), out var r)
+                        ? (RequestItem)ShallowCopy(r) : null);
+                    try { return (w, (HashSet<Guid>?)UnchangedContent(live, w, changedFiles)); }
                     catch (InvalidOperationException) { return (w, null); } // a live list changed mid-read: that is a mutation, read again
                 });
             } while (seen != _mutations || unchanged is null);
