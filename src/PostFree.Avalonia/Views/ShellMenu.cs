@@ -36,15 +36,37 @@ public static class ShellMenu
 
     // ---- In-window menu (Windows, Linux) and dropdowns ----
 
+    /// <summary>The menu bar's top-level menus; each one's entries are built the first time it opens (<see cref="FillOnFirstOpen"/>).</summary>
     public static void Populate(Menu menuBar, IReadOnlyList<ShellCommand> commands)
     {
         foreach (var top in TopLevel(commands))
         {
             var item = new MenuItem { Header = "_" + top };
-            Fill(item.Items, commands, top);
-            RefreshChecksOnOpen(item);
+            FillOnFirstOpen(item, commands, top);
             menuBar.Items.Add(item);
         }
+    }
+
+    /// <summary>
+    /// Builds the entries under <paramref name="prefix"/> when <paramref name="item"/> first opens: building every menu up front
+    /// (~300 items with icons and gesture bindings) cost 70-115 ms of the window's startup step. A placeholder keeps the submenu
+    /// openable until then; check marks and visibility are refreshed on every open.
+    /// </summary>
+    static void FillOnFirstOpen(MenuItem item, IReadOnlyList<ShellCommand> commands, string prefix)
+    {
+        var filled = false;
+        item.Items.Add(new Separator());
+        item.SubmenuOpened += (_, e) =>
+        {
+            if (e.Source != item) return;
+            if (!filled)
+            {
+                filled = true;
+                item.Items.Clear();
+                Fill(item.Items, commands, prefix);
+            }
+            Refresh(item.Items);
+        };
     }
 
     /// <summary>Adds the entries directly under <paramref name="prefix"/>; deeper paths become submenus.</summary>
@@ -88,22 +110,15 @@ public static class ShellMenu
         return item;
     }
 
-    /// <summary>A submenu holding every registry entry under <paramref name="prefix"/>.</summary>
+    /// <summary>A submenu holding every registry entry under <paramref name="prefix"/>, built when it first opens.</summary>
     public static MenuItem Submenu(string header, IReadOnlyList<ShellCommand> commands, string prefix)
     {
         var item = new MenuItem { Header = header };
-        Fill(item.Items, commands, prefix);
-        RefreshChecksOnOpen(item);
+        FillOnFirstOpen(item, commands, prefix);
         return item;
     }
 
     public static MenuItem Label(string text) => new() { Header = new TextBlock { Text = text }, IsEnabled = false };
-
-    /// <summary>Check marks are evaluated each time the submenu opens.</summary>
-    static void RefreshChecksOnOpen(MenuItem parent) => parent.SubmenuOpened += (_, e) =>
-    {
-        if (e.Source == parent) Refresh(parent.Items);
-    };
 
     static void Refresh(ItemCollection items)
     {
