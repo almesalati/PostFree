@@ -51,7 +51,7 @@
 
         <views:SplitPane Grid.Row="2" Key="websocket" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
             <TabControl SelectedIndex="{Binding SubTab}">
-                <TabItem Header="Message">
+                <TabItem views:TabIcon.Symbol="Chat24" Header="Message">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -110,10 +110,10 @@
                         </Border>
                     </Grid>
                 </TabItem>
-                <TabItem Header="Headers">
+                <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="Headers">
                     <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
                 </TabItem>
-                <TabItem Header="Settings">
+                <TabItem views:TabIcon.Symbol="Settings24" Header="Settings">
                     <StackPanel MaxWidth="520" HorizontalAlignment="Left">
                         <TextBlock Style="{StaticResource FieldLabel}" Text="Subprotocols (comma-separated)" />
                         <ui:TextBox Text="{Binding Subprotocols, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="graphql-ws, chat" Margin="0,0,0,12" />

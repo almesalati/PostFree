@@ -20,17 +20,17 @@
             <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="12,0,0,0" Command="{Binding SaveCommand}" />
         </StackPanel>
         <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
-            <TabItem Header="Overview">
+            <TabItem views:TabIcon.Symbol="Info24" Header="Overview">
                 <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
                             VerticalContentAlignment="Top" PlaceholderText="Description" />
             </TabItem>
-            <TabItem Header="Auth">
+            <TabItem views:TabIcon.Symbol="LockClosed24" Header="Auth">
                 <views:AuthEditor DataContext="{Binding Auth}" />
             </TabItem>
-            <TabItem Header="Scripts">
+            <TabItem views:TabIcon.Symbol="Code24" Header="Scripts">
                 <views:ScriptsView />
             </TabItem>
-            <TabItem Header="Variables" Visibility="{Binding IsCollection, Converter={StaticResource BoolToVis}}">
+            <TabItem views:TabIcon.Symbol="BracesVariable24" Header="Variables" Visibility="{Binding IsCollection, Converter={StaticResource BoolToVis}}">
                 <views:KeyValueGrid DataContext="{Binding Variables}" />
             </TabItem>
         </TabControl>

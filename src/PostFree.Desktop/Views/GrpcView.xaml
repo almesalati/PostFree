@@ -78,7 +78,7 @@
 
         <views:SplitPane Grid.Row="3" Key="grpc" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
             <TabControl SelectedIndex="{Binding SubTab}">
-                <TabItem Header="Message">
+                <TabItem views:TabIcon.Symbol="Braces24" Header="Message">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
@@ -105,10 +105,10 @@
                         </StackPanel>
                     </Grid>
                 </TabItem>
-                <TabItem Header="Metadata">
+                <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="Metadata">
                     <views:KeyValueGrid DataContext="{Binding Headers}" />
                 </TabItem>
-                <TabItem Header="Proto files">
+                <TabItem views:TabIcon.Symbol="DocumentBulletList24" Header="Proto files">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -131,7 +131,7 @@
                         </ListBox>
                     </Grid>
                 </TabItem>
-                <TabItem Header="Settings">
+                <TabItem views:TabIcon.Symbol="Settings24" Header="Settings">
                     <StackPanel MaxWidth="720" HorizontalAlignment="Left">
                         <TextBlock Style="{StaticResource FieldLabel}" Text="Description" />
                         <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
@@ -150,10 +150,10 @@
                     <TextBlock Text="{Binding GrpcStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 </StackPanel>
                 <TabControl Grid.Row="1">
-                    <TabItem Header="Messages">
+                    <TabItem views:TabIcon.Symbol="ChatMultiple24" Header="Messages">
                         <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="{StaticResource MonoFont}" />
                     </TabItem>
-                    <TabItem Header="Headers">
+                    <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="Headers">
                         <DataGrid ItemsSource="{Binding LastGrpcResult.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
@@ -161,7 +161,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </TabItem>
-                    <TabItem Header="Trailers">
+                    <TabItem views:TabIcon.Symbol="TextBulletList24" Header="Trailers">
                         <DataGrid ItemsSource="{Binding LastGrpcResult.Trailers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />

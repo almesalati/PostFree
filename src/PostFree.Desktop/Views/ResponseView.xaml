@@ -141,9 +141,9 @@
                        Visibility="{Binding Response.Shown.Error, Converter={StaticResource NullToVis}}" />
 
             <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
-                <TabItem Header="Body">
+                <TabItem views:TabIcon.Symbol="DocumentText24" Header="Body">
                     <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top">
-                        <TabItem Header="Pretty">
+                        <TabItem views:TabIcon.Symbol="Braces24" Header="Pretty">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -210,10 +210,10 @@
                                                   Visibility="{Binding Response.IsFiltered, Converter={StaticResource BoolToVis}}" />
                             </Grid>
                         </TabItem>
-                        <TabItem Header="Raw">
+                        <TabItem views:TabIcon.Symbol="SlideText24" Header="Raw">
                             <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
                         </TabItem>
-                        <TabItem Header="Tree">
+                        <TabItem views:TabIcon.Symbol="DataTreemap24" Header="Tree">
                             <Grid>
                                 <TextBlock Text="{Binding Response.Shown.TreeStatus}" Margin="8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                            TextWrapping="Wrap" Visibility="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToVis}}" />
@@ -265,7 +265,7 @@
                                 </ListBox>
                             </Grid>
                         </TabItem>
-                        <TabItem Header="Preview">
+                        <TabItem views:TabIcon.Symbol="Eye24" Header="Preview">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -280,7 +280,7 @@
                     </TabControl>
                 </TabItem>
 
-                <TabItem Header="{Binding Response.Shown.HeadersHeader}">
+                <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="{Binding Response.Shown.HeadersHeader}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -310,7 +310,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem Header="{Binding Response.Shown.CookiesHeader}">
+                <TabItem views:TabIcon.Symbol="Cookies24" Header="{Binding Response.Shown.CookiesHeader}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="This response set no cookies." Margin="8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    Visibility="{Binding Response.Shown.Cookies.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0}" />
@@ -330,7 +330,7 @@
                     </DockPanel>
                 </TabItem>
 
-                <TabItem Header="{Binding Response.TestsHeader}">
+                <TabItem views:TabIcon.Symbol="Beaker24" Header="{Binding Response.TestsHeader}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -366,7 +366,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem Header="Console">
+                <TabItem views:TabIcon.Symbol="WindowConsole20" Header="Console">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -392,7 +392,7 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem Header="History">
+                <TabItem views:TabIcon.Symbol="History24" Header="History">
                     <views:ResponseHistoryView DataContext="{Binding Response}" />
                 </TabItem>
             </TabControl>
