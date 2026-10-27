@@ -33,7 +33,9 @@ public partial class MainWindow : Window
         {
             TitleBarContent.Classes.Add("macOS"); // keeps the traffic lights' inset free
             MenuBar.IsVisible = false;
-            NativeMenu.SetMenu(this, ShellMenu.BuildNative(viewModel.Commands));
+            // Preferences sits in the application menu on macOS (Cmd+,), not in File.
+            NativeMenu.SetMenu(this, ShellMenu.BuildNative([.. viewModel.Commands.Where(c => c.Path != MainViewModel.PreferencesPath)]));
+            if (Application.Current is { } app) NativeMenu.SetMenu(app, ShellMenu.BuildAppMenu(viewModel.Find(MainViewModel.PreferencesPath)));
         }
         else ShellMenu.Populate(MenuBar, viewModel.Commands);
         ShellMenu.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);

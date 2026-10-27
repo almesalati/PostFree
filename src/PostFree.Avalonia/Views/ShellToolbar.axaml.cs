@@ -20,12 +20,7 @@ public partial class ShellToolbar : UserControl
     public ShellToolbar()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) =>
-        {
-            if (_main is { } old) old.ViewAction -= OnViewAction;
-            _main = DataContext as MainViewModel;
-            if (_main is { } now) now.ViewAction += OnViewAction;
-        };
+        DataContextChanged += (_, _) => _main = DataContext as MainViewModel;
     }
 
     MainViewModel? _main;
@@ -83,11 +78,6 @@ public partial class ShellToolbar : UserControl
         foreach (var c in this.GetVisualDescendants().OfType<Layoutable>()) c.InvalidateMeasure();
     }
 
-    void OnViewAction(ShellViewAction action, object? arg)
-    {
-        if (action == ShellViewAction.OpenSettings) Settings_Click(SettingsButton, new RoutedEventArgs());
-    }
-
     void Workspace_Click(object? sender, RoutedEventArgs e)
     {
         if (_main is not { } main) return;
@@ -139,6 +129,8 @@ public partial class ShellToolbar : UserControl
         if (_main is not { } main) return;
         ShellMenu.Show(SettingsButton,
         [
+            main.Find(MainViewModel.PreferencesPath),
+            new Separator(),
             ShellMenu.Submenu("Theme", main.Commands, "View/Theme"),
             ShellMenu.Submenu("Density", main.Commands, "View/Density"),
             ShellMenu.Submenu("Panels", main.Commands, "View/Panels"),

@@ -25,6 +25,8 @@
                      Button.rowIconButton                  icon action inside list / grid rows (RowHeight square, no transitions)
                      Border.toolbarSeparator               1px vertical divider between toolbar groups
           Inputs     TextBox.search                        filter / search box with a leading search icon
+                     TextBox.password                      masked (•) unless Preferences → Reveal passwords (Window.revealPasswords,
+                                                           set by Ui.ApplyPreferences); add revealPasswordButton for the eye toggle
           Lists      ListBox.flat                          list without its own background or border (sidebar, history, console)
           Badges     ContentControl.methodBadge            tinted method pill; Content GET, POST, PUT, PATCH, DELETE/DEL, WS, GQL, gRPC
                      ContentControl.statusPill             tinted status pill; add success / info / warning / error, or set
@@ -54,6 +56,8 @@
                      Border.conflictPill(.deleted)         remote-conflict pill
                      Grid.page / StackPanel.page, TextBlock.columnHeader, ProgressBar.sectionBusy, Border.sheetScrim /
                      sheetSurface                          settings-like pages and in-window modal sheets
+                     TextBlock.settingsSection, Border.settingsCard > StackPanel > Grid.settingRow (StackPanel label + hintText,
+                     control with Grid.Column="1"), Border.settingDivider between rows   Preferences window
         Shell chrome (title bar, toolbar, status bar, tab headers) is in Themes/Shell.axaml; the code-completion popup in
         Themes/Completion.axaml.
         Global behaviour: keyboard focus ring (focus-visible only) on every focusable control, tooltips after Avalonia's 400 ms everywhere (FluentAvalonia's style), controls
@@ -81,6 +85,8 @@
          density switch (Ui.SetDensity) re-sizes open windows. They come first: the classes below override them. -->
     <Style Selector=":is(Window)">
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <!-- Inherited by the window's text; Preferences → Interface font overrides the key (Ui.ApplyPreferences). -->
+        <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
     </Style>
     <Style Selector="Button, ToggleButton, RepeatButton, DropDownButton, SplitButton, ToggleSplitButton">
         <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />
@@ -306,6 +312,14 @@
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}" IsHitTestVisible="False" />
             </Template>
         </Setter>
+    </Style>
+
+    <!-- Password / secret field: masked unless the window has revealPasswords (Preferences → Reveal passwords). -->
+    <Style Selector="TextBox.password">
+        <Setter Property="PasswordChar" Value="•" />
+    </Style>
+    <Style Selector="Window.revealPasswords TextBox.password">
+        <Setter Property="RevealPassword" Value="True" />
     </Style>
 
     <!-- ===== Lists ===== -->
@@ -905,6 +919,44 @@
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- Preferences: a section title, then a card of rows (label and description left, control right), divided by rules. -->
+    <Style Selector="TextBlock.settingsSection">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,16,0,8" />
+    </Style>
+    <Style Selector="Border.settingsCard">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Padding" Value="16,4" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Grid.settingRow">
+        <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Margin" Value="0,10" />
+        <Setter Property="ColumnSpacing" Value="{StaticResource Spacing24}" />
+    </Style>
+    <Style Selector="Grid.settingRow > Control">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.settingRow > StackPanel:not(.buttonRow)">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="Grid.settingRow ComboBox, Grid.settingRow AutoCompleteBox">
+        <Setter Property="MinWidth" Value="200" />
+    </Style>
+    <!-- A bare switch on the right: no WinUI minimum width, no On / Off text (the row's label says what it does). -->
+    <Style Selector="Grid.settingRow ToggleSwitch">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="OnContent" Value="{x:Null}" />
+        <Setter Property="OffContent" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Border.settingDivider">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+
     <!-- Thin indeterminate bar while a section loads. -->
     <Style Selector="ProgressBar.sectionBusy">
         <Setter Property="IsIndeterminate" Value="True" />

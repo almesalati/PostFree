@@ -56,7 +56,7 @@ public static class ScriptCompletion
     {
         if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.Control || sender is not CodeEditor { IsReadOnly: false } editor) return;
         e.Handled = true;
-        Open(editor);
+        Open(editor, fromTyping: false);
     }
 
     static void OnTextInput(object? sender, TextInputEventArgs e)
@@ -70,9 +70,15 @@ public static class ScriptCompletion
         else if (c == '{' && before == '{') Open(editor, variablesOnly: true); // {{ in code is a block, not a variable
     }
 
-    static async void Open(CodeEditor editor, bool variablesOnly = false)
+    /// <summary><paramref name="fromTyping"/>: opened by a trigger character, after Preferences → Autocomplete delay (Ctrl+Space: at once).</summary>
+    static async void Open(CodeEditor editor, bool variablesOnly = false, bool fromTyping = true)
     {
         var generation = ++_generation;
+        if (fromTyping && AppSettings.Current?.Preferences.AutocompleteDelayMs is int delay && delay > 0)
+        {
+            await Task.Delay(delay);
+            if (generation != _generation) return;
+        }
         var ctx = Context(editor);
         var (text, caret) = (editor.Text, editor.CaretOffset);
         var result = await Task.Run(() => ScriptCompletions.Complete(text, caret, ctx));

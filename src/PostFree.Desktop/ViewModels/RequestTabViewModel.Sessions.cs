@@ -52,7 +52,7 @@ public sealed partial class RequestTabViewModel
     async Task Connect(CancellationToken ct)
     {
         var request = BuildRequest();
-        var session = new WebSocketSession();
+        var session = new WebSocketSession(Owner.Engine.Options);
         // Raised on a background thread.
         session.Message += m => Ui.Post(() => OnWsMessage(session, m));
         WsState = "Connecting…";

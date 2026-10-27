@@ -26,6 +26,13 @@
         <Style Selector="TextBox.cell.masked">
             <Setter Property="Foreground" Value="Transparent" />
         </Style>
+        <!-- Preferences → Reveal passwords: secrets show in clear. -->
+        <Style Selector="Window.revealPasswords TextBox.cell.masked">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Window.revealPasswords TextBlock.secretMask">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
 
         <!-- Column headers. -->
         <Style Selector="Grid.headers > TextBlock">

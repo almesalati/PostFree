@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Notifications;
@@ -134,6 +135,9 @@ internal static class Ui
         return file?.TryGetLocalPath();
     }
 
+    /// <summary>Opens <paramref name="path"/> in the OS file manager; false when nothing could open it.</summary>
+    public static async Task<bool> OpenFolderAsync(string path) => await Owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
+
     public static async Task<string?> PickFolderAsync(string title)
     {
         var folders = await Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
@@ -192,6 +196,7 @@ internal static class Ui
         [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
         [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
         [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
+        [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
@@ -305,6 +310,49 @@ internal static class Ui
     public static void OnExit(Action action)
     {
         if (Desktop is { } desktop) desktop.Exit += (_, _) => action();
+    }
+
+    static bool _revealPasswords, _revealHooked, _defaultFontRead;
+    static object? _defaultFont;
+
+    /// <summary>
+    /// The UI side of <see cref="Preferences"/>: interface and editor fonts as app resources (every window follows), the code
+    /// editors' wrap and indentation (<see cref="CodeEditor.ApplyPreferences"/>), and the <c>revealPasswords</c> class on every
+    /// window, which unmasks password boxes and secret values (Controls.axaml, KeyValueGrid). Only changed values are set:
+    /// a resource change re-styles every window.
+    /// </summary>
+    public static void ApplyPreferences(Preferences p)
+    {
+        if (Application.Current is not { } app) return;
+        var resources = app.Resources;
+        if (!_defaultFontRead)
+        {
+            _defaultFontRead = true;
+            resources.TryGetValue("ContentControlThemeFontFamily", out _defaultFont); // per OS, App.Initialize; none on macOS
+        }
+        SetResource(resources, "ContentControlThemeFontFamily", p.InterfaceFont.Length > 0 ? new FontFamily(p.InterfaceFont) : _defaultFont);
+        // Unset: the density dictionary's size applies again.
+        object? uiSize = p.InterfaceFontSize > 0 ? p.InterfaceFontSize : null;
+        SetResource(resources, "ControlContentThemeFontSize", uiSize);
+        SetResource(resources, "TabItemHeaderFontSize", uiSize);
+        SetResource(resources, "EditorFontFamily", p.EditorFont.Length > 0 ? new FontFamily(p.EditorFont) : null);
+        SetResource(resources, "EditorFontSize", p.EditorFontSize > 0 ? p.EditorFontSize : null);
+        CodeEditor.ApplyPreferences(p.WrapLines, p.IndentWithTabs, p.IndentSize);
+
+        _revealPasswords = p.RevealPasswords;
+        if (!_revealHooked)
+        {
+            _revealHooked = true;
+            Window.WindowOpenedEvent.AddClassHandler<Window>((w, _) => w.Classes.Set("revealPasswords", _revealPasswords));
+        }
+        foreach (var window in Desktop?.Windows ?? []) window.Classes.Set("revealPasswords", _revealPasswords);
+    }
+
+    /// <summary>Null removes the app-level value, so the theme / token default shows through.</summary>
+    static void SetResource(IResourceDictionary resources, string key, object? value)
+    {
+        if (value is null) resources.Remove(key);
+        else if (!resources.TryGetValue(key, out var old) || !Equals(old, value)) resources[key] = value;
     }
 
     /// <summary>"Light", "Dark" or "System" (anything else follows the system too).</summary>

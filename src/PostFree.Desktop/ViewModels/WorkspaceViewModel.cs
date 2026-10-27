@@ -22,6 +22,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Store = new WorkspaceStore(Workspace.Root);
         State = loaded.State;
         Engine = new HttpEngine(loaded.Cookies);
+        if (AppSettings.Current is { } settings) PreferencesViewModel.ApplyTo(Engine, settings.Preferences);
         Runner = new RequestRunner(Engine);
         SelectedEnvironment = Workspace.Environments.FirstOrDefault(e => e.Id == State.ActiveEnvironmentId) ?? NoEnvironment;
         Tabs.CollectionChanged += (_, e) =>
