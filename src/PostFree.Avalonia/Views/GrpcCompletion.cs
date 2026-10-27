@@ -27,7 +27,7 @@ public static class GrpcCompletion
     public static bool GetIsEnabled(CodeEditor editor) => editor.GetValue(IsEnabledProperty);
     public static void SetIsEnabled(CodeEditor editor, bool value) => editor.SetValue(IsEnabledProperty, value);
 
-    static readonly Uri StylesUri = new("avares://PostFree.Avalonia/Themes/Completion.axaml");
+    static readonly Uri StylesUri = new("avares://PostFree/Themes/Completion.axaml");
     static CompletionWindow? _window;
     static int _generation;
 

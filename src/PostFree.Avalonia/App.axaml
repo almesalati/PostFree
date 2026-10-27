@@ -5,16 +5,16 @@
              xmlns:conv="using:PostFree.Desktop.Converters"
              xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.App"
-             Name="PostFree (Avalonia)">
+             Name="PostFree">
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <!-- Light/Dark palette as ThemeDictionaries: follows RequestedThemeVariant. -->
-                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Colors.axaml" />
-                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Variables.axaml" />
+                <ResourceInclude Source="avares://PostFree/Themes/Colors.axaml" />
+                <ResourceInclude Source="avares://PostFree/Themes/Variables.axaml" />
                 <!-- Swapped for Density.Comfortable.axaml (same keys) to change density. -->
-                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Density.Compact.axaml" />
-                <ResourceInclude Source="avares://PostFree.Avalonia/Assets/Logo.axaml" />
+                <ResourceInclude Source="avares://PostFree/Themes/Density.Compact.axaml" />
+                <ResourceInclude Source="avares://PostFree/Assets/Logo.axaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- AvaloniaEdit's completion tooltip resolves Avalonia Fluent's tooltip keys, which FluentAvalonia names …Brush:
                  without these aliases opening script completion threw. Views/ScriptCompletion.axaml styles the popup itself. -->
@@ -62,11 +62,11 @@
         <dock:DockFluentTheme CacheDocumentTabContent="True" />
         <!-- Design system: tokens, Dock brushes, density bindings, focus ring, typography, button/badge/surface classes.
              Before the editor and view styles, so their more specific styles win over its control-wide ones. -->
-        <StyleInclude Source="avares://PostFree.Avalonia/Themes/Controls.axaml" />
+        <StyleInclude Source="avares://PostFree/Themes/Controls.axaml" />
         <!-- Shell chrome: title bar, toolbar, status bar, tab headers, panes, start page. -->
-        <StyleInclude Source="avares://PostFree.Avalonia/Themes/Shell.axaml" />
+        <StyleInclude Source="avares://PostFree/Themes/Shell.axaml" />
         <!-- Code editor (TextEditor template, search panel) and the request editor styles. -->
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-        <StyleInclude Source="avares://PostFree.Avalonia/Views/EditorStyles.axaml" />
+        <StyleInclude Source="avares://PostFree/Views/EditorStyles.axaml" />
     </Application.Styles>
 </Application>

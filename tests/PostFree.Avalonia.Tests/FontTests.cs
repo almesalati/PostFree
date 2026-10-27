@@ -27,7 +27,7 @@ public sealed class FontTests
         var semi = Resolve(Fonts.Family(Fonts.Mono, ligatures: false), FontWeight.SemiBold);
         Assert.Equal(("JetBrains Mono SemiBold", FontWeight.SemiBold, FontSimulations.None), (semi.FamilyName, semi.Weight, semi.FontSimulations));
         // Chain order: chosen → bundled → OS UI font.
-        Assert.StartsWith("Fira Code, avares://PostFree.Avalonia/Assets/Fonts/JetBrainsMonoNL#JetBrains Mono NL", Fonts.Chain(" Fira Code ", false), StringComparison.Ordinal);
+        Assert.StartsWith("Fira Code, avares://PostFree/Assets/Fonts/JetBrainsMonoNL#JetBrains Mono NL", Fonts.Chain(" Fira Code ", false), StringComparison.Ordinal);
         if (OperatingSystem.IsWindows())
         {
             Assert.EndsWith(", Segoe UI", Fonts.Chain("", false), StringComparison.Ordinal);

@@ -1,21 +1,12 @@
 ; PostFree desktop installer (Inno Setup 6). Build with installer/build.ps1, which publishes
-; a self-contained win-x64 app to artifacts/publish/desktop (or avalonia) and then compiles this script.
+; a self-contained win-x64 app to artifacts/publish/desktop and then compiles this script.
 ; Wizard bitmaps and the icon come from art/render.ps1.
 
-; build.ps1 -App Avalonia overrides AppName, AppExe, AppId, SetupName and PublishDir with /D; the defaults are the WPF app.
-#ifndef AppName
-  #define AppName "PostFree"
-#endif
-#ifndef AppExe
-  #define AppExe "PostFree.Desktop.exe"
-#endif
-; Never change an AppId: upgrades and uninstall find the existing install by it.
-#ifndef AppId
-  #define AppId "{{6B1E2F4A-3C7D-4E59-9A2B-8F0D61C4A7E3}"
-#endif
-#ifndef SetupName
-  #define SetupName AppName
-#endif
+#define AppName "PostFree"
+#define AppExe "PostFree.exe"
+; Never change the AppId: upgrades and uninstall find the existing install by it. It is the retired WPF app's,
+; so installing over a WPF PostFree upgrades it in place.
+#define AppId "{{6B1E2F4A-3C7D-4E59-9A2B-8F0D61C4A7E3}"
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish\desktop"
 #endif
@@ -38,7 +29,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\artifacts\installer
-OutputBaseFilename={#SetupName}-{#AppVersion}-win-x64-setup
+OutputBaseFilename={#AppName}-{#AppVersion}-win-x64-setup
 SetupIconFile=..\src\PostFree.Desktop\Assets\PostFree.ico
 UninstallDisplayIcon={app}\{#AppExe}
 WizardStyle=modern
@@ -55,9 +46,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Executables of earlier builds (the WPF app, and this app before the rename), so no stale exe is left to start.
+Type: files; Name: "{app}\PostFree.Desktop.exe"
+Type: files; Name: "{app}\PostFree.Avalonia.exe"
+
 [Files]
 ; NOTE: files dropped between versions stay behind on upgrade (harmless for a self-contained app);
-; add a [InstallDelete] list of known-stale files if that ever matters.
+; extend [InstallDelete] with known-stale files if that ever matters.
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

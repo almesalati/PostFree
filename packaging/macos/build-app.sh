@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Publishes the Avalonia app and builds "PostFree (Avalonia).app" plus a .dmg.
+# Publishes the Avalonia app and builds "PostFree.app" plus a .dmg.
 #   packaging/macos/build-app.sh [version] [osx-arm64|osx-x64]
-# Output: artifacts/macos/PostFree-Avalonia-<version>-<rid>.dmg
+# Output: artifacts/macos/PostFree-<version>-<rid>.dmg
 # Signing and notarization run only when their env vars are set:
 #   SIGN_IDENTITY="Developer ID Application: ..."  (codesign)
 #   NOTARY_PROFILE=<keychain profile from `xcrun notarytool store-credentials`>
@@ -11,7 +11,7 @@ version="${1:-1.0.0}"
 rid="${2:-osx-arm64}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/artifacts/macos"
-app="$out/PostFree (Avalonia).app"
+app="$out/PostFree.app"
 publish="$out/publish-$rid"
 
 rm -rf "$publish" "$app"
@@ -41,10 +41,10 @@ cat > "$app/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>PostFree (Avalonia)</string>
-  <key>CFBundleDisplayName</key><string>PostFree (Avalonia)</string>
-  <key>CFBundleIdentifier</key><string>app.postfree.avalonia</string>
-  <key>CFBundleExecutable</key><string>PostFree.Avalonia</string>
+  <key>CFBundleName</key><string>PostFree</string>
+  <key>CFBundleDisplayName</key><string>PostFree</string>
+  <key>CFBundleIdentifier</key><string>app.postfree</string>
+  <key>CFBundleExecutable</key><string>PostFree</string>
   <key>CFBundleIconFile</key><string>PostFree.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>$version</string>
@@ -59,9 +59,9 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
 fi
 
-dmg="$out/PostFree-Avalonia-$version-$rid.dmg"
+dmg="$out/PostFree-$version-$rid.dmg"
 rm -f "$dmg"
-hdiutil create -volname "PostFree (Avalonia)" -srcfolder "$app" -ov -format UDZO "$dmg"
+hdiutil create -volname "PostFree" -srcfolder "$app" -ov -format UDZO "$dmg"
 
 if [[ -n "${SIGN_IDENTITY:-}" && -n "${NOTARY_PROFILE:-}" ]]; then
   codesign --sign "$SIGN_IDENTITY" --timestamp "$dmg"

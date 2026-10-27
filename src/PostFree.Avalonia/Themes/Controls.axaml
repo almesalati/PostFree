@@ -69,8 +69,8 @@
     <Styles.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Tokens.axaml" />
-                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Dock.axaml" />
+                <ResourceInclude Source="avares://PostFree/Themes/Tokens.axaml" />
+                <ResourceInclude Source="avares://PostFree/Themes/Dock.axaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- DataGrid text cells: FluentAvalonia's theme adds a 12px margin on each side on top of the cell padding
                  (DataGridCellPadding), which clipped short columns; the padding alone is the inset. Its sort-icon column

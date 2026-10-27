@@ -53,6 +53,6 @@
     <!-- Code (editors, URL, key-value cells, responses; use DynamicResource): the bundled JetBrains Mono NL, no ligatures, so
          operators and markup read literally, and every OS renders the same. Preferences → Editor font and Ligatures replace it
          in the app resources (Ui.ApplyPreferences, Fonts.Chain). The interface font (ContentControlThemeFontFamily) is set in App. -->
-    <FontFamily x:Key="MonoFont">avares://PostFree.Avalonia/Assets/Fonts/JetBrainsMonoNL#JetBrains Mono NL</FontFamily>
+    <FontFamily x:Key="MonoFont">avares://PostFree/Assets/Fonts/JetBrainsMonoNL#JetBrains Mono NL</FontFamily>
     <sys:Double x:Key="EditorFontSize">13</sys:Double>
 </ResourceDictionary>

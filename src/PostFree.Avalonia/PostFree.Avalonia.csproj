@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>PostFree.Avalonia</AssemblyName>
+    <AssemblyName>PostFree</AssemblyName>
     <!-- Same namespace as the WPF app: the linked view-models live in PostFree.Desktop.ViewModels and call PostFree.Desktop.Ui / Perf. -->
     <RootNamespace>PostFree.Desktop</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

@@ -4,7 +4,9 @@
 > `src/PostFree.Desktop` is out of `PostFree.slnx` and no longer has to build. It stays as a porting reference, and its
 > `ViewModels/`, `Shortcuts/` and `AppSettings.cs` remain the linked view-model source until they move into the Avalonia project
 > after the view port. Where this document says "both apps" (parity in both, CI builds both, WPF keeps shipping), read
-> "the Avalonia app". The side-by-side identity (`PostFree.Avalonia`, its own AppData folder and installer `AppId`) stays.
+> "the Avalonia app". It ships as **PostFree** (`PostFree.exe`, display name "PostFree"), and its installer takes over the WPF app's
+> `AppId`, so it upgrades a WPF install in place. Only the app-data folder keeps the old name (`ApplicationData/PostFree.Avalonia/`)
+> so existing settings carry over.
 > Tests run once at the end of the port, not per phase.
 
 Goal: add `src/PostFree.Avalonia`, a second desktop app with the same features and look that

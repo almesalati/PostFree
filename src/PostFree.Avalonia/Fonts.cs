@@ -20,7 +20,7 @@ public static class Fonts
     public const string MonoNL = "JetBrains Mono NL";
 
     /// <summary>One asset folder per family (csproj), so the default NL family loads only its own files.</summary>
-    static string Bundled(string family) => $"avares://PostFree.Avalonia/Assets/Fonts/{family.Replace(" ", "", StringComparison.Ordinal)}#{family}";
+    static string Bundled(string family) => $"avares://PostFree/Assets/Fonts/{family.Replace(" ", "", StringComparison.Ordinal)}#{family}";
 
     /// <summary>The OS UI font after the bundled one: Segoe UI, Inter (registered by WithInterFont), or none on macOS, where
     /// Avalonia's default family is already the system font.</summary>

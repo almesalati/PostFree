@@ -7,7 +7,7 @@
         x:DataType="vm:ServerAdminViewModel"
         x:Name="Root"
         Title="Server administration"
-        Icon="avares://PostFree.Avalonia/Assets/PostFree.ico"
+        Icon="avares://PostFree/Assets/PostFree.ico"
         Width="1040" Height="700" MinWidth="760" MinHeight="480"
         WindowStartupLocation="CenterOwner"
         ExtendClientAreaToDecorationsHint="True"

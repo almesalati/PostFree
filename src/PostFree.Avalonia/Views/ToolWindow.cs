@@ -50,9 +50,9 @@ public class ToolWindow : Window
     }
 
     /// <summary>The window styles (danger button, empty states, …); also used by <see cref="Ui.ConfirmAsync"/>'s dialog.</summary>
-    public static StyleInclude CreateStyles() => new(new Uri("avares://PostFree.Avalonia/"))
+    public static StyleInclude CreateStyles() => new(new Uri("avares://PostFree/"))
     {
-        Source = new Uri("avares://PostFree.Avalonia/Views/ToolWindow.axaml"),
+        Source = new Uri("avares://PostFree/Views/ToolWindow.axaml"),
     };
 
     DockPanel? _root;

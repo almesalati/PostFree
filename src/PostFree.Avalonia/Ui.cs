@@ -336,9 +336,9 @@ internal static class Ui
         if (Application.Current?.Resources is not ResourceDictionary resources) return;
         var merged = resources.MergedDictionaries;
         var index = merged.ToList().FindIndex(d => d is ResourceInclude r && r.Source?.OriginalString.Contains("/Density.", StringComparison.Ordinal) == true);
-        var include = new ResourceInclude(new Uri("avares://PostFree.Avalonia/App.axaml"))
+        var include = new ResourceInclude(new Uri("avares://PostFree/App.axaml"))
         {
-            Source = new Uri($"avares://PostFree.Avalonia/Themes/Density.{density}.axaml"),
+            Source = new Uri($"avares://PostFree/Themes/Density.{density}.axaml"),
         };
         if (index >= 0) merged[index] = include;
         else merged.Add(include);

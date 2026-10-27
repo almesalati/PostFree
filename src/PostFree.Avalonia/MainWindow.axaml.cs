@@ -11,7 +11,7 @@ namespace PostFree.Desktop;
 
 public partial class MainWindow : Window
 {
-    const string AppTitle = "PostFree (Avalonia)";
+    const string AppTitle = "PostFree";
 
     readonly MainViewModel _viewModel;
     readonly AppSettings _settings;
