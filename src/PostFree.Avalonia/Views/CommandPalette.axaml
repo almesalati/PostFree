@@ -10,19 +10,6 @@
     <!-- Quick open (Ctrl+P), command palette (Ctrl+Shift+P) and environment switcher (Ctrl+E) as an overlay over the shell.
          DataContext: CommandPaletteViewModel (MainViewModel.Palette). A click outside the card closes it. -->
     <UserControl.Styles>
-        <!-- THEME: lift. Flyout-like card; the shadow has no theme key yet. -->
-        <Style Selector="Border.paletteCard">
-            <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
-            <Setter Property="BoxShadow" Value="0 6 24 0 #4D000000" />
-        </Style>
-        <!-- THEME: lift. Characters of a title that the query matched (FuzzyHighlight). -->
-        <Style Selector="TextBlock Run.match">
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
         <!-- Rows are not focusable: focus stays in the query box, which drives the selection. -->
         <Style Selector="ListBox#List ListBoxItem">
             <Setter Property="Focusable" Value="False" />

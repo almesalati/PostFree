@@ -23,20 +23,6 @@
         <Style Selector="ToggleSwitch">
             <Setter Property="MinWidth" Value="0" />
         </Style>
-        <!-- THEME: lift. WPF-UI Appearance="Danger": a critical-filled button (Cancel of a running call). -->
-        <Style Selector="Button.danger">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-        </Style>
-        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Opacity" Value="0.85" />
-        </Style>
     </UserControl.Styles>
 
     <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*">

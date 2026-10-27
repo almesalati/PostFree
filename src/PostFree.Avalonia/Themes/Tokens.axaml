@@ -4,7 +4,9 @@
     <!--
         Design tokens, same keys as the WPF app's Themes/Tokens.xaml.
         Spacing scale 4 / 8 / 12 / 16 / 24; radius 4 (pills, inputs) / 8 (cards, panes).
-        Names: Space{n} = uniform margin/padding, Gap{n}R / Gap{n}B = trailing right / bottom gap between siblings.
+        Names: Space{n} = uniform margin/padding, Gap{n}R / Gap{n}B = trailing right / bottom gap between siblings,
+        Spacing{n} = the same values as doubles (6 is the icon-to-label gap). Elevation shadows are in Colors.axaml (they differ
+        per theme).
     -->
     <Thickness x:Key="Space4">4</Thickness>
     <Thickness x:Key="Space8">8</Thickness>
@@ -17,6 +19,13 @@
     <Thickness x:Key="Gap8B">0,0,0,8</Thickness>
     <Thickness x:Key="Gap12B">0,0,0,12</Thickness>
     <Thickness x:Key="Gap16B">0,0,0,16</Thickness>
+    <!-- The same scale as numbers, for StackPanel.Spacing, Grid row/column spacing and WrapPanel item spacing. -->
+    <sys:Double x:Key="Spacing4">4</sys:Double>
+    <sys:Double x:Key="Spacing6">6</sys:Double>
+    <sys:Double x:Key="Spacing8">8</sys:Double>
+    <sys:Double x:Key="Spacing12">12</sys:Double>
+    <sys:Double x:Key="Spacing16">16</sys:Double>
+    <sys:Double x:Key="Spacing24">24</sys:Double>
     <!-- Window content inset under the title bar, and dialog footer padding. -->
     <Thickness x:Key="DialogPadding">16,4,16,16</Thickness>
     <Thickness x:Key="FooterPadding">16,12</Thickness>

@@ -11,54 +11,6 @@
              x:DataType="vm:RequestTabViewModel">
     <!-- DataContext: RequestTabViewModel. Body, headers and status bind Response.Shown (latest, or a history entry being viewed).
          Shortcuts (Shortcuts/Shortcuts.Response.cs) are bound in ResponseView.axaml.cs. -->
-    <UserControl.Styles>
-        <!-- THEME: lift. Response metric (time, size) next to the status pill. -->
-        <Style Selector="TextBlock.metric">
-            <Setter Property="Margin" Value="12,0,0,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-            <Setter Property="ToolTip.ShowDelay" Value="200" />
-        </Style>
-        <!-- THEME: lift. Dense rows for log-like lists (tests, console). -->
-        <Style Selector="ListBox.compact > ListBoxItem">
-            <Setter Property="Padding" Value="6,2" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-        </Style>
-        <!-- THEME: lift. JSON tree rows: one fixed height (the density's tree row), no item margin. -->
-        <Style Selector="ListBox#JsonTree > ListBoxItem">
-            <Setter Property="Padding" Value="4,0" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Height" Value="{DynamicResource TreeViewItemMinHeight}" />
-        </Style>
-        <!-- THEME: lift. JSON tree expander: a bare chevron (right / down); leaves keep its space but hide it. -->
-        <Style Selector="ToggleButton.treeChevron">
-            <Setter Property="Width" Value="18" />
-            <Setter Property="Height" Value="18" />
-            <Setter Property="Margin" Value="0,0,2,0" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border Background="Transparent">
-                        <ic:SymbolIcon x:Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    </Border>
-                </ControlTemplate>
-            </Setter>
-        </Style>
-        <Style Selector="ToggleButton.treeChevron:checked /template/ ic|SymbolIcon#Chevron">
-            <Setter Property="Symbol" Value="ChevronDown" />
-        </Style>
-        <Style Selector="ToggleButton.treeChevron:pointerover /template/ ic|SymbolIcon#Chevron">
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="ToggleButton.treeChevron.leaf">
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="IsHitTestVisible" Value="False" />
-        </Style>
-    </UserControl.Styles>
 
     <Panel>
         <!-- Empty state. -->

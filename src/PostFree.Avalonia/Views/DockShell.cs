@@ -67,7 +67,6 @@ public sealed class DockShell : UserControl
         notice.Bind(FAInfoBar.IsOpenProperty, new ReflectionBinding("Workspace.HasNotice") { Mode = BindingMode.TwoWay, FallbackValue = false });
         DockPanel.SetDock(notice, Avalonia.Controls.Dock.Top);
         Content = new DockPanel { Children = { notice, _dock } };
-        ApplyDockBrushes();
         RegisterTemplates();
         _factory.ActiveDockableChanged += (_, e) => OnActiveDockable(e.Dockable);
         _factory.DockableClosed += (_, e) => OnDockableClosed(e.Dockable);
@@ -578,88 +577,4 @@ public sealed class DockShell : UserControl
             return root;
         }
     }
-
-    // ---- Theme ----
-
-    /// <summary>
-    /// Dock.Avalonia.Themes.Fluent draws with the built-in Fluent theme's colours (RegionColor, SystemBaseHighColor, …), which
-    /// FluentAvalonia doesn't define. Its semantic brushes are re-pointed at the WinUI brushes, per theme variant, as the WPF
-    /// DockShell does for AvalonDock's VS2013 theme: the dock sits on the window backdrop, panes on the card layer.
-    /// </summary>
-    static void ApplyDockBrushes()
-    {
-        if (Application.Current is not { } app || app.Resources.MergedDictionaries.OfType<ResourceDictionary>().Any(d => d.ContainsKey(DockBrushesMarker))) return;
-        var dock = new ResourceDictionary { [DockBrushesMarker] = true };
-        foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
-        {
-            var themed = new ResourceDictionary();
-            foreach (var (key, resource) in BrushMap)
-                if (resource is null) themed[key] = Brushes.Transparent;
-                else if (app.TryGetResource(resource, variant, out var brush)) themed[key] = brush;
-            dock.ThemeDictionaries[variant] = themed;
-        }
-        app.Resources.MergedDictionaries.Add(dock);
-    }
-
-    const string DockBrushesMarker = "PostFree.DockBrushes";
-
-    /// <summary>Dock theme brush → WinUI brush (null: transparent).</summary>
-    static readonly (string Key, string? Resource)[] BrushMap =
-    [
-        ("DockThemeBackgroundBrush", null),
-        ("DockSurfaceWorkbenchBrush", null),
-        // Pane surfaces stay transparent: the slot hosts paint the card layer themselves (as WPF's DocumentChrome and console
-        // pane), so it is never stacked twice (the sidebar sits on both the sidebar and the panel surface).
-        ("DockSurfaceSidebarBrush", null),
-        ("DockSurfacePanelBrush", null),
-        ("DockSurfaceEditorBrush", null),
-        ("DockSurfaceHeaderBrush", null),
-        ("DockSurfaceHeaderActiveBrush", "SubtleFillColorSecondaryBrush"),
-        ("DockThemeForegroundBrush", "TextFillColorPrimaryBrush"),
-        ("DockThemeControlBackgroundBrush", "ControlFillColorDefaultBrush"),
-        ("DockThemeBorderLowBrush", "DividerStrokeColorDefaultBrush"),
-        ("DockBorderSubtleBrush", "DividerStrokeColorDefaultBrush"),
-        ("DockBorderStrongBrush", "ControlStrokeColorDefaultBrush"),
-        ("DockSeparatorBrush", "DividerStrokeColorDefaultBrush"),
-        ("DockDocumentContentBorderBrush", "DividerStrokeColorDefaultBrush"),
-
-        ("DockThemeAccentBrush", "AccentFillColorDefaultBrush"),
-        ("DockApplicationAccentBrushLow", "AccentFillColorTertiaryBrush"),
-        ("DockApplicationAccentBrushMed", "AccentFillColorSecondaryBrush"),
-        ("DockApplicationAccentBrushHigh", "AccentFillColorDefaultBrush"),
-        ("DockApplicationAccentBrushIndicator", "AccentFillColorDefaultBrush"),
-        ("DockApplicationAccentForegroundBrush", "TextOnAccentFillColorPrimaryBrush"),
-        ("DockTargetIndicatorBrush", "AccentFillColorDefaultBrush"),
-        ("DockSelectorOverlayBackdropBrush", "SmokeFillColorDefaultBrush"),
-
-        ("DockTabBackgroundBrush", null),
-        ("DockTabForegroundBrush", "TextFillColorSecondaryBrush"),
-        ("DockTabHoverBackgroundBrush", "SubtleFillColorSecondaryBrush"),
-        ("DockTabActiveBackgroundBrush", "CardBackgroundFillColorDefaultBrush"),
-        ("DockTabActiveForegroundBrush", "TextFillColorPrimaryBrush"),
-        ("DockTabSelectedForegroundBrush", "TextFillColorPrimaryBrush"),
-        ("DockTabActiveIndicatorBrush", "AccentFillColorDefaultBrush"),
-        ("DockTabCloseHoverBackgroundBrush", "SubtleFillColorTertiaryBrush"),
-        ("DockDocumentTabStripBackgroundBrush", null),
-        ("DockDocumentTabSelectedForegroundBrush", "TextFillColorPrimaryBrush"),
-        ("DockDocumentTabPointerOverForegroundBrush", "TextFillColorPrimaryBrush"),
-        ("DockDocumentTabCloseSelectedForegroundBrush", "TextFillColorPrimaryBrush"),
-        ("DockDocumentTabClosePointerOverForegroundBrush", "TextFillColorPrimaryBrush"),
-
-        ("DockSplitterIdleBrush", null),
-        ("DockSplitterHoverBrush", "ControlStrokeColorDefaultBrush"),
-        ("DockSplitterDragBrush", "AccentFillColorDefaultBrush"),
-
-        ("DockChromeGripBrush", null),
-        ("DockToolChromeIconBrush", "TextFillColorSecondaryBrush"),
-        ("DockChromeButtonForegroundBrush", "TextFillColorSecondaryBrush"),
-        ("DockChromeButtonHoverBackgroundBrush", "SubtleFillColorSecondaryBrush"),
-        ("DockChromeButtonPressedBackgroundBrush", "SubtleFillColorTertiaryBrush"),
-        ("DockChromeButtonDangerHoverBrush", "SystemFillColorCriticalBrush"),
-
-        ("DockWindowChromeBackgroundBrush", "SolidBackgroundFillColorBaseBrush"),
-        ("DockWindowChromeTitleBarBackgroundBrush", "SolidBackgroundFillColorBaseBrush"),
-        ("DockWindowChromeBorderBrush", "SurfaceStrokeColorFlyoutBrush"),
-        ("DockWindowChromeForegroundBrush", "TextFillColorPrimaryBrush"),
-    ];
 }

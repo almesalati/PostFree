@@ -15,7 +15,7 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public partial class ResponseView : UserControl
 {
-    /// <summary>JSON tree value brushes, built from the editor's Syntax* palette colors so they follow the theme.</summary>
+    /// <summary>JSON tree value brush keys (Themes/Colors.axaml: the editor's syntax colours per theme).</summary>
     internal const string JsonStringBrush = "JsonStringBrush", JsonNumberBrush = "JsonNumberBrush",
         JsonKeywordBrush = "JsonKeywordBrush", JsonKeyBrush = "JsonKeyBrush";
 
@@ -23,13 +23,6 @@ public partial class ResponseView : UserControl
 
     public ResponseView()
     {
-        foreach (var (brush, color) in new[] { (JsonStringBrush, "SyntaxString"), (JsonNumberBrush, "SyntaxNumber"),
-                     (JsonKeywordBrush, "SyntaxKeyword"), (JsonKeyBrush, "SyntaxProperty") })
-        {
-            var b = new SolidColorBrush();
-            b.Bind(SolidColorBrush.ColorProperty, this.GetResourceObservable(color));
-            Resources[brush] = b;
-        }
         InitializeComponent();
         DataContextChanged += (_, _) => Watch(IsLoaded ? DataContext as RequestTabViewModel : null);
         Loaded += (_, _) => Watch(DataContext as RequestTabViewModel);

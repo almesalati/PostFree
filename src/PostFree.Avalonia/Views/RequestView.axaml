@@ -25,40 +25,6 @@
         <KeyBinding Gesture="Ctrl+Alt+D6" Command="{Binding SelectSubTabCommand}" CommandParameter="5" />
         <KeyBinding Gesture="Ctrl+Alt+D7" Command="{Binding SelectSubTabCommand}" CommandParameter="6" />
     </UserControl.KeyBindings>
-    <UserControl.Styles>
-        <!-- THEME: lift. Destructive variant of the accent button (Send turns into Cancel while a request runs). -->
-        <Style Selector="Button.danger">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-            <Setter Property="Opacity" Value="0.9" />
-        </Style>
-        <!-- THEME: lift. Clickable JSON error bar under the body editor (focusable: Enter jumps to the error too). -->
-        <Style Selector="Button.errorBar">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
-        </Style>
-        <Style Selector="Button.errorBar:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.errorBar:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
-        <!-- THEME: lift. Method box: borderless over its tinted pill, text in the method color. -->
-        <Style Selector="ComboBox.methodBox">
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-        </Style>
-    </UserControl.Styles>
 
     <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
         <views:RequestBreadcrumb />
