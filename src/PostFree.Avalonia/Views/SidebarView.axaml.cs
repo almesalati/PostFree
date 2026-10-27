@@ -440,7 +440,7 @@ public partial class SidebarView : UserControl
     void SectionGrip_DragDelta(object? sender, VectorEventArgs e)
     {
         if ((sender as Control)?.Tag is SidebarSection section)
-            section.Height = Math.Clamp(section.Height - e.Vector.Y, 40, 600);
+            section.Height = Math.Clamp(section.Height - e.Vector.Y, SidebarSection.MinHeight, SidebarSection.MaxHeight);
     }
 
     void SectionGrip_DragCompleted(object? sender, VectorEventArgs e) => ((sender as Control)?.Tag as SidebarSection)?.Save();

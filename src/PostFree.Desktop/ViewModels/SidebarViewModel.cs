@@ -730,6 +730,10 @@ public static class TreeFilter
 /// <summary>Expanded state and height of a sidebar section, remembered in <see cref="AppSettings.SidebarSections"/>.</summary>
 public sealed partial class SidebarSection : ObservableObject
 {
+    /// <summary>Resize-grip limits. A saved height outside them (a 0 left by an older build) falls back to the default, so an
+    /// expanded section never shows as just its header.</summary>
+    public const double MinHeight = 40, MaxHeight = 600;
+
     readonly string _key;
 
     public SidebarSection(string key, bool expanded, double height)
@@ -737,7 +741,7 @@ public sealed partial class SidebarSection : ObservableObject
         _key = key;
         var saved = AppSettings.Current?.SidebarSections.GetValueOrDefault(key);
         IsExpanded = saved?.Expanded ?? expanded;
-        Height = saved?.Height ?? height;
+        Height = saved?.Height is >= MinHeight and <= MaxHeight and var h ? h : height;
     }
 
     [ObservableProperty] public partial bool IsExpanded { get; set; }
