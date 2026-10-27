@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using PostFree.Desktop.ViewModels;
 
@@ -8,6 +10,10 @@ namespace PostFree.Desktop.Views;
 public partial class BlameWindow : ToolWindow
 {
     public BlameWindow() => InitializeComponent();
+
+    /// <summary>A 1px divider above the first line of each commit's group (not above line 1's own group header row).</summary>
+    public static readonly IValueConverter GroupTop =
+        new FuncValueConverter<bool, Thickness>(first => first ? new Thickness(0, 1, 0, 0) : default);
 
     BlameViewModel? Vm => DataContext as BlameViewModel;
 

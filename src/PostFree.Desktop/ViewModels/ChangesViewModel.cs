@@ -246,16 +246,8 @@ public sealed partial class ChangesViewModel : ObservableObject
     /// <summary>A commit against its first parent.</summary>
     public static ChangesViewModel ForCommit(WorkspaceViewModel owner, GitCommitInfo commit, string? select = null)
     {
+        // A root commit compares with the empty tree (GitSync.Diff): every file shows as added.
         var source = Revisions(owner, commit.Sha + "^", commit.Sha);
-        var files = source.Files;
-        source = source with
-        {
-            Files = async () =>
-            {
-                try { return await files(); }
-                catch (ArgumentException) { throw new InvalidOperationException("This is the first commit: there is no parent to compare with."); }
-            },
-        };
         return new($"{commit.Sha[..Math.Min(7, commit.Sha.Length)]} {FirstLine(commit.Message)}", source, owner.ItemNameLookup(), select);
     }
 

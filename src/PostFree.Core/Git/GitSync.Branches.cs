@@ -285,16 +285,17 @@ public sealed partial class GitSync
     public IReadOnlyList<FileChange> Diff(string from, string? to = null, bool mergeBase = false)
     {
         using var repo = Open();
-        var old = Resolve(repo, from);
+        // "<sha>^" of a root commit has no parent: everything the commit added, against the empty tree.
+        var old = from.EndsWith('^') && !Resolve(repo, from[..^1]).Parents.Any() ? null : Resolve(repo, from);
         var target = to is null ? null : Resolve(repo, to);
-        if (mergeBase && (target ?? repo.Head.Tip) is { } other)
+        if (mergeBase && old is not null && (target ?? repo.Head.Tip) is { } other)
             old = repo.ObjectDatabase.FindMergeBase(old, other) ?? old;
         var options = new CompareOptions { Similarity = SimilarityOptions.Renames };
         // NOTE: against the working tree a moved, not yet committed file shows as deleted + added (LibGit2Sharp doesn't expose
         // libgit2's rename detection for untracked files); committed changes get renames. Stage into a scratch index if needed.
         using var changes = target is null
-            ? repo.Diff.Compare<TreeChanges>(old.Tree, DiffTargets.Index | DiffTargets.WorkingDirectory, null, null, options)
-            : repo.Diff.Compare<TreeChanges>(old.Tree, target.Tree, options);
+            ? repo.Diff.Compare<TreeChanges>(old?.Tree, DiffTargets.Index | DiffTargets.WorkingDirectory, null, null, options)
+            : repo.Diff.Compare<TreeChanges>(old?.Tree, target.Tree, options);
         var list = new List<FileChange>(changes.Count);
         foreach (var c in changes)
         {
@@ -341,8 +342,10 @@ public sealed partial class GitSync
         return new(commit.Sha, []);
     }
 
+    /// <summary>A branch name, or anything rev-parse takes ("&lt;sha&gt;^", tags). Not a valid branch name ("&lt;sha&gt;^"): skip the
+    /// branch lookup, which throws on it.</summary>
     static Commit Resolve(Repository repo, string revision) =>
-        repo.Branches[revision]?.Tip ?? repo.Lookup<Commit>(revision)
+        (Reference.IsValidName("refs/heads/" + revision) ? repo.Branches[revision]?.Tip : null) ?? repo.Lookup<Commit>(revision)
         ?? throw new ArgumentException($"Unknown branch or commit '{revision}'.", nameof(revision));
 
     static IReadOnlyList<string> Paths(IEnumerable<Conflict> conflicts) =>

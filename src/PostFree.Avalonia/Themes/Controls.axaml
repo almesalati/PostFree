@@ -39,6 +39,7 @@
                      StackPanel.emptyState                 empty pane: ic:SymbolIcon, a title TextBlock, a TextBlock.hintText, an
                                                            optional Button, centred
           Layout     StackPanel.iconLabel / buttonRow / form   icon + label in a button / row of buttons / stacked fields
+                     GridSplitter.paneSplitter(.rows/.columns)   divider line with a grip between two panes (SplitPane)
                      TextBox.numberField                   short numeric field (120px); StackPanel.muted: dimmed item
           Views      Border.pane                           card without padding around a grid, list or editor (clips)
                      Border.paletteCard                    overlay card with ShadowFlyout (command palette)
@@ -992,6 +993,39 @@
         <Setter Property="OnContent" Value="{x:Null}" />
         <Setter Property="OffContent" Value="{x:Null}" />
     </Style>
+    <!-- Pane splitter (SplitPane sets the class and rows / columns): a 1px line across the 6px drag area and a short grip in
+         the middle; both turn accent while hovered or dragged. -->
+    <Style Selector="GridSplitter.paneSplitter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Background="{TemplateBinding Background}">
+                    <Border Name="Line" Background="{DynamicResource SurfaceStrokeColorDefaultBrush}" />
+                    <Border Name="Grip" CornerRadius="2" Background="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="GridSplitter.paneSplitter.rows /template/ Border#Line">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="GridSplitter.paneSplitter.rows /template/ Border#Grip">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="4" />
+    </Style>
+    <Style Selector="GridSplitter.paneSplitter.columns /template/ Border#Line">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="GridSplitter.paneSplitter.columns /template/ Border#Grip">
+        <Setter Property="Width" Value="4" />
+        <Setter Property="Height" Value="32" />
+    </Style>
+    <Style Selector="GridSplitter.paneSplitter:pointerover /template/ Border, GridSplitter.paneSplitter:pressed /template/ Border">
+        <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+
     <Style Selector="Border.settingDivider">
         <Setter Property="Height" Value="1" />
         <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />

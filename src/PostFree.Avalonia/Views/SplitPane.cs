@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
-using Avalonia.Media;
 
 namespace PostFree.Desktop.Views;
 
@@ -17,7 +16,7 @@ public sealed class SplitPane : Grid
 
     static SplitPane() => IsHorizontalProperty.Changed.AddClassHandler<SplitPane>((p, _) => p.Place());
 
-    readonly GridSplitter _splitter = new() { Background = Brushes.Transparent, Focusable = false };
+    readonly GridSplitter _splitter = new() { Focusable = false, Classes = { "paneSplitter" } };
 
     public SplitPane()
     {
@@ -61,6 +60,8 @@ public sealed class SplitPane : Grid
             (_splitter.Width, _splitter.Height) = (6, double.NaN);
             (_splitter.HorizontalAlignment, _splitter.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Stretch);
             _splitter.ResizeDirection = GridResizeDirection.Columns;
+            _splitter.Classes.Set("columns", true);
+            _splitter.Classes.Set("rows", false);
             _splitter.Cursor = new Cursor(StandardCursorType.SizeWestEast);
         }
         else
@@ -71,6 +72,8 @@ public sealed class SplitPane : Grid
             (_splitter.Width, _splitter.Height) = (double.NaN, 6);
             (_splitter.HorizontalAlignment, _splitter.VerticalAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Center);
             _splitter.ResizeDirection = GridResizeDirection.Rows;
+            _splitter.Classes.Set("rows", true);
+            _splitter.Classes.Set("columns", false);
             _splitter.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
         }
         var horizontal = IsHorizontal ? 1 : 0;

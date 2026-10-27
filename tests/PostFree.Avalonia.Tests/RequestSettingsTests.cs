@@ -27,6 +27,7 @@ public sealed class RequestSettingsTests
 
             Assert.False(tab.HasSettings);
             Assert.Equal("Default (on)", tab.FollowRedirectsChoice!.Label);
+            Assert.False(new Views.ViewMap().Match(tab.FollowRedirectsChoice)); // shown by its label, not as "view not ported yet"
             tab.FollowRedirectsChoice = tab.FollowRedirectsChoices[2]; // Off
             tab.TimeoutSetting = "1500";
             tab.HttpVersionChoice = tab.HttpVersionChoices[2]; // HTTP/1.1

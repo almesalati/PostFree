@@ -430,6 +430,22 @@ public sealed class GitTests : IDisposable
     }
 
     [Fact]
+    public void Commit_diff_against_its_parent_and_the_first_commit_against_nothing()
+    {
+        var (a, rootA) = Publish();
+        Edit(rootA, "One", "http://changed");
+        a.CommitAll("edit", Alice);
+        var log = a.Log(null, "main");
+
+        // "<sha>^" is not a branch name: it resolves as a revision (blame's "open commit" used to throw on it).
+        Assert.Equal([new FileChange(OnePath, null, FileChangeKind.Modified)], a.Diff(log[0].Sha + "^", log[0].Sha));
+        var first = a.Diff(log[^1].Sha + "^", log[^1].Sha);
+        Assert.NotEmpty(first);
+        Assert.All(first, c => Assert.Equal(FileChangeKind.Added, c.Kind));
+        Assert.Contains(first, c => c.Path == OnePath);
+    }
+
+    [Fact]
     public void Merge_preview_log_and_diff_between_branches()
     {
         var (a, rootA) = Publish();

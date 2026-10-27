@@ -30,11 +30,15 @@ public sealed class LazyContent : Decorator
         return base.MeasureOverride(availableSize);
     }
 
-    /// <summary>Only if still shown: a hidden LazyContent isn't measured, and measures again (and creates) once shown.</summary>
+    /// <summary>
+    /// Only if still visible itself: hiding it invalidates its measure, so it measures again (and creates) once shown. An ancestor
+    /// hidden meanwhile (a dock tab switched away during session restore) does not count: showing the ancestor again re-measures
+    /// it, but not this control, whose measure is still valid, so skipping here would leave it empty for good.
+    /// </summary>
     void Create()
     {
         _queued = false;
-        if (Child is not null || Template is null || !IsEffectivelyVisible) return;
+        if (Child is not null || Template is null || !IsVisible) return;
         Child = Template.Build(DataContext);
     }
 

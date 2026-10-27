@@ -8,7 +8,7 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// View lookup: a view-model shown as content (dock panes, documents, dialogs' content) gets its view from this one template,
-/// registered on <c>Application.DataTemplates</c>. A view-model whose view isn't ported yet shows its type name.
+/// registered on <c>Application.DataTemplates</c>. Other types fall through to the next template (by default their ToString).
 /// </summary>
 public sealed class ViewMap : IDataTemplate
 {
@@ -31,7 +31,13 @@ public sealed class ViewMap : IDataTemplate
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesView(),
     };
 
-    public bool Match(object? data) => data?.GetType().Namespace == typeof(MainViewModel).Namespace;
+    /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>
+    public bool Match(object? data)
+    {
+        for (var type = data?.GetType(); type is not null; type = type.BaseType)
+            if (Views.ContainsKey(type)) return true;
+        return false;
+    }
 
     public Control? Build(object? param) => Create(param);
 

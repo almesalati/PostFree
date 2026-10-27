@@ -10,10 +10,11 @@ namespace PostFree.Desktop.ViewModels;
 /// </summary>
 public sealed record BlameLine(int No, string Text, BlameHunk Hunk, bool IsFirst, int Tint)
 {
+    public string ShortSha => IsFirst ? Hunk.Sha[..Math.Min(7, Hunk.Sha.Length)] : "";
     public string Author => IsFirst ? Hunk.Author : "";
     public string When => IsFirst ? MainViewModel.Ago(Hunk.When.LocalDateTime) : "";
     public string Summary => IsFirst ? Hunk.Summary : "";
-    public string Details => $"{Hunk.Sha}\n{Hunk.Author} <{Hunk.Email}>\n{Hunk.When.LocalDateTime:f}\n\n{Hunk.Summary}";
+    public string Details => $"{Hunk.Sha}\n{Hunk.Author} <{Hunk.Email}>\n{Hunk.When.LocalDateTime:f}\n\n{Hunk.Summary}\n\nClick to see what this commit changed.";
 }
 
 /// <summary>Who last changed a top-level field of the file, and when.</summary>
@@ -22,7 +23,8 @@ public sealed record FieldBlame(string Field, BlameHunk Hunk)
     public string Author => Hunk.Author;
     public string When => MainViewModel.Ago(Hunk.When.LocalDateTime);
     public string Summary => Hunk.Summary;
-    public string Details => $"{Hunk.Sha[..Math.Min(7, Hunk.Sha.Length)]} · {Hunk.When.LocalDateTime:f}";
+    public string ShortSha => Hunk.Sha[..Math.Min(7, Hunk.Sha.Length)];
+    public string Details => $"{ShortSha} · {Hunk.When.LocalDateTime:f}\nClick to see what this commit changed.";
 }
 
 /// <summary>Blame of an item file at HEAD: lines with their last commit, plus the per-field summary. Click a hunk: that commit's changes.</summary>
