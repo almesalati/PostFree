@@ -195,8 +195,20 @@ public sealed partial class CodeEditor : TextEditor
         if (Definitions.TryGetValue(name, out var def)) return def;
         def = HighlightingManager.Instance.GetDefinition(name);
         Definitions[name] = def = Loads(def) ? def : null;
+        if (def?.Name == "JavaScript") ExtendJavaScript(def);
         if (def is not null) Recolor(def, Application.Current?.ActualThemeVariant);
         return def;
+    }
+
+    // The built-in JavaScript mode colors keywords, strings, numbers and comments only, so a script (mostly pm.* calls) read as
+    // plain text. Added after its own rules, which win at the same position (`if (` stays a keyword); recolored with the rest.
+    static readonly HighlightingColor JsCall = new() { Name = "JavaScriptFunctionCall" }, JsMember = new() { Name = "JavaScriptProperty" };
+
+    static void ExtendJavaScript(IHighlightingDefinition js)
+    {
+        const string id = @"[A-Za-z_$][\w$]*";
+        js.MainRuleSet.Rules.Add(new() { Regex = new(id + @"(?=\s*\()"), Color = JsCall });                                  // upsert(
+        js.MainRuleSet.Rules.Add(new() { Regex = new($@"(?<=\.\s*){id}|(?<=[{{,]\s*){id}(?=\s*:)"), Color = JsMember }); // .request, { key:
     }
 
     static void ApplySyntaxColors()
@@ -212,7 +224,8 @@ public sealed partial class CodeEditor : TextEditor
     static void Recolor(IHighlightingDefinition definition, ThemeVariant? theme)
     {
         if (Application.Current is not { } app) return;
-        foreach (var color in definition.NamedHighlightingColors)
+        foreach (var color in definition.Name == "JavaScript" ? definition.NamedHighlightingColors.Append(JsCall).Append(JsMember)
+                     : definition.NamedHighlightingColors)
         {
             if (color.IsFrozen) continue;
             color.Foreground = Role(color.Name) is { } role && app.TryGetResource(role, theme, out var value) && value is Color c
