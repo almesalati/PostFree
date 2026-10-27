@@ -457,3 +457,59 @@ public sealed class ControlCostTests
         window.Close();
     });
 }
+
+/// <summary>Diff views on the headless platform: a 25k-line file diff, the inline / side-by-side toggle and a 500-file change list.</summary>
+[Collection(nameof(SmokeTests))]
+public sealed class DiffPerfTests
+{
+    [Fact(Explicit = true)]
+    public Task Diff_view_paths() => Sta.Run(async () =>
+    {
+        AppSettings.Current = new AppSettings();
+        var stalls = new ConcurrentQueue<double>();
+        Perf.StartWatchdog(Dispatcher.UIThread, stalls.Enqueue, 0, 2);
+        var oldLines = Enumerable.Range(0, 25_000).Select(i => $$"""  "user{{i}}": { "active": true },""").ToArray();
+        var newLines = (string[])oldLines.Clone();
+        for (var i = 10; i < newLines.Length; i += 40) newLines[i] = newLines[i].Replace("true", "false");
+        var (oldText, newText) = (string.Join("\n", oldLines) + "\n", string.Join("\n", newLines) + "\n");
+        var window = new Window { Width = 1400, Height = 900 };
+        window.Show();
+        await Sta.Idle();
+
+        async Task Measure(string name, Action action)
+        {
+            await Sta.Idle();
+            stalls.Clear();
+            var sw = Stopwatch.StartNew();
+            action();
+            for (var i = 0; i < 4; i++) { await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+            var worst = stalls.IsEmpty ? 0 : stalls.Max();
+            var line = $"UIPERF {name,-48} {sw.Elapsed.TotalMilliseconds,8:0.0} ms   worst UI step {worst,6:0} ms";
+            TestContext.Current.TestOutputHelper?.WriteLine(line);
+            Console.WriteLine(line);
+        }
+
+        for (var round = 0; round < 4; round++)
+        {
+            var vm = await Task.Run(() => DiffViewModel.Build(oldText, newText));
+            var view = new DiffView();
+            window.Content = view;
+            await Sta.Idle();
+            await Measure($"diff shown ({(oldText.Length + newText.Length) / 1048576.0:0.0} MB, {vm.Rows.Count:N0} rows)", () => view.DataContext = vm);
+            await Measure("diff → inline / side by side", () => vm.Inline = !vm.Inline);
+            await Measure("diff → inline / side by side (back)", () => vm.Inline = !vm.Inline);
+        }
+
+        var changes = Enumerable.Range(0, 500).Select(i => new PostFree.Core.Git.FileChange($"collections/c/folder {i / 20}/request {i}.req.json", null,
+            (PostFree.Core.Git.FileChangeKind)(i % 3))).ToList();
+        for (var round = 0; round < 4; round++)
+        {
+            var changesVm = new ChangesViewModel("Perf", new(() => Task.FromResult<IReadOnlyList<PostFree.Core.Git.FileChange>>(changes),
+                _ => Task.FromResult<(string?, string?)>(("a\n", "b\n"))));
+            window.Content = new ChangesView { DataContext = changesVm };
+            await Sta.Idle();
+            await Measure("change list shown (500 files)", () => _ = changesVm.LoadAsync());
+        }
+        window.Close();
+    });
+}

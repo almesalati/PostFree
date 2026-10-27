@@ -12,16 +12,7 @@
         <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.DiffPreviousChange}}" Command="{Binding PreviousChangeCommand}" />
     </UserControl.KeyBindings>
     <UserControl.DataTemplates>
-        <!-- Shared by both line lists: a folded run, and the merge editor's hunk bar. -->
-        <DataTemplate DataType="vm:DiffFold">
-            <Button Classes="diffFold" Command="{Binding $parent[views:DiffView].((vm:DiffViewModel)DataContext).ExpandCommand, FallbackValue={x:Null}}"
-                    CommandParameter="{Binding}" ToolTip.Tip="Show these lines">
-                <StackPanel Classes="iconLabel">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ChevronUpDown" />
-                    <TextBlock Text="{Binding Text}" />
-                </StackPanel>
-            </Button>
-        </DataTemplate>
+        <!-- The merge editor's hunk bar, a control row among the drawn lines. -->
         <DataTemplate DataType="vm:DiffHunkRow">
             <Border Classes="diffHunk">
                 <DockPanel>
@@ -91,36 +82,11 @@
                 </ListBox.DataTemplates>
             </ListBox>
 
-            <!-- Side by side: one row per line pair, both sides scroll together. Light rows (no ListBoxItem chrome), virtualized. -->
-            <ScrollViewer IsVisible="{Binding ShowSide}" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl x:Name="SideRows" ItemsSource="{Binding Rows}" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource CaptionTextBlockFontSize}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.DataTemplates>
-                        <DataTemplate DataType="vm:DiffTextRow">
-                            <views:DiffLineView Row="{Binding}" />
-                        </DataTemplate>
-                    </ItemsControl.DataTemplates>
-                </ItemsControl>
-            </ScrollViewer>
-
-            <!-- Inline: old and new line numbers, then the line. -->
-            <ScrollViewer IsVisible="{Binding ShowInline}" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl x:Name="InlineRows" ItemsSource="{Binding Rows}" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource CaptionTextBlockFontSize}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.DataTemplates>
-                        <DataTemplate DataType="vm:DiffTextRow">
-                            <views:DiffLineView Row="{Binding}" Inline="True" />
-                        </DataTemplate>
-                    </ItemsControl.DataTemplates>
-                </ItemsControl>
+            <!-- Side by side (one row per line pair) or inline (old and new line numbers, then the line): drawn rows, virtualized;
+                 folds drawn too (click or Enter expands); merge hunk bars are the only controls (template above). -->
+            <ScrollViewer x:Name="Scroller" IsVisible="{Binding !ShowFields}" HorizontalScrollBarVisibility="Disabled">
+                <views:DiffLines x:Name="Lines" Items="{Binding Rows}" Inline="{Binding Inline}" ExpandCommand="{Binding ExpandCommand}"
+                                 TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="{DynamicResource CaptionTextBlockFontSize}" />
             </ScrollViewer>
         </Panel>
     </DockPanel>

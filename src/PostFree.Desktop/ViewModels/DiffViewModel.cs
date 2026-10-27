@@ -74,16 +74,6 @@ public sealed class RowList<T> : ObservableCollection<T>
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, old, index));
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, (IList)items, index));
     }
-
-    public void ResetTo(List<T> items)
-    {
-        CheckReentrancy();
-        List.Clear();
-        List.AddRange(items);
-        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
-        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-    }
 }
 
 /// <summary>
@@ -126,7 +116,6 @@ public sealed partial class DiffViewModel : ObservableObject
         Fields = rows;
         ShowFields = CanShowFields;
         Inline = AppSettings.Current?.DiffInline == true;
-        Rows = new(BuildRows());
     }
 
     /// <summary>
@@ -147,6 +136,8 @@ public sealed partial class DiffViewModel : ObservableObject
         var t = Perf.Now;
         var fields = path is null ? [] : RequestDiff.Compare(path, oldText, newText);
         var vm = new DiffViewModel(SplitLines(oldText), hunks, fields, hunkHeader);
+        // Both layouts here, off the UI thread: the inline / side-by-side toggle then only swaps lists.
+        (vm._side, vm._inline) = (new(vm.BuildRows(inline: false)), new(vm.BuildRows(inline: true)));
         if (oldText is null) vm.Notice = "New file.";
         else if (newText is null) vm.Notice = "Deleted file.";
         else if ((long)oldText.Length + newText.Length > TextDiff.MaxChars) vm.Notice = "Too large to compare line by line: shown as replaced.";
@@ -164,7 +155,10 @@ public sealed partial class DiffViewModel : ObservableObject
         return text.EndsWith('\n') ? lines[..^1] : lines;
     }
 
-    public RowList<DiffItem> Rows { get; }
+    RowList<DiffItem>? _side, _inline;
+
+    /// <summary>The rows of the current layout. Both layouts are kept once built: toggling only swaps them.</summary>
+    public RowList<DiffItem> Rows => Inline ? _inline ??= new(BuildRows(inline: true)) : _side ??= new(BuildRows(inline: false));
 
     /// <summary>The change blocks, first to last (context 0).</summary>
     public IReadOnlyList<DiffHunk> Hunks => _hunks;
@@ -196,9 +190,8 @@ public sealed partial class DiffViewModel : ObservableObject
     partial void OnInlineChanged(bool value)
     {
         if (AppSettings.Current is { } settings) settings.DiffInline = value;
-        if (Rows is null) return; // constructor
         var t = Perf.Now;
-        Rows.ResetTo(BuildRows());
+        OnPropertyChanged(nameof(Rows));
         CurrentIndex = -1;
         _ = Perf.Rendered($"diff layout toggle ({Rows.Count:N0} rows) → rendered", t);
     }
@@ -226,15 +219,18 @@ public sealed partial class DiffViewModel : ObservableObject
     [RelayCommand]
     void Expand(DiffFold fold)
     {
-        var index = Rows.IndexOf(fold);
-        if (index < 0) return;
-        List<DiffItem> rows = new(fold.Count);
-        Same(rows, fold.OldFrom, fold.OldFrom + fold.Count, fold.Delta);
-        Rows.ReplaceAt(index, rows);
+        // Folds are values: the same run in both layouts expands in each that is built.
+        foreach (var list in (RowList<DiffItem>?[])[_side, _inline])
+        {
+            if (list is null || list.IndexOf(fold) is not (var index and >= 0)) continue;
+            List<DiffItem> rows = new(fold.Count);
+            Same(rows, fold.OldFrom, fold.OldFrom + fold.Count, fold.Delta);
+            list.ReplaceAt(index, rows);
+        }
     }
 
     /// <summary>Every row: each change block, and the unchanged lines between them folded down to the context around changes.</summary>
-    List<DiffItem> BuildRows()
+    List<DiffItem> BuildRows(bool inline)
     {
         var rows = new List<DiffItem>(_hunks.Count == 0 ? _old.Length : Math.Min(_old.Length, _hunks.Count * (2 * Context + 4)));
         if (_hunks.Count == 0)
@@ -249,7 +245,7 @@ public sealed partial class DiffViewModel : ObservableObject
             var start = h.OldStart - 1; // first changed old line (or the insertion point)
             Gap(rows, at, start, h.NewStart - h.OldStart, first: b == 0, last: false);
             if (_hunkHeader is not null) rows.Add(_hunkHeader(b));
-            Change(rows, h);
+            Change(rows, h, inline);
             at = start + h.OldCount;
         }
         var end = _hunks[^1];
@@ -277,10 +273,10 @@ public sealed partial class DiffViewModel : ObservableObject
         for (var o = from; o < to; o++) rows.Add(new DiffTextRow(DiffKind.Same, o + 1, _old[o], o + 1 + delta, _old[o]));
     }
 
-    void Change(List<DiffItem> rows, DiffHunk h)
+    void Change(List<DiffItem> rows, DiffHunk h, bool inline)
     {
         var pairs = h.Rows();
-        if (!Inline)
+        if (!inline)
         {
             foreach (var r in pairs)
             {
