@@ -10,7 +10,10 @@ public enum Density { Compact, Comfortable }
 /// <summary>Per-user app settings in <see cref="Ui.AppDataPath"/>/settings.json (%AppData%/<see cref="Ui.AppDataFolder"/> by default).</summary>
 public sealed class AppSettings
 {
-    static readonly string FilePath = Path.Combine(Ui.AppDataPath, "settings.json");
+    static readonly string DefaultPath = Path.Combine(Ui.AppDataPath, "settings.json");
+
+    /// <summary>Where this instance saves; the app's file unless a test points it elsewhere.</summary>
+    [JsonIgnore] internal string FilePath { get; set; } = DefaultPath;
 
     /// <summary>The app's settings, for views and view-models that persist layout (splits, sidebar sections, request layout).</summary>
     public static AppSettings? Current { get; set; }
@@ -52,11 +55,15 @@ public sealed class AppSettings
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] // keeps the case-insensitive comparer
     public Dictionary<string, Guid> ServerWorkspaces { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static AppSettings Load()
+    public static AppSettings Load() => Load(DefaultPath);
+
+    internal static AppSettings Load(string path)
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppSettingsJson.Default.AppSettings) ?? new() : new();
+            var loaded = (File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), AppSettingsJson.Default.AppSettings) : null) ?? new();
+            loaded.FilePath = path;
+            return loaded;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -103,7 +110,7 @@ public sealed class AppSettings
         if (json is not null) Write(json);
     }
 
-    static void Write(string json)
+    void Write(string json)
     {
         try
         {
