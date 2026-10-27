@@ -54,6 +54,48 @@ public sealed class GitTests : IDisposable
     static string Url(string root, string name) =>
         new WorkspaceStore(root).Load().Collections[0].Requests.Single(r => r.Name == name).Url;
 
+    /// <summary>Init and Clone stage and write files on several handles and merge their indexes (ParallelIndex): with enough files to
+    /// split, the result must be what a plain stage or checkout gives — every file committed byte for byte, a clean status, and an
+    /// index whose stat data lets the next commit skip unchanged files.</summary>
+    [Fact]
+    public void Init_and_clone_of_many_files_commit_every_byte_and_leave_a_clean_index()
+    {
+        var root = Path.Combine(_dir, "many");
+        var ws = WorkspaceStore.Create(root, "Many");
+        var store = new WorkspaceStore(root);
+        for (var c = 0; c < 3; c++)
+        {
+            var folder = store.CreateFolder(store.CreateCollection(ws, $"Col {c}"), "Nested [x]");
+            for (var r = 0; r < 100; r++) store.CreateRequest(r % 2 == 0 ? folder : folder.Parent!, $"Req {r} *");
+        }
+        Directory.CreateDirectory(Path.Combine(root, WorkspaceStore.LocalDir));
+        File.WriteAllText(Path.Combine(root, WorkspaceStore.LocalDir, "secrets.json"), "{}");
+        var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + WorkspaceStore.LocalDir + Path.DirectorySeparatorChar))
+            .ToDictionary(f => Path.GetRelativePath(root, f), File.ReadAllBytes);
+
+        var git = GitSync.Init(root, Alice);
+        AssertClean(root, files.Count);
+        Assert.Null(git.CommitAll("noop", Alice));
+        git.SetRemote(Remote);
+        Assert.True(git.Sync(Alice).Pushed);
+
+        var clone = GitSync.Clone(Remote, Path.Combine(_dir, "many-clone"));
+        AssertClean(clone.Root, files.Count);
+        foreach (var (rel, bytes) in files) Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(clone.Root, rel)));
+        Assert.Null(clone.CommitAll("noop", Bob));
+
+        static void AssertClean(string root, int count)
+        {
+            using var repo = new LibGit2Sharp.Repository(root);
+            Assert.Equal(count, repo.Index.Count);
+            Assert.Equal(count, repo.Head.Tip.Tree.Count == 0 ? 0 : CountBlobs(repo.Head.Tip.Tree));
+            Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+        }
+
+        static int CountBlobs(LibGit2Sharp.Tree tree) => tree.Sum(e => e.Target is LibGit2Sharp.Tree t ? CountBlobs(t) : 1);
+    }
+
     [Fact]
     public void Publishing_to_empty_remote_then_clone_sees_workspace_and_ignores_local_state()
     {

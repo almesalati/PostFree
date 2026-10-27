@@ -76,7 +76,9 @@ public sealed class PerfTests : IDisposable
     };
 
     /// <summary>5,000 requests in 200 folders (4 collections, each a 50-folder tree), 25 requests per folder.</summary>
-    static void Generate(string root)
+    static void Generate(string root) => Generate(root, 50, 25, rename: true);
+
+    static void Generate(string root, int foldersPerCollection, int requestsPerFolder, bool rename)
     {
         Directory.CreateDirectory(Path.Combine(root, "collections"));
         File.WriteAllText(Path.Combine(root, ".gitignore"), WorkspaceStore.LocalDir + "/\n");
@@ -88,14 +90,14 @@ public sealed class PerfTests : IDisposable
             col.Variables.Add(new KeyValue { Key = "baseUrl", Value = "http://api.test" });
             Put(Path.Combine(col.Path, WorkspaceStore.FolderFile), col);
             List<Folder> folders = [];
-            for (var f = 0; f < 50; f++)
+            for (var f = 0; f < foldersPerCollection; f++)
             {
                 var parent = f == 0 ? col : folders[(f - 1) / 3]; // ~4 levels deep
                 var folder = NewFolder(parent.Path, $"Folder {c}-{f}", f);
                 folders.Add(folder);
-                AddRequests(folder, 25, ref n);
+                AddRequests(folder, requestsPerFolder, ref n);
             }
-            if (c == 0) AddRequests(NewFolder(col.Path, "Rename me", 99), 100, ref n);
+            if (c == 0 && rename) AddRequests(NewFolder(col.Path, "Rename me", 99), 100, ref n);
         }
         // Back-date so git sees settled (non-racy) files, like a real workspace.
         var past = DateTime.UtcNow.AddHours(-1);
@@ -163,6 +165,42 @@ public sealed class PerfTests : IDisposable
         Report("GitSync.CommitAll with nothing changed", Time(() => Assert.Null(git.CommitAll("noop", new("Perf", "perf@example.com")))));
         var rel = Path.GetRelativePath(_root, target.Path);
         Report("GitSync.History(path)", Time(() => Assert.Equal(4, git.History(rel).Count))); // initial + 3 edits
+    }
+
+    /// <summary>2,000 requests in 100 folders: the first commit of a workspace, a later one, and a clone of it.</summary>
+    [Fact(Explicit = true)]
+    public void Git_init_commit_and_clone_2000()
+    {
+        var ws = Path.Combine(_root, "ws");
+        Generate(ws, 25, 20, rename: false);
+        var author = new GitAuthor("Perf", "perf@example.com");
+        GitSync git = null!;
+        Report("GitSync.Init, 2,000 requests (initial commit)", Time(() => git = GitSync.Init(ws, author)));
+        using (var repo = new LibGit2Sharp.Repository(ws))
+        {
+            Assert.Equal(2000, repo.Index.Count(e => e.Path.EndsWith(WorkspaceStore.RequestExt, StringComparison.Ordinal)));
+            Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+        }
+        var store = new WorkspaceStore(ws);
+        var one = store.Load().Collections[1].Folders[0].Requests[3];
+        Report("GitSync.CommitAll after one-file change (best of 3)", Enumerable.Range(0, 3).Min(i =>
+        {
+            one.Url += "&v=" + i;
+            store.Save(one);
+            return Time(() => Assert.NotNull(git.CommitAll("one change", author)));
+        }));
+        Report("GitSync.CommitAll with nothing changed", Time(() => Assert.Null(git.CommitAll("noop", author))));
+
+        var remote = Path.Combine(_root, "remote.git");
+        LibGit2Sharp.Repository.Init(remote, isBare: true);
+        using (var bare = new LibGit2Sharp.Repository(remote)) bare.Refs.UpdateTarget("HEAD", "refs/heads/main");
+        git.SetRemote(remote);
+        Report("GitSync.Sync (first push, 2,000 requests)", Time(() => Assert.True(git.Sync(author).Pushed)));
+        var clone = Path.Combine(_root, "clone");
+        Report("GitSync.Clone, 2,000 requests", Time(() => GitSync.Clone(remote, clone)));
+        using (var repo = new LibGit2Sharp.Repository(clone))
+            Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+        Assert.Equal(File.ReadAllBytes(one.Path), File.ReadAllBytes(Path.Combine(clone, Path.GetRelativePath(ws, one.Path))));
     }
 
     sealed class FakeHandler : HttpMessageHandler

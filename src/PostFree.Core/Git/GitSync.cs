@@ -29,34 +29,91 @@ public sealed partial class GitSync(string root)
     public static bool IsRepo(string root) => Repository.IsValid(root);
 
     /// <summary>Creates the repo and an initial commit of everything present. No-op if already a repo.</summary>
+    /// <remarks>
+    /// Staged on several handles at once (<see cref="ParallelIndex"/>), with blob ids hashed up front and every object kept in memory,
+    /// then written as one pack: as loose objects the first commit is one new file per object, each scanned by real-time antivirus.
+    /// 2,000 requests: ~9.5 s → see PerfTests.Git_init_commit_and_clone_2000.
+    /// </remarks>
     public static GitSync Init(string root, GitAuthor author)
     {
         var git = new GitSync(root);
         if (IsRepo(git.Root)) return git;
         Repository.Init(git.Root);
-        using var repo = new Repository(git.Root);
-        repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // server repos use main
-        Configure(repo);
-        Commands.Stage(repo, "*");
-        var sig = Sig(author);
-        repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
-        PersistTreeCache(repo);
+        List<string> files;
+        using (var repo = new Repository(git.Root))
+        {
+            repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // server repos use main
+            Configure(repo);
+            files = [.. repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true, RecurseUntrackedDirs = true })
+                .Where(e => e.State == FileStatus.NewInWorkdir).Select(e => e.FilePath)];
+        }
+        var objects = new MemoryObjects();
+        objects.AddBlobs(files.Select(f => Path.Combine(git.Root, f)));
+        ParallelIndex.Run(git.Root, files, objects, (repo, share) => { foreach (var file in share) repo.Index.Add(file); });
+        using (var repo = new Repository(git.Root))
+        {
+            repo.ObjectDatabase.AddBackend(objects, priority: 10);
+            Commands.Stage(repo, "*"); // anything the list missed; otherwise a stat check per file
+            var sig = Sig(author);
+            var commit = repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
+            repo.ObjectDatabase.Pack(new PackBuilderOptions(Path.Combine(repo.Info.Path, "objects", "pack")), pack => pack.AddRecursively(commit));
+            PersistTreeCache(repo);
+        }
         return git;
     }
 
+    /// <remarks>
+    /// Plain files are written out and indexed on several handles at once (<see cref="ParallelIndex"/>); the final checkout then
+    /// only fills in what's left. A tree with .gitattributes, executables or links is checked out by libgit2 alone, as it filters them.
+    /// </remarks>
     public static GitSync Clone(string url, string path, GitCredentials? credentials = null)
     {
         // No checkout during the clone: the repo config has to be in place first (see Configure).
         var options = new CloneOptions { Checkout = false };
         options.FetchOptions.CredentialsProvider = Provider(credentials);
         Repository.Clone(url, path, options);
+        string tip;
+        Dictionary<string, ObjectId>? files;
         using (var repo = new Repository(path))
         {
             Configure(repo);
-            if (repo.Head.Tip is null) repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // empty remote: first commit goes to main
-            else repo.CheckoutPaths(repo.Head.Tip.Sha, ["*"], new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+            if (repo.Head.Tip is null)
+            {
+                repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // empty remote: first commit goes to main
+                return new GitSync(path);
+            }
+            tip = repo.Head.Tip.Sha;
+            files = [];
+            if (!PlainFiles(repo.Head.Tip.Tree, files)) files = null;
         }
+        if (files is not null)
+            ParallelIndex.Run(path, [.. files.Keys], null, (repo, share) =>
+            {
+                foreach (var file in share)
+                {
+                    var full = Path.Combine(path, file);
+                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    using (var content = repo.Lookup<Blob>(files[file]).GetContentStream())
+                    using (var target = File.Create(full)) content.CopyTo(target);
+                    repo.Index.Add(file);
+                }
+            });
+        using (var repo = new Repository(path))
+            repo.CheckoutPaths(tip, ["*"], new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
         return new GitSync(path);
+    }
+
+    /// <summary>Collects the tree's files by path; false if it has anything checkout would not write as the plain blob bytes.</summary>
+    static bool PlainFiles(Tree tree, Dictionary<string, ObjectId> into)
+    {
+        foreach (var entry in tree)
+        {
+            if (entry.Name == ".gitattributes") return false;
+            if (entry.Mode == Mode.Directory) { if (!PlainFiles((Tree)entry.Target, into)) return false; }
+            else if (entry.Mode == Mode.NonExecutableFile) into[Rel(entry.Path)] = entry.Target.Id;
+            else return false;
+        }
+        return true;
     }
 
     /// <summary>Stages everything and commits; null (no commit) when nothing changed or a merge is in progress.</summary>
