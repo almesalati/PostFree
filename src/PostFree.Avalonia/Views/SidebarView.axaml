@@ -114,31 +114,43 @@
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
         </ContextMenu>
+        <!-- A tree row. The list's items are long-lived slots (SidebarRows) re-pointed at nodes. The row is the container's own
+             template (a control theme), not an item template: the list panel clears the content of every container it recycles,
+             so an item template is built again on each reuse, while the template stays. A recycled row keeps its controls and
+             only re-binds; and the row is drawn (TreeRowView), since re-attaching a recycled row still costs per control. -->
+        <ControlTheme x:Key="TreeRowTheme" TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItemTheme}" x:DataType="vm:SidebarRow">
+            <!-- Selection follows the view-model (session restore, reveal). -->
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Height="{DynamicResource RowHeight}" Background="Transparent">
+                        <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                        <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                                   Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                        <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                        <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
+                        <Grid Margin="6,0,12,0" VerticalAlignment="Center" ColumnDefinitions="*,Auto" DataContext="{Binding Node}">
+                            <views:TreeRowView x:DataType="vm:TreeNodeViewModel" Tapped="Node_Tapped">
+                                <!-- Built the first time the row is renamed: a TextBox costs more to style than the rest of the row. -->
+                                <views:LazyContent IsVisible="{Binding IsEditing}">
+                                    <DataTemplate x:DataType="vm:TreeNodeViewModel">
+                                        <TextBox Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
+                                                 AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
+                                                 PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </views:TreeRowView>
+                            <views:PresenceAvatars Grid.Column="1" Margin="4,0,0,0" x:DataType="vm:TreeNodeViewModel" ItemId="{Binding Item.Id}" />
+                        </Grid>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
     </UserControl.Resources>
 
     <UserControl.Styles>
-        <!-- Tree rows: selection follows the view-model (session restore, reveal). -->
-        <Style Selector="ListBox#Tree ListBoxItem" x:DataType="vm:SidebarRow">
-            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
-        </Style>
-
-        <!-- Tree row icons: chevron and folder / open folder / collection box. -->
-        <Style Selector="Grid.treeRow ic|SymbolIcon.chevron">
-            <Setter Property="Symbol" Value="ChevronRight" />
-        </Style>
-        <Style Selector="Grid.treeRow.expanded ic|SymbolIcon.chevron">
-            <Setter Property="Symbol" Value="ChevronDown" />
-        </Style>
-        <Style Selector="Grid.treeRow ic|SymbolIcon.folderIcon">
-            <Setter Property="Symbol" Value="Folder" />
-        </Style>
-        <Style Selector="Grid.treeRow.expanded ic|SymbolIcon.folderIcon">
-            <Setter Property="Symbol" Value="FolderOpen" />
-        </Style>
-        <Style Selector="Grid.treeRow.collection ic|SymbolIcon.folderIcon">
-            <Setter Property="Symbol" Value="Box" />
-        </Style>
-        <Style Selector="Grid.treeRow.collection TextBlock.name, TextBlock.name.active">
+        <Style Selector="TextBlock.name.active">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
@@ -383,61 +395,9 @@
             <Panel Grid.Row="1" ClipToBounds="True" Container.Name="CollectionsBody" Container.Sizing="Height"
                    IsVisible="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}">
                 <ListBox x:Name="Tree" Classes="sidebarList" ItemsSource="{Binding Workspace.Sidebar.Rows, FallbackValue={x:Null}}"
+                         ItemContainerTheme="{StaticResource TreeRowTheme}"
                          SelectionMode="Single" DragDrop.AllowDrop="True" IsTextSearchEnabled="True" AutoScrollToSelectedItem="False"
                          AutomationProperties.Name="Collections">
-                    <!-- Items are long-lived slots (SidebarRows): a slot re-pointed at another node keeps its container and only
-                         re-binds. Everything inside the row binds to the node. -->
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:SidebarRow">
-                            <Panel DataContext="{Binding Node}">
-                                <Grid x:DataType="vm:TreeNodeViewModel" Classes="treeRow" Classes.expanded="{Binding IsExpanded}" Classes.collection="{Binding IsCollection}"
-                                      Background="Transparent" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}"
-                                      ColumnDefinitions="16,Auto,*,Auto,Auto,Auto" Tapped="Node_Tapped">
-                                    <ic:SymbolIcon Classes="chevron" FontSize="{StaticResource IconSizeSmall}" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsFolder}" />
-                                    <ic:SymbolIcon Grid.Column="1" Classes="folderIcon" FontSize="{StaticResource IconSize}" Margin="0,0,6,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsFolder}" />
-                                    <ContentControl Grid.Column="1" Classes="methodBadge" Content="{Binding Badge}" Margin="0,0,6,0" IsVisible="{Binding IsRequest}"
-                                                    conv:ThemeBrush.Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}" />
-                                    <!-- The name is measured first and keeps its width; an empty folder's hint gets what is left and trims
-                                         (gone while renaming). -->
-                                    <DockPanel Grid.Column="2" IsVisible="{Binding !IsEditing}">
-                                        <TextBlock DockPanel.Dock="Left" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                   ToolTip.Tip="{Binding ToolTip}" />
-                                        <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" Margin="6,0,0,0" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
-                                                   ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewRequest}, Label='Select the folder for a new request'}">
-                                            <TextBlock.IsVisible>
-                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                    <Binding Path="IsFolder" />
-                                                    <Binding Path="!Children.Count" />
-                                                </MultiBinding>
-                                            </TextBlock.IsVisible>
-                                        </TextBlock>
-                                    </DockPanel>
-                                    <!-- Built the first time the row is renamed: a TextBox costs more to style than the rest of the row. -->
-                                    <views:LazyContent Grid.Column="2" IsVisible="{Binding IsEditing}">
-                                        <DataTemplate x:DataType="vm:TreeNodeViewModel">
-                                            <TextBox Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
-                                                     AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
-                                                     PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
-                                        </DataTemplate>
-                                    </views:LazyContent>
-                                    <Ellipse Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Unsaved changes"
-                                             Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding IsDirty}" />
-                                    <!-- Request count of a non-empty folder. -->
-                                    <TextBlock Grid.Column="4" Classes="countText" Margin="6,0,2,0" Text="{Binding ItemCount}" ToolTip.Tip="Requests">
-                                        <TextBlock.IsVisible>
-                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                <Binding Path="IsFolder" />
-                                                <Binding Path="!!Children.Count" />
-                                            </MultiBinding>
-                                        </TextBlock.IsVisible>
-                                    </TextBlock>
-                                    <views:PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" />
-                                </Grid>
-                            </Panel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
                 </ListBox>
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
                             IsVisible="{Binding Workspace.Sidebar.IsEmpty, FallbackValue=False}">
