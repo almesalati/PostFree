@@ -14,8 +14,7 @@
                        Text="Save the checked items before closing. Requests and folders you don't save stay as local drafts and come back when you reopen this workspace." />
         </StackPanel>
         <Border Grid.Row="1" Classes="card" Margin="16,0,16,16" Padding="4,0">
-            <!-- PORT: views:UnsavedChangesView (Phase 4 group 3, ported by another worker) goes here; it shows Rows with their checkboxes. -->
-            <TextBlock Classes="emptyState" Text="{Binding Summary}" />
+            <views:UnsavedChangesView />
         </Border>
         <Border Grid.Row="2" Classes="dialogFooter">
             <StackPanel Classes="buttonRow" HorizontalAlignment="Right">

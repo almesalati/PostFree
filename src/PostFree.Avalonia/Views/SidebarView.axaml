@@ -4,6 +4,7 @@
              xmlns:icm="using:FluentIcons.Avalonia.Markup"
              xmlns:conv="using:PostFree.Desktop.Converters"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
              xmlns:model="using:PostFree.Core.Model"
              x:Class="PostFree.Desktop.Views.SidebarView"
              x:DataType="vm:MainViewModel">
@@ -414,8 +415,7 @@
                                     <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" ToolTip.Tip="Select the folder and press Ctrl+N for a new request"
                                                IsVisible="{Binding !Children.Count}" />
                                 </Panel>
-                                <!-- PORT: PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" -->
-                                <ContentControl Grid.Column="5" Margin="4,0,0,0" />
+                                <views:PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" />
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

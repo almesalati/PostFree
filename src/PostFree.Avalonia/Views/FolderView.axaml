@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.FolderView"
              x:DataType="vm:FolderTabViewModel">
     <!-- Collection / folder settings. DataContext: FolderTabViewModel. -->
@@ -14,25 +15,19 @@
             </Button>
         </StackPanel>
         <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
-            <!-- PORT: TabIcon views:TabIcon.Symbol="Info24" -->
-            <TabItem Header="Overview">
+            <TabItem views:TabIcon.Symbol="Info" Header="Overview">
                 <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
                          VerticalContentAlignment="Top" PlaceholderText="Description" />
             </TabItem>
-            <!-- PORT: TabIcon views:TabIcon.Symbol="LockClosed24" -->
-            <TabItem Header="Auth">
-                <!-- PORT: AuthEditor DataContext="{Binding Auth}" -->
-                <ContentControl />
+            <TabItem views:TabIcon.Symbol="LockClosed" Header="Auth">
+                <views:AuthEditor DataContext="{Binding Auth}" />
             </TabItem>
-            <!-- PORT: TabIcon views:TabIcon.Symbol="Code24" -->
-            <TabItem Header="Scripts">
+            <TabItem views:TabIcon.Symbol="Code" Header="Scripts">
                 <!-- PORT: ScriptsView (DataContext: this FolderTabViewModel; PreRequestScript / TestScript) -->
                 <ContentControl />
             </TabItem>
-            <!-- PORT: TabIcon views:TabIcon.Symbol="BracesVariable24" -->
-            <TabItem Header="Variables" IsVisible="{Binding IsCollection}">
-                <!-- PORT: KeyValueGrid DataContext="{Binding Variables}" -->
-                <ContentControl />
+            <TabItem views:TabIcon.Symbol="BracesVariable" Header="Variables" IsVisible="{Binding IsCollection}">
+                <views:KeyValueGrid DataContext="{Binding Variables}" />
             </TabItem>
         </TabControl>
     </Grid>
