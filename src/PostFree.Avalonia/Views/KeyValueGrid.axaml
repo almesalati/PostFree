@@ -146,7 +146,7 @@
                             <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox cell" Text="{Binding Description}" AutomationProperties.Name="Description"
                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <StackPanel Grid.Column="5" Orientation="Horizontal" IsVisible="{Binding $parent[views:KeyValueGrid].ShowFileColumn}">
-                                <TextBox Classes="cellBox cell" Width="130" Text="{Binding ContentType}" PlaceholderText="Content-Type"
+                                <TextBox Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Width="130" Text="{Binding ContentType}" PlaceholderText="Content-Type"
                                          ToolTip.Tip="This part's Content-Type (empty: text/plain, or application/octet-stream for files)"
                                          AutomationProperties.Name="Content-Type" />
                                 <CheckBox Classes="rowCheck" Content="File" Margin="4,0" IsChecked="{Binding IsFile}" ToolTip.Tip="Value is a file path" />
