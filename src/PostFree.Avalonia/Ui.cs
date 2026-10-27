@@ -189,8 +189,7 @@ internal static class Ui
         [typeof(CollectionRunnerViewModel)] = _ => new CollectionRunnerWindow(),
         [typeof(MonitorsViewModel)] = _ => new MonitorsWindow(),
         [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
-        // PORT: [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(), once UnsavedChangesView is ported
-        // (a ToolWindow titled "Unsaved changes", 460 x 560, hosting the panel).
+        [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
