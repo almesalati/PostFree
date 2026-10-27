@@ -269,13 +269,21 @@ public partial class SidebarView : UserControl
 
     void RenameBox_PropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (e.Property != IsVisibleProperty || e.NewValue is not true || sender is not TextBox box) return;
+        if (e.Property == IsVisibleProperty && e.NewValue is true && sender is TextBox box) FocusRename(box);
+    }
+
+    /// <summary>A row realized already editing (a new collection or request) shows its box from the start: no IsVisible change.</summary>
+    void RenameBox_Loaded(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { IsVisible: true } box) FocusRename(box);
+    }
+
+    static void FocusRename(TextBox box) =>
         Dispatcher.UIThread.Post(() =>
         {
             box.Focus(NavigationMethod.Tab);
             box.SelectAll();
         }, DispatcherPriority.Input);
-    }
 
     void RenameBox_KeyDown(object? sender, KeyEventArgs e)
     {

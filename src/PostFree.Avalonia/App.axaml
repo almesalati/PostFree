@@ -16,6 +16,35 @@
                 <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Density.Compact.axaml" />
                 <ResourceInclude Source="avares://PostFree.Avalonia/Assets/Logo.axaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- AvaloniaEdit's completion tooltip resolves Avalonia Fluent's tooltip keys, which FluentAvalonia names …Brush:
+                 without these aliases opening script completion threw. Views/ScriptCompletion.axaml styles the popup itself. -->
+            <StaticResource x:Key="ToolTipBackground" ResourceKey="ToolTipBackgroundBrush" />
+            <StaticResource x:Key="ToolTipForeground" ResourceKey="ToolTipForegroundBrush" />
+            <!-- FluentAvalonia ships no ContextMenu theme (it styles MenuFlyout), so every context menu and toolbar dropdown opened
+                 as an empty 0×0 popup. The flyout presenter's look, with the menu items FluentAvalonia already styles. -->
+            <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+                <Setter Property="Background" Value="{DynamicResource MenuFlyoutPresenterBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource MenuFlyoutPresenterBorderBrush}" />
+                <Setter Property="BorderThickness" Value="{DynamicResource MenuFlyoutPresenterBorderThemeThickness}" />
+                <Setter Property="Padding" Value="{DynamicResource MenuFlyoutPresenterThemePadding}" />
+                <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="TextBlock.FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+                <Setter Property="TextBlock.FontWeight" Value="Normal" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalAlignment}">
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <ItemsPresenter Name="PART_ItemsPresenter" Margin="{DynamicResource MenuFlyoutScrollerMargin}"
+                                                ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue"
+                                                Grid.IsSharedSizeScope="True" />
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
             <conv:NullToBoolConverter x:Key="NullToBool" />
             <conv:EqualsToBoolConverter x:Key="EqualsToBool" />
             <conv:MethodBrushConverter x:Key="MethodBrush" />
