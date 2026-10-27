@@ -87,6 +87,8 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         _client.ItemChanged += e => Incoming(e.WorkspaceId, () => ApplyIncomingChange(e.RelativePath, e.Json, e.UserId));
         _client.ItemDeleted += e => Incoming(e.WorkspaceId, () => ApplyIncomingDelete(e.RelativePath, e.UserId));
         _client.ItemMoved += e => Incoming(e.WorkspaceId, () => ApplyIncomingMove(e.OldPath, e.NewPath, e.UserId));
+        // A push (ours included: SyncCoreAsync skips while our own sync is still running) means there is something to pull.
+        _client.Pushed += e => { if (e.WorkspaceId == WorkspaceId) _post(() => _ = owner.SyncCoreAsync(quiet: true)); };
         owner.Store.Mutated += OnStoreMutated;
         owner.PropertyChanged += OnOwnerPropertyChanged;
         UpdateViewing();

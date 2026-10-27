@@ -120,7 +120,7 @@ public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hu
         await base.OnDisconnectedAsync(exception);
     }
 
-    static string Group(Guid workspaceId) => $"ws:{workspaceId}";
+    internal static string Group(Guid workspaceId) => $"ws:{workspaceId}";
 
     async Task RequireEditorAsync(Guid workspaceId, params string[] paths)
     {

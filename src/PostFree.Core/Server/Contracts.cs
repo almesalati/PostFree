@@ -52,7 +52,7 @@ public static class WorkspaceHubContract
     public const string ItemChanged = nameof(ItemChanged), ItemDeleted = nameof(ItemDeleted), ItemMoved = nameof(ItemMoved);
 
     // Server -> client
-    public const string PresenceChanged = nameof(PresenceChanged);
+    public const string PresenceChanged = nameof(PresenceChanged), Pushed = nameof(Pushed);
     /// <summary>Payload <see cref="PullRequestDto"/>: created, edited, commented, merged, closed or reopened.</summary>
     public const string PullRequestChanged = nameof(PullRequestChanged);
     /// <summary>Payload <see cref="BranchesChangedDto"/>: a branch was created, moved, deleted or merged into on the server.</summary>
@@ -66,6 +66,9 @@ public sealed record PresenceDto(Guid WorkspaceId, string UserId, string Display
 public sealed record ItemChangedDto(Guid WorkspaceId, string RelativePath, string Json, string UserId);
 public sealed record ItemDeletedDto(Guid WorkspaceId, string RelativePath, string UserId);
 public sealed record ItemMovedDto(Guid WorkspaceId, string OldPath, string NewPath, string UserId);
+
+/// <summary>Someone pushed: <c>main</c> is now at <paramref name="Sha"/>. Sent to the whole workspace group, pusher included.</summary>
+public sealed record PushedDto(Guid WorkspaceId, string Sha, string UserId);
 
 // Branches and pull requests. A branch belongs to whoever created it (first push); only its owner pushes to, renames or deletes
 // it. The default branch belongs to the workspace's Owners; with RequirePullRequests, Editors reach it through pull requests only.
