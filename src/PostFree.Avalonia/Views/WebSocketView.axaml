@@ -155,7 +155,7 @@
                         <TextBlock Text="{Binding WsState, StringFormat=' · {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <Panel>
-                        <ListBox ItemsSource="{Binding WsLog}" FontFamily="{StaticResource MonoFont}" Background="Transparent" />
+                        <ListBox ItemsSource="{Binding WsLog}" FontFamily="{DynamicResource MonoFont}" Background="Transparent" />
                         <TextBlock Classes="hintText" Margin="4,0" IsVisible="{Binding !WsLog.Count}"
                                    Text="No messages yet. Connect (Ctrl+Enter), then send from the composer." />
                     </Panel>

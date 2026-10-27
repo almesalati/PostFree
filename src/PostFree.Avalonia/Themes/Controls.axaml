@@ -14,7 +14,7 @@
                      TextBlock.fieldLabel                  label above a field or list (body size, 4px below)
                      TextBlock.hintText                    secondary explanation (caption, secondary colour, wraps)
                      TextBlock.errorText                   inline error (critical colour, wraps)
-                     TextBlock.monoText, TextBox.monoText, SelectableTextBlock.monoText   Cascadia Mono (code, ids, values)
+                     TextBlock.monoText, TextBox.monoText, SelectableTextBlock.monoText   JetBrains Mono, or the editor font (code, ids, values)
           Icons      ic|SymbolIcon.inlineIcon              16px icon in buttons and rows (IconVariant="Filled" when active)
           Buttons    Button.accent                         FluentAvalonia's accent look; with primaryButton for the one main action
                      Button.primaryButton / secondaryButton  dialog actions, 88px minimum ("accent primaryButton" for the main one)
@@ -206,10 +206,10 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.monoText, SelectableTextBlock.monoText">
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
     </Style>
     <Style Selector="TextBox.monoText">
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
     </Style>
 
     <!-- ===== Icons ===== -->
@@ -471,7 +471,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.kbd > TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
     </Style>

@@ -90,7 +90,7 @@
             </DockPanel>
             <!-- One row per line pair: both sides scroll together. -->
             <ListBox x:Name="CompareList" Grid.Row="1" ItemsSource="{Binding CompareRows}" Background="Transparent"
-                     FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource CaptionTextBlockFontSize}"
+                     FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource CaptionTextBlockFontSize}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyDown="Compare_KeyDown">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:DiffRow">

@@ -357,7 +357,7 @@
 
                         <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsPasswordSheet}">
                             <TextBox x:Name="SheetPasswordBox" Text="{Binding SheetPassword}" PlaceholderText="Password"
-                                     FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Password" />
+                                     FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="Password" />
                             <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding GeneratePasswordCommand}"
                                     ToolTip.Tip="Generate a strong random password" Content="Generate" />
                         </Grid>

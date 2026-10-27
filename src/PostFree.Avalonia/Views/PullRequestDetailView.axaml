@@ -32,9 +32,9 @@
             <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
                 <Run Text="{Binding Pr.AuthorName}" FontWeight="SemiBold" />
                 <Run Text=" wants to merge " />
-                <Run Text="{Binding Pr.SourceBranch}" FontFamily="{StaticResource MonoFont}" />
+                <Run Text="{Binding Pr.SourceBranch}" FontFamily="{DynamicResource MonoFont}" />
                 <Run Text=" into " />
-                <Run Text="{Binding Pr.TargetBranch}" FontFamily="{StaticResource MonoFont}" />
+                <Run Text="{Binding Pr.TargetBranch}" FontFamily="{DynamicResource MonoFont}" />
                 <Run Text="{Binding Row.Meta, StringFormat=' · {0}'}" />
             </TextBlock>
         </StackPanel>

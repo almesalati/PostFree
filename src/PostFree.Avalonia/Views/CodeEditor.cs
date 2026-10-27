@@ -38,7 +38,7 @@ public sealed partial class CodeEditor : TextEditor
         Options.EnableHyperlinks = false;
         Options.EnableEmailHyperlinks = false;
         Options.HighlightCurrentLine = true;
-        Resource(this, FontFamilyProperty, "EditorFontFamily");
+        Resource(this, FontFamilyProperty, "MonoFont");
         Resource(this, FontSizeProperty, "EditorFontSize");
         ApplyEditorPreferences();
         Resource(this, ForegroundProperty, "TextFillColorPrimaryBrush");

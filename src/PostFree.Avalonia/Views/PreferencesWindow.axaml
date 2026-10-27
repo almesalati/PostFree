@@ -127,10 +127,9 @@
                             <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Interface font" />
-                                    <TextBlock Classes="hintText" Text="Menus, lists and forms. Empty: the system font." />
+                                    <TextBlock Classes="hintText" Text="Menus, buttons, lists and dialogs. Default: JetBrains Mono (bundled)." />
                                 </StackPanel>
-                                <AutoCompleteBox Grid.Column="1" VerticalAlignment="Center" x:Name="InterfaceFontBox" Text="{Binding InterfaceFont, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                 FilterMode="ContainsOrdinal" PlaceholderText="System default" AutomationProperties.Name="Interface font" />
+                                <views:FontPicker Grid.Column="1" VerticalAlignment="Center" Value="{Binding InterfaceFont}" AutomationProperties.Name="Interface font" />
                             </Grid>
                             <Border Classes="settingDivider" />
                             <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
@@ -151,10 +150,17 @@
                             <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Editor font" />
-                                    <TextBlock Classes="hintText" Text="Bodies, scripts and responses. Empty: Cascadia Mono (bundled)." />
+                                    <TextBlock Classes="hintText" Text="Code: bodies, scripts, responses, the URL and key-value cells. Default: JetBrains Mono (bundled)." />
                                 </StackPanel>
-                                <AutoCompleteBox Grid.Column="1" VerticalAlignment="Center" x:Name="EditorFontBox" Text="{Binding EditorFont, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                 FilterMode="ContainsOrdinal" PlaceholderText="Cascadia Mono" AutomationProperties.Name="Editor font" />
+                                <views:FontPicker Grid.Column="1" VerticalAlignment="Center" Value="{Binding EditorFont}" MonospaceOnly="True" AutomationProperties.Name="Editor font" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Ligatures" />
+                                    <TextBlock Classes="hintText" Text="JetBrains Mono joins sequences such as =&gt;, != and &lt;= into one glyph. Off, every character shows as typed." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding FontLigatures}" AutomationProperties.Name="Ligatures" />
                             </Grid>
                             <Border Classes="settingDivider" />
                             <Grid Classes="settingRow" ColumnDefinitions="*,Auto">

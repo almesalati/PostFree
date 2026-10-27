@@ -11,6 +11,10 @@
         every row; Space on a row's check box toggles that row. Disabled rows are dimmed (Grid.row.off) and never sent.
     -->
     <UserControl.Styles>
+        <!-- Keys and values are code ({{variables}}, header names): the editor font. -->
+        <Style Selector="TextBox.cellBox">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+        </Style>
         <Style Selector="Grid.row.off TextBox.cell">
             <Setter Property="Opacity" Value="0.5" />
         </Style>
