@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PostFree.Core.Http;
 using PostFree.Core.Model;
 
 namespace PostFree.Core.Mocks;
@@ -15,10 +16,17 @@ public sealed class MockMatcher
 
     /// <summary>Template segments; null marks a parameter (":id" or "{{var}}"), precomputed once.</summary>
     readonly List<(RequestItem Request, string?[] Segments)> _routes;
+    /// <summary>Collection variables and dynamic variables ({{$guid}}…) resolve in example bodies and header values, fresh per response.</summary>
+    // NOTE: no environment: a mock isn't bound to one. Pass an environment in if mocks get an environment picker.
+    readonly VariableContext _vars;
 
-    public MockMatcher(Folder collection) =>
+    public MockMatcher(Folder collection)
+    {
         _routes = [.. All(collection).Where(r => r.Examples.Count > 0)
             .Select(r => (r, Segments(PathOf(r.Url)).Select(s => IsParam(s) ? null : s).ToArray()))];
+        _vars = new VariableContext();
+        foreach (var v in collection.Variables.Where(v => v.Enabled)) _vars.Collection[v.Key] = v.Value;
+    }
 
     /// <param name="path">Request path, optionally with query (ignored).</param>
     /// <param name="header">Case-insensitive request header lookup.</param>
@@ -48,7 +56,9 @@ public sealed class MockMatcher
         if (best is null)
             return new(404, [new KeyValue { Key = "Content-Type", Value = "application/json" }],
                 JsonSerializer.Serialize(new { error = $"No mock example matches {method} {path}." }));
-        return new(best.Status, best.Headers.Where(h => h.Enabled).ToList(), best.Body ?? "");
+        return new(best.Status,
+            [.. best.Headers.Where(h => h.Enabled).Select(h => new KeyValue { Key = h.Key, Value = _vars.Resolve(h.Value) })],
+            _vars.Resolve(best.Body));
     }
 
     /// <summary>Number of literal segment matches, or -1 if the template doesn't match.</summary>

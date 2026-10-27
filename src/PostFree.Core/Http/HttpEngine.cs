@@ -24,6 +24,8 @@ public sealed record ResponseData(
     public string BodyText => Encoding.UTF8.GetString(Body);
     /// <summary>Time until the response headers arrived (server think time + network); <see cref="Elapsed"/> includes the body download.</summary>
     public TimeSpan? TimeToFirstByte { get; init; }
+    /// <summary>The request URL as resolved for this send (before a query API key is appended), so callers needn't resolve it again.</summary>
+    public string? RequestUrl { get; init; }
 }
 
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
@@ -87,7 +89,8 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, HttpOptions options, CancellationTokenSource timeout, CancellationToken ct)
     {
         var auth = request.EffectiveAuth();
-        var url = WithQueryAuth(vars.Resolve(request.Url), auth, vars);
+        var resolvedUrl = vars.Resolve(request.Url);
+        var url = WithQueryAuth(resolvedUrl, auth, vars);
         var graphQL = request.Kind == RequestKind.GraphQL || request.Body.Mode == BodyMode.GraphQL;
         using var msg = new HttpRequestMessage(graphQL ? HttpMethod.Post : new HttpMethod(request.Method), url)
         {
@@ -139,6 +142,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
             return new ResponseData((int)res.StatusCode, res.ReasonPhrase ?? "", headers, body, sw.Elapsed, res.Content.Headers.ContentType?.ToString())
             {
                 TimeToFirstByte = ttfb,
+                RequestUrl = resolvedUrl,
             };
         }
         finally { perRequest?.Dispose(); }
@@ -228,7 +232,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         {
             AuthType.Basic => ("Authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{V(AuthKeys.Username)}:{V(AuthKeys.Password)}"))),
             AuthType.Bearer => ("Authorization", "Bearer " + V(AuthKeys.Token)),
-            AuthType.ApiKey when !IsQueryApiKey(auth) && V(AuthKeys.Key) is { Length: > 0 } key => (key, V(AuthKeys.Value)),
+            AuthType.ApiKey when !IsQueryApiKey(auth, vars) && V(AuthKeys.Key) is { Length: > 0 } key => (key, V(AuthKeys.Value)),
             AuthType.OAuth2 when !string.IsNullOrEmpty(oauthToken) => ("Authorization", "Bearer " + oauthToken),
             _ => null,
         };
@@ -236,14 +240,14 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
     internal static string WithQueryAuth(string url, AuthConfig auth, VariableContext vars)
     {
-        if (auth.Type != AuthType.ApiKey || !IsQueryApiKey(auth) || vars.Resolve(auth.Get(AuthKeys.Key)) is not { Length: > 0 } key) return url;
+        if (auth.Type != AuthType.ApiKey || !IsQueryApiKey(auth, vars) || vars.Resolve(auth.Get(AuthKeys.Key)) is not { Length: > 0 } key) return url;
         var pair = Uri.EscapeDataString(key) + "=" + Uri.EscapeDataString(vars.Resolve(auth.Get(AuthKeys.Value)));
         var hash = url.IndexOf('#');
         var (head, fragment) = hash < 0 ? (url, "") : (url[..hash], url[hash..]);
         return head + (head.Contains('?') ? "&" : "?") + pair + fragment;
     }
 
-    static bool IsQueryApiKey(AuthConfig auth) => string.Equals(auth.Get(AuthKeys.In), "query", StringComparison.OrdinalIgnoreCase);
+    static bool IsQueryApiKey(AuthConfig auth, VariableContext vars) => string.Equals(vars.Resolve(auth.Get(AuthKeys.In)).Trim(), "query", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Fetches an OAuth2 access token (client_credentials, password, or authorization_code + PKCE via the system browser).
     /// Tokens are cached in memory per (tokenUrl, clientId, scope) until they expire.</summary>
