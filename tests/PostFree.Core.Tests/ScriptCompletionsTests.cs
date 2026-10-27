@@ -1,0 +1,126 @@
+using System.Diagnostics;
+using System.Text;
+using PostFree.Core.Http;
+using PostFree.Core.Scripting;
+
+namespace PostFree.Core.Tests;
+
+public sealed class ScriptCompletionsTests
+{
+    static readonly ResponseData Response = new(200, "OK", [new("Content-Type", "application/json"), new("X-Rate", "5")],
+        Encoding.UTF8.GetBytes("""{"data":{"token":"t","items":[{"id":1}]},"content-type":"x"}"""), TimeSpan.Zero, "application/json");
+
+    static CompletionContext Ctx(ScriptStage stage)
+    {
+        var vars = new VariableContext();
+        vars.Environment["token"] = "1";
+        vars.Environment["baseUrl"] = "2";
+        vars.Collection["pageSize"] = "3";
+        vars.Globals["tenant"] = "4";
+        return CompletionContext.For(stage, vars, stage == ScriptStage.PostResponse ? Response : null);
+    }
+
+    /// <summary>Completes at the end of <paramref name="script"/>, or at "|" when it has one.</summary>
+    static CompletionResult At(string script, ScriptStage stage = ScriptStage.PostResponse)
+    {
+        var caret = script.IndexOf('|');
+        if (caret < 0) caret = script.Length;
+        else script = script.Remove(caret, 1);
+        return ScriptCompletions.Complete(script, caret, Ctx(stage));
+    }
+
+    static string[] Labels(CompletionResult r) => [.. r.Items.Select(i => i.Label)];
+
+    [Fact]
+    public void Response_test_and_expect_are_offered_only_after_the_response()
+    {
+        var pre = Labels(At("pm.", ScriptStage.PreRequest));
+        Assert.DoesNotContain("response", pre);
+        Assert.DoesNotContain("test", pre);
+        Assert.DoesNotContain("expect", pre);
+        Assert.Equal("request", pre[0]); // request mutation is what pre-request scripts are for
+        Assert.Empty(At("pm.response.", ScriptStage.PreRequest).Items);
+
+        var post = Labels(At("pm."));
+        Assert.Contains("response", post);
+        Assert.Contains("test", post);
+        Assert.Contains("expect", post);
+        Assert.Contains("ok", Labels(At("pm.response.to.be.")));
+        Assert.Contains("equal", Labels(At("pm.expect(pm.response.code).to.")));
+        Assert.Contains("upsert", Labels(At("pm.request.headers.", ScriptStage.PreRequest)));
+        Assert.DoesNotContain("upsert", Labels(At("pm.response.headers.")));
+    }
+
+    [Fact]
+    public void Variable_names_of_the_matching_scope_inside_get_set_and_braces()
+    {
+        var r = At("""pm.environment.get("to""");
+        Assert.Equal("token", r.Items[0].Label);
+        Assert.Equal("pm.environment.get(\"".Length, r.Start);
+        Assert.DoesNotContain("pageSize", Labels(r));
+
+        Assert.Equal(["baseUrl", "token"], Labels(At("pm.environment.set('")));
+        Assert.Equal(["pageSize"], Labels(At("pm.collectionVariables.unset(\"")));
+        Assert.Contains("tenant", Labels(At("pm.variables.get(\"")));
+        Assert.Equal("X-Rate", At("pm.response.headers.get(\"X-").Items[0].Label);
+
+        var braces = At("""pm.sendRequest("{{ba|/x")""");
+        Assert.Equal("baseUrl", braces.Items[0].Label);
+        Assert.Equal("baseUrl}}", braces.Items[0].Insert);
+        Assert.Equal("baseUrl", At("""const u = "{{ba|}}/x";""").Items[0].Insert);
+    }
+
+    [Fact]
+    public void Nothing_in_comments_or_unrelated_strings()
+    {
+        Assert.Empty(At("""console.log("a.""").Items);
+        Assert.Empty(At("// pm.").Items);
+        Assert.Empty(At("/* pm.").Items);
+        Assert.Empty(At("pm.environment.get(\"a\", \"").Items); // second argument
+        Assert.NotEmpty(At("/* x */ pm.").Items);
+        Assert.NotEmpty(At("// pm.\npm.").Items);
+        Assert.NotEmpty(At("const s = 'a.b'; pm.").Items);
+    }
+
+    [Fact]
+    public void Json_body_paths_through_the_response_and_aliases()
+    {
+        Assert.Equal(["data"], Labels(At("pm.response.json().")));
+        Assert.Equal(["token", "items"], Labels(At("const json = pm.response.json();\npm.expect(json.data.")));
+        Assert.Equal(["id"], Labels(At("pm.response.json().data.items[0].")));
+        Assert.Equal(["id"], Labels(At("pm.response.json()['data'].items[3].")));
+    }
+
+    [Fact]
+    public void Methods_snippets_and_ranking()
+    {
+        var get = At("pm.environment.g").Items[0];
+        Assert.Equal(("get", "get()", 4), (get.Label, get.Insert, get.Caret));
+        Assert.Equal("toObject()", At("pm.environment.toO").Items[0].Insert[..10]);
+        Assert.Equal("get", At("pm.environment.g|(\"x\")").Items[0].Insert); // a call already follows
+
+        Assert.Equal("collectionVariables", At("pm.cv").Items[0].Label); // fuzzy after no prefix match
+        Assert.Equal("environment", At("pm.env").Items[0].Label);
+
+        var snippet = At("if (x) {\n    test|").Items.Single(i => i.Label == "test status is 200");
+        Assert.Equal(CompletionKind.Snippet, snippet.Kind);
+        Assert.Contains("\n        pm.response.to.have.status(200);\n    });", snippet.Insert);
+        Assert.Equal(snippet.Insert.Length, snippet.Caret);
+        Assert.DoesNotContain("test status is 200", Labels(At("", ScriptStage.PreRequest)));
+
+        var recent = CompletionContext.For(ScriptStage.PostResponse, null, recent: ["has"]);
+        Assert.Equal("has", ScriptCompletions.Complete("pm.globals.", 11, recent).Items[0].Label);
+    }
+
+    [Fact]
+    public void Completes_a_long_script_quickly()
+    {
+        var script = string.Concat(Enumerable.Repeat("pm.test(\"a\", () => { pm.expect(pm.response.json().data).to.have.property('x'); }); // c\n", 2000))
+            + "const json = pm.response.json();\njson.data.";
+        var ctx = Ctx(ScriptStage.PostResponse);
+        ScriptCompletions.Complete(script, script.Length, ctx);
+        var sw = Stopwatch.StartNew();
+        for (var i = 0; i < 10; i++) Assert.NotEmpty(ScriptCompletions.Complete(script, script.Length, ctx).Items);
+        Assert.True(sw.Elapsed.TotalMilliseconds / 10 < 20, $"{sw.Elapsed.TotalMilliseconds / 10:0.0} ms per completion");
+    }
+}
