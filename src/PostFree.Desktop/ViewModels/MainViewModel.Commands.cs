@@ -396,7 +396,13 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(Theme));
     }
 
-    [RelayCommand] void SetDensity(Density density) => Ui.SetDensity(density);
+    [RelayCommand]
+    void SetDensity(Density density)
+    {
+        settings.Density = density;
+        Ui.SetDensity(density);
+        settings.Save();
+    }
 
     /// <summary>UI scale (LayoutTransform on the window content), 0.7 to 2.</summary>
     [ObservableProperty] public partial double Zoom { get; private set; } = 1;
