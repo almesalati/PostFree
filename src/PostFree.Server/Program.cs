@@ -1,12 +1,14 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PostFree.Server.Common;
 using PostFree.Server.Data;
+using PostFree.Server.Features.Admin;
 using PostFree.Server.Features.Git;
 using PostFree.Server.Features.Monitors;
 using PostFree.Server.Features.Realtime;
@@ -18,9 +20,13 @@ builder.Services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.S
 // Lambda reads the connection string lazily so test hosts can override it.
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectionString("Postgres")));
 
-builder.Services.AddIdentityApiEndpoints<User>().AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddIdentityApiEndpoints<User>().AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDbContext>();
 builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, GitBasicHandler>(GitBasicHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AdminEndpoints.Policy, p => p.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
+// Rejects disabled/deleted accounts on every scheme and decides the Admin policy, with a short per-user cache.
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAuthorizationHandler, AccountStatusHandler>();
 // Browsers can't put an Authorization header on a WebSocket; SignalR then sends the bearer token as ?access_token=.
 builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, o => o.Events.OnMessageReceived = ctx =>
 {
@@ -57,7 +63,10 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
+{
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    await AdminBootstrap.RunAsync(scope.ServiceProvider, config);
+}
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
@@ -65,7 +74,7 @@ app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapHealthChecks("/health");
-app.MapGroup("/auth").WithTags("Auth").MapIdentityApi<User>();
+app.MapGroup("/auth").WithTags("Auth").AddEndpointFilter(AdminEndpoints.RegistrationGate).MapIdentityApi<User>();
 app.MapEndpoints();
 
 app.Run();

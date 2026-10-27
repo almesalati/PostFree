@@ -29,5 +29,5 @@ public sealed class MeEndpoints : IEndpointGroup
     }
 
     static Task<MeResponse> Load(AppDbContext db, string id, CancellationToken ct) =>
-        db.Users.Where(u => u.Id == id).Select(u => new MeResponse(u.Id, u.Email!, u.DisplayName)).FirstAsync(ct);
+        db.Users.Where(u => u.Id == id).Select(u => new MeResponse(u.Id, u.Email!, u.DisplayName, db.AdminIds.Contains(u.Id))).FirstAsync(ct);
 }
