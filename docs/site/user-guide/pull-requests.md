@@ -38,7 +38,7 @@ Click **New pull request**. The dialog has:
 
 Source and target must differ. In a server workspace the source branch must be published first: the dialog shows **Publish the branch first** with a **Publish branch** button, and **Create pull request** stays disabled until it is.
 
-A typical flow: create a branch from the branch picker, edit and save (each save is auto-committed on the branch), then create the pull request.
+A typical flow: create a branch from the branch picker, edit and save (with auto-commit on, each save is committed on the branch), then create the pull request.
 
 ## Reviewing a pull request
 

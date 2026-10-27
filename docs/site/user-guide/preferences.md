@@ -16,6 +16,12 @@ Every change applies immediately (to the open workspace, every window and every 
 | Sidebar follows the active tab | Switching to a tab from another collection switches the sidebar to that collection. Same as Workspace > Sidebar follows the active tab. | On |
 | Autocomplete delay (ms) | How long to wait before code completion opens while typing in scripts and gRPC messages. `Ctrl+Space` opens it at once. Range 0 to 5000. | 300 |
 
+### Git
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Commit changes automatically | Every saved change is committed about 2 seconds later. Off: changes stay uncommitted in the workspace folder until you commit them from Workspace > Commit…, and switching branches, merging or syncing asks first. Applies to the open workspace at once; turning it on commits what is pending. See [Git](git.md#auto-commit). | On |
+
 ### Font
 
 | Setting | What it does | Default |

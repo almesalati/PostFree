@@ -108,6 +108,7 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | Workspace › Branches | New branch… | `Ctrl+Shift+B` |
 | Workspace | Pull requests… | `Ctrl+Shift+R` |
 | Workspace | New pull request… | |
+| Workspace | Commit… | |
 | Workspace | Uncommitted changes… | |
 | Workspace | Compare branches… | |
 | Workspace | Server workspaces… | |

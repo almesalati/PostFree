@@ -37,9 +37,27 @@ public sealed partial class WorkspaceViewModel
         _ = vm.LoadAsync();
     }
 
+    ChangesViewModel? _uncommitted;
+
+    /// <summary>The Uncommitted changes window with its commit area (one per workspace: shown again it comes forward). While open it
+    /// reloads after every <see cref="WorkingTreeChanged"/>.</summary>
     public void ShowUncommittedChanges()
     {
-        if (Git is not null) ShowChanges(ChangesViewModel.Uncommitted(this));
+        if (Git is null) return;
+        if (_uncommitted is { } open)
+        {
+            Ui.Show(open);
+            return;
+        }
+        var vm = _uncommitted = ChangesViewModel.Uncommitted(this);
+        void Reload() => _ = vm.LoadAsync();
+        WorkingTreeChanged += Reload;
+        Ui.Show(vm, () =>
+        {
+            WorkingTreeChanged -= Reload;
+            _uncommitted = null;
+        });
+        _ = vm.LoadAsync();
     }
 
     public void ShowCommitChanges(Core.Git.GitCommitInfo commit, string? select = null)

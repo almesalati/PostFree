@@ -2,12 +2,25 @@
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                   xmlns:views="using:PostFree.Desktop.Views"
                   xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:sc="using:PostFree.Desktop.Shortcuts"
                   x:Class="PostFree.Desktop.Views.ChangesWindow"
                   x:DataType="vm:ChangesViewModel"
                   Title="{Binding Title}" Width="1200" Height="740" MinWidth="700" MinHeight="400">
-    <Grid RowDefinitions="*,Auto">
+    <Grid RowDefinitions="*,Auto,Auto">
         <views:ChangesView Margin="{DynamicResource DialogPadding}" />
-        <Border Grid.Row="1" Classes="dialogFooter">
+        <!-- Uncommitted changes: the message (prefilled with what auto-commit would have said), Commit (Ctrl+Enter) and Discard. -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="{DynamicResource DialogPadding}" IsVisible="{Binding CanCommit}">
+            <TextBlock Classes="fieldLabel" Text="Commit message" />
+            <TextBox Grid.Row="1" Text="{Binding CommitMessage}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="160"
+                     PlaceholderText="Describe the changes" AutomationProperties.Name="Commit message" />
+            <StackPanel Grid.Row="1" Grid.Column="1" Classes="buttonRow" VerticalAlignment="Bottom" Margin="8,0,0,0">
+                <Button Classes="accent primaryButton" Content="Commit" Command="{Binding CommitCommand}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CommitChanges}, Label='Commit every change listed'}" />
+                <Button Classes="danger" Content="Discard…" Command="{Binding DiscardCommand}"
+                        ToolTip.Tip="Bring the selected file back to the last commit" />
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="2" Classes="dialogFooter">
             <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
                 <Button Classes="secondaryButton" Content="Close" Click="OnCloseClick" />
             </StackPanel>

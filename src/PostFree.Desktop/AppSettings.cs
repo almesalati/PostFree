@@ -140,6 +140,10 @@ public sealed class Preferences
     public bool RevealPasswords { get; set; }
     public int AutocompleteDelayMs { get; set; } = 300;
 
+    // General → Git
+    /// <summary>On: every saved change is committed a moment later. Off: changes stay uncommitted until committed from Uncommitted changes.</summary>
+    public bool AutoCommit { get; set; } = true;
+
     // General → Font
     /// <summary>Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
     public string InterfaceFont { get; set; } = "";

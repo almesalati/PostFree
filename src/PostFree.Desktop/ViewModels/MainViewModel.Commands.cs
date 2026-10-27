@@ -165,6 +165,7 @@ public sealed partial class MainViewModel
             new("Workspace/Branches/New branch…", NewBranchCommand, AppShortcuts.NewBranch, null, "Add24"),
             new("Workspace/Pull requests…", OpenPullRequestsCommand, AppShortcuts.PullRequests, null, "BranchCompare24"),
             new("Workspace/New pull request…", NewPullRequestCommand, null, null, "BranchCompare24"),
+            new("Workspace/Commit…", ShowUncommittedChangesCommand, null, null, "Checkmark24"),
             new("Workspace/Uncommitted changes…", ShowUncommittedChangesCommand, null, null, "DocumentEdit24"),
             new("Workspace/Compare branches…", CompareBranchesCommand, null, null, "BranchCompare24"),
             new("Workspace/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
