@@ -20,6 +20,16 @@ public sealed record HttpOptions
     public string HttpVersion { get; set; } = "Default";
     public ProxyOptions Proxy { get; set; } = new();
 
+    /// <summary>These defaults with the request's own settings applied; this instance when it sets none.</summary>
+    public HttpOptions With(Model.RequestSettings? s) => s is null || s.IsEmpty ? this : this with
+    {
+        TimeoutMs = s.TimeoutMs ?? TimeoutMs,
+        FollowRedirects = s.FollowRedirects ?? FollowRedirects,
+        MaxRedirects = s.MaxRedirects ?? MaxRedirects,
+        ValidateCertificates = s.ValidateCertificates ?? ValidateCertificates,
+        HttpVersion = s.HttpVersion ?? HttpVersion,
+    };
+
     /// <summary>A new handler with these redirect, certificate and proxy settings. The caller owns it.</summary>
     internal SocketsHttpHandler CreateHandler()
     {

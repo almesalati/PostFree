@@ -44,6 +44,7 @@
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />
         </ContextMenu>
 
         <ContextMenu x:Key="FolderMenu" x:DataType="vm:TreeNodeViewModel">
@@ -67,18 +68,18 @@
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
             </MenuItem>
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
-            <MenuItem Classes="moveTo" Header="Move to collection…" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" />
+            <MenuItem Classes="moveTo" Header="Move to collection" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" IsVisible="{Binding !!CollectionTargets.Count}" />
             <Separator />
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />
         </ContextMenu>
 
         <ContextMenu x:Key="RequestMenu" x:DataType="vm:TreeNodeViewModel">
             <MenuItem Header="Open" Icon="{icm:SymbolIcon Symbol=Open}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
-            <MenuItem Header="Open in new tab" Icon="{icm:SymbolIcon Symbol=WindowNew}" Command="{Binding OpenInNewTabCommand}" />
             <MenuItem Header="Send" Icon="{icm:SymbolIcon Symbol=Send}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpenAndSend}}" Command="{Binding SendCommand}" />
             <Separator />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
@@ -87,12 +88,13 @@
                 <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
             </MenuItem>
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
-            <MenuItem Classes="moveTo" Header="Move to collection…" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" />
+            <MenuItem Classes="moveTo" Header="Move to collection" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" IsVisible="{Binding !!CollectionTargets.Count}" />
             <Separator />
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />
             <MenuItem Header="Response history…" Icon="{icm:SymbolIcon Symbol=DocumentBulletListClock}" Command="{Binding ResponseHistoryCommand}" />
         </ContextMenu>
 
@@ -196,10 +198,11 @@
             </Style>
         </ContainerQuery>
 
-        <!-- "Move to ▸" entries are MoveTarget records. -->
-        <Style Selector="MenuItem.moveTo > MenuItem" x:DataType="vm:MoveTarget">
+        <!-- "Move to ▸" entries are MoveTarget view-models: a folder, or a submenu of its sub-folders (any depth). -->
+        <Style Selector="MenuItem.moveTo MenuItem" x:DataType="vm:MoveTarget">
             <Setter Property="Header" Value="{Binding Label}" />
             <Setter Property="Command" Value="{Binding Command}" />
+            <Setter Property="ItemsSource" Value="{Binding Children}" />
         </Style>
         <!-- Filter menu options are SidebarFilter view-models. -->
         <Style Selector="MenuItem.filterOptions > MenuItem" x:DataType="vm:SidebarFilter">

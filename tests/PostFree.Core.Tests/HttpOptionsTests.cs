@@ -162,6 +162,23 @@ public sealed class HttpOptionsTests : IDisposable
     }
 
     [Fact]
+    public async Task Request_settings_override_the_app_defaults()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var noFollow = new RequestItem { Method = "GET", Url = Local("/r/1"), Settings = new() { FollowRedirects = false } };
+        Assert.Equal(302, (await _engine.SendAsync(noFollow, _vars, ct)).StatusCode);
+        Assert.Equal(200, (await Get(Local("/r/1"))).StatusCode); // the app-wide client still follows
+
+        var slow = new RequestItem { Method = "GET", Url = Local("/slow"), Settings = new() { TimeoutMs = 200 } };
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => _engine.SendAsync(slow, _vars, ct));
+        Assert.Contains("Settings tab", ex.Message);
+
+        Assert.Same(HttpOptions.Default, HttpOptions.Default.With(new RequestSettings()));
+        Assert.Equal(new HttpOptions { HttpVersion = "2", MaxRedirects = 3 },
+            HttpOptions.Default.With(new RequestSettings { HttpVersion = "2", MaxRedirects = 3 }));
+    }
+
+    [Fact]
     public async Task Manual_proxy_routes_http_and_NoProxy_bypasses_it()
     {
         var port = ((IPEndPoint)_proxy.LocalEndpoint).Port;

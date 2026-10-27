@@ -95,10 +95,11 @@
                 </Grid>
                 <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedLeft" Opened="Picker_Opened">
-                        <StackPanel Width="460" Spacing="8">
+                        <!-- Within the flyout's 456 px cap (padding included): wider content is clipped, not scrolled. -->
+                        <StackPanel Width="420" Spacing="8">
                             <TextBox x:Name="PickerSearch" Classes="search" PlaceholderText="Search services and methods"
                                      Text="{Binding GrpcFilter}" KeyDown="PickerSearch_KeyDown" />
-                            <StackPanel Classes="buttonRow" Orientation="Horizontal" Spacing="6">
+                            <WrapPanel ItemSpacing="6" LineSpacing="6">
                                 <Button Command="{Binding LoadFromReflectionCommand}" ToolTip.Tip="Ask the server for its services (gRPC server reflection)">
                                     <StackPanel Classes="iconLabel" Orientation="Horizontal" Spacing="6">
                                         <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowDownload" />
@@ -118,8 +119,8 @@
                                         <TextBlock Text="Use .proto files" />
                                     </StackPanel>
                                 </Button>
-                                <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsLoadingSchema}" />
-                            </StackPanel>
+                                <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Center" IsVisible="{Binding IsLoadingSchema}" />
+                            </WrapPanel>
                             <TextBlock Classes="errorText" Text="{Binding GrpcSchemaError}"
                                        IsVisible="{Binding GrpcSchemaError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             <Panel>
@@ -129,6 +130,7 @@
                                         <DataTemplate x:DataType="vm:GrpcPickerRow">
                                             <Panel>
                                                 <TextBlock Classes="captionText" FontWeight="SemiBold" Text="{Binding Service}" IsVisible="{Binding IsHeader}"
+                                                           TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding Service}"
                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                 <Grid ColumnDefinitions="*,Auto" Margin="12,0,0,0" IsVisible="{Binding !IsHeader}">
                                                     <TextBlock Text="{Binding Method}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

@@ -92,6 +92,7 @@ public static class RequestDiff
             Body(a?.Body, b?.Body);
             Node("WebSocket", ToNode(a?.WebSocket), ToNode(b?.WebSocket));
             Node("gRPC", ToNode(a?.Grpc), ToNode(b?.Grpc));
+            Node("Settings", ToNode(a?.Settings), ToNode(b?.Settings));
             Examples(a?.Examples, b?.Examples);
         }
 

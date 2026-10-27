@@ -227,6 +227,23 @@ public sealed class RequestItem : TreeItem
     public List<ResponseExample> Examples { get; set; } = [];
     public WebSocketSettings? WebSocket { get; set; }
     public GrpcSettings? Grpc { get; set; }
+    /// <summary>Http/GraphQL overrides of the app-wide defaults. Null when none is set.</summary>
+    public RequestSettings? Settings { get; set; }
+}
+
+/// <summary>Per-request overrides of Preferences → General (Http/GraphQL). A null field uses the app-wide value.</summary>
+public sealed class RequestSettings
+{
+    /// <summary>0 = no timeout.</summary>
+    public int? TimeoutMs { get; set; }
+    public bool? FollowRedirects { get; set; }
+    public int? MaxRedirects { get; set; }
+    public bool? ValidateCertificates { get; set; }
+    /// <summary>"Default", "1.1", "2" or "3".</summary>
+    public string? HttpVersion { get; set; }
+
+    [JsonIgnore]
+    public bool IsEmpty => TimeoutMs is null && FollowRedirects is null && MaxRedirects is null && ValidateCertificates is null && HttpVersion is null;
 }
 
 public sealed class EnvVariable

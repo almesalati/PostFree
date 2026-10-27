@@ -7,8 +7,16 @@ using PostFree.Core.Model;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>A "Move to ▸" entry: the destination folder's path and the command that moves there.</summary>
-public sealed record MoveTarget(string Label, IRelayCommand Command);
+/// <summary>
+/// A "Move to ▸" entry: a destination folder (<see cref="Command"/>), or a folder with sub-folders, which opens a submenu ("Move
+/// here", then the sub-folders). Children are built when their submenu is bound, one level at a time.
+/// </summary>
+public sealed class MoveTarget(string label, IRelayCommand? command, Func<IReadOnlyList<MoveTarget>>? children = null)
+{
+    public string Label { get; } = label;
+    public IRelayCommand? Command { get; } = command;
+    public IReadOnlyList<MoveTarget> Children => field ??= children?.Invoke() ?? [];
+}
 
 /// <summary>
 /// Sidebar node for a collection, folder or request. The sidebar shows a flat list of these (<see cref="SidebarViewModel.Rows"/>);
@@ -93,12 +101,6 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
 
     [RelayCommand] void Open() => owner.Open(Item);
 
-    /// <summary>
-    /// There are no preview tabs: a request has at most one tab, so this is Open.
-    /// </summary>
-    // NOTE: if preview (italic, replaced-on-next-click) tabs are added, this is where the "pin as a new tab" goes.
-    [RelayCommand] void OpenInNewTab() => owner.Open(Item);
-
     [RelayCommand]
     void Send()
     {
@@ -111,6 +113,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void Duplicate() => owner.Duplicate(Item);
     [RelayCommand] async Task Delete() => await owner.DeleteAsync(Item);
     [RelayCommand] Task History() => owner.ShowHistoryAsync(Item);
+    [RelayCommand] void Blame() => owner.ShowBlame(Item);
     [RelayCommand] void Monitor() { if (Item is Folder { Parent: null } c) MonitorsViewModel.Open(owner, c); }
     [RelayCommand] Task MockServer() => owner.GetMocks().ShowAsync();
     [RelayCommand] void ExpandAll() => owner.Sidebar.SetExpanded(this, true);
@@ -121,22 +124,32 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     /// <summary>The saved request (variables resolved) as a curl command.</summary>
     [RelayCommand] Task CopyCurl() => Item is RequestItem r ? Ui.CopyTextAsync(CurlConverter.ToCurl(r, owner.CreateVariableContext(r))) : Task.CompletedTask;
 
-    /// <summary>The response history of a request lives in its tab's response pane.</summary>
-    // NOTE: opens the request; a dedicated response-history view is owned by the response pane.
-    [RelayCommand] void ResponseHistory() => owner.Open(Item);
+    /// <summary>Opens the request with its response pane on the History section (the newest recorded response shown).</summary>
+    [RelayCommand]
+    async Task ResponseHistory()
+    {
+        owner.Open(Item);
+        if (owner.SelectedTab is RequestTabViewModel tab && tab.ItemModel == Item) await ResponseViewModel.ShowHistoryAsync(tab);
+    }
 
-    /// <summary>Every folder this node can move into (not itself, its descendants, or its current parent), as "Collection / Folder".</summary>
-    public IReadOnlyList<MoveTarget> MoveTargets =>
-        IsCollection ? [] :
-        [.. owner.Workspace.AllItems().OfType<Folder>()
-            .Where(f => f != Item.Parent && !f.Chain().Contains(Item))
-            .Select(f => new MoveTarget(string.Join(" / ", f.Chain().Select(i => i.Name)), new RelayCommand(() => owner.Drop(Item, f, before: false))))];
+    /// <summary>"Move to ▸": this collection's folders as nested submenus, "Top level" first. Never this node or anything under it.</summary>
+    public IReadOnlyList<MoveTarget> MoveTargets => IsCollection ? [] : Entries(Item.Collection, "Top level");
 
-    /// <summary>"Move to collection ▸": the top level of every other collection.</summary>
+    /// <summary>"Move to collection ▸": every other collection, each opening onto its top level and folders.</summary>
     public IReadOnlyList<MoveTarget> CollectionTargets =>
-        IsCollection ? [] :
-        [.. owner.Workspace.Collections.Where(c => c != Item.Collection)
-            .Select(c => new MoveTarget(c.Name, new RelayCommand(() => owner.Drop(Item, c, before: false))))];
+        IsCollection ? [] : [.. owner.Workspace.Collections.Where(c => c != Item.Collection).Select(c => Target(c, "Top level"))];
+
+    /// <summary>A leaf folder moves on click; one with sub-folders opens a submenu.</summary>
+    MoveTarget Target(Folder f, string hereLabel) =>
+        f.Folders.Exists(sub => sub != Item)
+            ? new MoveTarget(f.Name, null, () => Entries(f, hereLabel))
+            : new MoveTarget(f.Name, MoveCommand(f));
+
+    /// <summary>"Move here" (disabled for the current parent), then the sub-folders.</summary>
+    List<MoveTarget> Entries(Folder f, string hereLabel) =>
+        [new(hereLabel, MoveCommand(f)), .. f.Folders.Where(sub => sub != Item).Select(sub => Target(sub, "Move here"))];
+
+    RelayCommand MoveCommand(Folder f) => new(() => owner.Drop(Item, f, before: false), () => f != Item.Parent);
 
     [RelayCommand]
     void Run()

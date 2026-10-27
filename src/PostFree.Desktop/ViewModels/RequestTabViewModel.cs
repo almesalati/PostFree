@@ -17,6 +17,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         nameof(Description), nameof(Subprotocols),
         nameof(GrpcService), nameof(GrpcMethod), nameof(UseReflection), nameof(Plaintext), nameof(GrpcMessage),
         nameof(SkipTlsVerify), nameof(GrpcTimeoutSeconds),
+        nameof(FollowRedirectsChoice), nameof(ValidateCertificatesChoice), nameof(HttpVersionChoice), nameof(TimeoutSetting), nameof(MaxRedirectsSetting),
     ];
 
     RequestItem _item;
@@ -73,6 +74,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Auth.Load(item.Auth);
         Scripts.Load(_item, item.Scripts);
         Description = item.Description ?? "";
+        FillSettings(item.Settings);
         var selected = SelectedExample is null ? 0 : Examples.IndexOf(SelectedExample);
         Examples.ReplaceAll(item.Examples.Select(ExampleViewModel.From));
         SelectedExample = selected >= 0 && selected < Examples.Count ? Examples[selected] : Examples.FirstOrDefault();
@@ -225,6 +227,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Auth = Auth.ToModel(),
             Scripts = Scripts.ToModel(),
             Examples = [.. Examples.Select(e => e.ToModel())],
+            Settings = SettingsModel(),
         };
         if (Kind == RequestKind.WebSocket)
             r.WebSocket = new WebSocketSettings
@@ -376,8 +379,20 @@ public sealed partial class RequestTabViewModel : TabViewModel
     void RemoveExample(ExampleViewModel? e)
     {
         if (e is null) return;
+        var at = Examples.IndexOf(e);
         Examples.Remove(e);
-        SelectedExample = Examples.FirstOrDefault();
+        SelectedExample = Examples.Count == 0 ? null : Examples[Math.Min(at, Examples.Count - 1)];
+    }
+
+    /// <summary>A copy right after the original, selected.</summary>
+    [RelayCommand]
+    void DuplicateExample(ExampleViewModel? e)
+    {
+        if (e is null) return;
+        var copy = ExampleViewModel.From(e.ToModel());
+        copy.Name = e.Name + " copy";
+        Examples.Insert(Examples.IndexOf(e) + 1, copy);
+        SelectedExample = copy;
     }
 
     [RelayCommand]
@@ -446,12 +461,52 @@ public sealed partial class TextItemViewModel : ObservableObject
 
 public sealed partial class ExampleViewModel : ObservableObject
 {
-    public ExampleViewModel() => Headers.Changed += (_, _) => OnPropertyChanged(nameof(Headers));
+    public ExampleViewModel() => Headers.Changed += (_, _) =>
+    {
+        OnPropertyChanged(nameof(Headers));
+        OnPropertyChanged(nameof(BodySyntax));
+    };
 
     [ObservableProperty] public partial string Name { get; set; } = "";
-    [ObservableProperty] public partial int Status { get; set; } = 200;
-    [ObservableProperty] public partial string Body { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial int Status { get; set; } = 200;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BodySize))]
+    public partial string Body { get; set; } = "";
+
     public TrackedCollection<KeyValueViewModel> Headers { get; } = [];
+
+    /// <summary>Pretty-prints the body when it is JSON.</summary>
+    [RelayCommand]
+    void Beautify()
+    {
+        if (RequestTabViewModel.PrettyJson(Body) is { } pretty) Body = pretty;
+    }
+
+    /// <summary>"404 Not Found" (the code alone when it has no standard reason).</summary>
+    public string StatusText => Enum.IsDefined((System.Net.HttpStatusCode)Status)
+        ? $"{Status} {Words(((System.Net.HttpStatusCode)Status).ToString())}" : Status.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>"NotFound" → "Not Found".</summary>
+    static string Words(string name) => System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ");
+
+    public string BodySize => Body.Length == 0 ? "Empty" : Body.Length < 1024 ? $"{Body.Length} chars" : $"{Body.Length / 1024.0:0.#} K chars";
+
+    /// <summary>Highlighting from the example's Content-Type header; JSON when there is none.</summary>
+    public string BodySyntax
+    {
+        get
+        {
+            var type = Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value ?? "application/json";
+            return type.Contains("json", StringComparison.OrdinalIgnoreCase) ? "Json"
+                : type.Contains("html", StringComparison.OrdinalIgnoreCase) ? "HTML"
+                : type.Contains("xml", StringComparison.OrdinalIgnoreCase) ? "XML"
+                : type.Contains("javascript", StringComparison.OrdinalIgnoreCase) ? "JavaScript" : "";
+        }
+    }
 
     public static ExampleViewModel From(ResponseExample e)
     {

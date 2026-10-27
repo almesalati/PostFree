@@ -121,6 +121,16 @@ public sealed class WorkspaceHomeTests
             Assert.True(home.Collections[2].IsActive);
             Assert.False(home.Collections[0].IsActive);
 
+            // The card's padding counts too (the template's grid stops 12 px short of the card's edges).
+            foreach (var at in (int[])[1, 2])
+            {
+                var corner = Cards(window)[at].TranslatePoint(new Point(4, 4), window)!.Value;
+                window.MouseDown(corner, MouseButton.Left);
+                window.MouseUp(corner, MouseButton.Left);
+                await Settle();
+                Assert.Same(ws.Workspace.Collections[at], ws.Sidebar.ActiveCollection!.Item);
+            }
+
             // Arrow up moves the cursor only; Enter shows that collection and opens its settings.
             window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None);
             await Settle();

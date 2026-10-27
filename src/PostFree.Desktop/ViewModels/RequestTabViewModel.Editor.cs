@@ -301,6 +301,7 @@ public sealed partial class RequestTabViewModel
         to.Examples = from.Examples;
         to.WebSocket = from.WebSocket;
         to.Grpc = from.Grpc;
+        to.Settings = from.Settings;
     }
 
     // ---- WebSocket / gRPC message history ----

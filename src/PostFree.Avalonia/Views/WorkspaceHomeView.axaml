@@ -51,12 +51,12 @@
             <DataTemplate x:DataType="vm:WorkspaceHomeViewModel">
                 <ListBox x:Name="List" Classes="flat" AutomationProperties.Name="Collections"
                          ItemsSource="{Binding Collections}" SelectedItem="{Binding Current}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         Tapped="List_Tapped" DoubleTapped="List_DoubleTapped">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:HomeCollection">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
-                                  ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings"
-                                  Tapped="Card_Tapped" DoubleTapped="Card_DoubleTapped">
+                                  ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings">
                                 <ic:SymbolIcon Symbol="Box" Classes="cardIcon" Classes.active="{Binding IsActive}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">

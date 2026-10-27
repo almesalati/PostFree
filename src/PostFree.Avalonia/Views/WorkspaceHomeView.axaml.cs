@@ -18,14 +18,18 @@ public partial class WorkspaceHomeView : UserControl
 
     WorkspaceHomeViewModel? Home => DataContext as WorkspaceHomeViewModel;
 
-    void Card_Tapped(object? sender, TappedEventArgs e)
+    /// <summary>Anywhere on a card, its padding included (the template's grid stops short of the item's edges).</summary>
+    static HomeCollection? CardAt(RoutedEventArgs e) =>
+        (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as HomeCollection;
+
+    void List_Tapped(object? sender, TappedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is HomeCollection card) Home?.Select(card);
+        if (CardAt(e) is { } card) Home?.Select(card);
     }
 
-    void Card_DoubleTapped(object? sender, TappedEventArgs e)
+    void List_DoubleTapped(object? sender, TappedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is HomeCollection card) Home?.OpenSettings(card);
+        if (CardAt(e) is { } card) Home?.OpenSettings(card);
     }
 
     /// <summary>Arrow keys move the cursor (the list); Enter shows the collection and opens its settings, Space only shows it.</summary>

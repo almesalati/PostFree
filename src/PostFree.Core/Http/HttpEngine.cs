@@ -42,7 +42,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     /// <summary>Set only for a handler passed in (tests); otherwise built from <see cref="Options"/> on demand.</summary>
     readonly HttpClient? _custom = handler is null ? null : new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     readonly Lock _gate = new();
-    (HttpOptions Options, HttpClient Client)? _built;
+    readonly Dictionary<HttpOptions, HttpClient> _built = [];
     readonly ConcurrentDictionary<(string TokenUrl, string ClientId, string Scope), (OAuth2Token Token, DateTimeOffset Until)> _tokens = new();
 
     public CookieContainer Cookies { get; } = cookies;
@@ -68,25 +68,28 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         if (_custom is not null) return _custom;
         lock (_gate)
         {
-            if (_built is { } b && b.Options == options) return b.Client;
-            // NOTE: the previous client is left to the GC rather than disposed, since in-flight sends may still use it;
-            // its idle pooled connections close after SocketsHttpHandler's idle timeout. Track and dispose when idle if it matters.
+            if (_built.TryGetValue(options, out var built)) return built;
+            // One client per distinct option set (the app's defaults, plus each request-level override in use), so a request
+            // with its own redirect or certificate settings does not rebuild the shared client.
+            // NOTE: evicted clients are left to the GC rather than disposed, since in-flight sends may still use them; their
+            // idle pooled connections close after SocketsHttpHandler's idle timeout. Track and dispose when idle if it matters.
+            if (_built.Count >= 8) _built.Clear();
             var client = new HttpClient(CreateHandler(options)) { Timeout = Timeout.InfiniteTimeSpan };
-            _built = (options, client);
+            _built[options] = client;
             return client;
         }
     }
 
-    /// <summary>Applies <see cref="Options"/>. A timeout throws <see cref="HttpRequestException"/> (inner <see cref="TimeoutException"/>),
+    /// <summary>Applies <see cref="Options"/> with the request's own <see cref="RequestItem.Settings"/>. A timeout throws <see cref="HttpRequestException"/> (inner <see cref="TimeoutException"/>),
     /// so it reads as a request error; cancelling <paramref name="ct"/> still throws <see cref="OperationCanceledException"/>.</summary>
     public async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
     {
-        var options = Options;
+        var options = Options.With(request.Settings);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try { return await SendAsync(request, vars, options, timeout, ct).ConfigureAwait(false); }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included (Preferences → General → Request timeout).",
+            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included ({(request.Settings?.TimeoutMs is null ? "Preferences → General → Request timeout" : "the request's Settings tab")}).",
                 new TimeoutException(ex.Message, ex));
         }
     }

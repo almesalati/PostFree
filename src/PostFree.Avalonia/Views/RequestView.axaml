@@ -266,72 +266,196 @@
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <TabItem views:TabIcon.Symbol="Settings" Header="Settings" ToolTip.Tip="Description (Ctrl+Alt+6)">
+                            <TabItem AutomationProperties.Name="Settings" ToolTip.Tip="Description and per-request settings (Ctrl+Alt+6)">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ic:SymbolIcon Symbol="Settings" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Settings" VerticalAlignment="Center" />
+                                        <Ellipse Classes="setDot" IsVisible="{Binding HasSettings}" />
+                                    </StackPanel>
+                                </TabItem.Header>
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <Grid RowDefinitions="Auto,*">
-                                            <!-- A readable line length, filled up to it (not shrunk to the placeholder). -->
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="720" /></Grid.ColumnDefinitions>
-                                            <TextBlock Classes="fieldLabel" Text="Description" />
-                                            <TextBox Grid.Row="1" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
-                                                     VerticalContentAlignment="Top" MinHeight="120" PlaceholderText="Describe this request" />
-                                        </Grid>
+                                        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                                            <!-- A readable line length, filled up to it. -->
+                                            <StackPanel MaxWidth="720" Margin="0,0,12,12">
+                                                <TextBlock Classes="fieldLabel" Text="Description" />
+                                                <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                                         MinHeight="96" MaxHeight="320" PlaceholderText="Describe this request" AutomationProperties.Name="Description" />
+
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Classes="settingsSection" Text="Request settings" />
+                                                    <Button Grid.Column="1" Classes="subtleButton" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                                                            Command="{Binding ResetSettingsCommand}" IsVisible="{Binding HasSettings}"
+                                                            ToolTip.Tip="Use the defaults from Preferences → General for every setting">
+                                                        <StackPanel Classes="iconLabel">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowReset" />
+                                                            <TextBlock Text="Reset to defaults" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </Grid>
+                                                <Border Classes="settingsCard">
+                                                    <StackPanel>
+                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                            <StackPanel>
+                                                                <TextBlock Text="Request timeout (ms)" />
+                                                                <TextBlock Classes="hintText" Text="Covers the whole exchange, body download included. 0 = no timeout." />
+                                                            </StackPanel>
+                                                            <TextBox Grid.Column="1" Classes="numberField" Width="200" Text="{Binding TimeoutSetting}"
+                                                                     PlaceholderText="{Binding TimeoutPlaceholder}" AutomationProperties.Name="Request timeout in milliseconds" />
+                                                        </Grid>
+                                                        <Border Classes="settingDivider" />
+                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                            <StackPanel>
+                                                                <TextBlock Text="Follow redirects" />
+                                                                <TextBlock Classes="hintText" Text="Follow 3xx responses to their Location instead of showing them." />
+                                                            </StackPanel>
+                                                            <ComboBox Grid.Column="1" ItemsSource="{Binding FollowRedirectsChoices}" SelectedItem="{Binding FollowRedirectsChoice}"
+                                                                      AutomationProperties.Name="Follow redirects" />
+                                                        </Grid>
+                                                        <Border Classes="settingDivider" />
+                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                            <StackPanel>
+                                                                <TextBlock Text="Maximum redirects" />
+                                                                <TextBlock Classes="hintText" Text="Stop after this many redirects in a row." />
+                                                            </StackPanel>
+                                                            <TextBox Grid.Column="1" Classes="numberField" Width="200" Text="{Binding MaxRedirectsSetting}"
+                                                                     PlaceholderText="{Binding MaxRedirectsPlaceholder}" AutomationProperties.Name="Maximum redirects" />
+                                                        </Grid>
+                                                        <Border Classes="settingDivider" />
+                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                            <StackPanel>
+                                                                <TextBlock Text="Verify SSL certificates" />
+                                                                <TextBlock Classes="hintText" Text="Off accepts any server certificate (self-signed development servers only)." />
+                                                            </StackPanel>
+                                                            <ComboBox Grid.Column="1" ItemsSource="{Binding ValidateCertificatesChoices}" SelectedItem="{Binding ValidateCertificatesChoice}"
+                                                                      AutomationProperties.Name="Verify SSL certificates" />
+                                                        </Grid>
+                                                        <Border Classes="settingDivider" />
+                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                            <StackPanel>
+                                                                <TextBlock Text="HTTP version" />
+                                                                <TextBlock Classes="hintText" Text="HTTP/2 and HTTP/3 fall back to an older version when the server does not offer them." />
+                                                            </StackPanel>
+                                                            <ComboBox Grid.Column="1" ItemsSource="{Binding HttpVersionChoices}" SelectedItem="{Binding HttpVersionChoice}"
+                                                                      AutomationProperties.Name="HTTP version" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Classes="hintText" Margin="0,8,0,0"
+                                                           Text="Saved with the request; the collection runner and monitors use them too. Defaults come from Preferences → General." />
+                                            </StackPanel>
+                                        </ScrollViewer>
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <TabItem views:TabIcon.Symbol="Lightbulb" Header="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)">
+                            <TabItem AutomationProperties.Name="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ic:SymbolIcon Symbol="Lightbulb" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Examples" VerticalAlignment="Center" />
+                                        <Ellipse Classes="setDot" IsVisible="{Binding !!Examples.Count}" />
+                                    </StackPanel>
+                                </TabItem.Header>
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <Grid ColumnDefinitions="220,*">
-                                            <Grid RowDefinitions="Auto,*">
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                                    <Button Classes="iconButton" ToolTip.Tip="New example" Command="{Binding AddExampleCommand}">
-                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                        <Panel>
+                                            <StackPanel Classes="emptyState" IsVisible="{Binding !Examples.Count}">
+                                                <ic:SymbolIcon Symbol="Lightbulb" />
+                                                <TextBlock Text="No examples yet" />
+                                                <TextBlock Classes="hintText" TextAlignment="Center"
+                                                           Text="Examples document what this request returns; mock servers serve them." />
+                                                <StackPanel Classes="buttonRow" HorizontalAlignment="Center">
+                                                    <Button Classes="accent" Command="{Binding SaveResponseAsExampleCommand}"
+                                                            IsEnabled="{Binding Response, Converter={StaticResource NullToBool}}">
+                                                        <StackPanel Classes="iconLabel">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                                                            <TextBlock Text="Save current response" />
+                                                        </StackPanel>
                                                     </Button>
-                                                    <Button Classes="iconButton" ToolTip.Tip="Delete example" Command="{Binding RemoveExampleCommand}"
-                                                            CommandParameter="{Binding SelectedExample}">
-                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
-                                                    </Button>
-                                                    <Button Classes="iconButton" ToolTip.Tip="Save current response as example" Command="{Binding SaveResponseAsExampleCommand}">
-                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                                                    <Button Command="{Binding AddExampleCommand}">
+                                                        <StackPanel Classes="iconLabel">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                                            <TextBlock Text="New example" />
+                                                        </StackPanel>
                                                     </Button>
                                                 </StackPanel>
-                                                <ListBox Grid.Row="1" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}">
-                                                    <ListBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="vm:ExampleViewModel">
-                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                        </DataTemplate>
-                                                    </ListBox.ItemTemplate>
-                                                </ListBox>
-                                            </Grid>
-                                            <TextBlock Grid.Column="1" Classes="hintText" Margin="8,0,0,0"
-                                                       Text="Select an example, or add one (or save the current response) with the buttons on the left."
-                                                       IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
-                                            <Panel Grid.Column="1" Margin="8,0,0,0" IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}}">
-                                                <Grid DataContext="{Binding SelectedExample}" x:DataType="vm:ExampleViewModel" RowDefinitions="Auto,*">
-                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Spacing="6">
-                                                        <TextBox PlaceholderText="Name" Width="260" Text="{Binding Name}" ToolTip.Tip="Example name" />
-                                                        <TextBox PlaceholderText="Status" Width="90" Text="{Binding Status}" ToolTip.Tip="HTTP status code" />
+                                            </StackPanel>
+
+                                            <Grid ColumnDefinitions="240,*" IsVisible="{Binding !!Examples.Count}">
+                                                <Grid RowDefinitions="Auto,*">
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                        <Button Classes="iconButton" ToolTip.Tip="New example" AutomationProperties.Name="New example" Command="{Binding AddExampleCommand}">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                                        </Button>
+                                                        <Button Classes="iconButton" ToolTip.Tip="Save the current response as an example" AutomationProperties.Name="Save the current response as an example"
+                                                                Command="{Binding SaveResponseAsExampleCommand}" IsEnabled="{Binding Response, Converter={StaticResource NullToBool}}">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                                                        </Button>
+                                                        <Button Classes="iconButton" ToolTip.Tip="Duplicate example" AutomationProperties.Name="Duplicate example"
+                                                                Command="{Binding DuplicateExampleCommand}" CommandParameter="{Binding SelectedExample}">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="DocumentCopy" />
+                                                        </Button>
+                                                        <Button Classes="iconButton" ToolTip.Tip="Delete example" AutomationProperties.Name="Delete example"
+                                                                Command="{Binding RemoveExampleCommand}" CommandParameter="{Binding SelectedExample}">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                                        </Button>
                                                     </StackPanel>
-                                                    <TabControl Grid.Row="1">
-                                                        <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
-                                                            <views:LazyContent>
-                                                                <DataTemplate x:DataType="vm:ExampleViewModel">
-                                                                    <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
-                                                                </DataTemplate>
-                                                            </views:LazyContent>
-                                                        </TabItem>
-                                                        <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Headers">
-                                                            <views:LazyContent>
-                                                                <DataTemplate x:DataType="vm:ExampleViewModel">
-                                                                    <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
-                                                                </DataTemplate>
-                                                            </views:LazyContent>
-                                                        </TabItem>
-                                                    </TabControl>
+                                                    <ListBox Grid.Row="1" Classes="flat" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}"
+                                                             AutomationProperties.Name="Examples">
+                                                        <ListBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" ToolTip.Tip="{Binding StatusText}">
+                                                                    <TextBlock Text="{Binding Status}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="28"
+                                                                               conv:ThemeBrush.Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ListBox.ItemTemplate>
+                                                    </ListBox>
                                                 </Grid>
-                                            </Panel>
-                                        </Grid>
+                                                <TextBlock Grid.Column="1" Classes="emptyState" Text="Select an example on the left."
+                                                           IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+                                                <Panel Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}}">
+                                                    <Grid DataContext="{Binding SelectedExample}" x:DataType="vm:ExampleViewModel" RowDefinitions="Auto,*">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+                                                            <TextBox PlaceholderText="Example name" Text="{Binding Name}" ToolTip.Tip="Example name" AutomationProperties.Name="Example name" />
+                                                            <TextBox Grid.Column="1" Width="80" PlaceholderText="Status" Text="{Binding Status}"
+                                                                     ToolTip.Tip="HTTP status code" AutomationProperties.Name="Status code" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="120"
+                                                                       conv:ThemeBrush.Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
+                                                        </Grid>
+                                                        <TabControl Grid.Row="1">
+                                                            <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
+                                                                <views:LazyContent>
+                                                                    <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                        <Grid RowDefinitions="Auto,*">
+                                                                            <DockPanel Margin="0,0,0,4">
+                                                                                <Button DockPanel.Dock="Right" Classes="subtleButton" ToolTip.Tip="Pretty-print JSON" Command="{Binding BeautifyCommand}">
+                                                                                    <StackPanel Classes="iconLabel">
+                                                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="TextIndentIncrease" />
+                                                                                        <TextBlock Text="Beautify" />
+                                                                                    </StackPanel>
+                                                                                </Button>
+                                                                                <TextBlock Classes="hintText" VerticalAlignment="Center" Text="{Binding BodySize}" />
+                                                                            </DockPanel>
+                                                                            <views:CodeEditor Grid.Row="1" Code="{Binding Body}" Syntax="{Binding BodySyntax}" />
+                                                                        </Grid>
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                            </TabItem>
+                                                            <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Headers">
+                                                                <views:LazyContent>
+                                                                    <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                        <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                            </TabItem>
+                                                        </TabControl>
+                                                    </Grid>
+                                                </Panel>
+                                            </Grid>
+                                        </Panel>
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>

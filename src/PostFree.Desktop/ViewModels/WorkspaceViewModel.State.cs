@@ -373,8 +373,8 @@ public sealed partial class WorkspaceViewModel
                 t.Variables = s.Variables;
                 break;
             case (RequestItem t, RequestItem s):
-                (t.Kind, t.Method, t.Url, t.Headers, t.Body, t.Examples, t.WebSocket, t.Grpc) =
-                    (s.Kind, s.Method, s.Url, s.Headers, s.Body, s.Examples, s.WebSocket, s.Grpc);
+                (t.Kind, t.Method, t.Url, t.Headers, t.Body, t.Examples, t.WebSocket, t.Grpc, t.Settings) =
+                    (s.Kind, s.Method, s.Url, s.Headers, s.Body, s.Examples, s.WebSocket, s.Grpc, s.Settings);
                 break;
         }
     }
