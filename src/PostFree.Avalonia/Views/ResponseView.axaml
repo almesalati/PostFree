@@ -125,7 +125,7 @@
                                                         <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.IsFilterOpen}">
                                                             <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="{StaticResource Gap4B}">
-                                                                    <TextBox x:Name="FilterBox" Classes="clearButton" FontFamily="{StaticResource MonoFont}"
+                                                                    <TextBox x:Name="FilterBox" Classes="clearButton" FontFamily="{DynamicResource MonoFont}"
                                                                              PlaceholderText="JSONPath, e.g. $.items[?@.price &lt; 10].name"
                                                                              Text="{Binding Response.FilterText}" KeyDown="FilterBox_KeyDown" LostFocus="FilterBox_LostFocus"
                                                                              ToolTip.Tip="Enter keeps the query in Recent; Esc closes the filter">
@@ -191,7 +191,7 @@
                                                         <!-- Flat, virtualized list of the visible rows (JsonTree.Rows); nodes are created as levels expand.
                                                              Right / Left expand and collapse, Enter or double-click toggles; the menu acts on the selected row. -->
                                                         <ListBox x:Name="JsonTree" Classes="treeRows" ItemsSource="{Binding Response.Shown.Tree.Rows}" Background="Transparent" BorderThickness="0"
-                                                                 FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}"
+                                                                 FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}"
                                                                  KeyDown="JsonTree_KeyDown" DoubleTapped="JsonTree_DoubleTapped">
                                                             <ListBox.ContextMenu>
                                                                 <ContextMenu>
@@ -359,7 +359,7 @@
                                                    Text="No console output. console.log(…) in the request's scripts shows here."
                                                    IsVisible="{Binding Response.ConsoleLines.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
                                         <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.ConsoleLines}" Background="Transparent"
-                                                 FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}">
+                                                 FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ConsoleLine">
                                                     <TextBlock Text="{Binding Text}" TextWrapping="Wrap"

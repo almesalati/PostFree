@@ -35,8 +35,9 @@
     <InternalsVisibleTo Include="PostFree.Avalonia.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
-    <None Include="Assets\Fonts\CascadiaMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- JetBrains Mono 2.304 (OFL): one folder per family, so the default NL family loads only its own five files. -->
+    <AvaloniaResource Include="Assets\Fonts\**\*.ttf" />
+    <None Include="Assets\Fonts\JetBrainsMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <AvaloniaResource Include="..\PostFree.Desktop\Assets\PostFree.ico" Link="Assets\PostFree.ico" />
   </ItemGroup>
 </Project>

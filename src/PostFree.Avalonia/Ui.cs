@@ -316,11 +316,10 @@ internal static class Ui
         if (Desktop is { } desktop) desktop.Exit += (_, _) => action();
     }
 
-    static bool _revealPasswords, _revealHooked, _defaultFontRead;
-    static object? _defaultFont;
+    static bool _revealPasswords, _revealHooked;
 
     /// <summary>
-    /// The UI side of <see cref="Preferences"/>: interface and editor fonts as app resources (every window follows), the code
+    /// The UI side of <see cref="Preferences"/>: interface and code fonts (<see cref="Fonts"/>) as app resources (every window follows), the code
     /// editors' wrap and indentation (<see cref="CodeEditor.ApplyPreferences"/>), and the <c>revealPasswords</c> class on every
     /// window, which unmasks password boxes and secret values (Controls.axaml, KeyValueGrid). Only changed values are set:
     /// a resource change re-styles every window.
@@ -329,17 +328,12 @@ internal static class Ui
     {
         if (Application.Current is not { } app) return;
         var resources = app.Resources;
-        if (!_defaultFontRead)
-        {
-            _defaultFontRead = true;
-            resources.TryGetValue("ContentControlThemeFontFamily", out _defaultFont); // per OS, App.Initialize; none on macOS
-        }
-        SetResource(resources, "ContentControlThemeFontFamily", p.InterfaceFont.Length > 0 ? new FontFamily(p.InterfaceFont) : _defaultFont);
+        SetResource(resources, "ContentControlThemeFontFamily", Fonts.Interface(p));
         // Unset: the density dictionary's size applies again.
         object? uiSize = p.InterfaceFontSize > 0 ? p.InterfaceFontSize : null;
         SetResource(resources, "ControlContentThemeFontSize", uiSize);
         SetResource(resources, "TabItemHeaderFontSize", uiSize);
-        SetResource(resources, "EditorFontFamily", p.EditorFont.Length > 0 ? new FontFamily(p.EditorFont) : null);
+        SetResource(resources, "MonoFont", Fonts.Code(p));
         SetResource(resources, "EditorFontSize", p.EditorFontSize > 0 ? p.EditorFontSize : null);
         CodeEditor.ApplyPreferences(p.WrapLines, p.IndentWithTabs, p.IndentSize);
 

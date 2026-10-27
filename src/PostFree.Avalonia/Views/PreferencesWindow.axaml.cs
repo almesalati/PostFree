@@ -1,7 +1,6 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
-using Avalonia.Media;
 using FluentAvalonia.UI.Controls;
 using PostFree.Desktop.ViewModels;
 
@@ -9,7 +8,7 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// Modeless Preferences window for <see cref="ViewModels.PreferencesViewModel"/>. The code-behind maps the left rail to the page with
-/// the same Tag and fills the font pickers with the installed fonts (listed on the pool).
+/// the same Tag.
 /// </summary>
 public partial class PreferencesWindow : ToolWindow
 {
@@ -32,14 +31,6 @@ public partial class PreferencesWindow : ToolWindow
         // The view-model outlives the window (one per app): subscribe while open only.
         Opened += (_, _) => { if (DataContext is PreferencesViewModel vm) vm.Imported += OnImported; };
         Closed += (_, _) => { if (DataContext is PreferencesViewModel vm) vm.Imported -= OnImported; };
-        Opened += async (_, _) =>
-        {
-            string[] fonts;
-            try { fonts = await Task.Run(() => FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToArray()); }
-            catch (InvalidOperationException) { return; } // no font manager (headless): the boxes still take a typed name
-            InterfaceFontBox.ItemsSource = fonts;
-            EditorFontBox.ItemsSource = fonts;
-        };
     }
 
     /// <summary>An import replaced the key overrides too: a fresh Keyboard view-model reads them.</summary>

@@ -117,11 +117,12 @@
     <Style Selector=":is(UserControl).shellToolbar.noLabels TextBlock.toolLabel">
         <Setter Property="IsVisible" Value="False" />
     </Style>
+    <!-- Tight sizes still show "Search requests… Ctrl+P" and "No environment" whole in the monospace interface font. -->
     <Style Selector=":is(UserControl).shellToolbar.tight Button.searchBox">
-        <Setter Property="Width" Value="200" />
+        <Setter Property="Width" Value="224" />
     </Style>
     <Style Selector=":is(UserControl).shellToolbar.tight ComboBox.envCombo">
-        <Setter Property="Width" Value="150" />
+        <Setter Property="Width" Value="172" />
     </Style>
     <Style Selector=":is(UserControl).shellToolbar.tight TextBlock.workspaceName">
         <Setter Property="MaxWidth" Value="110" />
@@ -134,7 +135,7 @@
         <Setter Property="Width" Value="120" />
     </Style>
     <Style Selector=":is(UserControl).shellToolbar.narrow TextBlock.workspaceName">
-        <Setter Property="MaxWidth" Value="80" />
+        <Setter Property="MaxWidth" Value="72" />
     </Style>
     <Style Selector=":is(UserControl).shellToolbar.narrow StackPanel.lowPriority">
         <Setter Property="IsVisible" Value="False" />

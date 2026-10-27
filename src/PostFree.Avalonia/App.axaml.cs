@@ -25,9 +25,8 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        // Windows: WPF-UI's Segoe UI (FluentAvalonia would pick Segoe UI Variable); Linux: the bundled Inter; macOS: FluentAvalonia's system font.
-        if (OperatingSystem.IsWindows()) Resources["ContentControlThemeFontFamily"] = new FontFamily("Segoe UI");
-        else if (OperatingSystem.IsLinux()) Resources["ContentControlThemeFontFamily"] = new FontFamily("fonts:Inter#Inter");
+        // The bundled JetBrains Mono NL with the OS UI font behind it; Preferences → Interface font replaces it (Ui.ApplyPreferences).
+        Resources["ContentControlThemeFontFamily"] = Fonts.Family("", ligatures: false);
     }
 
     public override void OnFrameworkInitializationCompleted()
