@@ -1,0 +1,421 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:codegen="using:PostFree.Core.CodeGen"
+             x:Class="PostFree.Desktop.Views.RequestView"
+             x:DataType="vm:RequestTabViewModel">
+    <!-- Http / GraphQL request editor + response. DataContext: RequestTabViewModel. Shortcuts: Shortcuts/Shortcuts.Request.cs
+         (Ctrl+L in RequestView.axaml.cs; Ctrl becomes Cmd on macOS through ShortcutText.Adapt). -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+F" Command="{Binding BeautifyCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+C" Command="{Binding ToggleCodeCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+C" Command="{Binding CopyAsCurlCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+D1" Command="{Binding SelectSubTabCommand}" CommandParameter="0" />
+        <KeyBinding Gesture="Ctrl+Alt+D2" Command="{Binding SelectSubTabCommand}" CommandParameter="1" />
+        <KeyBinding Gesture="Ctrl+Alt+D3" Command="{Binding SelectSubTabCommand}" CommandParameter="2" />
+        <KeyBinding Gesture="Ctrl+Alt+D4" Command="{Binding SelectSubTabCommand}" CommandParameter="3" />
+        <KeyBinding Gesture="Ctrl+Alt+D5" Command="{Binding SelectSubTabCommand}" CommandParameter="4" />
+        <KeyBinding Gesture="Ctrl+Alt+D6" Command="{Binding SelectSubTabCommand}" CommandParameter="5" />
+        <KeyBinding Gesture="Ctrl+Alt+D7" Command="{Binding SelectSubTabCommand}" CommandParameter="6" />
+    </UserControl.KeyBindings>
+    <UserControl.Styles>
+        <!-- THEME: lift. Destructive variant of the accent button (Send turns into Cancel while a request runs). -->
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="Opacity" Value="0.9" />
+        </Style>
+        <!-- THEME: lift. Clickable JSON error bar under the body editor (focusable: Enter jumps to the error too). -->
+        <Style Selector="Button.errorBar">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+        </Style>
+        <Style Selector="Button.errorBar:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.errorBar:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <!-- THEME: lift. Method box: borderless over its tinted pill, text in the method color. -->
+        <Style Selector="ComboBox.methodBox">
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
+        <!-- PORT: RequestBreadcrumb <views:RequestBreadcrumb /> -->
+        <ContentControl x:Name="Breadcrumb" />
+
+        <!-- Method · URL · Send ▾ · Save ▾ · Code · Layout -->
+        <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+            <Panel Width="108" Margin="0,0,6,0">
+                <Border Background="{Binding #MethodBox.Foreground}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
+                <ComboBox x:Name="MethodBox" Classes="methodBox" ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True"
+                          Text="{Binding Method}" IsEnabled="{Binding IsHttpLike}" ToolTip.Tip="Method (type any custom method)">
+                    <conv:ThemeBrush.Foreground>
+                        <MultiBinding Converter="{x:Static views:RequestViewConverters.MethodTint}">
+                            <Binding Path="Method" />
+                            <Binding Path="Kind" />
+                        </MultiBinding>
+                    </conv:ThemeBrush.Foreground>
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <ContentControl Classes="methodBadge" Content="{Binding}" MinWidth="56" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Panel>
+
+            <!-- PORT: UrlBox <views:UrlBox x:Name="Url" Grid.Column="1" PlaceholderText="Enter URL or paste a cURL command, e.g. {{baseUrl}}/users"
+                 Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" CurlCommand="{Binding ImportCurlCommand}" /> -->
+            <ContentControl x:Name="Url" Grid.Column="1" />
+
+            <!-- Send ▾ (Cancel while running) -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
+                <Panel>
+                    <Button Classes="accent primaryButton" ToolTip.Tip="Send (Ctrl+Enter)" Command="{Binding SendCommand}" IsVisible="{Binding !IsSending}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Send" />
+                            <TextBlock Text="Send" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="danger primaryButton" ToolTip.Tip="Cancel (Esc)" Command="{Binding CancelCommand}" IsVisible="{Binding IsSending}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
+                            <TextBlock Text="Cancel" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Panel>
+                <Button Classes="accent" Padding="6,0" VerticalAlignment="Stretch" ToolTip.Tip="More send options" views:DropDown.OpensMenu="True">
+                    <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" />
+                    <Button.ContextMenu>
+                        <ContextMenu Opening="SendMenu_Opening">
+                            <MenuItem Header="Send" InputGesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+                            <MenuItem Header="Send and download" Command="{Binding SendAndDownloadCommand}" />
+                            <MenuItem x:Name="SendWithEnvironment" Header="Send with environment" />
+                            <Separator />
+                            <MenuItem Header="Copy as cURL" InputGesture="Ctrl+Shift+C" Command="{Binding CopyAsCurlCommand}" />
+                            <MenuItem Header="Generate code" InputGesture="Ctrl+Alt+C" Command="{Binding ToggleCodeCommand}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+            </StackPanel>
+
+            <!-- Save ▾ -->
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
+                <Button ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                        <TextBlock Text="Save" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Padding="6,0" VerticalAlignment="Stretch" ToolTip.Tip="Save as…" views:DropDown.OpensMenu="True">
+                    <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" />
+                    <Button.ContextMenu>
+                        <ContextMenu Opening="SaveMenu_Opening">
+                            <MenuItem Header="Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" />
+                            <MenuItem x:Name="SaveAs" Header="Save as" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="4,0,0,0" Spacing="2">
+                <ToggleButton IsChecked="{Binding IsCodeOpen}" Width="{DynamicResource ControlHeight}" Height="{DynamicResource ControlHeight}" Padding="0"
+                              HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                              ToolTip.Tip="Code snippet (Ctrl+Alt+C)" AutomationProperties.Name="Code snippet">
+                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Code" />
+                </ToggleButton>
+                <Button Classes="iconButton" Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip.Tip="Response below / beside (Ctrl+Alt+L)"
+                        AutomationProperties.Name="Response below / beside">
+                    <Panel>
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="SplitVertical" IsVisible="{Binding !IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="SplitHorizontal" IsVisible="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
+                    </Panel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Editor and response: built in a step after the URL bar has rendered (LazyContent). -->
+        <views:LazyContent Grid.Row="2">
+            <DataTemplate x:DataType="vm:RequestTabViewModel">
+                <views:SplitPane Key="request" MinFirst="160" MinSecond="120"
+                                 IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+                    <!-- Request editor (+ code panel) -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" MinWidth="200" />
+                            <ColumnDefinition Width="{Binding IsCodeOpen, Converter={x:Static views:EditorConverters.StarWhenTrue}}" />
+                        </Grid.ColumnDefinitions>
+
+                        <TabControl x:Name="SubTabs" SelectedIndex="{Binding SubTab}">
+                            <!-- PORT: TabIcon views:TabIcon.Symbol="Options24" -->
+                            <TabItem Header="{Binding ParamsHeader}" ToolTip.Tip="Query parameters (Ctrl+Alt+1)">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Params}" /> -->
+                                        <ContentControl DataContext="{Binding Params}" />
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                            <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
+                            <TabItem Header="{Binding HeadersHeader}" ToolTip.Tip="Request headers (Ctrl+Alt+2)">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" /> -->
+                                        <ContentControl DataContext="{Binding Headers}" />
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                            <TabItem AutomationProperties.Name="Body" ToolTip.Tip="Request body (Ctrl+Alt+3)">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ic:SymbolIcon Symbol="DocumentText" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Body" VerticalAlignment="Center" />
+                                        <Ellipse Classes="setDot" IsVisible="{Binding HasBody}" />
+                                    </StackPanel>
+                                </TabItem.Header>
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid RowDefinitions="Auto,*,Auto">
+                                            <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                                                <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="150"
+                                                          ToolTip.Tip="Body type" />
+                                                <TextBox PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0" Text="{Binding ContentType}"
+                                                         IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw|Json|Binary}" />
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                            IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Json|GraphQL}">
+                                                    <Button Classes="subtleButton" ToolTip.Tip="Beautify JSON (Ctrl+Alt+F)" Command="{Binding BeautifyCommand}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Braces" />
+                                                            <TextBlock Text="Beautify" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="subtleButton" Content="Minify" ToolTip.Tip="Minify JSON" Command="{Binding MinifyCommand}" />
+                                                </StackPanel>
+                                            </DockPanel>
+
+                                            <TextBlock Grid.Row="1" Classes="hintText" Text="This request has no body. Pick a body type to add one."
+                                                       IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=None}" />
+                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Json}">
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <views:CodeEditor x:Name="JsonBody" Code="{Binding BodyRaw}" Syntax="Json" />
+                                                </DataTemplate>
+                                            </views:LazyContent>
+                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw}">
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <views:CodeEditor Code="{Binding BodyRaw}" />
+                                                </DataTemplate>
+                                            </views:LazyContent>
+                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=FormUrlEncoded}">
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Form}" /> -->
+                                                    <ContentControl DataContext="{Binding Form}" />
+                                                </DataTemplate>
+                                            </views:LazyContent>
+                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=FormData}">
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Form}" ShowFileColumn="True" /> -->
+                                                    <ContentControl DataContext="{Binding Form}" />
+                                                </DataTemplate>
+                                            </views:LazyContent>
+                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Binary}">
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <Grid VerticalAlignment="Top" ColumnDefinitions="*,Auto">
+                                                        <TextBox PlaceholderText="File path" Text="{Binding FilePath}" />
+                                                        <Button Grid.Column="1" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" ToolTip.Tip="Pick the file to send">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="FolderOpen" />
+                                                                <TextBlock Text="Browse" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </views:LazyContent>
+                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=GraphQL}">
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <Grid views:Splits.Key="graphql" ColumnDefinitions="3*,Auto,2*" RowDefinitions="Auto,*">
+                                                        <TextBlock Classes="captionText" Text="Query" Margin="4,0,0,4" />
+                                                        <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}" Syntax="JavaScript" />
+                                                        <GridSplitter Grid.Column="1" Grid.RowSpan="2" Width="6" Background="Transparent" ResizeDirection="Columns" />
+                                                        <TextBlock Grid.Column="2" Classes="captionText" Text="Variables (JSON)" Margin="4,0,0,4" />
+                                                        <views:CodeEditor x:Name="GraphQLVars" Grid.Column="2" Grid.Row="1" Code="{Binding GraphQLVariables}" Syntax="Json" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </views:LazyContent>
+
+                                            <!-- JSON error bar: click (or Enter) jumps to the error. -->
+                                            <Button Grid.Row="2" Classes="errorBar" Margin="0,6,0,0" Click="JsonError_Click" ToolTip.Tip="Go to the error"
+                                                    IsVisible="{Binding JsonError, Converter={StaticResource NullToBool}}">
+                                                <DockPanel>
+                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0"
+                                                                   Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                                                    <TextBlock Text="{Binding JsonError}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                </DockPanel>
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                            <TabItem AutomationProperties.Name="Auth" ToolTip.Tip="Authorization (Ctrl+Alt+4)">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ic:SymbolIcon Symbol="LockClosed" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Auth" VerticalAlignment="Center" />
+                                        <Ellipse Classes="setDot" IsVisible="{Binding HasAuth}" />
+                                    </StackPanel>
+                                </TabItem.Header>
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <!-- PORT: AuthEditor <views:AuthEditor DataContext="{Binding Auth}" /> -->
+                                        <ContentControl DataContext="{Binding Auth}" />
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                            <TabItem AutomationProperties.Name="Scripts" ToolTip.Tip="Pre-request and test scripts (Ctrl+Alt+5)">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ic:SymbolIcon Symbol="Code" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Scripts" VerticalAlignment="Center" />
+                                        <Ellipse Classes="setDot" IsVisible="{Binding HasScripts}" />
+                                    </StackPanel>
+                                </TabItem.Header>
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <!-- PORT: ScriptStagesView <views:ScriptStagesView /> (replaces the WPF ScriptsView: Pre-request / Tests editors
+                                             bound to PreRequestScript / TestScript) -->
+                                        <ContentControl />
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                            <!-- PORT: TabIcon views:TabIcon.Symbol="Settings24" -->
+                            <TabItem Header="Settings" ToolTip.Tip="Description (Ctrl+Alt+6)">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid MaxWidth="720" HorizontalAlignment="Left" RowDefinitions="Auto,*">
+                                            <TextBlock Classes="fieldLabel" Text="Description" />
+                                            <TextBox Grid.Row="1" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
+                                                     VerticalContentAlignment="Top" MinHeight="120" PlaceholderText="Describe this request" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                            <!-- PORT: TabIcon views:TabIcon.Symbol="Lightbulb24" -->
+                            <TabItem Header="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid ColumnDefinitions="220,*">
+                                            <Grid RowDefinitions="Auto,*">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                    <Button Classes="iconButton" ToolTip.Tip="New example" Command="{Binding AddExampleCommand}">
+                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                                    </Button>
+                                                    <Button Classes="iconButton" ToolTip.Tip="Delete example" Command="{Binding RemoveExampleCommand}"
+                                                            CommandParameter="{Binding SelectedExample}">
+                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                                    </Button>
+                                                    <Button Classes="iconButton" ToolTip.Tip="Save current response as example" Command="{Binding SaveResponseAsExampleCommand}">
+                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                                                    </Button>
+                                                </StackPanel>
+                                                <ListBox Grid.Row="1" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}">
+                                                    <ListBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        </DataTemplate>
+                                                    </ListBox.ItemTemplate>
+                                                </ListBox>
+                                            </Grid>
+                                            <TextBlock Grid.Column="1" Classes="hintText" Margin="8,0,0,0"
+                                                       Text="Select an example, or add one (or save the current response) with the buttons on the left."
+                                                       IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+                                            <Panel Grid.Column="1" Margin="8,0,0,0" IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}}">
+                                                <Grid DataContext="{Binding SelectedExample}" x:DataType="vm:ExampleViewModel" RowDefinitions="Auto,*">
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Spacing="6">
+                                                        <TextBox PlaceholderText="Name" Width="260" Text="{Binding Name}" ToolTip.Tip="Example name" />
+                                                        <TextBox PlaceholderText="Status" Width="90" Text="{Binding Status}" ToolTip.Tip="HTTP status code" />
+                                                    </StackPanel>
+                                                    <TabControl Grid.Row="1">
+                                                        <!-- PORT: TabIcon views:TabIcon.Symbol="DocumentText24" -->
+                                                        <TabItem Header="Body">
+                                                            <views:LazyContent>
+                                                                <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                    <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
+                                                                </DataTemplate>
+                                                            </views:LazyContent>
+                                                        </TabItem>
+                                                        <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
+                                                        <TabItem Header="Headers">
+                                                            <views:LazyContent>
+                                                                <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" /> -->
+                                                                    <ContentControl DataContext="{Binding Headers}" />
+                                                                </DataTemplate>
+                                                            </views:LazyContent>
+                                                        </TabItem>
+                                                    </TabControl>
+                                                </Grid>
+                                            </Panel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                        </TabControl>
+
+                        <!-- Code snippet panel (Ctrl+Alt+C) -->
+                        <views:LazyContent Grid.Column="1" IsVisible="{Binding IsCodeOpen}">
+                            <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                <Border Classes="card" Margin="8,0,0,0" Padding="{StaticResource Space8}">
+                                    <Grid RowDefinitions="Auto,*">
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="Close (Ctrl+Alt+C)" Command="{Binding ToggleCodeCommand}">
+                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" />
+                                            </Button>
+                                            <Button DockPanel.Dock="Right" Classes="subtleButton" ToolTip.Tip="Copy snippet" Command="{Binding CopyCodeCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                                                    <TextBlock Text="Copy" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.CodeTargets}" SelectedItem="{Binding CodeTarget}" MinWidth="170"
+                                                      HorizontalAlignment="Left" ToolTip.Tip="Language">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="codegen:CodeTarget">
+                                                        <TextBlock Text="{Binding Converter={x:Static views:EditorConverters.CodeTargetName}}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </DockPanel>
+                                        <views:CodeEditor Grid.Row="1" IsReadOnly="True" ShowLineNumbers="False" WordWrap="False"
+                                                          Code="{Binding GeneratedCode, Mode=OneWay}" Syntax="{Binding CodeSyntax}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </views:LazyContent>
+                    </Grid>
+
+                    <views:ResponseView />
+                </views:SplitPane>
+            </DataTemplate>
+        </views:LazyContent>
+    </Grid>
+</UserControl>
