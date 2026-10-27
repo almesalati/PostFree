@@ -297,7 +297,7 @@ public sealed class UiPerfTests
         }, "request 15");
         await Task.Delay(300);
         await Settle(window);
-        await Measure("sidebar filter clear", window, async () => { ws.SearchText = ""; await Task.Delay(200); });
+        await Measure("sidebar filter clear (immediate, no debounce)", window, () => ws.SearchText = "");
 
         var requests = ws.Workspace.AllItems().OfType<RequestItem>().ToList();
         if (Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP") == "open")

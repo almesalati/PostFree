@@ -98,7 +98,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSearchTextChanged(string value)
     {
-        ScheduleFilter(value, immediate: false);
+        // Typing waits out the debounce; clearing (Esc, the clear button, the last backspace) shows the whole tree at once.
+        ScheduleFilter(value, immediate: value.Trim().Length == 0);
         SessionChanged();
     }
 

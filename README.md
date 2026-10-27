@@ -16,7 +16,16 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 
 [Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development)
 
+<br />
+
+<img src="docs/images/request-dark.png" alt="A POST request with its JSON body and the pretty-printed response, dark theme" width="900" />
+
 </div>
+
+| | | |
+|---|---|---|
+| <img src="docs/images/request-light.png" alt="The same request in the light theme" /> | <img src="docs/images/home-light.png" alt="Workspace home: every collection with its request and folder counts" /> | <img src="docs/images/params-dark.png" alt="A GET request with query params and an account response" /> |
+| Light theme | Workspace home | Query params and response |
 
 ---
 
@@ -265,6 +274,9 @@ dotnet test --project tests/PostFree.Core.Tests --filter-class "*StorageTests"
 
 # Benchmarks
 dotnet test --project tests/PostFree.Core.Tests -c Release -- --explicit only
+
+# README screenshots (docs/images): the real window rendered headlessly over a demo workspace
+dotnet test --project tests/PostFree.Avalonia.Tests --filter-class "*ReadmeScreenshots" -- --explicit only
 
 # Docs (docfx site in docs/site, output in artifacts/docs); --serve previews at http://localhost:8080
 dotnet tool restore
