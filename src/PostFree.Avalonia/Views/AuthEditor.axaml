@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.AuthEditor"
+             x:DataType="vm:AuthViewModel">
+    <!-- DataContext: AuthViewModel. Field keys match PostFree.Core.Model.AuthKeys. -->
+    <UserControl.Styles>
+        <Style Selector="TextBox, ComboBox">
+            <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="520" HorizontalAlignment="Left" Margin="{StaticResource Space4}">
+            <TextBlock Text="Type" Classes="fieldLabel" />
+            <ComboBox ItemsSource="{x:Static vm:AuthViewModel.Types}" SelectedItem="{Binding Type}" Width="240" HorizontalAlignment="Left"
+                      AutomationProperties.Name="Auth type" />
+
+            <TextBlock Text="{Binding InheritedFrom}" Classes="hintText"
+                       IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Inherit}" />
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Basic|Digest|Ntlm}">
+                <TextBox PlaceholderText="Username" Text="{Binding [username]}" />
+                <TextBox PlaceholderText="Password" Text="{Binding [password]}" />
+                <TextBox PlaceholderText="Domain" Text="{Binding [domain]}"
+                         IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Ntlm}" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Bearer}">
+                <TextBox PlaceholderText="Token" Text="{Binding [token]}" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=ApiKey}">
+                <TextBox PlaceholderText="Key" Text="{Binding [key]}" />
+                <TextBox PlaceholderText="Value" Text="{Binding [value]}" />
+                <TextBlock Text="Add to" Classes="fieldLabel" />
+                <ComboBox ItemsSource="{x:Static vm:AuthViewModel.ApiKeyLocations}" SelectedItem="{Binding [in]}" Width="160" HorizontalAlignment="Left"
+                          AutomationProperties.Name="Add API key to" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=OAuth2}">
+                <TextBlock Text="Grant type" Classes="fieldLabel" />
+                <ComboBox ItemsSource="{x:Static vm:AuthViewModel.GrantTypes}" SelectedItem="{Binding [grantType]}" Width="240" HorizontalAlignment="Left"
+                          AutomationProperties.Name="Grant type" />
+                <TextBox PlaceholderText="Auth URL" Text="{Binding [authUrl]}" />
+                <TextBox PlaceholderText="Access token URL" Text="{Binding [tokenUrl]}" />
+                <TextBox PlaceholderText="Client ID" Text="{Binding [clientId]}" />
+                <TextBox PlaceholderText="Client secret" Text="{Binding [clientSecret]}" />
+                <TextBox PlaceholderText="Scope" Text="{Binding [scope]}" />
+                <TextBox PlaceholderText="Callback URL" Text="{Binding [redirectUri]}" />
+                <TextBox PlaceholderText="Access token" Text="{Binding [accessToken]}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Command="{Binding GetAccessTokenCommand}"
+                            ToolTip.Tip="Requests a token from the access token URL (authorization code opens the browser)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Symbol="Key" Classes="inlineIcon" />
+                            <TextBlock Text="Get new access token" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding GetAccessTokenCancelCommand}" IsVisible="{Binding GetAccessTokenCommand.IsRunning}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />
+                            <TextBlock Text="Cancel" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
