@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PostFree.Core\PostFree.Core.csproj" />
+    <InternalsVisibleTo Include="PostFree.Avalonia.Tests" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />

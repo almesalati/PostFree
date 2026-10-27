@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- Same namespace as the app (PostFree.Desktop) and the WPF tests, so shared test bodies can be linked in unchanged.
+         A PostFree.Avalonia.* namespace would also shadow the Avalonia.* framework namespaces inside PostFree.* code. -->
+    <RootNamespace>PostFree.Desktop.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PostFree.Avalonia\PostFree.Avalonia.csproj" />
+  </ItemGroup>
+</Project>
