@@ -139,6 +139,19 @@ public sealed class UiPerfTests
         Environment.SetEnvironmentVariable("POSTFREE_PERF_LOG", log);
         Perf.Init(["--perf"]);
         Generate(root);
+        // A "feature" branch that differs in 340 requests: 300 changed, 20 deleted, 20 added.
+        {
+            var author = new PostFree.Core.Git.GitAuthor("Perf", "perf@example.com");
+            var git = PostFree.Core.Git.GitSync.Init(root, author);
+            git.CreateBranch("feature");
+            var store = new WorkspaceStore(root);
+            var all = store.Load().AllItems().OfType<RequestItem>().ToList();
+            foreach (var r in all.Take(300)) { r.Url += "&feature=1"; store.Save(r); }
+            foreach (var r in all.Skip(300).Take(20)) File.Delete(r.Path);
+            for (var i = 0; i < 20; i++) store.CreateRequest(all[0].Parent!, "Feature " + i);
+            git.CommitAll("feature work", author);
+            git.Checkout("main");
+        }
         Report($"DOCK deferred: mode {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.BudgetMode} initial {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.InitialDelay} follow {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.FollowUpDelay} reveal {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.RevealDuration} max {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.MaxPresentationsPerPass} {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.MaxRealizationTimePerPass}");
         if (!_watching)
         {
@@ -192,6 +205,16 @@ public sealed class UiPerfTests
         await Measure("tab open (second)", window, () => ws.Open(requests[1]), 6);
         for (var i = 2; i < 20; i++) ws.Open(requests[i * 37]);
         await Settle(window, 6);
+        while (ws.Git is null) await Task.Delay(20);
+        await Settle(window, 3);
+        {
+            var mark = File.ReadLines(log).Count();
+            foreach (var branch in new[] { "feature", "main", "feature", "main" })
+                await Measure($"branch switch → {branch} (2,000 requests, 340 differ)", window, async () => Assert.True(await ws.SwitchBranchAsync(branch)), 3);
+            foreach (var line in File.ReadLines(log).Skip(mark).Where(l => l.Contains("branch") || l.Contains("reload") || l.Contains("stall")))
+                Report("PERFLOG " + line);
+        }
+        if (Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP") == "branch") return;
         // POSTFREE_PERF_LOOP=<scenario>: repeat one path 30 times and stop, for a focused dotnet-trace.
         var loop = Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP");
         if (loop == "switch")

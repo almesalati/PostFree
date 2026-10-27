@@ -339,10 +339,11 @@ public sealed partial class WorkspaceViewModel
         Publish(fresh, ChangeKind.Created, remote: true);
     }
 
-    /// <summary>What changed between the live item and its fresh copy; null if nothing did.</summary>
-    static ChangeKind? Classify(TreeItem current, TreeItem fresh, Folder? parent)
+    /// <summary>What changed between the live item and its fresh copy; null if nothing did. <paramref name="same"/>: content
+    /// already compared (off the UI thread).</summary>
+    static ChangeKind? Classify(TreeItem current, TreeItem fresh, Folder? parent, bool? same = null)
     {
-        if (!SameContent(current, fresh)) return ChangeKind.Updated;
+        if (!(same ?? SameContent(current, fresh))) return ChangeKind.Updated;
         if (current.Name != fresh.Name) return ChangeKind.Renamed;
         if (current.Parent != parent || current.Seq != fresh.Seq || !SamePath(current.Path, fresh.Path)) return ChangeKind.Moved;
         return null;
@@ -470,7 +471,9 @@ public sealed partial class WorkspaceViewModel
     /// new ones are added, missing ones deleted, each with a <see cref="WorkspaceChanged"/> (remote, except <paramref name="force"/>,
     /// which is a local "replace my tab" such as a history restore).
     /// </summary>
-    internal void Reconcile(Workspace fresh, Guid? force = null)
+    /// <param name="unchanged">Ids whose saved content is the same in the live model and in <paramref name="fresh"/>, computed off
+    /// the UI thread (<see cref="UnchangedContent"/>); null compares here.</param>
+    internal void Reconcile(Workspace fresh, Guid? force = null, IReadOnlySet<Guid>? unchanged = null)
     {
         var before = new Dictionary<Guid, TreeItem>(_items);
         var changes = new List<(TreeItem Item, ChangeKind Kind)>();
@@ -480,7 +483,7 @@ public sealed partial class WorkspaceViewModel
             OnPropertyChanged(nameof(Name));
             Publish(fresh.Info, ChangeKind.Updated, remote: true);
         }
-        var collections = fresh.Collections.Select(c => (Folder)Adopt(c, null, before, changes)).ToList();
+        var collections = fresh.Collections.Select(c => (Folder)Adopt(c, null, before, changes, unchanged)).ToList();
         Workspace.Collections.Clear();
         Workspace.Collections.AddRange(collections);
         Reindex();
@@ -513,12 +516,18 @@ public sealed partial class WorkspaceViewModel
         Publish(null, ChangeKind.Reloaded, remote: true);
     }
 
-    TreeItem Adopt(TreeItem fresh, Folder? parent, Dictionary<Guid, TreeItem> before, List<(TreeItem, ChangeKind)> changes)
+    /// <summary>Ids of the items in <paramref name="fresh"/> whose saved content equals the live item's (any thread).</summary>
+    internal static HashSet<Guid> UnchangedContent(Dictionary<Guid, TreeItem> live, Workspace fresh) =>
+        [.. fresh.AllItems().Where(f => live.GetValueOrDefault(f.Id) is { } current && current.GetType() == f.GetType() && SameContent(current, f))
+            .Select(f => f.Id)];
+
+    TreeItem Adopt(TreeItem fresh, Folder? parent, Dictionary<Guid, TreeItem> before, List<(TreeItem, ChangeKind)> changes,
+        IReadOnlySet<Guid>? unchanged)
     {
         var target = fresh;
         if (before.GetValueOrDefault(fresh.Id) is { } current && current.GetType() == fresh.GetType())
         {
-            if (Classify(current, fresh, parent) is { } kind) changes.Add((current, kind));
+            if (Classify(current, fresh, parent, unchanged?.Contains(fresh.Id)) is { } kind) changes.Add((current, kind));
             CopyInto(current, fresh);
             target = current;
         }
@@ -527,8 +536,8 @@ public sealed partial class WorkspaceViewModel
         if (target is Folder folder)
         {
             var source = (Folder)fresh;
-            var subs = source.Folders.Select(s => (Folder)Adopt(s, folder, before, changes)).ToList();
-            var reqs = source.Requests.Select(r => (RequestItem)Adopt(r, folder, before, changes)).ToList();
+            var subs = source.Folders.Select(s => (Folder)Adopt(s, folder, before, changes, unchanged)).ToList();
+            var reqs = source.Requests.Select(r => (RequestItem)Adopt(r, folder, before, changes, unchanged)).ToList();
             folder.Folders.Clear();
             folder.Folders.AddRange(subs);
             folder.Requests.Clear();
