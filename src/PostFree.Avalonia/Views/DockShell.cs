@@ -46,6 +46,9 @@ public sealed class DockShell : UserControl
 
     static readonly DockSerializer Serializer = new();
 
+    /// <summary>Auto-hidden console flyout height (DIP), and the least a stored one may be before it is reset.</summary>
+    const double ConsoleHeight = 240, MinConsoleHeight = 100;
+
     public static IReadOnlyList<Shortcut> EmptyHints { get; } =
         [AppShortcuts.NewRequest, AppShortcuts.QuickOpen, AppShortcuts.CommandPalette, AppShortcuts.ToggleSidebar, AppShortcuts.CheatSheet];
 
@@ -499,8 +502,15 @@ public sealed class DockShell : UserControl
         StripDocuments(root);
         _tabs.Clear();
         _dock.Layout = root;
-        // As in WPF, the console starts auto-hidden at the bottom edge.
-        if (saved is null && Find(root, ConsoleId) is { } console) _factory.PinDockable(console);
+        if (Find(root, ConsoleId) is { } console)
+        {
+            // As in WPF, the console starts auto-hidden at the bottom edge.
+            if (saved is null) _factory.PinDockable(console);
+            // Pinned bounds are not in the layout file, and Dock sizes a pane without them from its content: the near-empty console
+            // would open as a 50px header strip over the sidebar's last rows. Give its auto-hide flyout a real height.
+            console.GetPinnedBounds(out var x, out var y, out var width, out var height);
+            if (!(height >= MinConsoleHeight)) console.SetPinnedBounds(x, y, width, ConsoleHeight);
+        }
         RebuildDocuments();
     }
 

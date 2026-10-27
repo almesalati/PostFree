@@ -56,7 +56,7 @@
                 </ListBox>
                 <TextBlock Grid.Row="1" Margin="8,12" Classes="hintText" Text="No matches" IsVisible="{Binding !Items.Count}" />
                 <TextBlock Grid.Row="2" Margin="6,6,6,0" Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Text="↑↓ navigate   Enter open   Ctrl+Enter open and send   Esc close" />
+                           Text="{Binding Footer, Converter={x:Static views:ShortcutText.Converter}}" />
             </Grid>
         </Border>
     </Grid>
