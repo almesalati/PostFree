@@ -70,6 +70,9 @@ public sealed class BranchesAndPullRequestsTests(ServerFixture server)
         Commit(editorDir, "main", null, "e.txt", "blocked");
         Assert.Contains("protected", Push(editor, editorDir, "refs/heads/main:refs/heads/main"));
         Assert.Contains("protected", GitCli(editor, editorDir, ws, "push", "-q", "{url}", "refs/heads/main:refs/heads/main")); // git shows the reason too
+        // The app's sync surfaces the server's reason instead of retrying it as a non-fast-forward.
+        var refused = Assert.Throws<GitPushRejectedException>(() => new GitSync(editorDir).Sync(new("E", "e@test.local"), () => ("postfree", editor.AccessToken)));
+        Assert.Contains("protected", refused.Reason);
         Fetch(owner, ownerDir);
         Commit(ownerDir, "main2", "origin/main", "f.txt", "owner");
         Assert.Null(Push(owner, ownerDir, "refs/heads/main2:refs/heads/main"));

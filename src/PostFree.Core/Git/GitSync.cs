@@ -21,6 +21,14 @@ public sealed record SyncResult(IReadOnlyList<string> Conflicts, bool Pulled, bo
 public sealed class GitAuthenticationException(Exception inner)
     : LibGit2SharpException("The server didn't accept your sign-in (it expired or was revoked). Sign in again to sync.", inner);
 
+/// <summary>The server refused a ref update for a policy reason (another member's branch, main requires pull requests…);
+/// <see cref="Exception.Message"/> carries the server's explanation.</summary>
+public sealed class GitPushRejectedException(string reason)
+    : LibGit2SharpException("The server refused the push: " + reason)
+{
+    public string Reason { get; } = reason;
+}
+
 /// <summary>Returns (user, password) for the remote; the PostFree server takes the access token as the password.</summary>
 public delegate (string User, string Password) GitCredentials();
 
@@ -261,18 +269,24 @@ public sealed partial class GitSync(string root)
 
     static bool TryPush(Repository repo, GitCredentials? credentials)
     {
-        var rejected = false;
+        string? rejected = null;
         var options = new PushOptions
         {
             CredentialsProvider = Provider(credentials),
-            OnPushStatusError = _ => rejected = true,
+            OnPushStatusError = e => rejected = e.Message,
         };
         try
         {
             Remote(() => repo.Network.Push(repo.Network.Remotes[Origin], $"{repo.Head.CanonicalName}:{repo.Head.CanonicalName}", options));
         }
         catch (NonFastForwardException) { return false; }
-        if (rejected) return false;
+        if (rejected is not null)
+        {
+            // Someone pushed in between: merge again and retry. Anything else is a rule the server enforces; retrying can't help.
+            if (rejected.Contains("non-fast-forward", StringComparison.OrdinalIgnoreCase) || rejected.Contains("fetch first", StringComparison.OrdinalIgnoreCase))
+                return false;
+            throw new GitPushRejectedException(rejected);
+        }
         SetUpstream(repo);
         return true;
     }

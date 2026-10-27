@@ -193,6 +193,12 @@ public sealed partial class WorkspaceViewModel
         {
             SyncStatus = "Session expired: sign in again"; // the refresh itself was refused; the session already signed out
         }
+        catch (GitPushRejectedException ex)
+        {
+            // A branch rule refused the push (main protected, another member's branch); the pull before it went through.
+            pulled = true;
+            SyncStatus = $"Pulled; push refused: {ex.Reason}";
+        }
         catch (Exception ex) when (IsForbidden(ex))
         {
             // The merge already happened before the push was refused, so the pull went through.
