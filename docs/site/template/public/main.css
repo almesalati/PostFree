@@ -1,0 +1,6 @@
+/* The logo SVG carries width/height 256; size it to the navbar. */
+#logo {
+  width: 32px;
+  height: 32px;
+  margin-right: 0.5rem;
+}

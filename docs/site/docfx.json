@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../../src/PostFree.Core",
+          "files": [ "PostFree.Core.csproj" ]
+        }
+      ],
+      "dest": "api"
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [ "**/*.{md,yml}" ],
+        "exclude": [ "obj/**" ]
+      }
+    ],
+    "resource": [
+      {
+        "src": "../../art",
+        "files": [ "postfree.svg", "png/postfree-32.png" ],
+        "dest": "images"
+      }
+    ],
+    "output": "../../artifacts/docs",
+    "template": [ "default", "modern", "template" ],
+    "globalMetadata": {
+      "_appName": "PostFree",
+      "_appTitle": "PostFree",
+      "_appLogoPath": "images/postfree.svg",
+      "_appFaviconPath": "images/png/postfree-32.png",
+      "_appFooter": "PostFree documentation",
+      "_enableSearch": true,
+      "_disableContribution": true
+    }
+  }
+}

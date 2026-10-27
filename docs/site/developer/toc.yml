@@ -1,0 +1,12 @@
+- name: Architecture
+  href: index.md
+- name: Building
+  href: building.md
+- name: Testing
+  href: testing.md
+- name: Performance
+  href: performance.md
+- name: Packaging and releasing
+  href: packaging.md
+- name: Contributing
+  href: contributing.md
