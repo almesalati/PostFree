@@ -60,10 +60,11 @@ public static class ShellMenu
         // A TextBlock header keeps underscores in titles literal (no access keys).
         var item = new MenuItem { Header = new TextBlock { Text = c.Title }, Command = c.Command, CommandParameter = c.Parameter, Icon = IconControl(c.Icon) };
         if (c.Shortcut is { } shortcut && Gestures(shortcut).FirstOrDefault() is { } gesture) item.InputGesture = gesture;
-        if (c.IsChecked is { } check)
+        if (c.IsChecked is not null) item.ToggleType = MenuItemToggleType.CheckBox;
+        if (c.IsChecked is not null || c.IsVisible is not null)
         {
-            item.ToggleType = MenuItemToggleType.CheckBox;
-            item.Tag = check;
+            item.Tag = c;
+            Refresh(item, c);
         }
         if (c.Items is { } children)
         {
@@ -101,7 +102,14 @@ public static class ShellMenu
     static void Refresh(ItemCollection items)
     {
         foreach (var m in items.OfType<MenuItem>())
-            if (m.Tag is Func<bool> check) m.IsChecked = check();
+            if (m.Tag is ShellCommand c) Refresh(m, c);
+    }
+
+    /// <summary>Check marks and visibility (e.g. admin-only entries) are re-evaluated each time the menu opens.</summary>
+    static void Refresh(MenuItem m, ShellCommand c)
+    {
+        if (c.IsChecked is { } check) m.IsChecked = check();
+        if (c.IsVisible is { } visible) m.IsVisible = visible();
     }
 
     /// <summary>Opens a dropdown under <paramref name="anchor"/> with the given items (MenuItem, Separator or ShellCommand).</summary>
@@ -125,7 +133,7 @@ public static class ShellMenu
     static NativeMenu FillNative(IReadOnlyList<ShellCommand> commands, string prefix)
     {
         var menu = new NativeMenu();
-        List<(NativeMenuItem Item, Func<bool> Check)> checks = [];
+        List<(NativeMenuItem Item, ShellCommand Command)> dynamic = [];
         foreach (var (c, submenu) in Children(commands, prefix))
         {
             if (c is null) menu.Items.Add(new NativeMenuItem(submenu!) { Menu = FillNative(commands, $"{prefix}/{submenu}") });
@@ -146,11 +154,18 @@ public static class ShellMenu
                     item.Menu = new NativeMenu();
                     foreach (var child in children()) item.Menu.Items.Add(new NativeMenuItem(child.Title) { Command = child.Command, CommandParameter = child.Parameter });
                 }
-                if (c.IsChecked is { } check) checks.Add((item, check));
+                if (c.IsChecked is not null || c.IsVisible is not null) dynamic.Add((item, c));
                 menu.Items.Add(item);
             }
         }
-        menu.Opening += (_, _) => checks.ForEach(c => c.Item.IsChecked = c.Check());
+        menu.Opening += (_, _) =>
+        {
+            foreach (var (item, c) in dynamic)
+            {
+                if (c.IsChecked is { } check) item.IsChecked = check();
+                if (c.IsVisible is { } visible) item.IsVisible = visible();
+            }
+        };
         return menu;
     }
 
