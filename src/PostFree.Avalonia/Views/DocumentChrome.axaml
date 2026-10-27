@@ -7,22 +7,27 @@
              x:DataType="vm:TabViewModel">
     <!-- Document content: the tab's remote-change bar and presence banner, over its view (ViewMap). As WPF's DocumentChrome. -->
     <Grid RowDefinitions="Auto,*">
-        <ui:FAInfoBar Classes="remoteBar" IsClosable="False" Severity="Warning" Title="{Binding RemoteMessage}"
-                      IsOpen="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed|Deleted}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Content="Reload (discard mine)" Command="{Binding TakeRemoteCommand}"
-                        IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}" />
-                <Button Content="Keep mine (overwrite on save)" Command="{Binding KeepMineCommand}"
-                        IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}" />
-                <Button Content="Compare" Command="{Binding CompareCommand}"
-                        IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}" />
-                <Button Classes="accent" Content="Save as new" Command="{Binding SaveAsNewCommand}"
-                        IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Deleted}" />
-                <Button Content="Close" Command="{Binding DiscardCommand}"
-                        IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Deleted}" />
-            </StackPanel>
-        </ui:FAInfoBar>
-        <ContentControl Grid.Row="1" Content="{Binding}" Focusable="False" />
+        <!-- Built only while there is a remote change to show (an InfoBar costs ~6 ms per tab even when closed). -->
+        <views:LazyContent IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed|Deleted}">
+            <DataTemplate x:DataType="vm:TabViewModel">
+                <ui:FAInfoBar Classes="remoteBar" IsClosable="False" Severity="Warning" Title="{Binding RemoteMessage}"
+                              IsOpen="True">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Reload (discard mine)" Command="{Binding TakeRemoteCommand}"
+                                IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}" />
+                        <Button Content="Keep mine (overwrite on save)" Command="{Binding KeepMineCommand}"
+                                IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}" />
+                        <Button Content="Compare" Command="{Binding CompareCommand}"
+                                IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}" />
+                        <Button Classes="accent" Content="Save as new" Command="{Binding SaveAsNewCommand}"
+                                IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Deleted}" />
+                        <Button Content="Close" Command="{Binding DiscardCommand}"
+                                IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Deleted}" />
+                    </StackPanel>
+                </ui:FAInfoBar>
+            </DataTemplate>
+        </views:LazyContent>
+        <ContentControl x:Name="Body" Grid.Row="1" Focusable="False" />
         <views:PresenceBanner Grid.Row="1" Classes="documentPresence" Item="{Binding Item}" />
     </Grid>
 </UserControl>

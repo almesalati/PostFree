@@ -32,7 +32,9 @@ public sealed class ViewMap : IDataTemplate
 
     public bool Match(object? data) => data?.GetType().Namespace == typeof(MainViewModel).Namespace;
 
-    public Control? Build(object? param)
+    public Control? Build(object? param) => Create(param);
+
+    public static Control Create(object? param)
     {
         for (var type = param?.GetType(); type is not null; type = type.BaseType)
             if (Views.TryGetValue(type, out var create) && create(param!) is { } view) return view;

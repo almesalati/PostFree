@@ -250,15 +250,23 @@ public sealed partial class WorkspaceViewModel
     public async Task ReloadFromDiskAsync(Guid? force = null)
     {
         Workspace fresh;
+        HashSet<Guid>? unchanged;
         int seen;
         try
         {
-            // A local edit during the read could be reverted by a stale copy: read again until none happened.
+            // A local edit during the read could be reverted by a stale copy: read again until none happened. The same goes for
+            // the content comparison, which reads the live items on the pool (serializing 2,000 of them took 20-70 ms on this thread).
             do
             {
                 seen = _mutations;
-                fresh = await Task.Run(Store.Load);
-            } while (seen != _mutations);
+                var live = new Dictionary<Guid, TreeItem>(_items);
+                (fresh, unchanged) = await Task.Run(() =>
+                {
+                    var w = Store.Load();
+                    try { return (w, (HashSet<Guid>?)UnchangedContent(live, w)); }
+                    catch (InvalidOperationException) { return (w, null); } // a live list changed mid-read: that is a mutation, read again
+                });
+            } while (seen != _mutations || unchanged is null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
@@ -266,7 +274,7 @@ public sealed partial class WorkspaceViewModel
             return;
         }
         var t = Perf.Now;
-        Reconcile(fresh, force);
+        Reconcile(fresh, force, unchanged);
         Perf.Log("reload: reconcile (UI thread)", t);
     }
 
