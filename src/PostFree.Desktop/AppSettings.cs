@@ -64,13 +64,43 @@ public sealed class AppSettings
         }
     }
 
-    public void Save() => Write(JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings));
+    /// <summary>Snapshots the settings here (they're only changed on the UI thread) and writes on the pool, so no caller waits on
+    /// the disk. Writes are ordered: a burst of saves writes the newest snapshot, never an older one over it.</summary>
+    public void Save() => _ = SaveAsync();
 
-    /// <summary><see cref="Save"/> with the write on the pool; serialized here, as the settings are only changed on the UI thread.</summary>
+    /// <inheritdoc cref="Save"/>
     public Task SaveAsync()
     {
         var json = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
-        return Task.Run(() => Write(json));
+        lock (_writeGate)
+        {
+            _pending = json;
+            return _writer = _writer.IsCompleted ? Task.Run(WritePending) : _writer.ContinueWith(_ => WritePending(), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>Saves now and waits for every queued write (app exit).</summary>
+    public void Flush()
+    {
+        Task writer;
+        lock (_writeGate)
+        {
+            _pending = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
+            writer = _writer;
+        }
+        writer.Wait(); // NOTE: blocks only at exit, for a write of a few KB; everything else saves without waiting.
+        WritePending();
+    }
+
+    readonly Lock _writeGate = new();
+    Task _writer = Task.CompletedTask;
+    string? _pending;
+
+    void WritePending()
+    {
+        string? json;
+        lock (_writeGate) (json, _pending) = (_pending, null);
+        if (json is not null) Write(json);
     }
 
     static void Write(string json)
