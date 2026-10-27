@@ -37,6 +37,12 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
     public CookieContainer Cookies { get; } = cookies;
 
+    /// <summary>App-wide request defaults; set by the app from Preferences.</summary>
+    public HttpOptions Options { get; set; } = HttpOptions.Default;
+
+    /// <summary>Sandbox limits for scripts run against this engine.</summary>
+    public Scripting.ScriptOptions ScriptOptions { get; set; } = Scripting.ScriptOptions.Default;
+
     static SocketsHttpHandler CreateHandler(CookieContainer cookies) => new()
     {
         CookieContainer = cookies,
