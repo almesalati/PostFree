@@ -16,8 +16,22 @@ public sealed class KeyValue
     /// <summary>FormData only: Value is a file path.</summary>
     public bool IsFile { get; set; }
     public string? Description { get; set; }
-    /// <summary>FormData only: this part's Content-Type (default: text/plain for text, application/octet-stream for files).</summary>
+    /// <summary>FormData only: this part's Content-Type (default: text/plain for text, guessed from the extension for files).</summary>
     public string? ContentType { get; set; }
+    /// <summary>DisabledParams only: the row's position among all params, so it comes back in place.</summary>
+    public int? Index { get; set; }
+
+    /// <summary>
+    /// <paramref name="enabled"/> in order with each disabled item put back at its index (clamped; ascending, so earlier
+    /// inserts make room for later ones). Disabled items without an index go to the end.
+    /// </summary>
+    public static List<T> Interleave<T>(IEnumerable<T> enabled, IEnumerable<(int? Index, T Item)> disabled)
+    {
+        List<T> all = [.. enabled];
+        foreach (var (index, item) in disabled.OrderBy(d => d.Index ?? int.MaxValue))
+            all.Insert(Math.Clamp(index ?? all.Count, 0, all.Count), item);
+        return all;
+    }
 }
 
 public sealed class RequestBody

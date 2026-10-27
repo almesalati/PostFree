@@ -156,6 +156,9 @@
                                 </Button>
                                 <ic:SymbolIcon Symbol="Warning" Classes="inlineIcon caution" IsVisible="{Binding FileMissing}" Margin="2,0"
                                                ToolTip.Tip="File not found" AutomationProperties.Name="File not found" />
+                                <ic:SymbolIcon Symbol="Info" Classes="inlineIcon" IsVisible="{Binding FileHasVariables}" Margin="2,0"
+                                               ToolTip.Tip="The path contains variables that don't resolve here; it's checked when the request is sent"
+                                               AutomationProperties.Name="Path contains variables" />
                             </StackPanel>
                             <Button Grid.Column="6" Classes="rowIconButton rowDelete" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
                                 <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />

@@ -125,7 +125,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
             BodyMode.Json => new StringContent(vars.Resolve(body.Raw), Encoding.UTF8, "application/json"),
             BodyMode.FormUrlEncoded => new FormUrlEncodedContent(form.Select(f => KeyValuePair.Create(vars.Resolve(f.Key), vars.Resolve(f.Value)))),
             BodyMode.FormData => Multipart(form, vars),
-            BodyMode.Binary => FileContent(vars.Resolve(body.FilePath), null),
+            BodyMode.Binary => FileContent(vars.Resolve(body.FilePath), "application/octet-stream"),
             _ => null,
         };
         if (content is not null && !string.IsNullOrWhiteSpace(body.ContentType) && body.Mode is BodyMode.Raw or BodyMode.Json or BodyMode.Binary)
@@ -152,12 +152,24 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     static StreamContent FileContent(string path, string? contentType)
     {
         if (!File.Exists(path)) throw new FileNotFoundException($"File not found: {path}", path);
-        // NOTE: the default part type is application/octet-stream; guess it from the extension if servers need it.
         var content = new StreamContent(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.Asynchronous | FileOptions.SequentialScan), 81920);
-        SetContentType(content, string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+        SetContentType(content, string.IsNullOrWhiteSpace(contentType) ? GuessContentType(path) : contentType);
         return content;
     }
+
+    // NOTE: a small map of common types; any other extension is sent as application/octet-stream. Grow the map as needed.
+    static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".json"] = "application/json", [".xml"] = "application/xml", [".txt"] = "text/plain", [".csv"] = "text/csv",
+        [".html"] = "text/html", [".htm"] = "text/html", [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
+        [".gif"] = "image/gif", [".webp"] = "image/webp", [".svg"] = "image/svg+xml", [".pdf"] = "application/pdf",
+        [".zip"] = "application/zip", [".gz"] = "application/gzip", [".mp4"] = "video/mp4", [".mp3"] = "audio/mpeg",
+        [".wasm"] = "application/wasm", [".proto"] = "text/plain", [".yaml"] = "application/yaml", [".yml"] = "application/yaml",
+    };
+
+    /// <summary>A form-data file part's Content-Type from its extension.</summary>
+    internal static string GuessContentType(string path) => ContentTypes.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
 
     static void SetContentType(HttpContent content, string type)
     {

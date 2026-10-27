@@ -35,16 +35,31 @@ public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow
         ContentType = ContentType.Length == 0 ? null : ContentType,
     };
 
-    partial void OnValueChanged(string value) => _ = CheckFileAsync();
-    partial void OnIsFileChanged(bool value) => _ = CheckFileAsync();
+    /// <summary>A file row whose path still has {{variables}} after resolving: not checked (hint instead of a warning).</summary>
+    [ObservableProperty] public partial bool FileHasVariables { get; private set; }
 
-    // NOTE: paths with {{variables}} aren't checked (no variable context here); the send reports those if missing.
+    /// <summary>Resolves {{variables}} in the path with the hosting tab's variables; set by the grid that shows the row.</summary>
+    public Func<string, string>? Resolver
+    {
+        get;
+        set { field = value; CheckFile(); }
+    }
+
+    partial void OnValueChanged(string value) => CheckFile();
+    partial void OnIsFileChanged(bool value) => CheckFile();
+
+    // NOTE: checked when the path or the file flag changes (and when the row is shown); switching environments doesn't re-check.
+    void CheckFile() => _ = CheckFileAsync();
+
     async Task CheckFileAsync()
     {
-        var path = Value;
-        if (!IsFile || path.Length == 0 || path.Contains("{{", StringComparison.Ordinal)) { FileMissing = false; return; }
+        var value = Value;
+        var path = IsFile && value.Length > 0 && Resolver is { } resolve ? resolve(value) : value;
+        var unresolved = path.Contains("{{", StringComparison.Ordinal);
+        FileHasVariables = IsFile && unresolved;
+        if (!IsFile || path.Length == 0 || unresolved) { FileMissing = false; return; }
         var missing = !await Task.Run(() => File.Exists(path));
-        if (path == Value && IsFile) FileMissing = missing;
+        if (value == Value && IsFile) FileMissing = missing;
     }
 }
 
