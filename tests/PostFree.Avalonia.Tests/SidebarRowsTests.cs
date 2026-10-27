@@ -10,6 +10,17 @@ namespace PostFree.Desktop.Tests;
 [Collection(nameof(SmokeTests))] // sets the static AppSettings.Current
 public sealed class SidebarRowsTests
 {
+    /// <summary>The sidebar's tree list: the window adds its panes over a few dispatcher steps after Show, so wait for it.</summary>
+    static async Task<ListBox> TreeOf(Window window)
+    {
+        for (var i = 0; i < 500; i++)
+        {
+            if (window.GetVisualDescendants().OfType<ListBox>().SingleOrDefault(l => l.Name == "Tree") is { } tree) return tree;
+            await Sta.Idle(10);
+        }
+        throw new TimeoutException("The sidebar's tree list never appeared.");
+    }
+
     /// <summary>
     /// Switching collection re-points the long-lived row slots (the list keeps its containers) and only adds or removes slots at the
     /// end; selection is the node's and follows it into whichever slot shows it.
@@ -37,7 +48,7 @@ public sealed class SidebarRowsTests
             sidebar.SelectCollection(ws.Workspace.Collections.Single(c => c.Name == "Small"));
             await sidebar.RebuildAsync(debounce: false);
             await Sta.Idle();
-            var tree = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "Tree");
+            var tree = await TreeOf(window);
             var slots = sidebar.Rows.ToList();
             var container = tree.ContainerFromIndex(0);
             Assert.Equal(["S0", "S1", "S2"], sidebar.Rows.Select(r => r.Node.Name));
@@ -113,7 +124,7 @@ public sealed class SidebarRowsTests
             sidebar.CollapseAllCommand.Execute(null);
             await Sta.Idle();
             Assert.Equal(4, sidebar.Rows.Count);
-            var tree = window.GetVisualDescendants().OfType<ListBox>().Single(l => l.Name == "Tree");
+            var tree = await TreeOf(window);
 
             List<NotifyCollectionChangedEventArgs> changes = [];
             sidebar.Rows.CollectionChanged += (_, e) => changes.Add(e);
