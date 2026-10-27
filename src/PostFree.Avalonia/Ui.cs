@@ -82,12 +82,12 @@ internal static class Ui
             dialog.Styles.Add(ToolWindow.CreateStyles());
             dialog.TemplateApplied += (_, e) => e.NameScope.Find<Button>("PrimaryButton")?.Classes.Add("danger");
         }
-        return await dialog.ShowAsync(Owner) == FAContentDialogResult.Primary;
+        return await ShowAsync(dialog) == FAContentDialogResult.Primary;
     }
 
     /// <summary>Three buttons: true = <paramref name="primary"/>, false = <paramref name="secondary"/>, null = <paramref name="close"/>.</summary>
     public static async Task<bool?> ChooseAsync(string title, string message, string primary, string secondary, string close = "Cancel") =>
-        await new FAContentDialog
+        await ShowAsync(new FAContentDialog
         {
             Title = title,
             Content = message,
@@ -95,7 +95,7 @@ internal static class Ui
             SecondaryButtonText = secondary,
             CloseButtonText = close,
             DefaultButton = FAContentDialogButton.Primary,
-        }.ShowAsync(Owner) switch
+        }) switch
         {
             FAContentDialogResult.Primary => true,
             FAContentDialogResult.Secondary => false,
@@ -103,7 +103,13 @@ internal static class Ui
         };
 
     public static async Task AlertAsync(string title, string message) =>
-        await new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close }.ShowAsync(Owner);
+        await ShowAsync(new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close });
+
+    static Task<FAContentDialogResult> ShowAsync(FAContentDialog dialog) =>
+        ContentDialogOverride is { } answer ? answer(dialog) : dialog.ShowAsync(Owner);
+
+    /// <summary>Tests: answers confirm / choose / alert dialogs (the headless platform has no window to own them).</summary>
+    internal static Func<FAContentDialog, Task<FAContentDialogResult>>? ContentDialogOverride { get; set; }
 
     public static async Task<string?> PickOpenFileAsync(string title, string? filter = null) =>
         (await PickOpenAsync(title, filter, allowMultiple: false)).FirstOrDefault();

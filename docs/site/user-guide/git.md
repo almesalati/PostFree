@@ -1,6 +1,6 @@
 # Git
 
-Every PostFree workspace is a git repository. The app commits your edits for you, syncs with the collaboration server when the workspace is linked to one, and gives you history, diffs, blame, branches and merges without leaving the app. You never need a git client, but the folder is an ordinary repository and any git tool can read it.
+Every PostFree workspace is a git repository. The app commits your edits for you (or lets you commit them yourself), syncs with the collaboration server when the workspace is linked to one, and gives you history, diffs, blame, branches and merges without leaving the app. You never need a git client, but the folder is an ordinary repository and any git tool can read it.
 
 ## The workspace repository
 
@@ -14,7 +14,7 @@ If git can't be used (for example the folder is not writable), the status shows 
 
 ## Auto-commit
 
-There is no commit button. Every change PostFree writes to the workspace (saving a request, renaming, moving, deleting, editing environments or monitors, importing, restoring an old version, a change applied from a teammate) is recorded, and about 2 seconds after the last change in a burst everything is committed as one commit:
+By default you never commit by hand. Every change PostFree writes to the workspace (saving a request, renaming, moving, deleting, editing environments or monitors, importing, restoring an old version, a change applied from a teammate) is recorded, and about 2 seconds after the last change in a burst everything is committed as one commit:
 
 - One change: the commit message is that change, for example `Save 1 item` or `Delete environment Staging`.
 - Several changes: the message is `<first change> and N more`, followed by a bulleted list of every change.
@@ -22,6 +22,19 @@ There is no commit button. Every change PostFree writes to the workspace (saving
 The commit stages everything in the working tree (except `.postfree/`). Auto-commit is skipped while a merge is in progress, so conflict markers are never committed.
 
 When you close the window or switch workspaces, pending changes are committed right away so nothing in the 2-second window is lost.
+
+### Committing yourself
+
+Turn off Preferences > General > Git > **Commit changes automatically** to choose when to commit and what the message says. The setting applies to the open workspace at once.
+
+- Edits are still written to the workspace folder straight away; they just stay uncommitted. The status bar's Uncommitted changes item shows how many files changed (`3 uncommitted`), updated shortly after each change.
+- **Workspace > Commit…** (or the status bar item, or Workspace > Uncommitted changes…) opens the [changes browser](#changes-browser) with a commit area. The message is prefilled with what auto-commit would have written and follows new changes until you edit it. **Commit** (`Ctrl+Enter`) commits every listed change; **Discard…** brings the selected file back to the last commit after a confirmation (a new file is deleted). Discarded changes were never committed, so they can't be recovered.
+- Switching branches with uncommitted changes asks first: **Commit and switch** commits them on the current branch with the suggested message, **Carry over** keeps them in the working tree on the other branch (git refuses when the two branches differ in one of those files; nothing is changed then), **Cancel** stays. Creating a branch from another branch asks the same; creating one from the current branch keeps the changes as they are.
+- Merging a branch and Sync ask to commit first (**Commit and merge**, **Commit and sync**) or cancel. Automatic syncs don't ask: they wait, with the status `Uncommitted changes: commit them to sync`. Publishing a branch pushes only what is committed.
+- Closing the window or the workspace commits nothing; the changes stay in the folder for next time.
+- Changes from teammates (realtime) are applied as usual and listed as uncommitted with the message `Apply change from <name>`. Tabs with unsaved edits get the conflict bar instead of being overwritten.
+
+Turning the setting back on commits whatever is pending.
 
 ### Commit author
 
@@ -38,7 +51,7 @@ Sync is how a workspace exchanges commits with the PostFree server. A workspace 
 
 ### What Sync does
 
-1. Commits any pending changes (message `Local changes`).
+1. Commits any pending changes (message `Local changes`). With auto-commit off it asks to commit them first instead (see [Committing yourself](#committing-yourself)).
 2. Fetches `origin` and merges `origin/<current branch>` into the current branch. A fast-forward is used when possible; otherwise a merge commit is created automatically.
 3. If the merge has conflicts, sync stops with the repository mid-merge (see [Conflicts](#conflicts)).
 4. Pushes the current branch. If the push is rejected because someone pushed in between, it fetches and merges again and retries once.
@@ -139,11 +152,11 @@ Click anywhere in the diff first so it has keyboard focus.
 
 ## Changes browser
 
-The changes browser lists changed files on the left (icon by kind: added, modified, deleted, renamed; the item's name and its folder) and the diff of the selected file on the right. It is read-only: there is no staging and no discard. It opens from:
+The changes browser lists changed files on the left (icon by kind: added, modified, deleted, renamed; the item's name and its folder) and the diff of the selected file on the right. There is no staging: a commit takes every change. Only Uncommitted changes has the commit area (message, **Commit**, **Discard…**, see [Committing yourself](#committing-yourself)), and it refreshes itself while open; the other views are read-only. It opens from:
 
 | Command | Compares |
 | --- | --- |
-| Workspace > Uncommitted changes… (also the status bar's Uncommitted changes item) | The working tree against the last commit. |
+| Workspace > Commit…, Workspace > Uncommitted changes… (also the status bar's Uncommitted changes item) | The working tree against the last commit. New files, including ones in new folders, are listed. |
 | A commit in Workspace > History… | The commit against its first parent. |
 | Workspace > Compare branches… | What the source branch would bring into the target branch since they diverged. Starts with the current branch → `main`; two pickers change them. |
 | A pull request's Files changed tab | See [Pull requests](pull-requests.md). |
@@ -182,7 +195,7 @@ The picker lists local branches (current first) and, for server workspaces, bran
 
 | Action | What happens |
 | --- | --- |
-| Switch (click a row or `Enter`) | Pending edits are committed on the current branch, then the other branch is checked out and the workspace re-read. Tabs with unsaved edits stay open as drafts; you are asked first. Items that don't exist on the other branch are marked deleted in their tabs; saving recreates them. A server-only branch gets a local tracking branch. |
+| Switch (click a row or `Enter`) | Pending edits are committed on the current branch (with auto-commit off you choose: commit, carry over or cancel), then the other branch is checked out and the workspace re-read. Tabs with unsaved edits stay open as drafts; you are asked first. Items that don't exist on the other branch are marked deleted in their tabs; saving recreates them. A server-only branch gets a local tracking branch. |
 | New branch | Name it (no spaces, must be unique) and pick **From** (default: the current branch). **Create and switch** commits pending edits and checks the new branch out. |
 | Merge into current | Merges that branch into the checked-out one, after a confirmation. See [Merging branches](#merging-branches). |
 | Publish (server workspaces) | Pushes the branch to the server and tracks it. Teammates and the server only see published branches. |
@@ -198,7 +211,7 @@ Rules shown on the buttons (disabled buttons explain why in their tooltip):
 
 ## Merging branches
 
-Merging a branch into the current one (from the branch picker, or a local pull request) first commits pending edits, then:
+Merging a branch into the current one (from the branch picker, or a local pull request) first commits pending edits (with auto-commit off it asks), then:
 
 - If the current branch has nothing new, it fast-forwards.
 - Otherwise it creates a merge commit, `Merge branch '<source>' into <current>` (pull requests use their own message).

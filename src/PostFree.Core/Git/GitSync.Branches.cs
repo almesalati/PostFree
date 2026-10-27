@@ -54,15 +54,18 @@ public sealed partial class GitSync
     }
 
     /// <summary>Switches the working tree to <paramref name="name"/> (a remote-only branch gets a tracking local branch).
-    /// Pending changes are committed first by the caller (<see cref="CommitAll"/>); throws if the tree is dirty or mid-merge.
+    /// Pending changes are committed first by the caller (<see cref="CommitAll"/>); throws if the tree is dirty or mid-merge, unless
+    /// <paramref name="carryChanges"/>: then they stay in the working tree as with git, and a change the switch would overwrite
+    /// throws <see cref="CheckoutConflictException"/> with the files untouched.
     /// Returns the workdir-relative paths ('/') the checkout wrote or deleted, or null when libgit2 checked out (paths unknown).</summary>
-    public IReadOnlyList<string>? Checkout(string name)
+    public IReadOnlyList<string>? Checkout(string name, bool carryChanges = false)
     {
         using var repo = Open();
         if (repo.Head.FriendlyName == name) return [];
         if (repo.Info.CurrentOperation != CurrentOperation.None)
             throw new InvalidOperationException("Finish or abort the merge before switching branches.");
-        if (repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true }).IsDirty)
+        var dirty = repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true }).IsDirty;
+        if (dirty && !carryChanges)
             throw new InvalidOperationException("Commit or discard your changes before switching branches.");
         var branch = repo.Branches[name];
         if (branch is null || branch.IsRemote)
@@ -72,7 +75,9 @@ public sealed partial class GitSync
             branch = repo.Branches.Update(branch, b => b.Remote = Origin, b => b.UpstreamBranch = "refs/heads/" + name);
         }
         var from = repo.Head.FriendlyName;
-        if (repo.Head.Tip is { } tip && branch.Tip is { } target && WriteChanges(repo, tip.Tree, target.Tree, out var changed))
+        // NOTE: carried changes go through libgit2's safe checkout (slower than the direct write on a big switch); the direct write
+        // would need the dirty paths in its overwrite check to take them.
+        if (!dirty && repo.Head.Tip is { } tip && branch.Tip is { } target && WriteChanges(repo, tip.Tree, target.Tree, out var changed))
         {
             repo.Refs.UpdateTarget(repo.Refs.Head, repo.Refs[branch.CanonicalName], $"checkout: moving from {from} to {name}");
             // Whatever the direct write missed (it shouldn't): libgit2 brings the tree in line, touching only what differs.

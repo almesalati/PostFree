@@ -68,7 +68,11 @@ public sealed partial class PreferencesViewModel : ObservableObject
 
     void Apply()
     {
-        if (_main.Workspace is { } ws) ApplyTo(ws.Engine, P);
+        if (_main.Workspace is { } ws)
+        {
+            ApplyTo(ws.Engine, P);
+            ws.AutoCommit = P.AutoCommit;
+        }
         Ui.ApplyPreferences(P);
     }
 
@@ -92,6 +96,11 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public bool BulkHeaderEditor { get => P.BulkHeaderEditor; set => Set(value, BulkHeaderEditor, v => P.BulkHeaderEditor = v); }
     public bool RevealPasswords { get => P.RevealPasswords; set => Set(value, RevealPasswords, v => P.RevealPasswords = v); }
     public int AutocompleteDelayMs { get => P.AutocompleteDelayMs; set => Set(Math.Clamp(value, 0, 5000), AutocompleteDelayMs, v => P.AutocompleteDelayMs = v); }
+
+    // ---- General → Git ----
+
+    /// <summary>Applies to the open workspace at once (<see cref="WorkspaceViewModel.AutoCommit"/>); turning it on commits what is pending.</summary>
+    public bool AutoCommit { get => P.AutoCommit; set => Set(value, AutoCommit, v => P.AutoCommit = v); }
 
     public bool ResponseBesideRequest
     {

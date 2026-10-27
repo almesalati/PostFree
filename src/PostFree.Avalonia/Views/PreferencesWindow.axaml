@@ -121,6 +121,17 @@
                         </StackPanel>
                     </Border>
 
+                    <TextBlock Classes="settingsSection" Text="Git" />
+                    <Border Classes="settingsCard">
+                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Commit changes automatically" />
+                                <TextBlock Classes="hintText" Text="Every saved change is committed a moment later. Off: changes stay uncommitted until you commit them from Uncommitted changes (Workspace → Commit…)." />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCommit}" AutomationProperties.Name="Commit changes automatically" />
+                        </Grid>
+                    </Border>
+
                     <TextBlock Classes="settingsSection" Text="Font" />
                     <Border Classes="settingsCard">
                         <StackPanel>

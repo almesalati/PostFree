@@ -1,5 +1,6 @@
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Git;
 using PostFree.Core.Storage;
 using LibGit2SharpException = LibGit2Sharp.LibGit2SharpException;
@@ -64,8 +65,13 @@ public sealed partial class ChangesViewModel : ObservableObject
 
     public string Title { get; }
 
-    [ObservableProperty] public partial IReadOnlyList<ChangedFile> Files { get; private set; } = [];
-    [ObservableProperty] public partial ChangedFile? SelectedFile { get; set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CommitCommand))]
+    public partial IReadOnlyList<ChangedFile> Files { get; private set; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DiscardCommand))]
+    public partial ChangedFile? SelectedFile { get; set; }
     [ObservableProperty] public partial DiffViewModel? Diff { get; private set; }
     [ObservableProperty] public partial string Status { get; private set; } = "";
     [ObservableProperty] public partial bool IsLoading { get; private set; }
@@ -86,6 +92,7 @@ public sealed partial class ChangesViewModel : ObservableObject
         _ = LoadAsync();
     }
 
+    /// <summary>Loads (or reloads: unchanged rows keep their instance and the selection stays, its diff re-read) the changed files.</summary>
     public async Task LoadAsync()
     {
         var load = ++_loads;
@@ -95,11 +102,15 @@ public sealed partial class ChangesViewModel : ObservableObject
         {
             var t = Perf.Now;
             var changes = await _source.Files();
-            var files = await Task.Run(() => changes.Select(Row).ToList());
+            var previous = Files.ToHashSet();
+            var files = await Task.Run(() => changes.Select(c => Row(c) is var row && previous.TryGetValue(row, out var same) ? same : row).ToList());
             if (load != _loads) return;
             Files = files;
             Status = files.Count == 0 ? "No changes." : files.Count == 1 ? "1 changed file" : $"{files.Count:N0} changed files";
-            SelectedFile = files.FirstOrDefault(f => f.Change.Path == _select) ?? files.FirstOrDefault();
+            var selected = files.FirstOrDefault(f => f.Equals(SelectedFile)) ?? files.FirstOrDefault(f => f.Change.Path == _select) ?? files.FirstOrDefault();
+            if (selected is not null && ReferenceEquals(selected, SelectedFile)) _ = ShowDiffAsync(selected); // same file: its text may have changed
+            else SelectedFile = selected;
+            if (Workspace is { } ws && CommitMessage == _suggested) CommitMessage = _suggested = ws.SuggestedCommitMessage; // not edited: follow the changes
             _ = Perf.Rendered($"change list ({files.Count:N0} files) → rendered", t);
         }
         catch (Exception ex) when (IsGitError(ex))
@@ -110,6 +121,52 @@ public sealed partial class ChangesViewModel : ObservableObject
         {
             if (load == _loads) IsLoading = false;
         }
+    }
+
+    // ---- Commit area (Uncommitted changes only) ----
+
+    string _suggested = "";
+
+    /// <summary>The workspace whose working tree this lists (Uncommitted changes); null for history and compare views.</summary>
+    public WorkspaceViewModel? Workspace { get; private init; }
+
+    public bool CanCommit => Workspace is not null;
+
+    /// <summary>Prefilled with what auto-commit would have said; follows the changes until edited.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CommitCommand))]
+    public partial string CommitMessage { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CommitCommand), nameof(DiscardCommand))]
+    public partial bool IsBusy { get; private set; }
+
+    bool CanCommitNow() => Workspace is not null && !IsBusy && Files.Count > 0 && !string.IsNullOrWhiteSpace(CommitMessage);
+
+    /// <summary>Commits the whole working tree with <see cref="CommitMessage"/> (Ctrl+Enter); the list reloads through the workspace.</summary>
+    [RelayCommand(CanExecute = nameof(CanCommitNow))]
+    async Task Commit()
+    {
+        IsBusy = true;
+        try
+        {
+            if (await Workspace!.CommitAsync(CommitMessage.Trim())) CommitMessage = _suggested = Workspace.SuggestedCommitMessage;
+        }
+        finally { IsBusy = false; }
+    }
+
+    bool CanDiscard() => Workspace is not null && !IsBusy && SelectedFile is not null;
+
+    /// <summary>Brings the selected file back to the last commit, after a confirmation (its changes were never committed).</summary>
+    [RelayCommand(CanExecute = nameof(CanDiscard))]
+    async Task Discard()
+    {
+        if (SelectedFile is not { } file || !await Ui.ConfirmAsync("Discard changes",
+                $"Discard the changes to \"{file.Name}\" ({file.Change.Path})? They were never committed, so this can't be undone.", "Discard", danger: true))
+            return;
+        IsBusy = true;
+        try { await Workspace!.DiscardAsync([file.Change]); }
+        finally { IsBusy = false; }
     }
 
     /// <summary>Loads the branch list for the pickers (Compare branches from the palette).</summary>
@@ -138,7 +195,9 @@ public sealed partial class ChangesViewModel : ObservableObject
         return file;
     }
 
-    async partial void OnSelectedFileChanged(ChangedFile? value)
+    partial void OnSelectedFileChanged(ChangedFile? value) => _ = ShowDiffAsync(value);
+
+    async Task ShowDiffAsync(ChangedFile? value)
     {
         if (value is null) { Diff = null; return; }
         try
@@ -200,9 +259,14 @@ public sealed partial class ChangesViewModel : ObservableObject
         return new($"{commit.Sha[..Math.Min(7, commit.Sha.Length)]} {FirstLine(commit.Message)}", source, owner.ItemNameLookup(), select);
     }
 
-    /// <summary>Working tree vs HEAD.</summary>
+    /// <summary>Working tree vs HEAD, with the commit area.</summary>
     public static ChangesViewModel Uncommitted(WorkspaceViewModel owner) =>
-        new("Uncommitted changes", Revisions(owner, "HEAD", null), owner.ItemNameLookup());
+        new("Uncommitted changes", Revisions(owner, "HEAD", null), owner.ItemNameLookup())
+        {
+            Workspace = owner,
+            CommitMessage = owner.SuggestedCommitMessage,
+            _suggested = owner.SuggestedCommitMessage,
+        };
 
     /// <summary>
     /// What merging <paramref name="source"/> into <paramref name="target"/> brings in (merge-base diff): Compare branches and the pull

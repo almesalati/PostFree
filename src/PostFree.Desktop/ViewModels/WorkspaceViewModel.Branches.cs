@@ -47,28 +47,34 @@ public sealed partial class WorkspaceViewModel
             $"{DirtyCount} unsaved tab(s) stay open as drafts on \"{branch}\". Items that don't exist there are marked deleted; saving recreates them.",
             "Switch");
 
-    /// <summary>Commits pending edits, checks out <paramref name="name"/> and re-reads the workspace.</summary>
+    /// <summary>
+    /// Commits pending edits, checks out <paramref name="name"/> and re-reads the workspace. Auto-commit off: uncommitted changes are
+    /// committed or carried over only as the user picks (<see cref="ResolveUncommittedAsync"/>).
+    /// </summary>
     public async Task<bool> SwitchBranchAsync(string name)
     {
         if (Git is null || name == CurrentBranch || !await ConfirmDraftsAsync(name)) return false;
+        var uncommitted = await ResolveUncommittedAsync("Switch branch", "Commit and switch", carryTo: name);
+        if (uncommitted == Uncommitted.Cancel) return false;
         Perf.Command($"switch branch {name}");
         var t = Perf.Now;
         await FlushCommitAsync();
-        var author = Author;
+        var (author, commit, carry) = (Author, AutoCommit, uncommitted == Uncommitted.CarryOver);
         IReadOnlyList<string>? changed = null;
         if (!await BranchStepAsync("Switch branch", g =>
             {
                 var c = Perf.Now;
-                g.CommitAll("Local changes", author);
+                if (commit) g.CommitAll("Local changes", author);
                 Perf.Log("branch switch: commit pending (pool)", c);
                 c = Perf.Now;
-                changed = g.Checkout(name);
+                changed = g.Checkout(name, carry);
                 Perf.Log("branch switch: checkout (pool)", c);
             }))
             return false;
         CurrentBranch = name;
         Perf.Log("branch switch: commit + checkout", t);
-        // Pending edits were committed first, so the files the checkout didn't touch hold what the live model holds.
+        // Pending edits were committed first (or carried over, still on disk), so the files the checkout didn't touch hold what the
+        // live model holds.
         await ReloadFromDiskAsync(changed: changed);
         Perf.Log("branch switch → workspace reloaded", t);
         return true;
@@ -80,12 +86,16 @@ public sealed partial class WorkspaceViewModel
         if (Git is null) return false;
         var moves = from is not null && from != CurrentBranch;
         if (moves && !await ConfirmDraftsAsync(name)) return false;
+        // At the current branch the working tree carries over as it is; from elsewhere it is a switch.
+        var uncommitted = moves ? await ResolveUncommittedAsync("New branch", "Commit and switch", carryTo: name) : Uncommitted.Clean;
+        if (uncommitted == Uncommitted.Cancel) return false;
         await FlushCommitAsync();
-        var author = Author;
+        var (author, commit, carry) = (Author, AutoCommit, uncommitted == Uncommitted.CarryOver);
         if (!await BranchStepAsync("New branch", g =>
             {
-                g.CommitAll("Local changes", author);
-                g.CreateBranch(name, from);
+                if (commit) g.CommitAll("Local changes", author);
+                g.CreateBranch(name, from, checkout: !carry);
+                if (carry) g.Checkout(name, carryChanges: true);
             }))
             return false;
         CurrentBranch = name;
@@ -111,10 +121,10 @@ public sealed partial class WorkspaceViewModel
         var (ok, credentials) = await CredentialsAsync("Publish branch");
         if (!ok) return false;
         await FlushCommitAsync();
-        var author = Author;
+        var (author, commit) = (Author, AutoCommit); // off: pushes what is committed, uncommitted changes stay local
         return await BranchStepAsync("Publish branch", g =>
         {
-            g.CommitAll("Local changes", author);
+            if (commit) g.CommitAll("Local changes", author);
             g.PushBranch(name, credentials);
         });
     }
@@ -138,13 +148,14 @@ public sealed partial class WorkspaceViewModel
     public async Task<bool> MergeIntoCurrentAsync(string source, string? message = null)
     {
         if (Git is null) return false;
+        if (await ResolveUncommittedAsync("Merge", "Commit and merge") == Uncommitted.Cancel) return false;
         Perf.Command($"merge {source}");
         await FlushCommitAsync();
-        var author = Author;
+        var (author, commit) = (Author, AutoCommit);
         IReadOnlyList<string> conflicts = [];
         if (!await BranchStepAsync("Merge", g =>
             {
-                g.CommitAll("Local changes", author);
+                if (commit) g.CommitAll("Local changes", author);
                 conflicts = g.MergeBranch(source, author, message);
             }))
             return false;

@@ -150,6 +150,7 @@ In any diff view (changes browser, history, compare, merge). Click the diff firs
 | --- | --- |
 | `F7` | Next change |
 | `Shift+F7` | Previous change |
+| `Ctrl+Enter` | Commit (Uncommitted changes window, also from the message box) |
 
 ## Other keys
 

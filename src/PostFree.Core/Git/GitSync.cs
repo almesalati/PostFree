@@ -147,6 +147,40 @@ public sealed partial class GitSync(string root)
         finally { PersistTreeCache(repo); }
     }
 
+    /// <summary>How many files differ from the last commit (new, modified, deleted; a new folder counts its files), local state excluded.</summary>
+    public int ChangedFileCount()
+    {
+        using var repo = Open();
+        return repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true, RecurseUntrackedDirs = true })
+            .Count(e => e.State is not (FileStatus.Unaltered or FileStatus.Ignored));
+    }
+
+    /// <summary>
+    /// Brings <paramref name="relativePaths"/> back to the last commit: a file there is rewritten from it, a new one is deleted (with
+    /// the folders it leaves empty). Not undoable: the discarded content was never committed.
+    /// </summary>
+    public void Discard(IEnumerable<string> relativePaths)
+    {
+        using var repo = Open();
+        var head = repo.Head.Tip;
+        foreach (var path in relativePaths.Select(Rel).Distinct())
+        {
+            var full = Full(path);
+            if (head?[path]?.Target is Blob blob)
+            {
+                WriteBlob(blob, full);
+                repo.Index.Add(path);
+                continue;
+            }
+            if (File.Exists(full)) File.Delete(full);
+            if (repo.Index[path] is not null) repo.Index.Remove(path);
+            for (var dir = Path.GetDirectoryName(full); dir is not null && dir.Length > Root.Length && Directory.Exists(dir)
+                 && !Directory.EnumerateFileSystemEntries(dir).Any(); dir = Path.GetDirectoryName(dir))
+                Directory.Delete(dir);
+        }
+        repo.Index.Write();
+    }
+
     /// <summary>Commit computes the index's tree cache but libgit2 keeps it in memory only. Writing the index saves it,
     /// so the next commit rebuilds just the changed directories instead of every tree (~300 ms → ~40 ms at 5,000 files).</summary>
     static void PersistTreeCache(Repository repo) => repo.Index.Write();
@@ -219,14 +253,15 @@ public sealed partial class GitSync(string root)
     public Task<SyncResult> SyncAsync(GitAuthor author, GitCredentials? credentials = null, CancellationToken ct = default) =>
         Task.Run(() => Sync(author, credentials), ct);
 
-    /// <summary>Commits pending changes, fetches + merges origin, pushes. Stops (mid-merge) on conflicts.</summary>
-    public SyncResult Sync(GitAuthor author, GitCredentials? credentials = null)
+    /// <summary>Commits pending changes (unless <paramref name="commitPending"/> is false: the caller commits), fetches + merges
+    /// origin, pushes. Stops (mid-merge) on conflicts.</summary>
+    public SyncResult Sync(GitAuthor author, GitCredentials? credentials = null, bool commitPending = true)
     {
         if (!HasRemote) throw new InvalidOperationException("No remote configured.");
         using (var repo = Open())
             if (repo.Info.CurrentOperation == CurrentOperation.Merge)
                 return CompleteMerge(author, credentials);
-        CommitAll("Local changes", author);
+        if (commitPending) CommitAll("Local changes", author);
 
         var pulled = false;
         for (var attempt = 0; ; attempt++)

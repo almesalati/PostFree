@@ -55,10 +55,14 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <!-- Working tree vs the last commit. -->
-                <Button Classes="statusItem" ToolTip.Tip="Uncommitted changes" Command="{Binding ShowUncommittedChangesCommand}" IsVisible="{Binding HasWorkspace}"
+                <!-- Working tree vs the last commit; with auto-commit off, the changed file count. -->
+                <Button Classes="statusItem" ToolTip.Tip="Uncommitted changes; commit or discard them" Command="{Binding ShowUncommittedChangesCommand}" IsVisible="{Binding HasWorkspace}"
                         AutomationProperties.Name="Uncommitted changes">
-                    <ic:SymbolIcon Symbol="DocumentEdit" Classes="statusIcon" />
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="DocumentEdit" Classes="statusIcon" />
+                        <TextBlock Text="{Binding Workspace.UncommittedCount, StringFormat='{}{0} uncommitted', FallbackValue=''}"
+                                   IsVisible="{Binding Workspace.UncommittedCount, Converter={x:Static views:ShellStatusBar.NonZero}, FallbackValue=False}" />
+                    </StackPanel>
                 </Button>
                 <!-- Account: sign in, or the server's workspaces. -->
                 <Button Classes="statusItem" ToolTip.Tip="{Binding AccountTip}" Click="Account_Click">
