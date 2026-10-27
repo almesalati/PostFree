@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:fa="using:FluentAvalonia.Styling"
              xmlns:dock="using:Dock.Avalonia.Themes.Fluent"
+             xmlns:conv="using:PostFree.Desktop.Converters"
              x:Class="PostFree.Desktop.App"
              Name="PostFree (Avalonia)">
     <Application.Resources>
@@ -13,6 +14,11 @@
                 <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Density.Compact.axaml" />
                 <ResourceInclude Source="avares://PostFree.Avalonia/Assets/Logo.axaml" />
             </ResourceDictionary.MergedDictionaries>
+            <conv:NullToBoolConverter x:Key="NullToBool" />
+            <conv:EqualsToBoolConverter x:Key="EqualsToBool" />
+            <conv:MethodBrushConverter x:Key="MethodBrush" />
+            <conv:StatusBrushConverter x:Key="StatusBrush" />
+            <conv:LeftMarginConverter x:Key="LeftMargin" />
         </ResourceDictionary>
     </Application.Resources>
     <Application.Styles>
