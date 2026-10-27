@@ -51,6 +51,7 @@ Window-level.
 | `Ctrl+Alt+B` | Switch branch |
 | `Ctrl+Shift+B` | New branch |
 | `Ctrl+Shift+R` | Pull requests |
+| `Alt+Home` | Workspace home (collections) |
 
 ## View
 

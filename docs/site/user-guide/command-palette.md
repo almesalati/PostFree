@@ -92,6 +92,7 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | Request | Request history… | |
 | Request | Compare with… | |
 | Request | Blame | |
+| Workspace | Home | `Alt+Home` |
 | Workspace | Switch environment… | `Ctrl+E` |
 | Workspace | Switch collection… | |
 | Workspace | Next collection | `Ctrl+Alt+Down` |

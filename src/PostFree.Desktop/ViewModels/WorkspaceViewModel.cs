@@ -386,6 +386,14 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         SelectedTab = tab;
     }
 
+    /// <summary>The workspace home: its collections. One per workspace; opening it again focuses it.</summary>
+    public void OpenHome()
+    {
+        var tab = Tabs.OfType<WorkspaceHomeViewModel>().FirstOrDefault();
+        if (tab is null) Tabs.Add(tab = new WorkspaceHomeViewModel(this));
+        SelectedTab = tab;
+    }
+
     public void OpenEnvironments()
     {
         var tab = Tabs.OfType<EnvironmentsTabViewModel>().FirstOrDefault();

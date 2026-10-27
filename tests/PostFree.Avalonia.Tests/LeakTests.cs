@@ -80,6 +80,7 @@ public sealed class LeakTests
         await CloseTabs(window, ws, requests.Skip(1));
         await CloseTabs(window, ws, [ws.Workspace.Collections[0], .. ws.Workspace.AllItems().OfType<Folder>().Where(f => f.Parent is not null)]);
         await CloseTabs(window, ws, null);
+        await CloseTabs(window, ws, null, ws.OpenHome); // shown on open (no session): the existing tab
         await Palette(window, vm);
         await Windows(window, vm, ws, requests[1]); // last: nothing focuses after the final window and tab close
 
@@ -99,12 +100,12 @@ public sealed class LeakTests
         Assert.True(alive.Count == 0, $"{_refs.Count(r => r.IsAlive)} of {_refs.Count} closed items still alive: {string.Join(", ", alive)}");
     });
 
-    /// <summary>Opens each item (environments when null) in a tab, renders it, touches its sub-tabs, then closes it.</summary>
-    async Task CloseTabs(Window window, WorkspaceViewModel ws, IEnumerable<TreeItem>? items)
+    /// <summary>Opens each item (else <paramref name="open"/>, environments by default) in a tab, renders it, touches its sub-tabs, then closes it.</summary>
+    async Task CloseTabs(Window window, WorkspaceViewModel ws, IEnumerable<TreeItem>? items, Action? open = null)
     {
         foreach (var item in items?.ToList() ?? [null!])
         {
-            if (item is null) ws.OpenEnvironments();
+            if (item is null) (open ?? ws.OpenEnvironments)();
             else ws.Open(item);
             await Settle();
             var tab = ws.SelectedTab!;

@@ -349,6 +349,7 @@ public sealed partial class DockShell : UserControl
             RequestTabViewModel r => MethodBadge(r),
             FolderTabViewModel => new SymbolIcon { Symbol = Symbol.Folder, Classes = { "tabIcon" } },
             EnvironmentsTabViewModel => new SymbolIcon { Symbol = Symbol.Globe, Classes = { "tabIcon" } },
+            WorkspaceHomeViewModel => new SymbolIcon { Symbol = Symbol.Home, Classes = { "tabIcon" } },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

@@ -36,7 +36,7 @@ public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> E
     }
 }
 
-/// <param name="Kind">"request", "folder" or "environments".</param>
+/// <param name="Kind">"request", "folder", "environments" or "home".</param>
 /// <param name="Draft">Unsaved edits as item JSON (dirty tabs only).</param>
 /// <param name="BaseHash">Hash of the saved item the draft was made on: a different saved version on restore means it changed meanwhile.</param>
 public sealed record SessionTab(string Kind, Guid? Id, Guid? ParentId, int SubTab, string? Draft, string? BaseHash, SavedResponse? Response, int? GrpcTimeoutSeconds);
@@ -108,6 +108,7 @@ public sealed partial class WorkspaceViewModel
         FolderTabViewModel f => new("folder", f.ItemModel.Id, f.ItemModel.Parent?.Id, f.SubTab, f.DraftJson(), BaseHash(f.ItemModel), null, null),
         // NOTE: environment drafts are not persisted: they hold secret current values in plain text.
         EnvironmentsTabViewModel e => new("environments", null, null, e.SubTab, null, null, null, null),
+        WorkspaceHomeViewModel => new("home", null, null, 0, null, null, null, null),
         _ => null,
     };
 
@@ -194,6 +195,9 @@ public sealed partial class WorkspaceViewModel
                 break;
             case "environments":
                 tab = new EnvironmentsTabViewModel(this);
+                break;
+            case "home":
+                tab = new WorkspaceHomeViewModel(this);
                 break;
             default:
                 return null;
