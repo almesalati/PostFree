@@ -67,8 +67,9 @@ public sealed record ItemChangedDto(Guid WorkspaceId, string RelativePath, strin
 public sealed record ItemDeletedDto(Guid WorkspaceId, string RelativePath, string UserId);
 public sealed record ItemMovedDto(Guid WorkspaceId, string OldPath, string NewPath, string UserId);
 
-/// <summary>Someone pushed: <c>main</c> is now at <paramref name="Sha"/>. Sent to the whole workspace group, pusher included.</summary>
-public sealed record PushedDto(Guid WorkspaceId, string Sha, string UserId);
+/// <summary>Someone pushed: <paramref name="Branch"/> is now at <paramref name="Sha"/>; one per branch the push moved or created.
+/// Sent to the whole workspace group, pusher included.</summary>
+public sealed record PushedDto(Guid WorkspaceId, string Sha, string UserId, string Branch = "main");
 
 // Branches and pull requests. A branch belongs to whoever created it (first push); only its owner pushes to, renames or deletes
 // it. The default branch belongs to the workspace's Owners; with RequirePullRequests, Editors reach it through pull requests only.
@@ -79,6 +80,7 @@ public sealed record BranchesChangedDto(Guid WorkspaceId, string UserId);
 
 public sealed record WorkspaceSettingsDto(bool RequirePullRequests);
 
+[JsonConverter(typeof(JsonStringEnumConverter<PullRequestState>))]
 public enum PullRequestState { Open, Merged, Closed }
 
 /// <param name="Number">Per workspace, from 1.</param>
