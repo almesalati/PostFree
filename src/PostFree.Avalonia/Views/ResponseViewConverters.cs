@@ -5,7 +5,7 @@ namespace PostFree.Desktop.Views;
 /// <summary>Brush keys for the response pane, for <c>conv:ThemeBrush.Foreground</c> (so colors follow a theme switch).</summary>
 public static class ResponseViewConverters
 {
-    /// <summary>JSON tree value kind → the editor's syntax brush (ResponseView builds them from the Syntax* palette colors).</summary>
+    /// <summary>JSON tree value kind → the editor's syntax brush (palette keys in Themes/Colors.axaml).</summary>
     public static IValueConverter JsonKindBrush { get; } = new FuncValueConverter<string?, string>(kind => kind switch
     {
         "string" => ResponseView.JsonStringBrush,

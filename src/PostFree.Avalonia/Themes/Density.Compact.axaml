@@ -16,6 +16,7 @@
     <Thickness x:Key="TabItemHeaderPadding">8,3</Thickness>
     <!-- DataGrid (KeyValueGrid): WPF's compact grid has 26px cells and 28px headers. -->
     <sys:Double x:Key="DataGridCellMinHeight">26</sys:Double>
+    <Thickness x:Key="DataGridCellPadding">6,0</Thickness>
     <Thickness x:Key="DataGridColumnHeaderPadding">8,2</Thickness>
 
     <!-- ===== WinUI size keys (FluentAvalonia) ===== -->

@@ -10,7 +10,7 @@ namespace PostFree.Desktop.Themes;
 
 /// <summary>
 /// Dev-only window (<c>--theme-gallery [folder]</c>): every style class in light and dark side by side, density switched live.
-/// With a folder it saves gallery-compact.png and gallery-comfortable.png there and exits.
+/// With a folder it saves screenshots there (gallery-{density}-{page}.png) and exits.
 /// </summary>
 public partial class ThemeGallery : Window
 {
@@ -30,7 +30,17 @@ public partial class ThemeGallery : Window
                 await Task.Delay(300);
                 FocusFirstButton(density == Density.Compact ? LightSamples : DarkSamples); // one focus per window
                 await Task.Delay(100);
-                Save(Path.Combine(shotFolder, $"gallery-{density.ToString().ToLowerInvariant()}.png"));
+                // One shot per screenful: both columns scroll together.
+                var scrolls = this.GetVisualDescendants().OfType<ScrollViewer>().ToList();
+                for (var page = 1; ; page++)
+                {
+                    Save(Path.Combine(shotFolder, $"gallery-{density.ToString().ToLowerInvariant()}-{page}.png"));
+                    var s = scrolls[0];
+                    if (s.Offset.Y + s.Viewport.Height >= s.Extent.Height - 1 || page == 5) break;
+                    foreach (var sv in scrolls) sv.Offset = sv.Offset.WithY(sv.Offset.Y + s.Viewport.Height);
+                    await Task.Delay(200);
+                }
+                foreach (var sv in scrolls) sv.Offset = default;
             }
             Close();
         };

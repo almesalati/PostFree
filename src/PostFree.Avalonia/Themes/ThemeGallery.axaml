@@ -145,6 +145,69 @@
                     </StackPanel>
                 </Border>
 
+                <!-- View classes (lifted from the views) -->
+                <Border Classes="card">
+                    <StackPanel Spacing="{StaticResource Spacing12}">
+                        <StackPanel Classes="buttonRow">
+                            <Button Classes="danger"><StackPanel Classes="iconLabel"><ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" /><TextBlock Text="Cancel (danger + iconLabel)" /></StackPanel></Button>
+                            <ToggleButton Classes="bulkToggle" Content="bulkToggle" />
+                            <ToggleButton Classes="secretToggle" IsChecked="True"><ic:SymbolIcon Classes="inlineIcon" Symbol="LockOpen" /></ToggleButton>
+                            <ToggleButton Classes="treeChevron" IsChecked="True" />
+                            <ToggleButton Classes="treeChevron" />
+                            <TextBlock Classes="metric" Text="metric 123 ms" ToolTip.Tip="DNS 2 ms, connect 10 ms" />
+                            <TextBlock Classes="passFail" Text="passFail" />
+                            <TextBlock Classes="passFail failed" Text="passFail.failed" />
+                        </StackPanel>
+                        <Button Classes="errorBar"><TextBlock Text="errorBar: Unexpected character at line 3, column 7" /></Button>
+                        <Grid ColumnDefinitions="*,12,*">
+                            <StackPanel Classes="form">
+                                <TextBlock Classes="fieldLabel" Text="form + fieldLabel" />
+                                <TextBox Text="https://api.example.com" />
+                                <TextBlock Classes="fieldLabel" Text="numberField" />
+                                <TextBox Classes="numberField" Text="8080" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="{StaticResource Spacing8}">
+                                <Panel Width="108" HorizontalAlignment="Left">
+                                    <Border Background="{DynamicResource MethodPostBrush}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
+                                    <ComboBox Classes="methodBox" SelectedIndex="0" Foreground="{DynamicResource MethodPostBrush}"><ComboBoxItem Content="POST" /></ComboBox>
+                                </Panel>
+                                <Border Classes="runCard" Padding="8"><TextBlock Text="runCard" /></Border>
+                                <Border Classes="runCard failed" Padding="8"><TextBlock Text="runCard.failed" /></Border>
+                                <StackPanel Classes="muted"><TextBlock Text="muted (disabled monitor)" /></StackPanel>
+                            </StackPanel>
+                        </Grid>
+                        <Border Classes="pane">
+                            <StackPanel>
+                                <Grid Classes="row" ColumnDefinitions="18,28,*,Auto" Height="{DynamicResource RowHeight}" Background="Transparent">
+                                    <Border Grid.ColumnSpan="4" Classes="rowHover" />
+                                    <Border Grid.ColumnSpan="4" Classes="rowDivider" />
+                                    <TextBlock Classes="grip" />
+                                    <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="True" />
+                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="pane with a Grid.row (hover: rowHover, grip, rowDelete)" />
+                                    <Button Grid.Column="3" Classes="rowIconButton rowDelete"><ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" /></Button>
+                                </Grid>
+                                <TextBlock Classes="emptyState" Text="TextBlock.emptyState: no cookies for this domain." />
+                            </StackPanel>
+                        </Border>
+                        <Grid ColumnDefinitions="Auto,*">
+                            <TextBlock Classes="lineNo monoText" Text="12" />
+                            <Border Grid.Column="1" Classes="diffRemoved"><TextBlock Classes="monoText" Text="diffRemoved  &quot;id&quot;: 41," /></Border>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*">
+                            <TextBlock Classes="lineNo monoText" Text="12" />
+                            <Border Grid.Column="1" Classes="diffAdded"><TextBlock Classes="monoText" Text="diffAdded  &quot;id&quot;: 42," /></Border>
+                        </Grid>
+                        <TextBlock Classes="historyCell" Text="historyCell: 200 · 123 ms · 2 KB" />
+                        <ListBox Classes="compact flat" SelectedIndex="0">
+                            <ListBoxItem Content="ListBox.compact: console line 1" />
+                            <ListBoxItem Content="console line 2" />
+                        </ListBox>
+                        <Border Classes="paletteCard" Padding="12" Margin="8">
+                            <TextBlock>paletteCard with ShadowFlyout: <Run Classes="match" Text="mat" />ched characters</TextBlock>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
                 <!-- Palette -->
                 <Border Classes="card">
                     <WrapPanel ItemSpacing="12" LineSpacing="4">

@@ -7,25 +7,6 @@
              x:DataType="vm:ResponseViewModel">
     <!-- DataContext: the tab's (latest) ResponseViewModel. List of recorded responses, or the side-by-side compare of two. -->
     <UserControl.Styles>
-        <!-- THEME: lift. Secondary cell text of a history row. -->
-        <Style Selector="TextBlock.historyCell">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-        </Style>
-        <!-- THEME: lift. Diff cells: removed / changed lines tinted on the left, added / changed on the right. -->
-        <Style Selector="Border.diffRemoved">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
-        </Style>
-        <Style Selector="Border.diffAdded">
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
-        </Style>
-        <!-- THEME: lift. Diff line number gutter. -->
-        <Style Selector="TextBlock.lineNo">
-            <Setter Property="Width" Value="44" />
-            <Setter Property="Padding" Value="0,0,8,0" />
-            <Setter Property="TextAlignment" Value="Right" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
-        </Style>
         <!-- Compare rows: no item chrome, so both sides read as one continuous diff. -->
         <Style Selector="ListBox#CompareList > ListBoxItem">
             <Setter Property="Padding" Value="0" />

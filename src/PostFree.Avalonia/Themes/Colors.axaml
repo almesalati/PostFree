@@ -47,6 +47,16 @@
             <SolidColorBrush x:Key="SyntaxEntityBrush" Color="{StaticResource SyntaxEntity}" />
             <SolidColorBrush x:Key="SyntaxFunctionBrush" Color="{StaticResource SyntaxFunction}" />
             <SolidColorBrush x:Key="SyntaxPunctuationBrush" Color="{StaticResource SyntaxPunctuation}" />
+            <!-- JSON tree values (ResponseView): the editor's syntax colours. -->
+            <SolidColorBrush x:Key="JsonStringBrush" Color="{StaticResource SyntaxString}" />
+            <SolidColorBrush x:Key="JsonNumberBrush" Color="{StaticResource SyntaxNumber}" />
+            <SolidColorBrush x:Key="JsonKeywordBrush" Color="{StaticResource SyntaxKeyword}" />
+            <SolidColorBrush x:Key="JsonKeyBrush" Color="{StaticResource SyntaxProperty}" />
+
+            <!-- Elevation (BoxShadow): cards and raised rows; flyouts, overlays and the command palette. Darker in dark, where
+                 a light shadow would not read. -->
+            <BoxShadows x:Key="ShadowCard">0 2 4 0 #14000000</BoxShadows>
+            <BoxShadows x:Key="ShadowFlyout">0 8 24 0 #24000000</BoxShadows>
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
@@ -86,6 +96,16 @@
             <SolidColorBrush x:Key="SyntaxEntityBrush" Color="{StaticResource SyntaxEntity}" />
             <SolidColorBrush x:Key="SyntaxFunctionBrush" Color="{StaticResource SyntaxFunction}" />
             <SolidColorBrush x:Key="SyntaxPunctuationBrush" Color="{StaticResource SyntaxPunctuation}" />
+            <!-- JSON tree values (ResponseView): the editor's syntax colours. -->
+            <SolidColorBrush x:Key="JsonStringBrush" Color="{StaticResource SyntaxString}" />
+            <SolidColorBrush x:Key="JsonNumberBrush" Color="{StaticResource SyntaxNumber}" />
+            <SolidColorBrush x:Key="JsonKeywordBrush" Color="{StaticResource SyntaxKeyword}" />
+            <SolidColorBrush x:Key="JsonKeyBrush" Color="{StaticResource SyntaxProperty}" />
+
+            <!-- Elevation (BoxShadow): cards and raised rows; flyouts, overlays and the command palette. Darker in dark, where
+                 a light shadow would not read. -->
+            <BoxShadows x:Key="ShadowCard">0 2 4 0 #40000000</BoxShadows>
+            <BoxShadows x:Key="ShadowFlyout">0 8 24 0 #66000000</BoxShadows>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

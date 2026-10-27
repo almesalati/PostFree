@@ -14,6 +14,7 @@
     <!-- FluentAvalonia's TabItem is the 48px WinUI pivot header; WPF-UI's tab is 36px. -->
     <Thickness x:Key="TabItemHeaderPadding">12,4</Thickness>
     <sys:Double x:Key="DataGridCellMinHeight">32</sys:Double>
+    <Thickness x:Key="DataGridCellPadding">12,0</Thickness>
     <Thickness x:Key="DataGridColumnHeaderPadding">12,4</Thickness>
 
     <!-- ===== WinUI size keys (FluentAvalonia defaults) ===== -->

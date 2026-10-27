@@ -10,48 +10,6 @@
         variable, "Bulk edit" swaps to key: value text (disabled rows prefixed with //).
     -->
     <UserControl.Styles>
-        <!-- THEME: lift (compact check box for grid cells; FluentAvalonia's CheckBox has MinWidth 120). -->
-        <Style Selector="CheckBox.rowCheck">
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-
-        <!-- THEME: lift (row chrome shared by the editable grids: hover fill, divider, drag grip, hover-only delete). -->
-        <Style Selector="Border.rowHover">
-            <Setter Property="CornerRadius" Value="3" />
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            <Setter Property="Opacity" Value="0" />
-        </Style>
-        <Style Selector="Border.rowDivider">
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-        </Style>
-        <Style Selector="TextBlock.grip">
-            <Setter Property="Text" Value="⠿" />
-            <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
-            <Setter Property="Cursor" Value="SizeAll" />
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
-        </Style>
-        <Style Selector="Button.rowDelete">
-            <Setter Property="IsVisible" Value="False" />
-        </Style>
-        <Style Selector="Grid.row:pointerover Border.rowHover, Grid.row:focus-within Border.rowHover">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Grid.row:pointerover TextBlock.grip">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <!-- Shown on hover and while the row has keyboard focus, so the keyboard reaches it too. -->
-        <Style Selector="Grid.row:pointerover Button.rowDelete, Grid.row:focus-within Button.rowDelete">
-            <Setter Property="IsVisible" Value="True" />
-        </Style>
         <Style Selector="Grid.row.off TextBox.cell">
             <Setter Property="Opacity" Value="0.5" />
         </Style>
@@ -68,30 +26,6 @@
             <Setter Property="Foreground" Value="Transparent" />
         </Style>
 
-        <!-- THEME: lift (borderless icon toggle; checked shows the filled icon instead of the accent fill). -->
-        <Style Selector="ToggleButton.secretToggle">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="26" />
-            <Setter Property="Margin" Value="2,0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style Selector="ToggleButton.secretToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="ToggleButton.secretToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="ToggleButton.secretToggle:checked ic|SymbolIcon">
-            <Setter Property="Symbol" Value="LockClosed" />
-            <Setter Property="IconVariant" Value="Filled" />
-        </Style>
-
         <!-- Column headers. -->
         <Style Selector="Grid.headers > TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
@@ -99,14 +33,6 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="8,0" />
             <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <!-- THEME: lift (text toggle in a pane header). -->
-        <Style Selector="ToggleButton.bulkToggle">
-            <Setter Property="Padding" Value="8,2" />
-            <Setter Property="Height" Value="26" />
-            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
         </Style>
     </UserControl.Styles>
 

@@ -108,6 +108,7 @@
     </Style>
     <Style Selector="DataGridCell">
         <Setter Property="MinHeight" Value="{DynamicResource DataGridCellMinHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource DataGridCellPadding}" />
     </Style>
     <Style Selector="DataGridColumnHeader">
         <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
@@ -180,20 +181,21 @@
         <Setter Property="MinWidth" Value="88" />
     </Style>
 
-    <!-- Destructive action. TextOnAccent is white on the light critical red and black on the dark one: AA in both. -->
+    <!-- Destructive action (WPF-UI Appearance="Danger"; Send turning into Cancel): critical fill with on-accent text, which is
+         white on the light theme's dark red and black on the dark theme's light red, AA in both. -->
     <Style Selector="Button.danger">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorOnAccentDefaultBrush}" />
     </Style>
     <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorOnAccentDefaultBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-    </Style>
-    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Opacity" Value="0.9" />
     </Style>
     <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorSecondaryBrush}" />
         <Setter Property="Opacity" Value="0.8" />
     </Style>
 
@@ -420,6 +422,260 @@
         <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Layout helpers ===== -->
+    <!-- Icon + label inside a button. -->
+    <Style Selector="StackPanel.iconLabel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="{StaticResource Spacing6}" />
+    </Style>
+    <!-- A row of buttons (footers, toolbars inside windows). -->
+    <Style Selector="StackPanel.buttonRow">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="{StaticResource Spacing8}" />
+    </Style>
+    <!-- Stacked form fields: fieldLabel + input pairs, 8px between fields. -->
+    <Style Selector="StackPanel.form">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.form > TextBox, StackPanel.form > ComboBox, StackPanel.form > CheckBox">
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+    </Style>
+    <Style Selector="StackPanel.form > ComboBox">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <!-- Short numeric field (ports, counts, intervals). -->
+    <Style Selector="TextBox.numberField">
+        <Setter Property="Width" Value="120" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <!-- Dimmed item (a disabled monitor in its list). -->
+    <Style Selector="StackPanel.muted">
+        <Setter Property="Opacity" Value="0.7" />
+    </Style>
+
+    <!-- ===== More surfaces ===== -->
+    <!-- Bordered surface around a grid, list or editor: a card without padding, content clipped to the corners. -->
+    <Style Selector="Border.pane">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Overlay card (command palette, quick open): flyout surface with the flyout shadow. -->
+    <Style Selector="Border.paletteCard">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource ShadowFlyout}" />
+    </Style>
+    <!-- One-line message in place of an empty list or grid (StackPanel.emptyState is the icon + title + hint version). -->
+    <Style Selector="TextBlock.emptyState">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxWidth" Value="420" />
+        <Setter Property="Margin" Value="{StaticResource Space24}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Results and status ===== -->
+    <!-- Pass / fail text (monitor status): Classes="passFail" plus Classes.failed. -->
+    <Style Selector="TextBlock.passFail">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+    </Style>
+    <Style Selector="TextBlock.passFail.failed">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <!-- A run card (collection runner, monitors); failed runs get the critical stroke and background. -->
+    <Style Selector="Border.runCard">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.runCard.failed">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <!-- Response metric (time, size) next to the status pill; its breakdown tooltip opens quickly. -->
+    <Style Selector="TextBlock.metric">
+        <Setter Property="Margin" Value="12,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="ToolTip.ShowDelay" Value="200" />
+    </Style>
+    <!-- Clickable error bar under an editor (JSON parse error; Enter or click jumps to it). -->
+    <Style Selector="Button.errorBar">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <Style Selector="Button.errorBar:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.errorBar:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <!-- Characters of a title that the query matched (quick open, command palette). -->
+    <Style Selector="TextBlock Run.match">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- ===== Request bar ===== -->
+    <!-- Method box: borderless over its tinted pill (a 14% Border behind it), text in the method colour. -->
+    <Style Selector="ComboBox.methodBox">
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- ===== Editable grid rows (KeyValueGrid, environment variables) =====
+         Row container: a Grid with Classes="row". Hover and keyboard focus reveal the hover fill, the drag grip and the delete button. -->
+    <!-- Compact check box for grid cells (FluentAvalonia's CheckBox has MinWidth 120). -->
+    <Style Selector="CheckBox.rowCheck">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.rowHover">
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Border.rowDivider">
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="TextBlock.grip">
+        <Setter Property="Text" Value="&#x283F;" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Cursor" Value="SizeAll" />
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Button.rowDelete">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.row:pointerover Border.rowHover, Grid.row:focus-within Border.rowHover">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Grid.row:pointerover TextBlock.grip">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <!-- Shown on hover and while the row has keyboard focus, so the keyboard reaches it too. -->
+    <Style Selector="Grid.row:pointerover Button.rowDelete, Grid.row:focus-within Button.rowDelete">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- Show / hide a secret value: borderless icon toggle; checked shows the filled lock instead of the accent fill. -->
+    <Style Selector="ToggleButton.secretToggle">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.secretToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.secretToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.secretToggle:checked ic|SymbolIcon">
+        <Setter Property="Symbol" Value="LockClosed" />
+        <Setter Property="IconVariant" Value="Filled" />
+    </Style>
+    <!-- Small text toggle in a pane header (Bulk edit). -->
+    <Style Selector="ToggleButton.bulkToggle">
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- ===== Dense and tree lists ===== -->
+    <!-- Dense rows for log-like lists (tests, console). -->
+    <Style Selector="ListBox.compact > ListBoxItem">
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <!-- Tree rows (JSON tree): one fixed height, the density's tree row, and no item margin. -->
+    <!-- NOTE: the ListBox#JsonTree selector keeps ResponseView's list styled without a view edit; give that list
+         Classes="treeRows" and drop the name selector when ResponseView is next touched. -->
+    <Style Selector="ListBox.treeRows > ListBoxItem, ListBox#JsonTree > ListBoxItem">
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Height" Value="{DynamicResource TreeViewItemMinHeight}" />
+    </Style>
+    <!-- Tree expander: a bare chevron (right / down); leaves keep its space but hide it (Classes.leaf). -->
+    <Style Selector="ToggleButton.treeChevron">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent">
+                    <ic:SymbolIcon x:Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.treeChevron:checked /template/ ic|SymbolIcon#Chevron">
+        <Setter Property="Symbol" Value="ChevronDown" />
+    </Style>
+    <Style Selector="ToggleButton.treeChevron:pointerover /template/ ic|SymbolIcon#Chevron">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.treeChevron.leaf">
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- ===== Response history and diffs ===== -->
+    <!-- Secondary cell text of a history row. -->
+    <Style Selector="TextBlock.historyCell">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Diff cells: removed / changed lines tinted on the left, added / changed on the right. -->
+    <Style Selector="Border.diffRemoved">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.diffAdded">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+    </Style>
+    <!-- Line number gutter of a diff. -->
+    <Style Selector="TextBlock.lineNo">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Padding" Value="0,0,8,0" />
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
     </Style>
 
     <!-- NOTE: the AvalonEdit find bar (SearchPanel) template is not ported here; it belongs to the editor port (Phase 3). -->
