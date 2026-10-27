@@ -73,7 +73,7 @@ public partial class ShellToolbar : UserControl
         [
             .. main.Commands.Where(c => c.Menu == "File/New"),
             new Separator(),
-            main.Find("File/Import Postman collection or environment…"),
+            main.Find("File/Import… (Postman, Insomnia, OpenAPI, cURL)"),
         ]);
     }
 

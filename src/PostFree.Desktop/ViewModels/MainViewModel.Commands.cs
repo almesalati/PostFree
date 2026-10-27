@@ -81,7 +81,7 @@ public sealed partial class MainViewModel
             new("File/Open recent", null) { Items = RecentCommands },
             new("File/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
             Sep("File"),
-            new("File/Import Postman collection or environment…", ImportCommand, null, null, "ArrowImport24"),
+            new("File/Import… (Postman, Insomnia, OpenAPI, cURL)", ImportCommand, null, null, "ArrowImport24"),
             Sep("File"),
             new("File/Save", SaveCommand, AppShortcuts.Save, null, "Save24"),
             new("File/Save all", SaveAllCommand, AppShortcuts.Drafts[0], null, "SaveMultiple24"),
