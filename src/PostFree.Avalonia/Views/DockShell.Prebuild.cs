@@ -37,8 +37,27 @@ public sealed partial class DockShell
         if (tab is null || _recent.Count > 0 && _recent[0] == tab) return;
         _recent.Remove(tab);
         _recent.Insert(0, tab);
-        if (_cards.TryGetValue(tab, out var card) && card.Content is null) card.Content = View(tab);
+        if (_cards.TryGetValue(tab, out var card) && card.Content is null) Rebuild(tab, card);
         if (_recent.Count > MaxBuiltTabs) Dispatcher.UIThread.Post(Evict, DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>
+    /// An evicted tab shown again: the tab switch completes at once (its card shows its background), then the view is built and
+    /// styled in one dispatcher step and laid out in the next, below input priority, as <see cref="Prebuild"/> does; its editor and
+    /// response follow in their own steps (LazyContent). Done in the switch itself, build, styling and first layout were one 25-30 ms
+    /// step, plus any GC the ~11 MB a rebuild allocates sets off.
+    /// </summary>
+    void Rebuild(TabViewModel tab, ContentControl card)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            // Closed, evicted again or put back meanwhile.
+            if (card.Content is not null || !_recent.Contains(tab) || !_cards.TryGetValue(tab, out var current) || current != card) return;
+            var view = View(tab);
+            view.IsVisible = false; // styled now, templated and measured once shown
+            card.Content = view;
+            Dispatcher.UIThread.Post(() => view.IsVisible = true, DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     void Evict()
