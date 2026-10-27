@@ -16,6 +16,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         nameof(Method), nameof(Url), nameof(BodyMode), nameof(BodyRaw), nameof(GraphQLVariables), nameof(ContentType), nameof(FilePath),
         nameof(Description), nameof(Subprotocols),
         nameof(GrpcService), nameof(GrpcMethod), nameof(UseReflection), nameof(Plaintext), nameof(GrpcMessage),
+        nameof(SkipTlsVerify), nameof(GrpcTimeoutSeconds),
     ];
 
     RequestItem _item;
@@ -37,6 +38,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Examples.Changed += MarkDirty;
         WsMessages.Changed += MarkDirty;
         ProtoFiles.Changed += MarkDirty;
+        ImportPaths.Changed += MarkDirty;
         Auth.PropertyChanged += MarkDirty;
         Scripts.Changed += MarkDirty;
         InitEditor();
@@ -79,7 +81,10 @@ public sealed partial class RequestTabViewModel : TabViewModel
         UseReflection = grpc.UseReflection;
         Plaintext = grpc.Plaintext;
         GrpcMessage = grpc.Message;
+        SkipTlsVerify = grpc.SkipTlsVerify;
+        GrpcTimeoutSeconds = grpc.TimeoutSeconds ?? DefaultGrpcTimeout;
         ProtoFiles.ReplaceAll(grpc.ProtoFiles.Select(p => new TextItemViewModel { Text = p }));
+        ImportPaths.ReplaceAll((grpc.ImportPaths ?? []).Select(p => new TextItemViewModel { Text = p }));
     }
 
     public override object Item => _item;
@@ -137,12 +142,10 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [ObservableProperty] public partial bool UseReflection { get; set; }
     [ObservableProperty] public partial bool Plaintext { get; set; }
     [ObservableProperty] public partial string GrpcMessage { get; set; } = "{}";
+    [ObservableProperty] public partial bool SkipTlsVerify { get; set; }
     public TrackedCollection<TextItemViewModel> ProtoFiles { get; } = [];
-    /// <summary>Filled by "Load schema" from reflection or .proto files.</summary>
-    public ObservableCollection<string> GrpcServices { get; } = [];
-    public ObservableCollection<string> GrpcMethods { get; } = [];
-    /// <summary>Sent and received messages of the current / last call.</summary>
-    public ObservableCollection<string> GrpcLog { get; } = [];
+    /// <summary>Extra directories .proto imports resolve against.</summary>
+    public TrackedCollection<TextItemViewModel> ImportPaths { get; } = [];
 
     // ---- Params <-> URL ----
 
@@ -209,6 +212,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
             {
                 Service = GrpcService.Trim(), Method = GrpcMethod.Trim(), UseReflection = UseReflection,
                 Plaintext = Plaintext, Message = GrpcMessage, ProtoFiles = [.. ProtoFiles.Select(p => p.Text)],
+                ImportPaths = ImportPaths.Count == 0 ? null : [.. ImportPaths.Select(p => p.Text)],
+                TimeoutSeconds = GrpcTimeoutSeconds == DefaultGrpcTimeout ? null : Math.Max(0, GrpcTimeoutSeconds),
+                SkipTlsVerify = SkipTlsVerify,
             };
         return r;
     }
@@ -371,18 +377,35 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     // ---- gRPC ----
 
+    /// <summary>Picks .proto files, switches the request to them and loads the methods.</summary>
     [RelayCommand]
     async Task AddProtoFile()
     {
-        foreach (var f in await Ui.PickOpenFilesAsync("Add .proto files", "Protocol Buffers (*.proto)|*.proto|All files|*.*"))
-        {
-            // Keep paths inside the workspace relative so the workspace stays portable.
-            var rel = System.IO.Path.GetRelativePath(Owner.Workspace.Root, f);
-            ProtoFiles.Add(new TextItemViewModel { Text = rel.StartsWith("..", StringComparison.Ordinal) ? f : rel });
-        }
+        var files = await Ui.PickOpenFilesAsync("Add .proto files", "Protocol Buffers (*.proto)|*.proto|All files|*.*");
+        foreach (var f in files)
+            if (WorkspacePath(f) is var p && !ProtoFiles.Any(x => x.Text == p)) ProtoFiles.Add(new TextItemViewModel { Text = p });
+        if (files.Count == 0) return;
+        UseReflection = false;
+        await LoadSchemaAsync();
     }
 
     [RelayCommand] void RemoveProtoFile(TextItemViewModel? p) { if (p is not null) ProtoFiles.Remove(p); }
+
+    [RelayCommand]
+    async Task AddImportPath()
+    {
+        if (await Ui.PickFolderAsync("Add a .proto import path") is { } dir && WorkspacePath(dir) is var p && !ImportPaths.Any(x => x.Text == p))
+            ImportPaths.Add(new TextItemViewModel { Text = p });
+    }
+
+    [RelayCommand] void RemoveImportPath(TextItemViewModel? p) { if (p is not null) ImportPaths.Remove(p); }
+
+    /// <summary>Paths inside the workspace stay relative so the workspace stays portable.</summary>
+    string WorkspacePath(string path)
+    {
+        var rel = System.IO.Path.GetRelativePath(Owner.Workspace.Root, path);
+        return rel.StartsWith("..", StringComparison.Ordinal) || System.IO.Path.IsPathRooted(rel) ? path : rel;
+    }
 }
 
 public sealed partial class TextItemViewModel : ObservableObject

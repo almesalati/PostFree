@@ -15,7 +15,7 @@ internal static class GrpcCodec
 
     // Well-known types delegate to Google.Protobuf's generated classes and its JsonParser/JsonFormatter.
     // NOTE: Any is not special-cased; it maps as a plain message {"typeUrl", "value" (base64)}. Add a type-registry lookup if Any payloads matter.
-    static readonly Dictionary<string, MessageDescriptor> WellKnown = new[]
+    internal static readonly Dictionary<string, MessageDescriptor> WellKnown = new[]
     {
         Timestamp.Descriptor, Duration.Descriptor, Struct.Descriptor, Value.Descriptor, ListValue.Descriptor,
         Empty.Descriptor, FieldMask.Descriptor, DoubleValue.Descriptor, FloatValue.Descriptor, Int64Value.Descriptor,
@@ -212,36 +212,10 @@ internal static class GrpcCodec
 
     static JsonNode Num(double d) => double.IsFinite(d) ? JsonValue.Create(d) : d.ToString(Inv);
 
-    // ---------- templates ----------
-
-    /// <summary>JSON skeleton with every field at its default (first member of each oneof only).</summary>
-    public static string Template(MessageDescriptor md) => TemplateNode(md, 0)?.ToJsonString(Indented) ?? "null";
-
-    static JsonNode? TemplateNode(MessageDescriptor md, int depth)
+    /// <summary>A scalar field's proto3 JSON default (enums: first name, 64-bit integers: "0"); null for messages.</summary>
+    internal static JsonNode? Default(FieldDescriptor f) => f.FieldType switch
     {
-        if (WellKnown.ContainsKey(md.FullName))
-            return md.FullName switch
-            {
-                "google.protobuf.Timestamp" => "1970-01-01T00:00:00Z",
-                "google.protobuf.Duration" => "0s",
-                "google.protobuf.FieldMask" => "",
-                "google.protobuf.Struct" or "google.protobuf.Empty" => new JsonObject(),
-                "google.protobuf.ListValue" => new JsonArray(),
-                _ => null, // Value and wrappers
-            };
-        var obj = new JsonObject();
-        if (depth > 8) return obj; // recursive message types
-        foreach (var f in md.Fields.InDeclarationOrder())
-        {
-            if (f.RealContainingOneof is { } oneof && oneof.Fields[0] != f) continue;
-            obj[f.JsonName] = f.IsMap ? new JsonObject() : f.IsRepeated ? new JsonArray(Default(f, depth)) : Default(f, depth);
-        }
-        return obj;
-    }
-
-    static JsonNode? Default(FieldDescriptor f, int depth = 0) => f.FieldType switch
-    {
-        FieldType.Message => TemplateNode(f.MessageType, depth + 1),
+        FieldType.Message => null,
         FieldType.Enum => f.EnumType.Values[0].Name,
         FieldType.String or FieldType.Bytes => "",
         FieldType.Bool => false,

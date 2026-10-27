@@ -142,6 +142,13 @@ public sealed class GrpcSettings
     /// <summary>Request message as JSON (streaming: one JSON message per line).</summary>
     public string Message { get; set; } = "{}";
     public bool Plaintext { get; set; }
+    /// <summary>Extra directories .proto imports resolve against, relative to the workspace root or absolute. Null when none.</summary>
+    public List<string>? ImportPaths { get; set; }
+    /// <summary>Deadline in seconds for unary and server-streaming calls: null = 30, 0 = none.</summary>
+    public int? TimeoutSeconds { get; set; }
+    /// <summary>Accept any server certificate (local development). Written only when set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SkipTlsVerify { get; set; }
 }
 
 public abstract class TreeItem
