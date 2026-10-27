@@ -1,0 +1,104 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:conv="using:PostFree.Desktop.Converters"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.CollectionRunnerWindow"
+                  x:DataType="vm:CollectionRunnerViewModel"
+                  Title="{Binding Title}" Width="900" Height="620" MinWidth="560" MinHeight="360"
+                  CloseOnEscape="False">
+    <!-- Esc doesn't close: closing cancels a running run. Enter = Run. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Options -->
+        <WrapPanel Margin="{DynamicResource DialogPadding}" IsEnabled="{Binding CanRun}">
+            <StackPanel Margin="{DynamicResource Gap16B}">
+                <TextBlock Classes="fieldLabel" Text="Iterations (0 = one per data row)" />
+                <TextBox x:Name="FirstField" Classes="numberField" Text="{Binding Iterations}" />
+            </StackPanel>
+            <StackPanel Margin="16,0,0,16">
+                <TextBlock Classes="fieldLabel" Text="Delay between requests (ms)" />
+                <TextBox Classes="numberField" Text="{Binding DelayMs}" />
+            </StackPanel>
+            <StackPanel Margin="16,0,0,16">
+                <TextBlock Classes="fieldLabel" Text="Data file (CSV / JSON)" />
+                <StackPanel Classes="buttonRow">
+                    <Button Command="{Binding BrowseDataCommand}">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="FolderOpen" />
+                            <TextBlock Text="Choose…" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding DataFile}" VerticalAlignment="Center" />
+                    <Button Classes="iconButton" ToolTip.Tip="Remove data file" Command="{Binding ClearDataCommand}"
+                            IsVisible="{Binding DataFile, Converter={StaticResource NullToBool}}">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" />
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Margin="16,0,0,16">
+                <TextBlock Classes="fieldLabel" Text="Environment" />
+                <TextBlock Classes="bodyStrongText" Text="{Binding EnvironmentName}" Margin="0,6,0,0" />
+            </StackPanel>
+            <CheckBox Content="Stop on error" IsChecked="{Binding StopOnError}" VerticalAlignment="Center" Margin="16,0,0,16" />
+        </WrapPanel>
+
+        <Border Grid.Row="1" Classes="pane" Margin="16,0">
+            <Panel>
+                <DataGrid ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="#" Binding="{Binding Iteration}" Width="40" />
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Method" Binding="{Binding Method}" Width="70" />
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Request" Binding="{Binding Name}" Width="2*" />
+                        <DataGridTemplateColumn Header="Status" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RunRow">
+                                    <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0"
+                                               conv:ThemeBrush.Foreground="{Binding StatusCode, Converter={StaticResource StatusBrush}}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Time" Binding="{Binding Time}" Width="80" />
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Passed" Binding="{Binding Passed}" Width="60" />
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Failed" Binding="{Binding Failed}" Width="60" />
+                        <DataGridTemplateColumn Header="Error" Width="2*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RunRow">
+                                    <TextBlock Text="{Binding Error}" ToolTip.Tip="{Binding Error}" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" Margin="12,0" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Classes="emptyState" IsVisible="{Binding !Results.Count}"
+                           Text="Run the collection to see each request's status, time and test results here." />
+            </Panel>
+        </Border>
+
+        <!-- Summary bar -->
+        <Border Grid.Row="2" Classes="dialogFooter" Margin="0,16,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="bodyStrongText" Text="{Binding Summary}" TextWrapping="Wrap"
+                               IsVisible="{Binding Summary, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Classes="hintText" Text="{Binding RequestCount, StringFormat='{}{0} HTTP / GraphQL requests per iteration'}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Classes="buttonRow">
+                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding RunCommand}">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Play" />
+                            <TextBlock Text="Run" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="secondaryButton" Command="{Binding CancelCommand}">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
+                            <TextBlock Text="Cancel" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</views:ToolWindow>
