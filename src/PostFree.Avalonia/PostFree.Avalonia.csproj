@@ -22,6 +22,12 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
   <ItemGroup>
+    <!-- View-models, shortcut table and settings are shared with the WPF app as linked source. -->
+    <Compile Include="..\PostFree.Desktop\ViewModels\**\*.cs" Link="ViewModels\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\PostFree.Desktop\Shortcuts\*.cs" Exclude="..\PostFree.Desktop\Shortcuts\Shortcuts.Wpf.cs" Link="Shortcuts\%(Filename)%(Extension)" />
+    <Compile Include="..\PostFree.Desktop\AppSettings.cs" Link="AppSettings.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\PostFree.Core\PostFree.Core.csproj" />
     <InternalsVisibleTo Include="PostFree.Avalonia.Tests" />
   </ItemGroup>

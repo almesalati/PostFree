@@ -1,6 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Notifications;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using CommunityToolkit.Mvvm.Input;
+using PostFree.Desktop.ViewModels;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -9,7 +16,7 @@ using FluentAvalonia.UI.Controls;
 
 namespace PostFree.Desktop;
 
-internal enum UiPriority { Normal, Background }
+internal enum UiPriority { Normal, Background, Input }
 
 /// <summary>
 /// The UI seam the linked view-models call (dispatcher, timers, clipboard, dialogs, file pickers); the WPF app has its own.
@@ -17,6 +24,9 @@ internal enum UiPriority { Normal, Background }
 /// </summary>
 internal static class Ui
 {
+    /// <summary>Folder under ApplicationData for settings, dock layout, server session and perf log.</summary>
+    public const string AppDataFolder = Program.AppDataFolder;
+
     static IClassicDesktopStyleApplicationLifetime? Desktop => Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
 
     static Window? MainWindow => Desktop?.MainWindow;
@@ -25,7 +35,12 @@ internal static class Ui
     static Window Owner => Desktop?.Windows.FirstOrDefault(w => w.IsActive) ?? MainWindow
         ?? throw new InvalidOperationException("No window is open.");
 
-    static DispatcherPriority Map(UiPriority priority) => priority == UiPriority.Background ? DispatcherPriority.Background : DispatcherPriority.Normal;
+    static DispatcherPriority Map(UiPriority priority) => priority switch
+    {
+        UiPriority.Background => DispatcherPriority.Background,
+        UiPriority.Input => DispatcherPriority.Input,
+        _ => DispatcherPriority.Normal,
+    };
 
     public static bool CheckAccess() => Dispatcher.UIThread.CheckAccess();
 
@@ -46,15 +61,34 @@ internal static class Ui
         if (Owner.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
     }
 
-    public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel") =>
+    /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.</summary>
+    public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false) =>
+        // NOTE: danger only moves the default button to Cancel; a red primary button needs a ContentDialog style (Phase 5 polish).
         await new FAContentDialog
         {
             Title = title,
             Content = message,
             PrimaryButtonText = primary,
             CloseButtonText = close,
-            DefaultButton = FAContentDialogButton.Primary,
+            DefaultButton = danger ? FAContentDialogButton.Close : FAContentDialogButton.Primary,
         }.ShowAsync(Owner) == FAContentDialogResult.Primary;
+
+    /// <summary>Three buttons: true = <paramref name="primary"/>, false = <paramref name="secondary"/>, null = <paramref name="close"/>.</summary>
+    public static async Task<bool?> ChooseAsync(string title, string message, string primary, string secondary, string close = "Cancel") =>
+        await new FAContentDialog
+        {
+            Title = title,
+            Content = message,
+            PrimaryButtonText = primary,
+            SecondaryButtonText = secondary,
+            CloseButtonText = close,
+            DefaultButton = FAContentDialogButton.Primary,
+        }.ShowAsync(Owner) switch
+        {
+            FAContentDialogResult.Primary => true,
+            FAContentDialogResult.Secondary => false,
+            _ => null,
+        };
 
     public static async Task AlertAsync(string title, string message) =>
         await new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close }.ShowAsync(Owner);
@@ -117,10 +151,123 @@ internal static class Ui
     public static async Task<bool?> ShowDialogAsync(object viewModel)
     {
         if (!Dialogs.TryGetValue(viewModel.GetType(), out var create))
-            throw new NotSupportedException($"No window for {viewModel.GetType().Name}.");
+        {
+            NotPorted(viewModel);
+            return null;
+        }
         var window = create(viewModel);
         window.DataContext = viewModel;
+        if (viewModel is ICloseable closeable) closeable.CloseRequested += window.Close;
         return await window.ShowDialog<bool?>(Owner);
+    }
+
+    /// <summary>View-model type → its modeless window. Filled as the secondary windows are ported (Phase 5).</summary>
+    static readonly Dictionary<Type, Func<object, Window>> Windows = [];
+
+    static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Shows the modeless window for <paramref name="viewModel"/>, or brings it forward; <paramref name="closed"/> runs when it closes.</summary>
+    public static void Show(object viewModel, Action? closed = null)
+    {
+        if (Shown.TryGetValue(viewModel, out var open))
+        {
+            open.Activate();
+            return;
+        }
+        if (!Windows.TryGetValue(viewModel.GetType(), out var create))
+        {
+            NotPorted(viewModel);
+            return;
+        }
+        var window = create(viewModel);
+        window.DataContext = viewModel;
+        if (viewModel is ICloseable closeable) closeable.CloseRequested += window.Close;
+        Shown[viewModel] = window;
+        window.Closed += (_, _) =>
+        {
+            Shown.Remove(viewModel);
+            closed?.Invoke();
+        };
+        if (MainWindow is { } owner) window.Show(owner);
+        else window.Show();
+    }
+
+    /// <summary>Closes the modeless window showing <paramref name="viewModel"/>, if any.</summary>
+    public static void Close(object viewModel)
+    {
+        if (Shown.TryGetValue(viewModel, out var window)) window.Close();
+    }
+
+    // NOTE: windows not ported yet say so instead of throwing; drop once every Dialogs/Windows entry exists (Phase 5).
+    static void NotPorted(object viewModel) =>
+        Post(() => _ = AlertAsync("Not available yet", $"{viewModel.GetType().Name} has no window in this build yet."));
+
+    static WindowNotificationManager? notifications;
+
+    /// <summary>Non-blocking error toast at the bottom of the main window.</summary>
+    public static void NotifyError(string title, string message)
+    {
+        if (MainWindow is not { } window) return;
+        notifications ??= new WindowNotificationManager(window) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
+        notifications.Show(new Notification(title, message, NotificationType.Error));
+    }
+
+    /// <summary>Decodes an image (any thread); throws <see cref="NotSupportedException"/>, <see cref="FormatException"/> or <see cref="IOException"/> on bad data.</summary>
+    public static (object Image, int Width, int Height) DecodeImage(byte[] data)
+    {
+        try
+        {
+            var bitmap = new Bitmap(new MemoryStream(data));
+            return (bitmap, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+        }
+        catch (Exception ex) when (ex is not (NotSupportedException or FormatException or IOException or ArgumentException))
+        {
+            throw new FormatException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>Edit menu entries ("Undo", "Redo", "Cut", "Copy", "Paste", "SelectAll") acting on the focused text box or editor.</summary>
+    public static ICommand EditCommand(string name) => new RelayCommand(() =>
+    {
+        var focused = MainWindow?.FocusManager?.GetFocusedElement();
+        if (focused is TextBox box)
+        {
+            switch (name)
+            {
+                case "Undo": box.Undo(); break;
+                case "Redo": box.Redo(); break;
+                case "Cut": box.Cut(); break;
+                case "Copy": box.Copy(); break;
+                case "Paste": box.Paste(); break;
+                case "SelectAll": box.SelectAll(); break;
+            }
+        }
+        else if ((focused as Visual)?.FindAncestorOfType<TextEditor>(includeSelf: true) is { } editor)
+        {
+            switch (name)
+            {
+                case "Undo": editor.Undo(); break;
+                case "Redo": editor.Redo(); break;
+                case "Cut": editor.Cut(); break;
+                case "Copy": editor.Copy(); break;
+                case "Paste": editor.Paste(); break;
+                case "SelectAll": editor.SelectAll(); break;
+            }
+        }
+    });
+
+    /// <summary>Swaps the density dictionary (same keys) in the app resources.</summary>
+    public static void SetDensity(Density density)
+    {
+        if (Application.Current?.Resources is not ResourceDictionary resources) return;
+        var merged = resources.MergedDictionaries;
+        var index = merged.ToList().FindIndex(d => d is ResourceInclude r && r.Source?.OriginalString.Contains("/Density.", StringComparison.Ordinal) == true);
+        var include = new ResourceInclude(new Uri("avares://PostFree.Avalonia/App.axaml"))
+        {
+            Source = new Uri($"avares://PostFree.Avalonia/Themes/Density.{density}.axaml"),
+        };
+        if (index >= 0) merged[index] = include;
+        else merged.Add(include);
     }
 
     public static void CloseMainWindow() => MainWindow?.Close();
