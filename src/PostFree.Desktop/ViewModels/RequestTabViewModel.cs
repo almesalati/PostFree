@@ -276,10 +276,17 @@ public sealed partial class RequestTabViewModel : TabViewModel
             {
                 var result = await Owner.Runner.RunAsync(request, vars, cts.Token);
                 var received = Perf.Now;
+                // Secret {{$prompt}} answers never reach the console panel, the shown URL or the history.
+                if (Owner.HasSecretAnswers) result = result with
+                {
+                    Console = [.. result.Console.Select(Owner.MaskSecrets)],
+                    Error = result.Error is { } e ? Owner.MaskSecrets(e) : null,
+                    Response = result.Response is { RequestUrl: { } u } r ? r with { RequestUrl = Owner.MaskSecrets(u) } : result.Response,
+                };
                 return (new ResponseViewModel(result, ui), result, received);
             }, cts.Token);
             Response = response;
-            var resolvedUrl = result.Response?.RequestUrl ?? vars.Resolve(request.Url); // the URL as sent, not a second resolution
+            var resolvedUrl = Owner.MaskSecrets(result.Response?.RequestUrl ?? vars.Resolve(request.Url)); // the URL as sent, not a second resolution
             Response.OnSent(request, resolvedUrl, result);
             _ = Perf.Rendered("response received → rendered", t);
             return result.Response is not null;

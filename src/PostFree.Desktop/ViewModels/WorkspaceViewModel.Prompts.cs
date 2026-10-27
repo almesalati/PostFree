@@ -1,0 +1,79 @@
+using PostFree.Core.Http;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>
+/// <c>{{$prompt}}</c> values asked at send time: <see cref="AskPromptsAsync"/> is the workspace's one <see cref="PromptHandler"/>
+/// (<see cref="Runner"/>: sends, send and download, the collection runner); WebSocket and gRPC sends call <see cref="FillPromptsAsync"/>.
+/// </summary>
+public sealed partial class WorkspaceViewModel
+{
+    const string SecretMask = "••••••••";
+
+    // NOTE: secret answers are kept in memory for the session to mask them in what is shown or recorded (console, URL, history);
+    // a value typed again after a restart is masked again from then on.
+    readonly HashSet<string> _secretAnswers = [];
+
+    /// <summary>Shows "Values for &lt;request&gt;" on the UI thread (callable from any thread). Null = cancelled.
+    /// Remembers the non-secret <c>remember</c> answers in .postfree/state.json.</summary>
+    public async Task<IReadOnlyDictionary<string, string>?> AskPromptsAsync(string requestName, IReadOnlyList<PromptField> fields, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (fields.Count == 0) return new Dictionary<string, string>();
+        Task<IReadOnlyDictionary<string, string>?>? asked = null;
+        await Ui.InvokeAsync(() => asked = AskOnUiAsync(requestName, fields));
+        return await asked!;
+    }
+
+    async Task<IReadOnlyDictionary<string, string>?> AskOnUiAsync(string requestName, IReadOnlyList<PromptField> fields)
+    {
+        var vm = new PromptDialogViewModel(requestName, fields, State.PromptValues);
+        if (await Ui.ShowDialogAsync(vm) != true) return null;
+        ApplyAnswers(vm);
+        return vm.Answers;
+    }
+
+    /// <summary>Applies an answered dialog: secret values join the mask list, checked <c>remember</c> values are saved, unchecked forgotten.</summary>
+    public void ApplyAnswers(PromptDialogViewModel vm)
+    {
+        var changed = false;
+        foreach (var f in vm.Fields)
+        {
+            if (f.IsSecret)
+            {
+                if (f.Value.Length > 0) lock (_secretAnswers) if (_secretAnswers.Add(f.Value)) Interlocked.Increment(ref _secretCount);
+                continue;
+            }
+            if (!f.CanRemember) continue;
+            if (!f.Remember) changed |= State.PromptValues.Remove(f.Label);
+            else if (!State.PromptValues.TryGetValue(f.Label, out var old) || old != f.Value)
+            {
+                State.PromptValues[f.Label] = f.Value;
+                changed = true;
+            }
+        }
+        if (changed) SaveState();
+    }
+
+    /// <summary>Asks for <paramref name="fields"/> and puts the answers in <paramref name="vars"/>; false when cancelled (abort the send).</summary>
+    public async Task<bool> FillPromptsAsync(VariableContext vars, string requestName, IReadOnlyList<PromptField> fields, CancellationToken ct = default)
+    {
+        if (fields.Count == 0) return true;
+        if (await AskPromptsAsync(requestName, fields, ct) is not { } answers) return false;
+        foreach (var (label, value) in answers) vars.Prompts[label] = value;
+        return true;
+    }
+
+    /// <summary>False until a secret prompt was answered: sends without one skip masking entirely.</summary>
+    public bool HasSecretAnswers => Volatile.Read(ref _secretCount) > 0;
+    int _secretCount;
+
+    /// <summary><paramref name="text"/> with every secret prompt answer of this session masked (thread-safe).</summary>
+    public string MaskSecrets(string text)
+    {
+        if (!HasSecretAnswers) return text;
+        lock (_secretAnswers)
+            foreach (var s in _secretAnswers) text = text.Replace(s, SecretMask, StringComparison.Ordinal);
+        return text;
+    }
+}

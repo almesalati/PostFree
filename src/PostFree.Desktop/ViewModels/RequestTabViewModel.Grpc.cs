@@ -239,6 +239,11 @@ public sealed partial class RequestTabViewModel
         var request = BuildRequest();
         var vars = Owner.CreateVariableContext(request);
         Remember(GrpcMessage);
+        if (!await Owner.FillPromptsAsync(vars, request.Name, Prompts.Find(request)))
+        {
+            GrpcStatus = "Cancelled.";
+            return;
+        }
         using var cts = _grpcCts = new CancellationTokenSource();
         IsInvoking = true;
         GrpcLog.Clear();
@@ -315,7 +320,9 @@ public sealed partial class RequestTabViewModel
     {
         if (_grpc is not { } session) return;
         Remember(GrpcComposer);
-        var json = Owner.CreateVariableContext(_item).Resolve(GrpcComposer);
+        var vars = Owner.CreateVariableContext(_item);
+        if (!await Owner.FillPromptsAsync(vars, _item.Name, Prompts.Find(GrpcComposer))) return;
+        var json = vars.Resolve(GrpcComposer);
         var errors = await Task.Run(() => GrpcTemplate.Validate(session.Method.InputType, json));
         if (errors.Count > 0)
         {
