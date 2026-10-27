@@ -303,23 +303,6 @@ public sealed partial class RequestTabViewModel
         to.Grpc = from.Grpc;
     }
 
-    // ---- Variables ----
-
-    /// <summary>Ctrl+Click on a URL variable: open where it's defined (collection variables, globals or environments). Unknown ones get a new row in the active environment.</summary>
-    public void EditVariable(string name, string? scope)
-    {
-        if (scope == "Collection")
-        {
-            Owner.Open(_item.Collection);
-            if (Owner.SelectedTab is FolderTabViewModel folder) folder.SubTab = 3; // Variables
-            return;
-        }
-        Owner.OpenEnvironments();
-        if (Owner.SelectedTab is EnvironmentsTabViewModel envs) envs.Section = scope == "Globals" ? 1 : 0;
-        if (scope is null && Owner.SelectedTab is EnvironmentsTabViewModel { Selected: { } env } && env.Variables.All(v => v.Key != name))
-            env.Variables.Add(new EnvVarViewModel { Key = name });
-    }
-
     // ---- WebSocket / gRPC message history ----
 
     /// <summary>Recently sent messages (this session), newest first.</summary>

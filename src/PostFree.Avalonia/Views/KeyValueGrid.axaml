@@ -85,9 +85,9 @@
                             <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
                                        PointerCaptureLost="Grip_CaptureLost" />
                             <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" Text="{Binding Key}" AutomationProperties.Name="Variable" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Variable" />
                             <Panel Grid.Column="3">
-                                <TextBox x:Name="ValueBox" Classes="cellBox cell" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
+                                <TextBox x:Name="ValueBox" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
                                          AutomationProperties.Name="Initial value" />
                                 <TextBlock x:Name="ValueMask" Classes="secretMask">
                                     <TextBlock.IsVisible>
@@ -100,7 +100,7 @@
                                 </TextBlock>
                             </Panel>
                             <Panel Grid.Column="4">
-                                <TextBox x:Name="ExtraBox" Classes="cellBox cell" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
+                                <TextBox x:Name="ExtraBox" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
                                          ToolTip.Tip="Current value: stays on this machine and overrides the initial value" AutomationProperties.Name="Current value" />
                                 <TextBlock x:Name="ExtraMask" Classes="secretMask">
                                     <TextBlock.IsVisible>
@@ -139,9 +139,9 @@
                             <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
                                        PointerCaptureLost="Grip_CaptureLost" />
                             <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" Text="{Binding Key}" AutomationProperties.Name="Key"
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Key"
                                      views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
-                            <TextBox x:Name="ValueBox" Grid.Column="3" Classes="cellBox cell" Text="{Binding Value}" AutomationProperties.Name="Value"
+                            <TextBox x:Name="ValueBox" Grid.Column="3" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}" AutomationProperties.Name="Value"
                                      views:Suggest.Source="{Binding Key, Converter={x:Static views:HttpHeaders.ValuesConverter}}" />
                             <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox cell" Text="{Binding Description}" AutomationProperties.Name="Description"
                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />

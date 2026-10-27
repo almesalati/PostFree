@@ -53,6 +53,24 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
     /// <summary>The tree item this tab edits (null for non-item tabs).</summary>
     public virtual object? Item => null;
 
+    /// <summary>
+    /// Ctrl+Click on a <c>{{variable}}</c>: open where it's defined (collection variables, globals or environments). Unknown ones
+    /// get a new row in the active environment.
+    /// </summary>
+    public void EditVariable(string name, string? scope)
+    {
+        if (scope == "Collection" && Item is TreeItem item)
+        {
+            Owner.Open(item.Collection);
+            if (Owner.SelectedTab is FolderTabViewModel folder) folder.SubTab = 3; // Variables
+            return;
+        }
+        Owner.OpenEnvironments();
+        if (Owner.SelectedTab is EnvironmentsTabViewModel envs) envs.Section = scope == "Globals" ? 1 : 0;
+        if (scope is null && Owner.SelectedTab is EnvironmentsTabViewModel { Selected: { } env } && env.Variables.All(v => v.Key != name))
+            env.Variables.Add(new EnvVarViewModel { Key = name });
+    }
+
     /// <summary>The item as currently edited (what <see cref="Save"/> would persist).</summary>
     protected abstract object SnapshotModel();
     protected abstract void SaveCore();

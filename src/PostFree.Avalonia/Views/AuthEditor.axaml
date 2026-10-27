@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.AuthEditor"
              x:DataType="vm:AuthViewModel">
     <!-- DataContext: AuthViewModel. Field keys match PostFree.Core.Model.AuthKeys. -->
@@ -20,19 +21,19 @@
                        IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Inherit}" />
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Basic|Digest|Ntlm}">
-                <TextBox PlaceholderText="Username" Text="{Binding [username]}" />
-                <TextBox PlaceholderText="Password" Text="{Binding [password]}" />
-                <TextBox PlaceholderText="Domain" Text="{Binding [domain]}"
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Username" Text="{Binding [username]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Password" Text="{Binding [password]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Domain" Text="{Binding [domain]}"
                          IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Ntlm}" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Bearer}">
-                <TextBox PlaceholderText="Token" Text="{Binding [token]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Token" Text="{Binding [token]}" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=ApiKey}">
-                <TextBox PlaceholderText="Key" Text="{Binding [key]}" />
-                <TextBox PlaceholderText="Value" Text="{Binding [value]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Key" Text="{Binding [key]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Value" Text="{Binding [value]}" />
                 <TextBlock Text="Add to" Classes="fieldLabel" />
                 <ComboBox ItemsSource="{x:Static vm:AuthViewModel.ApiKeyLocations}" SelectedItem="{Binding [in]}" Width="160" HorizontalAlignment="Left"
                           AutomationProperties.Name="Add API key to" />
@@ -42,13 +43,13 @@
                 <TextBlock Text="Grant type" Classes="fieldLabel" />
                 <ComboBox ItemsSource="{x:Static vm:AuthViewModel.GrantTypes}" SelectedItem="{Binding [grantType]}" Width="240" HorizontalAlignment="Left"
                           AutomationProperties.Name="Grant type" />
-                <TextBox PlaceholderText="Auth URL" Text="{Binding [authUrl]}" />
-                <TextBox PlaceholderText="Access token URL" Text="{Binding [tokenUrl]}" />
-                <TextBox PlaceholderText="Client ID" Text="{Binding [clientId]}" />
-                <TextBox PlaceholderText="Client secret" Text="{Binding [clientSecret]}" />
-                <TextBox PlaceholderText="Scope" Text="{Binding [scope]}" />
-                <TextBox PlaceholderText="Callback URL" Text="{Binding [redirectUri]}" />
-                <TextBox PlaceholderText="Access token" Text="{Binding [accessToken]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Auth URL" Text="{Binding [authUrl]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Access token URL" Text="{Binding [tokenUrl]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Client ID" Text="{Binding [clientId]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Client secret" Text="{Binding [clientSecret]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Scope" Text="{Binding [scope]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Callback URL" Text="{Binding [redirectUri]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Access token" Text="{Binding [accessToken]}" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Command="{Binding GetAccessTokenCommand}"
                             ToolTip.Tip="Requests a token from the access token URL (authorization code opens the browser)">
