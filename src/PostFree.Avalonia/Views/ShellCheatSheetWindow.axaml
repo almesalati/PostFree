@@ -11,8 +11,7 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="34"
         TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
-        Background="Transparent"
-        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+        Background="Transparent">
     <!-- The title is drawn in our own row next to the logo, as in the main window. -->
     <Window.WindowDecorationsTheme>
         <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">

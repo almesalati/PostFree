@@ -13,8 +13,7 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="34"
         TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
-        Background="Transparent"
-        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+        Background="Transparent">
     <!-- Server administration (admins only): Overview / Users / Workspaces / Settings in a left rail. Create user, reset
          password and delete workspace open an in-window sheet: Enter submits, Esc cancels (Esc without a sheet closes the window). -->
     <Window.WindowDecorationsTheme>

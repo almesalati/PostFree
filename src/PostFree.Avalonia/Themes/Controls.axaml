@@ -90,6 +90,8 @@
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
         <!-- Inherited by the window's text; Preferences → Interface font overrides the key (Ui.ApplyPreferences). -->
         <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+        <!-- What shows without Mica (Windows 10, Linux, a floating dock window): Avalonia's default is white. -->
+        <Setter Property="TransparencyBackgroundFallback" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
     </Style>
     <Style Selector="Button, ToggleButton, RepeatButton, DropDownButton, SplitButton, ToggleSplitButton">
         <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />

@@ -33,7 +33,6 @@ public class ToolWindow : Window
             : OperatingSystem.IsMacOS() ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None]
             : [WindowTransparencyLevel.None];
         Background = Brushes.Transparent;
-        Bind(TransparencyBackgroundFallbackProperty, this.GetResourceObservable("SolidBackgroundFillColorBaseBrush"));
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         // Same decorations as the main window: its drawn title text is hidden, the title row below draws logo and title.
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } main })

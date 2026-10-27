@@ -13,8 +13,7 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="34"
         TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
-        Background="Transparent"
-        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+        Background="Transparent">
     <!-- The drawn title-bar text would sit under the menu: the title shows in the taskbar and window switcher only. -->
     <Window.WindowDecorationsTheme>
         <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">
