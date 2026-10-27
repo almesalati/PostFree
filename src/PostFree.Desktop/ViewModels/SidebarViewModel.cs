@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Model;
 using PostFree.Core.Server;
 using PostFree.Core.Storage;
+using PostFree.Core.Text;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -33,7 +34,11 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         WeakReferenceMessenger.Default.Register(this);
         foreach (var f in MethodFilters.Concat(KindFilters)) f.PropertyChanged += (_, _) => FiltersChanged();
         ws.Tabs.CollectionChanged += OnTabsChanged;
-        ws.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RefreshEnvironments(); };
+        ws.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RefreshEnvironments();
+            else if (e.PropertyName == nameof(WorkspaceViewModel.SelectedTab)) FollowTab();
+        };
         RefreshEnvironments();
         _ = SeedHistoryAsync();
         // The monitor scheduler starts right after the workspace is shown.
@@ -83,6 +88,107 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     [RelayCommand] void ClearSearch() => _ws.SearchText = "";
 
+    /// <summary>Search and filters look in every collection, not just the active one.</summary>
+    [ObservableProperty] public partial bool SearchAll { get; set; }
+    partial void OnSearchAllChanged(bool value) { if (Filtering) RowsChanged(); }
+
+    bool Filtering => _ws.SearchText.Trim().Length > 0 || IsFiltered;
+
+    // ---- Active collection: the tree shows one collection (or all of them) ----
+
+    /// <summary>Palette payload for "All collections".</summary>
+    public static readonly object AllCollections = new();
+
+    Guid? _activeId;
+
+    /// <summary>The tree shows every collection (the old view, for moving items between collections).</summary>
+    [ObservableProperty] public partial bool ShowAll { get; private set; }
+
+    /// <summary>The collection the tree is scoped to: the last chosen one, else the first. Null when there are none.</summary>
+    public TreeNodeViewModel? ActiveCollection => _ws.Roots.FirstOrDefault(r => r.Item.Id == _activeId) ?? _ws.Roots.FirstOrDefault();
+
+    /// <summary>The active collection's folder (null in the all-collections view): where "new" and paste go by default.</summary>
+    public Folder? ActiveFolder => ShowAll ? null : ActiveCollection?.Item as Folder;
+
+    /// <summary>Picker caption: the active collection's request count (all collections: every request).</summary>
+    public string ActiveCount => RequestsText(ShowAll ? _ws.Workspace.Collections.Sum(CountRequests) : ActiveCollection?.Item is Folder f ? CountRequests(f) : 0);
+
+    public static int CountRequests(Folder f) => f.Requests.Count + f.Folders.Sum(CountRequests);
+
+    public static string RequestsText(int count) => count == 1 ? "1 request" : $"{count} requests";
+
+    /// <summary>Scopes the tree to <paramref name="collection"/>; null shows all collections. Saved in the session.</summary>
+    public void SelectCollection(Folder? collection)
+    {
+        if (collection is not null) _activeId = collection.Id;
+        ShowAll = collection is null;
+        OnPropertyChanged(nameof(ActiveCollection));
+        OnPropertyChanged(nameof(ActiveCount));
+        _ws.SessionChanged();
+        RowsChanged();
+    }
+
+    /// <summary>The session's choice; an unknown id falls back to the first collection.</summary>
+    public void RestoreActive(Guid? id, bool all)
+    {
+        _activeId = id;
+        ShowAll = all;
+        OnPropertyChanged(nameof(ActiveCollection));
+        RowsChanged();
+    }
+
+    /// <summary>For the session file: the active collection's id and whether all collections are shown.</summary>
+    public (Guid? Id, bool All) ActiveState => (ActiveCollection?.Item.Id, ShowAll);
+
+    /// <summary>Ctrl+Alt+Down / Up: the next / previous collection (from the all-collections view: the first / last).</summary>
+    public void CycleCollection(int delta)
+    {
+        var roots = _ws.Roots;
+        if (roots.Count == 0) return;
+        var at = ShowAll ? (delta > 0 ? -1 : roots.Count) : roots.IndexOf(ActiveCollection!);
+        SelectCollection((Folder)roots[((at + delta) % roots.Count + roots.Count) % roots.Count].Item);
+    }
+
+    /// <summary>App-wide: opening or switching to a tab from another collection switches the sidebar to it.</summary>
+    public bool FollowActiveTab
+    {
+        get => AppSettings.Current?.SidebarFollowsTab ?? true;
+        set
+        {
+            if (AppSettings.Current is not { } settings || settings.SidebarFollowsTab == value) return;
+            settings.SidebarFollowsTab = value;
+            settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    void FollowTab()
+    {
+        if (!FollowActiveTab || ShowAll || _ws.SelectedTab?.Item is not TreeItem item || _ws.FindItem(item.Id) != item) return;
+        if (item.Collection is var c && c.Id != ActiveCollection?.Item.Id) SelectCollection(c);
+    }
+
+    [RelayCommand] void OpenActiveCollection() { if (!ShowAll) ActiveCollection?.OpenCommand.Execute(null); }
+
+    // ---- Collection picker (its search box and list) ----
+
+    [ObservableProperty] public partial string CollectionQuery { get; set; } = "";
+    partial void OnCollectionQueryChanged(string value) => RefreshCollectionChoices();
+
+    [ObservableProperty] public partial IReadOnlyList<SidebarCollection> CollectionChoices { get; private set; } = [];
+
+    /// <summary>Built when the picker opens and per keystroke: a few dozen collections, counted from the model.</summary>
+    public void RefreshCollectionChoices()
+    {
+        var query = CollectionQuery.Trim();
+        var active = ShowAll ? null : ActiveCollection?.Item;
+        CollectionChoices = [.. _ws.Workspace.Collections
+            .Select(c => (Collection: c, Score: FuzzyMatch.Score(query, c.Name)))
+            .Where(x => x.Score >= 0)
+            .OrderByDescending(x => x.Score)
+            .Select(x => new SidebarCollection(x.Collection, CountRequests(x.Collection), x.Collection == active))];
+    }
+
     // ---- Rows ----
 
     /// <summary>Expansion or the tree changed: rebuild the rows once the current batch of changes is done.</summary>
@@ -110,7 +216,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             if (debounce) await Task.Delay(150, cts.Token);
             var t = Perf.Now;
             var query = _ws.SearchText.Trim();
-            var entries = Snapshot();
+            var entries = Snapshot(ShowAll || (SearchAll && (query.Length > 0 || IsFiltered)));
             var ui = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
             (bool[] Visible, bool[] Expand)? match = null;
             if (query.Length > 0 || IsFiltered)
@@ -129,16 +235,26 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             Perf.Log("sidebar rows (UI thread)", ui);
             if (debounce || query.Length > 0) _ = Perf.Rendered("search filter → rendered", t);
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(IsCollectionEmpty));
+            OnPropertyChanged(nameof(ActiveCollection));
+            OnPropertyChanged(nameof(ActiveCount));
         }
         catch (OperationCanceledException) { }
     }
 
     /// <summary>No rows although the workspace has collections: the search or filters hide everything.</summary>
-    public bool IsEmpty => Rows.Count == 0 && _ws.Roots.Count > 0;
+    public bool IsEmpty => Rows.Count == 0 && _ws.Roots.Count > 0 && Filtering;
+
+    /// <summary>The active collection has no folders or requests (and nothing is filtering).</summary>
+    public bool IsCollectionEmpty => Rows.Count == 0 && _ws.Roots.Count > 0 && !Filtering;
 
     readonly record struct Entry(TreeNodeViewModel Node, int Parent, int Depth);
 
-    List<Entry> Snapshot()
+    /// <summary>
+    /// <paramref name="all"/>: every collection with its root row; else the active collection's contents with its top level at
+    /// depth 0 (the collection itself is the picker above the list).
+    /// </summary>
+    List<Entry> Snapshot(bool all)
     {
         var list = new List<Entry>(_ws.Roots.Count * 64);
         void Walk(TreeNodeViewModel n, int parent, int depth)
@@ -147,7 +263,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             list.Add(new(n, parent, depth));
             foreach (var c in Sorted(n.Children)) Walk(c, index, depth + 1);
         }
-        foreach (var r in Sorted(_ws.Roots)) Walk(r, -1, 0);
+        if (all) foreach (var r in Sorted(_ws.Roots)) Walk(r, -1, 0);
+        else if (ActiveCollection is { } root) foreach (var c in Sorted(root.Children)) Walk(c, -1, 0);
         return list;
     }
 
@@ -209,6 +326,15 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     public async Task RevealAsync(TreeItem item)
     {
         if (_ws.FindNode(item) is not { } node) return;
+        if (!ShowAll)
+        {
+            if (item.Collection.Id != ActiveCollection?.Item.Id) SelectCollection(item.Collection);
+            if (item.Parent is null) // the collection itself is the picker, not a row
+            {
+                await RebuildAsync(debounce: false);
+                return;
+            }
+        }
         if (item.Parent is { } p)
             foreach (var i in p.Chain()) if (_ws.FindNode(i) is { } n) n.IsExpanded = true;
         foreach (var r in Rows) if (r != node) r.IsSelected = false;
@@ -247,9 +373,9 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- New / clipboard ----
 
-    /// <summary>Folder for "New request/folder" and paste: the selected node's folder, else the first collection (created if none).</summary>
+    /// <summary>Folder for "New request/folder" and paste: the selected row's folder, else the active collection, else the first (created if none).</summary>
     Folder TargetFolder() =>
-        Selected?.TargetFolder ?? _ws.Workspace.Collections.FirstOrDefault() ?? _ws.Store.CreateCollection(_ws.Workspace, "New Collection");
+        Selected?.TargetFolder ?? ActiveFolder ?? _ws.Workspace.Collections.FirstOrDefault() ?? _ws.Store.CreateCollection(_ws.Workspace, "New Collection");
 
     [RelayCommand] void NewRequest(RequestKind kind) => _ws.NewRequest(TargetFolder(), kind);
     [RelayCommand] void NewFolder() => _ws.NewFolder(TargetFolder());
@@ -373,6 +499,14 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     [RelayCommand]
     void OpenMonitor(SidebarMonitor? monitor) =>
         MonitorsViewModel.Open(_ws, monitor is null ? null : _ws.FindItem(monitor.Model.CollectionId) as Folder);
+}
+
+/// <summary>A collection in the sidebar's picker.</summary>
+public sealed record SidebarCollection(Folder Model, int Count, bool IsActive)
+{
+    public string Name => Model.Name;
+    public string CountText => SidebarViewModel.RequestsText(Count);
+    public override string ToString() => Name; // the row's accessible name
 }
 
 /// <summary>One checkable entry of the Filter menu.</summary>

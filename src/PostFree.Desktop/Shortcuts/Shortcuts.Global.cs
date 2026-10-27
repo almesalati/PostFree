@@ -23,6 +23,8 @@ public static partial class AppShortcuts
     public static readonly Shortcut SwitchEnvironment = new("Ctrl+E", "Switch environment", "Navigation");
     public static readonly Shortcut ToggleSidebar = new("Ctrl+B", "Show / hide sidebar", "Navigation");
     public static readonly Shortcut FocusSidebarSearch = new("Ctrl+Shift+F", "Search the sidebar", "Navigation");
+    public static readonly Shortcut NextCollection = new("Ctrl+Alt+Down", "Sidebar: next collection", "Navigation");
+    public static readonly Shortcut PreviousCollection = new("Ctrl+Alt+Up", "Sidebar: previous collection", "Navigation");
 
     // Workspace
     public static readonly Shortcut Sync = new("Ctrl+Shift+S", "Sync workspace", "Workspace");
@@ -37,7 +39,7 @@ public static partial class AppShortcuts
     public static readonly Shortcut[] Global =
     [
         NewRequest, NewCollection, Save, Send, CloseTab, ReopenTab, NextTab, PreviousTab, GoToTab,
-        QuickOpen, CommandPalette, SwitchEnvironment, ToggleSidebar, FocusSidebarSearch,
+        QuickOpen, CommandPalette, SwitchEnvironment, ToggleSidebar, FocusSidebarSearch, NextCollection, PreviousCollection,
         Sync, CheatSheet, Settings,
         ZoomIn, ZoomOut, ZoomReset,
     ];

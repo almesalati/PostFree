@@ -35,6 +35,9 @@ public sealed class AppSettings
     /// <summary>Sidebar sections (Environments, History, Monitors) by name: expanded state and height.</summary>
     public Dictionary<string, SidebarSectionState> SidebarSections { get; set; } = [];
 
+    /// <summary>Opening or switching to a tab from another collection switches the sidebar to that collection.</summary>
+    public bool SidebarFollowsTab { get; set; } = true;
+
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
 

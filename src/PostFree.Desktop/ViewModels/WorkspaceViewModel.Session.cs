@@ -11,9 +11,11 @@ namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// Local session state in .postfree/session.json (gitignored): open tabs with their unsaved drafts, sub-tab and last response,
-/// the active tab, tree expansion/selection and the sidebar search. Written atomically ~2s after the last change and on exit.
+/// the active tab, tree expansion/selection, the sidebar search and its active collection (<paramref name="AllCollections"/>: the
+/// all-collections view). Written atomically ~2s after the last change and on exit.
 /// </summary>
-public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> Expanded, Guid? Selected, string Search)
+public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> Expanded, Guid? Selected, string Search,
+    Guid? Collection = null, bool AllCollections = false)
 {
     const string FileName = "session.json";
     public const int MaxResponseBody = 256 * 1024;
@@ -96,7 +98,7 @@ public sealed partial class WorkspaceViewModel
             tabs.Add(saved);
         }
         return new(tabs, active, [.. _nodes.Values.Where(n => n.IsExpanded).Select(n => n.Item.Id)],
-            _nodes.Values.FirstOrDefault(n => n.IsSelected)?.Item.Id, SearchText);
+            _nodes.Values.FirstOrDefault(n => n.IsSelected)?.Item.Id, SearchText, Sidebar.ActiveState.Id, Sidebar.ActiveState.All);
     }
 
     static SessionTab? CaptureTab(TabViewModel tab) => tab switch
@@ -159,6 +161,8 @@ public sealed partial class WorkspaceViewModel
             foreach (var saved in session.Tabs)
                 if (RestoreTab(saved) is { } tab) Tabs.Add(tab);
             SelectedTab = session.Active >= 0 && session.Active < Tabs.Count ? Tabs[session.Active] : Tabs.FirstOrDefault();
+            // After the tabs: the remembered collection wins over the restored tab's one.
+            Sidebar.RestoreActive(session.Collection, session.AllCollections);
         }
         finally { _restoring = false; }
     }

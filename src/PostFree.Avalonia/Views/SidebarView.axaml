@@ -9,7 +9,8 @@
              x:Class="PostFree.Desktop.Views.SidebarView"
              x:DataType="vm:MainViewModel">
     <!--
-        Sidebar: filter box, Collections (a flat virtualized list of rows), Environments, History and Monitors sections.
+        Sidebar: collection picker, filter box, Collections (a flat virtualized list of the active collection's rows, or of every
+        collection), Environments, History and Monitors sections.
         DataContext: MainViewModel. Row context menus live in the resources and open from SidebarView.axaml.cs (ContextRequested),
         so thousands of rows don't each carry a menu.
     -->
@@ -65,6 +66,7 @@
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
             </MenuItem>
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <MenuItem Classes="moveTo" Header="Move to collection…" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" />
             <Separator />
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
@@ -84,6 +86,7 @@
                 <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
             </MenuItem>
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <MenuItem Classes="moveTo" Header="Move to collection…" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" />
             <Separator />
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
@@ -167,9 +170,82 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid Margin="6,0,2,6" RowDefinitions="Auto,*">
-        <!-- Filter + New -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,*">
+        <!-- Collection picker: the name opens the collection's settings (right-click: its menu; drop: move into it), the chevron
+             switches collection (Ctrl+Alt+Up / Down). -->
         <Grid Margin="0,0,0,4" ColumnDefinitions="*,Auto" IsEnabled="{Binding HasWorkspace}">
+            <Button x:Name="CollectionButton" Classes="subtleButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    DragDrop.AllowDrop="True" AutomationProperties.Name="Active collection"
+                    ToolTip.Tip="Open the collection's settings (right-click for more)"
+                    Command="{Binding Workspace.Sidebar.OpenActiveCollectionCommand, FallbackValue={x:Null}}"
+                    IsVisible="{Binding !Workspace.Sidebar.ActiveCollection.IsEditing, FallbackValue=True}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ic:SymbolIcon Symbol="Box" Classes="inlineIcon" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Classes="bodyStrongText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Text="{Binding Workspace.Sidebar.ActiveCollection.Name, FallbackValue='No collections'}"
+                               IsVisible="{Binding !Workspace.Sidebar.ShowAll, FallbackValue=True}" />
+                    <TextBlock Grid.Column="1" Classes="bodyStrongText" VerticalAlignment="Center" Text="All collections"
+                               IsVisible="{Binding Workspace.Sidebar.ShowAll, FallbackValue=False}" />
+                    <TextBlock Grid.Column="2" Classes="countText" Margin="6,0,0,0" VerticalAlignment="Center"
+                               Text="{Binding Workspace.Sidebar.ActiveCount, FallbackValue=''}" />
+                </Grid>
+            </Button>
+            <!-- Inline rename of the active collection (its row is the picker). -->
+            <Panel IsVisible="{Binding !Workspace.Sidebar.ShowAll, FallbackValue=False}">
+                <Panel DataContext="{Binding Workspace.Sidebar.ActiveCollection, FallbackValue={x:Null}}">
+                    <TextBox x:DataType="vm:TreeNodeViewModel" Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
+                             AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
+                             PropertyChanged="RenameBox_PropertyChanged" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
+                </Panel>
+            </Panel>
+            <Button x:Name="PickerButton" Grid.Column="1" Classes="iconButton" Margin="2,0,0,0" AutomationProperties.Name="Switch collection"
+                    ToolTip.Tip="Switch collection (Ctrl+Alt+Up / Down)">
+                <ic:SymbolIcon Symbol="ChevronDown" Classes="inlineIcon" />
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight" Opened="PickerFlyout_Opened">
+                        <StackPanel Width="280" Spacing="4">
+                            <TextBox x:Name="PickerSearch" Classes="search" PlaceholderText="Find a collection"
+                                     AutomationProperties.Name="Find a collection"
+                                     Text="{Binding Workspace.Sidebar.CollectionQuery, FallbackValue=''}" />
+                            <ListBox x:Name="PickerList" Classes="sidebarList" MaxHeight="320" AutomationProperties.Name="Collections"
+                                     ItemsSource="{Binding Workspace.Sidebar.CollectionChoices, FallbackValue={x:Null}}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SidebarCollection">
+                                        <Grid Background="Transparent" ColumnDefinitions="Auto,*,Auto" Tapped="Choice_Tapped">
+                                            <ic:SymbolIcon Symbol="Box" Classes="inlineIcon" Margin="4,0,6,0" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Grid.Column="1" Classes="name" Classes.active="{Binding IsActive}" Text="{Binding Name}"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Classes="countText" Text="{Binding CountText}" Margin="6,0,4,0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Separator />
+                            <Button Classes="subtleButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="AllCollections_Click"
+                                    ToolTip.Tip="Show every collection, e.g. to drag items between them">
+                                <StackPanel Classes="iconLabel">
+                                    <ic:SymbolIcon Symbol="BoxMultiple" Classes="inlineIcon" />
+                                    <TextBlock Text="All collections" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="subtleButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="NewCollection_Click">
+                                <StackPanel Classes="iconLabel">
+                                    <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
+                                    <TextBlock Text="New collection…" />
+                                </StackPanel>
+                            </Button>
+                            <CheckBox Content="Follow the active tab" Margin="8,0,0,0"
+                                      ToolTip.Tip="Opening or switching to a tab from another collection switches the sidebar to it"
+                                      IsChecked="{Binding Workspace.Sidebar.FollowActiveTab, Mode=TwoWay, FallbackValue=True}" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+
+        <!-- Filter + New -->
+        <Grid Grid.Row="1" Margin="0,0,0,4" ColumnDefinitions="*,Auto" IsEnabled="{Binding HasWorkspace}">
             <TextBox x:Name="SearchBox" PlaceholderText="Filter (Ctrl+Shift+F)" Text="{Binding Workspace.SearchText, FallbackValue=''}"
                      AutomationProperties.Name="Filter the sidebar" ToolTip.Tip="Filter requests and folders by name (Ctrl+Shift+F; Down moves into the list, Esc clears)">
                 <TextBox.InnerLeftContent>
@@ -203,7 +279,7 @@
         </Grid>
 
         <!-- Sections: Collections fills, the others keep their (draggable) heights. -->
-        <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto,Auto,Auto" IsEnabled="{Binding HasWorkspace}">
+        <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto,Auto,Auto" IsEnabled="{Binding HasWorkspace}">
 
             <!-- ===== Collections ===== -->
             <Grid Height="26" ColumnDefinitions="*,Auto">
@@ -244,6 +320,8 @@
                                 <MenuItem Classes="filterOptions" Header="Kind" Icon="{icm:SymbolIcon Symbol=Tabs}" ItemsSource="{Binding Workspace.Sidebar.KindFilters, FallbackValue={x:Null}}" />
                                 <MenuItem Header="Has unsaved changes" ToggleType="CheckBox" StaysOpenOnClick="True"
                                           IsChecked="{Binding Workspace.Sidebar.UnsavedOnly, Mode=TwoWay, FallbackValue=False}" />
+                                <MenuItem Header="Search all collections" ToggleType="CheckBox" StaysOpenOnClick="True"
+                                          IsChecked="{Binding Workspace.Sidebar.SearchAll, Mode=TwoWay, FallbackValue=False}" />
                                 <!-- NOTE: no "modified since last sync" filter: it needs a git diff per item, which is not cheap enough for every keystroke. -->
                                 <Separator />
                                 <MenuItem Header="Clear filters" Icon="{icm:SymbolIcon Symbol=FilterDismiss}" Command="{Binding Workspace.Sidebar.ClearFiltersCommand, FallbackValue={x:Null}}" />
@@ -292,11 +370,18 @@
                     <TextBlock Text="Nothing matches the filter." Classes="bodyText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
                     <Button Content="Clear filter" Classes="subtleButton" HorizontalAlignment="Center" Margin="0,4,0,0" Click="ClearAll_Click" />
                 </StackPanel>
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12,24,12,0"
-                            IsVisible="{Binding !Workspace.Roots.Count, FallbackValue=False}">
-                    <TextBlock Text="No collections yet." Classes="bodyText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                    <Button Content="New collection (Ctrl+Shift+N)" Classes="subtleButton" HorizontalAlignment="Center" Margin="0,4,0,0"
+                <StackPanel Classes="emptyState" IsVisible="{Binding !Workspace.Roots.Count, FallbackValue=False}">
+                    <ic:SymbolIcon Symbol="Box" />
+                    <TextBlock Text="No collections yet" />
+                    <TextBlock Classes="hintText" Text="Collections hold your requests and folders." />
+                    <Button Classes="accent primaryButton" Content="Create a collection" ToolTip.Tip="New collection (Ctrl+Shift+N)"
                             Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
+                </StackPanel>
+                <StackPanel Classes="emptyState" IsVisible="{Binding Workspace.Sidebar.IsCollectionEmpty, FallbackValue=False}">
+                    <ic:SymbolIcon Symbol="DocumentAdd" />
+                    <TextBlock Classes="hintText" Text="No requests yet. Ctrl+N" />
+                    <Button Classes="subtleButton" Content="New request" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}"
+                            CommandParameter="{x:Static model:RequestKind.Http}" />
                 </StackPanel>
             </Panel>
 

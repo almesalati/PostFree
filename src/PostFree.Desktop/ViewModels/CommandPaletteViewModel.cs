@@ -4,7 +4,7 @@ using PostFree.Core.Text;
 
 namespace PostFree.Desktop.ViewModels;
 
-public enum PaletteMode { Requests, Commands, Environments }
+public enum PaletteMode { Requests, Commands, Environments, Collections }
 
 /// <param name="Badge">Method badge (requests), else empty.</param>
 /// <param name="Detail">Folder path (requests) or menu (commands).</param>
@@ -13,7 +13,7 @@ public sealed record PaletteItem(string Title, string Detail, string Badge, stri
 
 /// <summary>
 /// Quick open (Ctrl+P, fuzzy over request name / method / URL), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
-/// from the shell's command registry) and the environment switcher (Ctrl+E).
+/// from the shell's command registry), the environment switcher (Ctrl+E) and the sidebar's collection switcher.
 /// </summary>
 public sealed partial class CommandPaletteViewModel(MainViewModel main) : ObservableObject
 {
@@ -29,6 +29,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     {
         PaletteMode.Commands => "Type a command…",
         PaletteMode.Environments => "Switch environment…",
+        PaletteMode.Collections => "Switch collection…",
         _ => "Search requests by name, method or URL…  (type > for commands)",
     };
 
@@ -53,6 +54,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         {
             PaletteMode.Commands => Commands(query),
             PaletteMode.Environments => Environments(query),
+            PaletteMode.Collections => Collections(query),
             _ => Requests(query),
         };
         Selected = Items.FirstOrDefault();
@@ -109,6 +111,18 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
             Score(query, e.Name))));
     }
 
+    List<PaletteItem> Collections(string query)
+    {
+        if (main.Workspace is not { } ws) return [];
+        var sidebar = ws.Sidebar;
+        var active = sidebar.ActiveFolder;
+        return Rank(ws.Workspace.Collections
+            .Select(c => (new PaletteItem(c.Name, SidebarViewModel.RequestsText(SidebarViewModel.CountRequests(c)), "", c == active ? "active" : "", "Album24", c),
+                Score(query, c.Name)))
+            .Append((new PaletteItem("All collections", "Show every collection in the sidebar", "", sidebar.ShowAll ? "active" : "", "Album24",
+                SidebarViewModel.AllCollections), Score(query, "All collections"))));
+    }
+
     /// <summary>Method badge text: "WS", "GQL", "gRPC", else the HTTP method ("DEL" for DELETE).</summary>
     public static string Badge(RequestKind kind, string method) => kind switch
     {
@@ -143,6 +157,12 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     break;
                 case EnvironmentModel env when main.Workspace is { } ws:
                     ws.SelectedEnvironment = env;
+                    break;
+                case Folder { Parent: null } collection when main.Workspace is { } ws:
+                    ws.Sidebar.SelectCollection(collection);
+                    break;
+                case var all when all == SidebarViewModel.AllCollections && main.Workspace is { } ws:
+                    ws.Sidebar.SelectCollection(null);
                     break;
             }
         }, UiPriority.Input);
