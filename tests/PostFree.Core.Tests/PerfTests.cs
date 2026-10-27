@@ -9,6 +9,7 @@ using PostFree.Core.Mocks;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
 using PostFree.Core.Storage;
+using PostFree.Core.Text;
 
 namespace PostFree.Core.Tests;
 
@@ -263,5 +264,52 @@ public sealed class PerfTests : IDisposable
             for (var i = 0; i < 100_000; i++) matcher.Match("GET", $"/api/res{i % 1000}/7/items?x=1", noHeaders);
         });
         Report("MockMatcher x100k (2,000 examples)", elapsed, 100_000);
+    }
+
+    [Fact(Explicit = true)]
+    public void Git_diff_of_a_2000_file_change_set()
+    {
+        Generate(_root);
+        var author = new GitAuthor("Perf", "perf@example.com");
+        GitSync git = null!;
+        Report("(setup) Init 5,100-request workspace", Time(() => git = GitSync.Init(_root, author)));
+        git.CreateBranch("feature");
+        var files = Directory.EnumerateFiles(Path.Combine(_root, "collections"), "*" + WorkspaceStore.RequestExt, SearchOption.AllDirectories).ToList();
+        for (var i = 0; i < 1800; i++) File.AppendAllText(files[i], " \n");
+        for (var i = 1800; i < 2000; i++) File.Move(files[i], files[i].Replace(WorkspaceStore.RequestExt, " moved" + WorkspaceStore.RequestExt));
+        IReadOnlyList<FileChange> working = [];
+        Report("Diff(main, working tree) 2,000 changes", Time(() => working = git.Diff("main")));
+        Report($"  ({working.Count} entries, {working.Count(c => c.Kind == FileChangeKind.Renamed)} renames)", TimeSpan.Zero);
+        git.CommitAll("2,000 changes", author);
+        Report("Diff(main, feature) 2,000 changes (first)", Time(() => Assert.Equal(2000, git.Diff("main", "feature").Count)));
+        var changes = git.Diff("main", "feature", mergeBase: true);
+        Assert.Equal(200, changes.Count(c => c.Kind == FileChangeKind.Renamed));
+        Report("Diff(main, feature, mergeBase) 2,000 changes (best of 3)",
+            Enumerable.Range(0, 3).Min(_ => Time(() => git.Diff("main", "feature", mergeBase: true))));
+        Report("PreviewMerge 2,000 changes", Time(() => Assert.True(git.PreviewMerge("feature", "main").CanFastForward)));
+    }
+
+    [Fact(Explicit = true)]
+    public void Text_diff_of_a_1MB_file()
+    {
+        var random = new Random(1);
+        var lines = Enumerable.Range(0, 22_000).Select(i => $"    \"field{i}\": \"{new string((char)('a' + i % 26), random.Next(10, 50))}\",").ToList();
+        var oldText = string.Join("\n", lines);
+        for (var i = 0; i < 200; i++) lines[random.Next(lines.Count)] = $"    \"changed{i}\": {i},";
+        for (var i = 0; i < 50; i++) lines.Insert(random.Next(lines.Count), "    \"inserted\": true,");
+        var newText = string.Join("\n", lines);
+        Assert.InRange(oldText.Length, 1_000_000, 1_500_000);
+        TextDiff.Lines("a\nb", "a\nc");
+
+        IReadOnlyList<DiffHunk> hunks = [];
+        Report("TextDiff.Lines 1 MB, 250 scattered edits (best of 5)", Enumerable.Range(0, 5).Min(_ => Time(() => hunks = TextDiff.Lines(oldText, newText))));
+        var addedLines = hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Added));
+        Report($"  ({hunks.Count} hunks, {addedLines} added lines)", TimeSpan.Zero);
+        Assert.InRange(addedLines, 200, 250);
+        Report("TextDiff.Lines 1 MB, identical", Time(() => Assert.Empty(TextDiff.Lines(oldText, oldText))));
+        var other = string.Join("\n", Enumerable.Range(0, 22_000).Select(i => $"    \"other{i}\": {i},"));
+        Report("TextDiff.Lines 1 MB vs completely different", Time(() => TextDiff.Lines(oldText, other)));
+        var pair = hunks.SelectMany(h => h.Rows()).First(r => r.IsModified);
+        Report("TextDiff.Words x10k", Time(() => { for (var i = 0; i < 10_000; i++) TextDiff.Words(pair.Old!.Text, pair.New!.Text); }), 10_000);
     }
 }
