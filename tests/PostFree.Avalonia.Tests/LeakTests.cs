@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using PostFree.Core.Git;
@@ -12,7 +13,12 @@ using PostFree.Desktop.Views;
 namespace PostFree.Desktop.Tests;
 
 /// <summary>Closed tabs (each kind, with their views), tool windows and command palette results are collected after full GCs.</summary>
-[Collection(nameof(SmokeTests))] // sets the static AppSettings.Current
+[CollectionDefinition(nameof(LeakTests), DisableParallelization = true)]
+public sealed class LeakTestsCollection;
+
+/// <remarks>Runs alone: it sets the static AppSettings.Current, other tests' focus changes would interleave on the shared UI thread,
+/// and its load would skew their time budgets.</remarks>
+[Collection(nameof(LeakTests))]
 public sealed class LeakTests
 {
     readonly List<WeakReference> _refs = [];
@@ -74,11 +80,12 @@ public sealed class LeakTests
         await CloseTabs(window, ws, requests.Skip(1));
         await CloseTabs(window, ws, [ws.Workspace.Collections[0], .. ws.Workspace.AllItems().OfType<Folder>().Where(f => f.Parent is not null)]);
         await CloseTabs(window, ws, null);
-        await Windows(window, vm, ws, requests[1]);
         await Palette(window, vm);
+        await Windows(window, vm, ws, requests[1]); // last: nothing focuses after the final window and tab close
 
         for (var i = 0; i < 3; i++)
         {
+            await Task.Delay(200); // debounce timers (variable highlight 150 ms) let go of what they queued
             await Settle(2);
             GC.Collect();
             GC.WaitForPendingFinalizers();
@@ -123,6 +130,8 @@ public sealed class LeakTests
         {
             w.Show();
             await Settle();
+            w.GetVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c.Focusable && c.IsEffectivelyVisible)?.Focus();  // the user clicked in it
+            await Settle();
             Track(w);
             Track(w.DataContext);
             w.Close();
@@ -132,10 +141,11 @@ public sealed class LeakTests
         {
             ws.Open(request);
             await Settle();
+            main.GetVisualDescendants().OfType<UrlBox>().First(b => b.IsEffectivelyVisible).Focus(); // the user was typing a URL
+            await Settle();
             var source = new PullRequestTests.FakeSource { Owned = ["main"] };
             Func<Task>[] opens =
             [
-                () => { vm.Find(MainViewModel.PreferencesPath).Command!.Execute(null); return Task.CompletedTask; },
                 () => { var prs = new PullRequestsViewModel(source); Ui.Show(prs, prs.Dispose); return Task.CompletedTask; },
                 () => vm.ShowWorkspaceHistoryCommand.ExecuteAsync(null),
                 () => vm.ItemHistoryCommand.ExecuteAsync(null),
@@ -143,6 +153,7 @@ public sealed class LeakTests
                 () => { ws.ShowBlame(request); return Task.CompletedTask; },
                 () => vm.OpenCookiesCommand.ExecuteAsync(null),
                 () => { CollectionRunnerViewModel.Open(ws, ws.Workspace.Collections[0]); return Task.CompletedTask; },
+                () => { vm.Find(MainViewModel.PreferencesPath).Command!.Execute(null); return Task.CompletedTask; },
             ];
             foreach (var open in opens)
             {
@@ -151,6 +162,8 @@ public sealed class LeakTests
                 await Settle(6);
                 foreach (var (model, w) in Shown.Where(p => !before.Contains(p.Value)).ToList())
                 {
+                    w.GetVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c.Focusable && c.IsEffectivelyVisible)?.Focus(); // the user clicked in it
+                    await Settle();
                     Track(w);
                     if (model is not PreferencesViewModel) Track(model); // MainViewModel keeps its Preferences view-model
                     w.Close();

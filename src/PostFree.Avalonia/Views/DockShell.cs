@@ -146,7 +146,7 @@ public sealed class DockShell : UserControl
         try
         {
             foreach (var doc in _tabs.Keys.ToList()) RemoveDocument(doc);
-            foreach (var tab in _views.Keys.Where(t => _workspace?.Tabs.Contains(t) != true).ToList()) _views.Remove(tab);
+            foreach (var tab in _views.Keys.Where(t => _workspace?.Tabs.Contains(t) != true).ToList()) DropView(tab);
             foreach (var tab in _workspace?.Tabs ?? []) AddDocument(tab, -1);
         }
         finally { _syncing = false; }
@@ -165,7 +165,7 @@ public sealed class DockShell : UserControl
         {
             foreach (TabViewModel tab in e.OldItems ?? Array.Empty<TabViewModel>())
             {
-                _views.Remove(tab);
+                DropView(tab);
                 if (DocumentOf(tab) is { } doc) RemoveDocument(doc);
             }
             var index = e.NewStartingIndex;
@@ -178,6 +178,12 @@ public sealed class DockShell : UserControl
     void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(WorkspaceViewModel.SelectedTab)) Select(_workspace?.SelectedTab);
+    }
+
+    /// <summary>Forgets a closed tab's view, and every focus memory still pointing into it (<see cref="Ui.ForgetFocus"/>).</summary>
+    void DropView(TabViewModel tab)
+    {
+        if (_views.Remove(tab, out var view)) Ui.ForgetFocus(view);
     }
 
     void AddDocument(TabViewModel tab, int index)
