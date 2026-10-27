@@ -46,6 +46,67 @@ static class ParallelIndex
     }
 
     /// <summary>
+    /// Writes <paramref name="files"/> (workdir-relative path, blob id, the blob's bytes) into the working tree in parallel and indexes
+    /// them without libgit2 reading them back: the entry is built from the known blob id and the file's attributes, as libgit2 builds
+    /// it on Windows (ctime = creation time, mtime = last write, no inode/uid/gid). Reading a just-written file back (Index.Add) waits
+    /// for the real-time antivirus scan, ~8 ms a file; the attributes don't open it. The current index keeps the entries <paramref name="keep"/>
+    /// accepts. Windows only: elsewhere the stat fields (inode, ctime) aren't available here, use <see cref="Run"/>.
+    /// </summary>
+    // NOTE: an entry whose stat libgit2 would compute differently is only "maybe modified" to it: status hashes the file and finds it
+    // unchanged (slower, still correct).
+    public static void WriteIndexed(string root, IReadOnlyList<(string Path, ObjectId Id, byte[] Content)> files, Func<string, bool> keep)
+    {
+        var entries = new byte[files.Count][];
+        Parallel.For(0, files.Count, i =>
+        {
+            var (path, id, content) = files[i];
+            var full = Path.Combine(root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllBytes(full, content);
+            var info = new FileInfo(full);
+            entries[i] = Entry(path, id, info.CreationTimeUtc, info.LastWriteTimeUtc, info.Length);
+        });
+        var part = new byte[12 + entries.Sum(e => e.Length) + 20];
+        BinaryPrimitives.WriteUInt32BigEndian(part, Signature);
+        BinaryPrimitives.WriteUInt32BigEndian(part.AsSpan(4), 2);
+        BinaryPrimitives.WriteUInt32BigEndian(part.AsSpan(8), (uint)entries.Length);
+        var at = 12;
+        foreach (var e in entries)
+        {
+            e.CopyTo(part, at);
+            at += e.Length;
+        }
+        var index = Path.Combine(root, ".git", "index");
+        var merged = Merge([part], File.Exists(index) ? File.ReadAllBytes(index) : null, keep);
+        File.WriteAllBytes(index + ".tmp", merged);
+        File.Move(index + ".tmp", index, overwrite: true);
+    }
+
+    /// <summary>One version-2 index entry for a regular (0644) file at stage 0.</summary>
+    static byte[] Entry(string path, ObjectId id, DateTime created, DateTime written, long size)
+    {
+        var name = System.Text.Encoding.UTF8.GetBytes(path);
+        var entry = new byte[(62 + name.Length + 8) & ~7];
+        var span = entry.AsSpan();
+        WriteTime(span, created);
+        WriteTime(span[8..], written);
+        BinaryPrimitives.WriteUInt32BigEndian(span[24..], 0x81A4); // regular file, 0644
+        BinaryPrimitives.WriteUInt32BigEndian(span[36..], (uint)size);
+        id.RawId.CopyTo(span[40..]);
+        BinaryPrimitives.WriteUInt16BigEndian(span[60..], (ushort)Math.Min(name.Length, 0xFFF));
+        name.CopyTo(span[62..]);
+        return entry;
+    }
+
+    /// <summary>Seconds and nanoseconds since the Unix epoch, from the file time's 100 ns ticks (libgit2's win32 conversion).</summary>
+    static void WriteTime(Span<byte> at, DateTime utc)
+    {
+        var ticks = utc.ToFileTimeUtc() - 116444736000000000L;
+        BinaryPrimitives.WriteUInt32BigEndian(at, (uint)(ticks / 10_000_000));
+        BinaryPrimitives.WriteUInt32BigEndian(at[4..], (uint)(ticks % 10_000_000 * 100));
+    }
+
+    /// <summary>
     /// Index files (version 2 or 3, as libgit2 writes them) with disjoint paths → one index: the entries copied byte for byte, sorted
     /// by path, under a new header and checksum, plus the entries of <paramref name="baseIndex"/> that <paramref name="keep"/> accepts.
     /// Extensions (the tree cache) are dropped; the next commit rebuilds them.
