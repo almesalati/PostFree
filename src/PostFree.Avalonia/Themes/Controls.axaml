@@ -50,7 +50,8 @@
                      ListBox.compact, ListBox.treeRows, ToggleButton.treeChevron(.leaf)   dense log rows, tree rows
                      TextBlock.historyCell / lineNo, Border.diffRemoved / diffAdded   response history and diffs
                      Button.diffFold, Border.diffHunk, Border.blameTint1…3      diff view folds (DiffView; its
-                                                           lines are drawn by DiffLines with the same tokens), merge hunk bars, blame
+                                                           lines are drawn by DiffLines with the same tokens), merge hunk bars, blame;
+                                                           changed-file rows are drawn by ChangedFileList (sidebarList look)
                      Button.sidebarButton(.filtered), ToggleButton.sectionToggle, Thumb.sectionGrip, Border.sectionDivider,
                      ListBox.sidebarList (rows; items .dropBefore / .dropInto), TextBox.renameBox, TextBlock.countText   sidebar
                      Button.actionCard / recentCard        start page cards
