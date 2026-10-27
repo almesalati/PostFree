@@ -48,7 +48,7 @@
                 <DataGrid ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                     <DataGrid.Columns>
                         <DataGridTextColumn x:DataType="vm:RunRow" Header="#" Binding="{Binding Iteration}" Width="40" />
-                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Method" Binding="{Binding Method}" Width="70" />
+                        <DataGridTextColumn x:DataType="vm:RunRow" Header="Method" Binding="{Binding Method}" Width="80" />
                         <DataGridTextColumn x:DataType="vm:RunRow" Header="Request" Binding="{Binding Name}" Width="2*" />
                         <DataGridTemplateColumn Header="Status" Width="*">
                             <DataGridTemplateColumn.CellTemplate>

@@ -65,13 +65,21 @@
                 <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Tokens.axaml" />
                 <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Dock.axaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- DataGrid text cells: FluentAvalonia's theme adds a 12px margin on each side on top of the cell padding
+                 (DataGridCellPadding), which clipped short columns; the padding alone is the inset. Its sort-icon column
+                 keeps its minimum width even when unsorted, which clipped short headers. -->
+            <ControlTheme x:Key="DataGridCellTextBlockTheme" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </ControlTheme>
+            <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
         </ResourceDictionary>
     </Styles.Resources>
 
     <!-- ===== Density =====
          FluentAvalonia resolves its size keys once, at startup. These setters read the same keys with DynamicResource, so a
          density switch (Ui.SetDensity) re-sizes open windows. They come first: the classes below override them. -->
-    <Style Selector="Window">
+    <Style Selector=":is(Window)">
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
     </Style>
     <Style Selector="Button, ToggleButton, RepeatButton, DropDownButton, SplitButton, ToggleSplitButton">
@@ -831,9 +839,10 @@
 
     <!-- ===== Start page ===== -->
     <!-- Start action card (WPF ActionCard) with a 24px accent icon; recent workspace card. -->
+    <!-- MinHeight, not Height: room for a two-line description in either density, and a longer one grows the card instead of clipping. -->
     <Style Selector="Button.actionCard">
         <Setter Property="Width" Value="196" />
-        <Setter Property="Height" Value="96" />
+        <Setter Property="MinHeight" Value="116" />
         <Setter Property="Margin" Value="0,0,12,12" />
         <Setter Property="Padding" Value="16,12" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />

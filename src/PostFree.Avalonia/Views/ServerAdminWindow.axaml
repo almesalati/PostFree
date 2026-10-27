@@ -160,10 +160,10 @@
                                 <DataTemplate x:DataType="vm:AdminUserRow">
                                     <Grid ColumnDefinitions="*,170,64,72,130,84">
                                         <TextBlock Text="{Binding EmailLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Email}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                         <TextBlock Grid.Column="2" Text="{Binding AdminText}" Classes="bodyStrongText" />
                                         <TextBlock Grid.Column="3" Text="{Binding StatusText}" Classes.errorText="{Binding IsDisabled}" />
-                                        <TextBlock Grid.Column="4" Text="{Binding LastSeenText}" Classes="hintText" />
+                                        <TextBlock Grid.Column="4" Text="{Binding LastSeenText}" Classes="hintText" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LastSeenText}" />
                                         <TextBlock Grid.Column="5" Text="{Binding WorkspaceCount}" HorizontalAlignment="Right" />
                                     </Grid>
                                 </DataTemplate>
@@ -233,7 +233,7 @@
                                         <DataTemplate x:DataType="vm:AdminWorkspaceRow">
                                             <Grid ColumnDefinitions="*,170,72,72">
                                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CreatedText, StringFormat='Created {0}'}" />
-                                                <TextBlock Grid.Column="1" Text="{Binding OwnerEmail}" Classes="hintText" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                <TextBlock Grid.Column="1" Text="{Binding OwnerEmail}" Classes="hintText" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip.Tip="{Binding OwnerEmail}" />
                                                 <TextBlock Grid.Column="2" Text="{Binding MemberCount}" HorizontalAlignment="Right" />
                                                 <TextBlock Grid.Column="3" Text="{Binding SizeText}" HorizontalAlignment="Right" />
                                             </Grid>

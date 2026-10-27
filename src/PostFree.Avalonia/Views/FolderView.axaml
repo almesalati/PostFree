@@ -7,13 +7,15 @@
              x:DataType="vm:FolderTabViewModel">
     <!-- Collection / folder settings. DataContext: FolderTabViewModel. -->
     <Grid Margin="{StaticResource Space8}" RowDefinitions="Auto,*">
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
+        <!-- Left-aligned DockPanel: Save follows the name, and a long name trims instead of pushing Save out of the pane. -->
+        <DockPanel HorizontalAlignment="Left" Margin="{StaticResource Gap8B}">
             <ic:SymbolIcon Symbol="Folder" FontSize="20" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding Title}" Classes="subtitleText" Margin="8,0,0,0" VerticalAlignment="Center" />
-            <Button Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="12,0,0,0" Command="{Binding SaveCommand}">
+            <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="12,0,0,0" Command="{Binding SaveCommand}">
                 <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
             </Button>
-        </StackPanel>
+            <TextBlock Text="{Binding Title}" Classes="subtitleText" Margin="8,0,0,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+        </DockPanel>
         <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
             <TabItem views:TabIcon.Symbol="Info" Header="Overview">
                 <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"

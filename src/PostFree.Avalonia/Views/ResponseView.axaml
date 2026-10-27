@@ -287,11 +287,11 @@
                                         <DataGrid ItemsSource="{Binding Response.Shown.Cookies}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                                                   ClipboardCopyMode="ExcludeHeader">
                                             <DataGrid.Columns>
-                                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*" x:DataType="vm:ResponseCookie" />
+                                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="100" x:DataType="vm:ResponseCookie" />
+                                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" MinWidth="140" x:DataType="vm:ResponseCookie" />
+                                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*" MinWidth="100" x:DataType="vm:ResponseCookie" />
                                                 <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="Auto" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="*" x:DataType="vm:ResponseCookie" />
+                                                <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="*" MinWidth="130" x:DataType="vm:ResponseCookie" />
                                                 <DataGridCheckBoxColumn Header="HttpOnly" Binding="{Binding HttpOnly}" Width="Auto" x:DataType="vm:ResponseCookie" />
                                                 <DataGridCheckBoxColumn Header="Secure" Binding="{Binding Secure}" Width="Auto" x:DataType="vm:ResponseCookie" />
                                                 <DataGridTextColumn Header="SameSite" Binding="{Binding SameSite}" Width="Auto" x:DataType="vm:ResponseCookie" />

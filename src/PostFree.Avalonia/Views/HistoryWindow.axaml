@@ -14,7 +14,7 @@
                     <DataGrid x:Name="FirstField" ItemsSource="{Binding Commits}" SelectedItem="{Binding SelectedCommit}" AutoGenerateColumns="False"
                               HeadersVisibility="Column" IsReadOnly="True" SelectionMode="Single" IsVisible="{Binding !!Commits.Count}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Date" Binding="{Binding When, StringFormat={}{0:g}}" Width="130" />
+                            <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Date" Binding="{Binding When, StringFormat={}{0:g}}" Width="150" />
                             <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Author" Binding="{Binding Author}" Width="110" />
                             <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Message" Binding="{Binding Message}" Width="*" />
                         </DataGrid.Columns>

@@ -29,7 +29,7 @@
                              AutomationProperties.Name="Environments">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:EnvironmentViewModel">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
