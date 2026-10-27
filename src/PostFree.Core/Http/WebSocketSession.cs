@@ -9,10 +9,11 @@ public enum WsDirection { Sent, Received, Closed }
 
 public sealed record WsMessage(DateTimeOffset Timestamp, WsDirection Direction, string Text);
 
-/// <summary>One WebSocket connection. <see cref="Message"/> fires (on a background thread) for every sent/received message and on close.</summary>
-public sealed class WebSocketSession : IAsyncDisposable
+/// <summary>One WebSocket connection. <see cref="Message"/> fires (on a background thread) for every sent/received message and on close.
+/// Uses the proxy and certificate validation of <paramref name="options"/> (pass the engine's <see cref="HttpEngine.Options"/>).</summary>
+public sealed class WebSocketSession(HttpOptions? options = null) : IAsyncDisposable
 {
-    readonly ClientWebSocket _ws = new();
+    readonly ClientWebSocket _ws = Create(options ?? HttpOptions.Default);
     Task _receiveLoop = Task.CompletedTask;
 
     public event Action<WsMessage>? Message;
@@ -33,6 +34,15 @@ public sealed class WebSocketSession : IAsyncDisposable
 
         await _ws.ConnectAsync(new Uri(HttpEngine.WithQueryAuth(vars.Resolve(request.Url), auth, vars)), ct).ConfigureAwait(false);
         _receiveLoop = Task.Run(ReceiveLoopAsync, CancellationToken.None);
+    }
+
+    static ClientWebSocket Create(HttpOptions o)
+    {
+        var ws = new ClientWebSocket();
+        if (o.Proxy.WebProxy() is { } proxy) ws.Options.Proxy = proxy;
+        else if (o.Proxy.IsNone) ws.Options.Proxy = null;
+        if (!o.ValidateCertificates) ws.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        return ws;
     }
 
     public async Task SendAsync(string text, CancellationToken ct = default)

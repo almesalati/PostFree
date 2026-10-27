@@ -31,29 +31,60 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 {
     public const string DefaultUserAgent = "PostFree/1.0";
 
-    readonly HttpClient _client = new(handler ?? CreateHandler(cookies)) { Timeout = Timeout.InfiniteTimeSpan };
-    readonly bool _customHandler = handler is not null;
+    /// <summary>Set only for a handler passed in (tests); otherwise built from <see cref="Options"/> on demand.</summary>
+    readonly HttpClient? _custom = handler is null ? null : new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+    readonly Lock _gate = new();
+    (HttpOptions Options, HttpClient Client)? _built;
     readonly ConcurrentDictionary<(string TokenUrl, string ClientId, string Scope), (string Token, DateTimeOffset Expires)> _tokens = new();
 
     public CookieContainer Cookies { get; } = cookies;
 
-    /// <summary>App-wide request defaults; set by the app from Preferences.</summary>
+    /// <summary>App-wide request defaults; set by the app from Preferences. Handler-level settings (redirects, certificates,
+    /// proxy) take effect on the next send. A handler passed to the constructor only gets the per-message ones (timeout, version).</summary>
     public HttpOptions Options { get; set; } = HttpOptions.Default;
 
     /// <summary>Sandbox limits for scripts run against this engine.</summary>
     public Scripting.ScriptOptions ScriptOptions { get; set; } = Scripting.ScriptOptions.Default;
 
-    static SocketsHttpHandler CreateHandler(CookieContainer cookies) => new()
+    SocketsHttpHandler CreateHandler(HttpOptions options)
     {
-        CookieContainer = cookies,
-        UseCookies = true,
-        AllowAutoRedirect = true,
-        AutomaticDecompression = DecompressionMethods.All,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5), // long-lived client: pick up DNS changes
-        EnableMultipleHttp2Connections = true,
-    };
+        var h = options.CreateHandler();
+        h.CookieContainer = Cookies;
+        h.UseCookies = true;
+        return h;
+    }
 
+    /// <summary>The shared client for <paramref name="options"/>; rebuilt (keeping the cookie jar) when they changed.</summary>
+    HttpClient Client(HttpOptions options)
+    {
+        if (_custom is not null) return _custom;
+        lock (_gate)
+        {
+            if (_built is { } b && b.Options == options) return b.Client;
+            // NOTE: the previous client is left to the GC rather than disposed, since in-flight sends may still use it;
+            // its idle pooled connections close after SocketsHttpHandler's idle timeout. Track and dispose when idle if it matters.
+            var client = new HttpClient(CreateHandler(options)) { Timeout = Timeout.InfiniteTimeSpan };
+            _built = (options, client);
+            return client;
+        }
+    }
+
+    /// <summary>Applies <see cref="Options"/>. A timeout throws <see cref="HttpRequestException"/> (inner <see cref="TimeoutException"/>),
+    /// so it reads as a request error; cancelling <paramref name="ct"/> still throws <see cref="OperationCanceledException"/>.</summary>
     public async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
+    {
+        var options = Options;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try { return await SendAsync(request, vars, options, timeout, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s (Preferences → General → Request timeout).",
+                new TimeoutException(ex.Message, ex));
+        }
+    }
+
+    /// <param name="timeout">Armed after the OAuth2 token is in hand: the authorization-code flow waits on the user's browser sign-in.</param>
+    async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, HttpOptions options, CancellationTokenSource timeout, CancellationToken ct)
     {
         var auth = request.EffectiveAuth();
         var url = WithQueryAuth(vars.Resolve(request.Url), auth, vars);
@@ -62,6 +93,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         {
             Content = BuildContent(request.Body, graphQL, vars),
         };
+        options.ApplyVersion(msg);
 
         foreach (var h in request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)))
         {
@@ -72,18 +104,19 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         }
 
         var token = auth.Type == AuthType.OAuth2
-            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, ct).ConfigureAwait(false)
+            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, options, ct).ConfigureAwait(false)
             : null;
         if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
             msg.Headers.TryAddWithoutValidation(name, val);
         if (!msg.Headers.Contains("User-Agent")) msg.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+        if (options.TimeoutMs > 0) timeout.CancelAfter(options.TimeoutMs);
 
-        var client = _client;
+        var client = Client(options);
         HttpClient? perRequest = null;
-        if (!_customHandler && auth.Type is AuthType.Digest or AuthType.Ntlm)
+        if (_custom is null && auth.Type is AuthType.Digest or AuthType.Ntlm)
         {
             // NOTE: Credentials live on the handler, so Digest/NTLM get a throwaway handler per request (no connection reuse).
-            var h = CreateHandler(Cookies);
+            var h = CreateHandler(options);
             var prefix = new Uri(msg.RequestUri!.GetLeftPart(UriPartial.Authority));
             h.Credentials = new CredentialCache
             {
@@ -96,10 +129,10 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         try
         {
             var sw = Stopwatch.StartNew();
-            using var res = await client.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var res = await client.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             var ttfb = sw.Elapsed;
             // Buffers through a pooled stream internally and returns an exactly-sized array (Body must be a byte[]).
-            var body = await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            var body = await res.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
             sw.Stop();
             var headers = res.Headers.Concat(res.Content.Headers)
                 .SelectMany(h => h.Value.Select(v => KeyValuePair.Create(h.Key, v))).ToList();
@@ -214,7 +247,10 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
     /// <summary>Fetches an OAuth2 access token (client_credentials, password, or authorization_code + PKCE via the system browser).
     /// Tokens are cached in memory per (tokenUrl, clientId, scope) until they expire.</summary>
-    public async Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, CancellationToken ct = default)
+    public Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, CancellationToken ct = default) =>
+        GetOAuth2TokenAsync(auth, vars, Options, ct);
+
+    async Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, HttpOptions options, CancellationToken ct)
     {
         string V(string key) => vars.Resolve(auth.Get(key));
         var cacheKey = (V(AuthKeys.TokenUrl), V(AuthKeys.ClientId), V(AuthKeys.Scope));
@@ -240,7 +276,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
         using var req = new HttpRequestMessage(HttpMethod.Post, cacheKey.Item1) { Content = new FormUrlEncodedContent(form) };
         req.Headers.Accept.ParseAdd("application/json");
-        using var res = await _client.SendAsync(req, ct).ConfigureAwait(false);
+        using var res = await Client(options).SendAsync(req, ct).ConfigureAwait(false);
         var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Token request failed ({(int)res.StatusCode}): {text}", null, res.StatusCode);
 

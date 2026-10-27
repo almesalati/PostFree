@@ -35,8 +35,10 @@ public sealed record ResponseHistoryEntry(
 /// Per-request response history, local only: .postfree/responses/&lt;requestId&gt;/&lt;utc ticks&gt;.json, newest kept.
 /// One file per response so recording is a single small write.
 /// </summary>
-public sealed class ResponseHistory(string workspaceRoot)
+/// <param name="maxEntries">Responses kept per request (at least 1); older ones are deleted on the next <see cref="Add"/>.</param>
+public sealed class ResponseHistory(string workspaceRoot, int maxEntries = ResponseHistory.MaxEntries)
 {
+    /// <summary>The default for <c>maxEntries</c>.</summary>
     public const int MaxEntries = 25;
     public const int MaxBodyBytes = 1024 * 1024;
 
@@ -58,7 +60,7 @@ public sealed class ResponseHistory(string workspaceRoot)
         var dir = Dir(requestId);
         Directory.CreateDirectory(dir);
         WorkspaceStore.WriteAtomic(Path.Combine(dir, $"{entry.At.UtcTicks:D19}.json"), JsonSerializer.SerializeToUtf8Bytes(entry));
-        foreach (var old in Files(dir).Skip(MaxEntries)) File.Delete(old);
+        foreach (var old in Files(dir).Skip(Math.Max(1, maxEntries))) File.Delete(old);
         return entry;
     }
 

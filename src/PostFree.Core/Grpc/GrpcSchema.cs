@@ -31,11 +31,13 @@ public sealed class GrpcSchema
 
     /// <summary>Reflection or proto files, per <see cref="GrpcSettings.UseReflection"/>.</summary>
     /// <param name="baseDir">Resolves relative <see cref="GrpcSettings.ProtoFiles"/> and <see cref="GrpcSettings.ImportPaths"/> (the workspace root).</param>
-    public static async Task<GrpcSchema> LoadAsync(RequestItem req, VariableContext vars, string? baseDir = null, CancellationToken ct = default)
+    /// <param name="options">Proxy and certificate defaults for reflection (<see cref="HttpEngine.Options"/>).</param>
+    public static async Task<GrpcSchema> LoadAsync(RequestItem req, VariableContext vars, string? baseDir = null, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
         var g = req.Grpc ?? throw new ArgumentException("Request has no gRPC settings.", nameof(req));
         return g.UseReflection
-            ? await FromReflectionAsync(req, vars, ct).ConfigureAwait(false)
+            ? await FromReflectionAsync(req, vars, ct, options).ConfigureAwait(false)
             : FromProtoFiles(g.ProtoFiles.Select(p => Path.Combine(baseDir ?? "", vars.Resolve(p))),
                 (g.ImportPaths ?? []).Select(p => Path.Combine(baseDir ?? "", vars.Resolve(p))));
     }
@@ -66,9 +68,10 @@ public sealed class GrpcSchema
         return Build(FileDescriptorSet.Parser.ParseFrom(ms.ToArray()).File);
     }
 
-    public static async Task<GrpcSchema> FromReflectionAsync(RequestItem req, VariableContext vars, CancellationToken ct = default)
+    public static async Task<GrpcSchema> FromReflectionAsync(RequestItem req, VariableContext vars, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
-        using var channel = GrpcSession.CreateChannel(req, vars);
+        using var channel = GrpcSession.CreateChannel(req, vars, options);
         var opts = new CallOptions(GrpcSession.CreateMetadata(req, vars), cancellationToken: ct);
         try { return Build(await ReflectAsync(channel.CreateCallInvoker(), opts, "grpc.reflection.v1.ServerReflection").ConfigureAwait(false)); }
         catch (RpcException e) when (e.StatusCode == StatusCode.Unimplemented)
