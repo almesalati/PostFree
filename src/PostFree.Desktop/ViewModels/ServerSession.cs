@@ -2,21 +2,27 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PostFree.Core.Git;
+using PostFree.Core.Http;
 using PostFree.Core.Server;
 
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// Optional server account. The refresh token (and last known profile, so the UI can show who is signed in while
-/// offline) is persisted DPAPI-encrypted for the current Windows user. Nothing here ever blocks startup.
+/// offline) is persisted through <see cref="SecretProtector"/> (DPAPI on Windows, Keychain/libsecret elsewhere).
+/// Nothing here ever blocks startup: keyring calls may start a process, so they run on the thread pool.
 /// </summary>
 public sealed partial class ServerSession(AppSettings settings) : ObservableObject
 {
     static readonly string SessionPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "session.bin");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Ui.AppDataFolder, "session.bin");
+
+    static readonly Lock Gate = new();
+    static long persistSeq, writtenSeq;
 
     sealed record Saved(string ServerUrl, string RefreshToken, MeResponse Me);
 
@@ -41,7 +47,7 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
     /// <summary>Resumes the persisted session, if any. Offline or failing server: keep the session, report status.</summary>
     public async Task StartAsync()
     {
-        if (Read() is not { } saved) return;
+        if (await Task.Run(Read) is not { } saved) return;
         Client = NewClient(saved.ServerUrl);
         Client.Resume(saved.RefreshToken);
         Me = saved.Me;
@@ -83,8 +89,20 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
     {
         Client?.Logout();
         (Client, Me, IsOnline, Status) = (null, null, false, "");
-        try { File.Delete(SessionPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort */ }
+        var seq = Interlocked.Increment(ref persistSeq);
+        _ = Task.Run(() =>
+        {
+            lock (Gate)
+            {
+                writtenSeq = seq;
+                try
+                {
+                    if (ReadStored() is { } stored) SecretProtector.Delete(stored);
+                    File.Delete(SessionPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort */ }
+            }
+        });
     }
 
     /// <summary>Git credentials with a fresh access token; null when signed out. Throws when the server is unreachable.</summary>
@@ -127,20 +145,42 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
     void Persist()
     {
         if (Client?.RefreshToken is not { } token || Me is null) return;
-        try
+        var json = JsonSerializer.Serialize(new Saved(settings.ServerUrl, token, Me));
+        var seq = Interlocked.Increment(ref persistSeq);
+        _ = Task.Run(() =>
         {
-            var json = JsonSerializer.SerializeToUtf8Bytes(new Saved(settings.ServerUrl, token, Me));
-            Directory.CreateDirectory(Path.GetDirectoryName(SessionPath)!);
-            File.WriteAllBytes(SessionPath, ProtectedData.Protect(json, null, DataProtectionScope.CurrentUser));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { /* stays signed in for this run */ }
+            lock (Gate)
+            {
+                // Refresh tokens rotate: a write queued behind a newer one (or behind a sign-out) would store a dead token.
+                if (seq < writtenSeq) return;
+                writtenSeq = seq;
+                try
+                {
+                    var stored = SecretProtector.Protect(json, ReadStored());
+                    Directory.CreateDirectory(Path.GetDirectoryName(SessionPath)!);
+                    File.WriteAllText(SessionPath, stored);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { /* stays signed in for this run */ }
+            }
+        });
+    }
+
+    /// <summary>The <see cref="SecretProtector"/> token on disk; null when missing or in the pre-SecretProtector raw DPAPI format.</summary>
+    static string? ReadStored()
+    {
+        try { return File.Exists(SessionPath) && File.ReadAllText(SessionPath) is var text && SecretProtector.IsProtected(text) ? text : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     static Saved? Read()
     {
         try
         {
-            return File.Exists(SessionPath)
+            if (!File.Exists(SessionPath)) return null;
+            if (ReadStored() is { } stored)
+                return SecretProtector.Unprotect(stored) is { } json ? JsonSerializer.Deserialize<Saved>(json) : null;
+            // Older builds wrote raw DPAPI bytes; the next Persist rewrites it in the new format.
+            return OperatingSystem.IsWindows()
                 ? JsonSerializer.Deserialize<Saved>(ProtectedData.Unprotect(File.ReadAllBytes(SessionPath), null, DataProtectionScope.CurrentUser))
                 : null;
         }
