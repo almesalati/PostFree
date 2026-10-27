@@ -36,6 +36,17 @@
                      Border.dialogFooter                   bottom button bar of dialogs and tool windows (primary first, right)
                      StackPanel.emptyState                 empty pane: ic:SymbolIcon, a title TextBlock, a TextBlock.hintText, an
                                                            optional Button, centred
+          Layout     StackPanel.iconLabel / buttonRow / form   icon + label in a button / row of buttons / stacked fields
+                     TextBox.numberField                   short numeric field (120px); StackPanel.muted: dimmed item
+          Views      Border.pane                           card without padding around a grid, list or editor (clips)
+                     Border.paletteCard                    overlay card with ShadowFlyout (command palette)
+                     TextBlock.emptyState                  one-line message in place of an empty list
+                     TextBlock.passFail(.failed), Border.runCard(.failed)   monitor / runner results
+                     TextBlock.metric, Button.errorBar, ComboBox.methodBox, TextBlock Run.match   request / response bars
+                     Grid.row + Border.rowHover / rowDivider, TextBlock.grip, CheckBox.rowCheck, Button.rowDelete,
+                     ToggleButton.secretToggle / bulkToggle   editable grid rows (hover and focus reveal grip and delete)
+                     ListBox.compact, ListBox.treeRows, ToggleButton.treeChevron(.leaf)   dense log rows, tree rows
+                     TextBlock.historyCell / lineNo, Border.diffRemoved / diffAdded   response history and diffs
         Global behaviour: keyboard focus ring (focus-visible only) on every focusable control, tooltips after Avalonia's 400 ms everywhere (FluentAvalonia's style), controls
         follow the density keys, FluentAvalonia's thin auto-expanding scrollbars. No transitions in list rows.
     -->
