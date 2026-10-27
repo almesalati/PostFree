@@ -235,7 +235,9 @@ public sealed class UiPerfTests
             ws.Sidebar.SelectCollection(requests[^1].Collection);
             ws.Sidebar.ExpandAllCommand.Execute(null);
             await Settle(window, 6);
+            var mark = File.ReadLines(log).Count();
             for (var i = 0; i < 50; i++) await Measure("tab switch, sidebar follows (loop)", window, () => ws.SelectedTab = i % 2 == 0 ? a : b, 6);
+            foreach (var line in File.ReadLines(log).Skip(mark).Where(l => l.Contains("sidebar") || l.Contains("stall"))) Report("PERFLOG " + line);
             var tree = Find<ListBox>(window, l => l.Name == "Tree");
             Report($"UIPERF sidebar rows {ws.Sidebar.Rows.Count}, realized {tree.GetRealizedContainers().Count()}, list height {tree.Bounds.Height}");
             return;
@@ -256,8 +258,10 @@ public sealed class UiPerfTests
             for (var i = 0; i < 30; i++) await Measure("palette (loop)", window, () => vm.Palette.Query = i % 2 == 0 ? "req 1" : "req 15", 1);
             return;
         }
-        await Measure("tab switch (first show of a background tab)", window, () => ws.SelectedTab = ws.Tabs[3], 6);
-        await Measure("tab switch (first show, another)", window, () => ws.SelectedTab = ws.Tabs[10], 6);
+        // Tabs[^3] was opened late (pre-built at idle); Tabs[3] and [10] fell out of the window of built views (built when shown).
+        await Measure("tab switch (first show of a background tab)", window, () => ws.SelectedTab = ws.Tabs[^3], 6);
+        await Measure("tab switch (first show, outside the built window)", window, () => ws.SelectedTab = ws.Tabs[3], 6);
+        await Measure("tab switch (first show, outside, another)", window, () => ws.SelectedTab = ws.Tabs[10], 6);
         await Measure("tab switch (repeat)", window, () => ws.SelectedTab = ws.Tabs[3], 6);
         await Measure("tab switch (repeat, another)", window, () => ws.SelectedTab = ws.Tabs[10], 6);
         // The sidebar follows the tab into its collection: every folder expanded, tabs in two collections (500 rows each).
