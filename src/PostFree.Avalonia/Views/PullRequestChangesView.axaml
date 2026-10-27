@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:git="using:PostFree.Core.Git"
+             x:Class="PostFree.Desktop.Views.PullRequestChangesView"
+             x:DataType="vm:PullRequestDetailViewModel">
+    <!-- PORT: placeholder for the changes browser (file list + diff). Replace this control's content with it, fed with DiffFrom /
+         DiffTo (compared from their merge base while the pull request is open) and the workspace's git. -->
+    <Border Classes="pane">
+        <Panel>
+            <ListBox Classes="flat" ItemsSource="{Binding Files}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="git:FileChange">
+                        <Grid ColumnDefinitions="90,*">
+                            <TextBlock Classes="captionText" Text="{Binding Kind}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Classes="monoText" Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OldPath}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="emptyState" IsVisible="{Binding !Files.Count}" Text="No changed files." />
+        </Panel>
+    </Border>
+</UserControl>

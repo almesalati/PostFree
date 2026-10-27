@@ -5,13 +5,40 @@ using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
 
-/// <summary>Status bar: sync, branch, account, realtime and server problems on the left; drafts, zoom and environment on the right.</summary>
+/// <summary>Status bar: sync, branch picker, account, realtime and server problems on the left; drafts, zoom and environment on the right.</summary>
 public partial class ShellStatusBar : UserControl
 {
     public static readonly IValueConverter NonZero = new FuncValueConverter<int, bool>(n => n != 0);
     public static readonly IValueConverter NotOne = new FuncValueConverter<double, bool>(z => Math.Abs(z - 1) > 0.001);
 
-    public ShellStatusBar() => InitializeComponent();
+    public ShellStatusBar()
+    {
+        InitializeComponent();
+        if (BranchButton.Flyout is { } flyout)
+        {
+            flyout.Opened += (_, _) => Picker.Open(_newBranch);
+            flyout.Closed += (_, _) => _newBranch = false;
+        }
+        Picker.DataContextChanged += (_, _) =>
+        {
+            if (_picker is not null) _picker.CloseRequested -= HidePicker;
+            _picker = Picker.DataContext as BranchPickerViewModel;
+            if (_picker is not null) _picker.CloseRequested += HidePicker;
+        };
+    }
+
+    bool _newBranch;
+    BranchPickerViewModel? _picker;
+
+    void HidePicker() => BranchButton.Flyout?.Hide();
+
+    /// <summary>Palette / shortcut: opens the branch picker (<paramref name="newBranch"/>: on New branch).</summary>
+    public void OpenBranchPicker(bool newBranch)
+    {
+        if (!BranchButton.IsEffectivelyEnabled || !BranchButton.IsEffectivelyVisible) return;
+        _newBranch = newBranch;
+        BranchButton.Flyout?.ShowAt(BranchButton);
+    }
 
     MainViewModel? Main => DataContext as MainViewModel;
 

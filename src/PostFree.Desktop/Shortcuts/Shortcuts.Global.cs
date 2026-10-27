@@ -30,6 +30,9 @@ public static partial class AppShortcuts
     public static readonly Shortcut Sync = new("Ctrl+Shift+S", "Sync workspace", "Workspace");
     public static readonly Shortcut CheatSheet = new("F1, Ctrl+/", "Keyboard shortcuts", "Workspace");
     public static readonly Shortcut Preferences = new("Ctrl+,", "Preferences", "Workspace");
+    public static readonly Shortcut SwitchBranch = new("Ctrl+Alt+B", "Switch branch", "Workspace");
+    public static readonly Shortcut NewBranch = new("Ctrl+Shift+B", "New branch", "Workspace");
+    public static readonly Shortcut PullRequests = new("Ctrl+Shift+R", "Pull requests", "Workspace");
 
     // View
     public static readonly Shortcut ZoomIn = new("Ctrl+=", "Zoom in", "View");
@@ -40,7 +43,7 @@ public static partial class AppShortcuts
     [
         NewRequest, NewCollection, Save, Send, CloseTab, ReopenTab, NextTab, PreviousTab, GoToTab,
         QuickOpen, CommandPalette, SwitchEnvironment, ToggleSidebar, FocusSidebarSearch, NextCollection, PreviousCollection,
-        Sync, CheatSheet, Preferences,
+        Sync, CheatSheet, Preferences, SwitchBranch, NewBranch, PullRequests,
         ZoomIn, ZoomOut, ZoomReset,
     ];
 }

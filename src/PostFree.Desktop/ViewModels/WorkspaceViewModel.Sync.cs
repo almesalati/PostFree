@@ -44,6 +44,7 @@ public sealed partial class WorkspaceViewModel
         {
             var author = session.Author;
             Git = await Task.Run(() => GitSync.Init(Workspace.Root, author));
+            await RefreshCurrentBranchAsync();
             HasRemote = await RunGitAsync(g => g.HasRemote);
             if ((await RunGitAsync(g => g.Conflicts())).Count > 0) SyncStatus = "Unfinished merge: Sync to resolve";
             else if (HasRemote && session.IsSignedIn) await SyncCoreAsync(quiet: true);
@@ -164,18 +165,38 @@ public sealed partial class WorkspaceViewModel
         try
         {
             await FlushCommitAsync();
+            if (await IsUnpublishedBranchAsync())
+            {
+                SyncStatus = $"Local branch {CurrentBranch}: Publish branch to share it";
+                return;
+            }
             var credentials = await _session.GitCredentialsAsync();
             var author = _session.Author;
-            result = await RunGitAsync(g => g.Sync(author, credentials));
+            try { result = await RunGitAsync(g => g.Sync(author, credentials)); }
+            catch (GitAuthenticationException)
+            {
+                // The token was refused although it looked valid (revoked, server keys rotated): one forced refresh, one retry.
+                var fresh = await _session.GitCredentialsAsync(forceRefresh: true);
+                result = await RunGitAsync(g => g.Sync(author, fresh));
+            }
             pulled = result.Pulled;
             IsReadOnly = false;
             SyncStatus = result.HasConflicts ? $"{result.Conflicts.Count} conflicting file(s): Sync to resolve" : $"Synced {DateTime.Now:t}";
+        }
+        catch (GitAuthenticationException)
+        {
+            _session.Expire();
+            SyncStatus = "Session expired: sign in again";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            SyncStatus = "Session expired: sign in again"; // the refresh itself was refused; the session already signed out
         }
         catch (Exception ex) when (IsForbidden(ex))
         {
             // The merge already happened before the push was refused, so the pull went through.
             (IsReadOnly, pulled) = (true, true);
-            SyncStatus = "Read-only (viewer): pulled; local edits stay local";
+            SyncStatus = ReadOnlyStatus();
         }
         catch (Exception ex) when (ex is LibGit2SharpException or HttpRequestException or TaskCanceledException
                                        or InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -196,14 +217,16 @@ public sealed partial class WorkspaceViewModel
 
     static bool IsForbidden(Exception ex) => ex is LibGit2SharpException && ex.Message.Contains("403", StringComparison.Ordinal);
 
-    async Task ResolveConflictsAsync(IReadOnlyList<string> conflicts)
+    /// <summary>The conflict window over a stopped merge. <paramref name="commitOnly"/>: a branch merge, committed without pushing. True once merged.</summary>
+    async Task<bool> ResolveConflictsAsync(IReadOnlyList<string> conflicts, bool commitOnly = false)
     {
-        var vm = new SyncConflictViewModel(this, _session!, conflicts);
+        var vm = new SyncConflictViewModel(this, _session!, conflicts) { CommitOnly = commitOnly };
         IsSyncing = true; // keeps auto-sync from completing the merge behind the dialog
         try { await Ui.ShowDialogAsync(vm); }
         finally { IsSyncing = false; }
         if (vm.Status.Length > 0) SyncStatus = vm.Status;
         if ((await RunGitAsync(g => g.Conflicts())).Count == 0) await ReloadFromDiskAsync();
+        return vm.Merged;
     }
 
     // ---- Reload ----
@@ -231,7 +254,9 @@ public sealed partial class WorkspaceViewModel
             SyncStatus = $"Reload failed: {ex.Message}";
             return;
         }
+        var t = Perf.Now;
         Reconcile(fresh, force);
+        Perf.Log("reload: reconcile (UI thread)", t);
     }
 
     // ---- History ----

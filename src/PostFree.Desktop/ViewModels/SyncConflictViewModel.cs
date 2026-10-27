@@ -30,6 +30,12 @@ public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, Serv
     /// <summary>Outcome for the workspace status line.</summary>
     public string Status { get; private set; } = "";
 
+    /// <summary>A merge between branches: Complete commits it without syncing.</summary>
+    public bool CommitOnly { get; init; }
+
+    /// <summary>Completed (not aborted).</summary>
+    public bool Merged { get; private set; }
+
     public event Action? CloseRequested;
 
     async partial void OnSelectedFileChanged(string? value)
@@ -67,18 +73,20 @@ public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, Serv
     [RelayCommand(CanExecute = nameof(CanComplete))]
     Task CompleteMerge() => RunAsync(async () =>
     {
-        var credentials = await session.GitCredentialsAsync();
         var author = session.Author;
-        var result = await owner.RunGitAsync(g => g.CompleteMerge(author, credentials));
-        if (result.HasConflicts)
+        var credentials = CommitOnly ? null : await session.GitCredentialsAsync();
+        var left = CommitOnly ? await owner.RunGitAsync(g => g.CommitMerge(author))
+            : (await owner.RunGitAsync(g => g.CompleteMerge(author, credentials))).Conflicts;
+        if (left.Count > 0)
         {
             // Someone pushed conflicting changes meanwhile: resolve the new round.
-            foreach (var f in result.Conflicts) Files.Add(f);
+            foreach (var f in left) Files.Add(f);
             SelectedFile = Files.FirstOrDefault();
             Error = "New conflicting changes arrived; resolve them too.";
             return;
         }
-        Status = $"Merged and synced {DateTime.Now:t}";
+        Merged = true;
+        if (!CommitOnly) Status = $"Merged and synced {DateTime.Now:t}";
         CloseRequested?.Invoke();
     });
 
@@ -88,7 +96,7 @@ public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, Serv
     Task Abort() => RunAsync(async () =>
     {
         await owner.RunGitAsync(g => { g.AbortMerge(); return true; });
-        Status = "Merge aborted: local version kept, not synced";
+        if (!CommitOnly) Status = "Merge aborted: local version kept, not synced";
         CloseRequested?.Invoke();
     });
 

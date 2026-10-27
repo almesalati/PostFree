@@ -1,0 +1,92 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:git="using:PostFree.Core.Git"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.PullRequestsWindow"
+                  x:DataType="vm:PullRequestsViewModel"
+                  Title="Pull requests" Width="1180" Height="760" MinWidth="820" MinHeight="480">
+    <Grid RowDefinitions="Auto,*">
+        <ui:FAInfoBar Margin="16,0,16,8" Title="Pull requests" Severity="Error" IsClosable="True"
+                      Message="{Binding Error}" IsOpen="{Binding HasError, Mode=TwoWay}" />
+
+        <Grid Grid.Row="1" Margin="{StaticResource DialogPadding}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="380" MinWidth="280" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- List: state tabs, scope, new -->
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="{DynamicResource Gap8B}">
+                    <Button DockPanel.Dock="Right" Classes="accent" Command="{Binding NewCommand}" Margin="8,0,0,0">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                            <TextBlock Text="New pull request" />
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="Refresh" Command="{Binding RefreshCommand}">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowClockwise" />
+                    </Button>
+                    <ComboBox x:Name="FirstField" ItemsSource="{x:Static vm:PullRequestsViewModel.Scopes}" SelectedIndex="{Binding ScopeIndex}"
+                              HorizontalAlignment="Stretch" ToolTip.Tip="Whose pull requests" />
+                </DockPanel>
+                <TabStrip DockPanel.Dock="Top" SelectedIndex="{Binding StateIndex}" Margin="{DynamicResource Gap4B}">
+                    <TabStripItem Content="{Binding OpenLabel}" />
+                    <TabStripItem Content="{Binding MergedLabel}" />
+                    <TabStripItem Content="{Binding ClosedLabel}" />
+                </TabStrip>
+                <Border Classes="pane">
+                    <Panel>
+                        <ListBox Classes="flat" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PullRequestRow">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,4">
+                                        <Border Classes="avatar" Margin="{DynamicResource Gap8R}" VerticalAlignment="Top" ToolTip.Tip="{Binding Pr.AuthorName}"
+                                                Background="{Binding Color, Converter={x:Static views:PresenceAvatars.PeerBrushConverter}}">
+                                            <TextBlock Text="{Binding Initials}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Classes="bodyStrongText" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                            <TextBlock Classes="captionText monoText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       Text="{Binding Branches}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                       Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="8,0,0,0" Spacing="{StaticResource Spacing4}" HorizontalAlignment="Right">
+                                            <ContentControl Classes="statusPill" Classes.success="{Binding IsOpen}" Classes.info="{Binding IsMerged}"
+                                                            Classes.error="{Binding IsClosed}" Content="{Binding StateText}" HorizontalAlignment="Right" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" IsVisible="{Binding HasComments}"
+                                                        ToolTip.Tip="Comments">
+                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Comment" Margin="{DynamicResource Gap4R}" />
+                                                <TextBlock Classes="captionText" Text="{Binding Pr.CommentCount}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Classes="emptyState" IsVisible="{Binding !Items.Count}" Text="{Binding EmptyText}" />
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSizeHero}" Height="{DynamicResource IconSizeHero}"
+                                           IsVisible="{Binding IsBusy}" />
+                    </Panel>
+                </Border>
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+            <StackPanel Grid.Column="2" Classes="emptyState" IsVisible="{Binding !HasDetail}">
+                <ic:SymbolIcon Symbol="BranchCompare" />
+                <TextBlock Text="No pull request selected" />
+                <TextBlock Classes="hintText" Text="A pull request proposes merging a branch into another. Its target branch's owner reviews and merges it." />
+            </StackPanel>
+
+            <Panel Grid.Column="2" IsVisible="{Binding HasDetail}">
+                <views:PullRequestDetailView DataContext="{Binding Detail}" />
+            </Panel>
+        </Grid>
+    </Grid>
+</views:ToolWindow>

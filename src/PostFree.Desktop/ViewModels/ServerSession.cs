@@ -104,12 +104,14 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
         });
     }
 
-    /// <summary>Git credentials with a fresh access token; null when signed out. Throws when the server is unreachable.</summary>
-    public async Task<GitCredentials?> GitCredentialsAsync()
+    /// <summary>Git credentials with a fresh access token; null when signed out. Throws when the server is unreachable.
+    /// <paramref name="forceRefresh"/>: get a new token even if the current one looks valid (the server refused it).</summary>
+    public async Task<GitCredentials?> GitCredentialsAsync(bool forceRefresh = false)
     {
         if (Client is not { } client) return null;
         try
         {
+            if (forceRefresh && client.RefreshToken is not null) await client.RefreshAsync();
             var token = await client.GetAccessTokenAsync();
             SetOnline();
             return () => ("postfree", token);
@@ -126,6 +128,9 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
         (IsOnline, Status) = (true, "");
         Persist(); // refresh tokens rotate; keep the newest
     }
+
+    /// <summary>The server refused the session even after a refresh (git sync): sign out and say why.</summary>
+    public void Expire() => Fail(new HttpRequestException("Unauthorized", null, HttpStatusCode.Unauthorized));
 
     void Fail(Exception ex)
     {

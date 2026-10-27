@@ -362,4 +362,173 @@ public sealed class GitTests : IDisposable
         static IEnumerable<string> Walk(LibGit2Sharp.Tree tree) =>
             tree.SelectMany(e => e.TargetType == LibGit2Sharp.TreeEntryTargetType.Tree ? Walk((LibGit2Sharp.Tree)e.Target).Prepend(e.Path) : [e.Path]);
     }
+
+    // ---- branches, merges, diff, blame ----
+
+    const string OnePath = "collections/API/One.req.json", TwoPath = "collections/API/Two.req.json";
+
+    static bool HasCr(string root, string path) => File.ReadAllBytes(Path.Combine(root, path)).Contains((byte)'\r');
+
+    [Fact]
+    public void Branches_create_publish_list_checkout_rename_and_delete_with_LF_content()
+    {
+        var (a, rootA) = Publish();
+        Assert.Equal("main", a.CurrentBranch);
+        Edit(rootA, "One", "http://pending"); // a pending change survives creating a branch at HEAD
+        a.CreateBranch("feature");
+        Assert.Equal("feature", a.CurrentBranch);
+        a.CommitAll("feature edit", Alice);
+        Assert.Throws<InvalidOperationException>(() => a.DeleteBranch("feature"));
+
+        Assert.True(a.Sync(Alice).Pushed); // no upstream yet: Sync publishes the branch
+        var listed = a.Branches();
+        Assert.Equal(["feature", "main"], listed.Select(b => b.Name));
+        Assert.True(listed[0].IsCurrent);
+        Assert.Equal(("origin/feature", 0, 0), (listed[0].Upstream, listed[0].Ahead, listed[0].Behind));
+        Edit(rootA, "Two", "http://ahead");
+        a.CommitAll("ahead", Alice);
+        Assert.Equal(1, a.Branches()[0].Ahead);
+
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        Assert.Equal("feature", Assert.Single(b.Branches(), x => x.IsRemoteOnly).Name);
+        Edit(b.Root, "Two", "http://dirty");
+        Assert.Throws<InvalidOperationException>(() => b.Checkout("feature"));
+        b.CommitAll("on main", Bob);
+        b.Checkout("feature"); // remote-only: becomes a tracking local branch
+        Assert.Equal(("feature", "origin/feature"), (b.CurrentBranch, b.Branches()[0].Upstream));
+        Assert.Equal("http://pending", Url(b.Root, "One"));
+        Assert.False(HasCr(b.Root, OnePath)); // no autocrlf on any checkout
+        b.Checkout("main");
+        Assert.False(HasCr(b.Root, OnePath));
+        Assert.Equal("http://dirty", Url(b.Root, "Two"));
+
+        a.RenameBranch("feature", "renamed");
+        Assert.Equal("renamed", a.CurrentBranch);
+        a.PushBranch("renamed");
+        a.DeleteRemoteBranch("feature");
+        a.Checkout("main");
+        a.DeleteBranch("renamed");
+        Assert.Equal([("main", false), ("renamed", true)], a.Branches().Select(x => (x.Name, x.IsRemoteOnly)));
+        b.Fetch(); // prunes origin/feature
+        Assert.Equal(["feature", "main", "renamed"], b.Branches().Select(x => x.Name).Order());
+        Assert.False(b.Branches().Single(x => x.Name == "feature").IsRemoteOnly); // b's local copy stays
+    }
+
+    [Fact]
+    public void Merge_preview_log_and_diff_between_branches()
+    {
+        var (a, rootA) = Publish();
+        a.CreateBranch("feature");
+        Edit(rootA, "One", "http://feature");
+        a.CommitAll("feature edit", Alice);
+        File.Move(Path.Combine(rootA, TwoPath), Path.Combine(rootA, "collections/API/Moved.req.json"));
+        a.CommitAll("rename", Alice);
+
+        Assert.Equal(["rename", "feature edit"], a.Log("main", "feature").Select(c => c.Message));
+        Assert.Equal(3, a.Log(null, "feature").Count);
+        var ff = a.PreviewMerge("feature", "main");
+        Assert.Equal((false, true, false), (ff.UpToDate, ff.CanFastForward, ff.HasConflicts));
+        Assert.True(a.PreviewMerge("main", "feature").UpToDate);
+        var changes = a.Diff("main", "feature");
+        Assert.Equal(2, changes.Count);
+        Assert.Contains(new FileChange(OnePath, null, FileChangeKind.Modified), changes);
+        Assert.Contains(new FileChange("collections/API/Moved.req.json", TwoPath, FileChangeKind.Renamed), changes);
+        Edit(rootA, "One", "http://working");
+        Assert.Equal([new FileChange(OnePath, null, FileChangeKind.Modified)], a.Diff("feature")); // vs the working tree
+        a.CommitAll("more", Alice);
+
+        a.Checkout("main");
+        Edit(rootA, "One", "http://main");
+        a.CommitAll("main edit", Alice);
+        var preview = a.PreviewMerge("feature", "main");
+        Assert.Equal((false, false), (preview.UpToDate, preview.CanFastForward));
+        Assert.Equal([OnePath], preview.Conflicts);
+        Assert.Equal("http://main", Url(rootA, "One")); // preview leaves the tree alone
+        Assert.Equal(2, a.Diff("main", "feature", mergeBase: true).Count); // what feature brings in, not main's own edit
+        Assert.Equal(2, a.Diff("main", "feature").Count);
+
+        Assert.Equal([OnePath], a.MergeBranch("feature", Alice));
+        Assert.Throws<InvalidOperationException>(() => a.Checkout("feature")); // mid-merge
+        Assert.Equal([OnePath], a.CommitMerge(Alice)); // unresolved
+        a.ResolveConflict(OnePath, keepMine: false);
+        Assert.Empty(a.CommitMerge(Alice));
+        Assert.Equal("Merge branch 'feature' into main", a.History(max: 1)[0].Message);
+        Assert.Equal("http://working", Url(rootA, "One"));
+        Assert.True(a.PreviewMerge("feature", "main").UpToDate);
+    }
+
+    [Fact]
+    public void Clean_merge_commits_with_the_message_and_blame_names_each_lines_author()
+    {
+        var (a, rootA) = Publish();
+        a.CreateBranch("feature");
+        Edit(rootA, "Two", "http://bob");
+        a.CommitAll("bob edit", Bob);
+        a.Checkout("main");
+        Edit(rootA, "One", "http://alice");
+        a.CommitAll("alice edit", Alice);
+        Assert.Empty(a.MergeBranch("feature", Alice, "Merge PR #1"));
+        Assert.Equal("Merge PR #1", a.History(max: 1)[0].Message);
+        Assert.Equal(("http://alice", "http://bob"), (Url(rootA, "One"), Url(rootA, "Two")));
+
+        var blame = a.Blame(TwoPath);
+        var lines = File.ReadAllLines(Path.Combine(rootA, TwoPath));
+        var urlLine = Array.FindIndex(lines, l => l.Contains("http://bob")) + 1;
+        var hunk = blame.Single(h => urlLine >= h.StartLine && urlLine < h.StartLine + h.LineCount);
+        Assert.Equal(("Bob", "bob@example.com", "bob edit"), (hunk.Author, hunk.Email, hunk.Summary));
+        Assert.Equal(1, blame[0].StartLine);
+        Assert.Equal(lines.Length, blame.Sum(h => h.LineCount));
+        var initial = a.History().Last().Sha;
+        Assert.All(a.Blame(TwoPath, initial), h => Assert.Equal("Initial commit", h.Summary));
+    }
+
+    [Fact]
+    public void MergeBare_writes_a_merge_or_squash_commit_and_never_moves_the_target_on_conflict()
+    {
+        var (a, rootA) = Publish();
+        a.CreateBranch("feature");
+        Edit(rootA, "One", "http://feature");
+        a.CommitAll("feature edit", Alice);
+        a.PushBranch("feature");
+
+        // (sha, parent shas, subject, Two's content) of a branch tip in the bare repo
+        (string Sha, string[] Parents, string Subject, string Two) Tip(string branch)
+        {
+            using var bare = new LibGit2Sharp.Repository(Remote);
+            var c = bare.Branches[branch].Tip;
+            return (c.Sha, [.. c.Parents.Select(p => p.Sha)], c.MessageShort, ((LibGit2Sharp.Blob)c[TwoPath].Target).GetContentText());
+        }
+        var mainTip = Tip("main").Sha;
+        var merged = GitSync.MergeBare(Remote, "feature", "main", Bob, "Merge PR #1", MergeStrategy.MergeCommit);
+        Assert.Empty(merged.Conflicts);
+        var commit = Tip("main");
+        Assert.Equal((merged.Sha, "Merge PR #1"), (commit.Sha, commit.Subject));
+        Assert.Equal(2, commit.Parents.Length); // a merge commit even though it could fast-forward
+        Assert.Equal(mainTip, commit.Parents[0]);
+        Assert.Equal(merged.Sha, GitSync.MergeBare(Remote, "feature", "main", Bob, "again", MergeStrategy.MergeCommit).Sha); // already merged
+
+        Edit(rootA, "Two", "http://squash");
+        a.CommitAll("s1", Alice);
+        Edit(rootA, "Two", "http://squash2");
+        a.CommitAll("s2", Alice);
+        a.PushBranch("feature");
+        var squash = GitSync.MergeBare(Remote, "feature", "main", Bob, "Squash PR #2", MergeStrategy.Squash);
+        commit = Tip("main");
+        Assert.Equal((squash.Sha, merged.Sha), (commit.Sha, Assert.Single(commit.Parents)));
+        Assert.Contains("http://squash2", commit.Two);
+
+        a.Fetch();
+        Assert.Empty(a.MergeBranch("origin/main", Alice));
+        Edit(rootA, "One", "http://feature-again");
+        a.CommitAll("feature again", Alice);
+        a.PushBranch("feature");
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        Edit(b.Root, "One", "http://main-again");
+        Assert.True(b.Sync(Bob).Pushed);
+        var before = Tip("main").Sha;
+        var conflict = GitSync.MergeBare(Remote, "feature", "main", Bob, "Merge PR #3", MergeStrategy.MergeCommit);
+        Assert.Null(conflict.Sha);
+        Assert.Equal([OnePath], conflict.Conflicts);
+        Assert.Equal(before, Tip("main").Sha); // nothing moved
+    }
 }

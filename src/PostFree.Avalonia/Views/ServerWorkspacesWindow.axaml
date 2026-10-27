@@ -95,7 +95,12 @@
             <TextBlock Grid.Column="2" Classes="emptyState" IsVisible="{Binding !IsOwner}"
                        Text="Select a workspace you own to manage its members and invites. Other workspaces are managed by their owners." />
             <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto,*" IsVisible="{Binding IsOwner}">
-                <TextBlock Classes="fieldLabel bodyStrongText" Text="Members" />
+                <DockPanel>
+                    <ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding RequirePullRequests}"
+                                  OnContent="Require pull requests for main" OffContent="Require pull requests for main"
+                                  ToolTip.Tip="On: Editors change main only through pull requests, merged by the workspace owners" />
+                    <TextBlock Classes="fieldLabel bodyStrongText" Text="Members" VerticalAlignment="Bottom" />
+                </DockPanel>
                 <Border Grid.Row="1" Classes="pane">
                     <DataGrid ItemsSource="{Binding Members}" AutoGenerateColumns="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
