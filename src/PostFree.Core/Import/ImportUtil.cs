@@ -26,21 +26,15 @@ static class ImportUtil
     internal static double? Num(JsonNode? n) =>
         double.TryParse(Str(n), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
 
-    /// <summary>
-    /// Appends the enabled pairs to the URL's query string. The model keeps query parameters only in the URL, so disabled
-    /// ones are listed in the item's description instead.
-    /// </summary>
-    // NOTE: disabled query parameters are kept as description text. Upgrade path: a Params list on RequestItem.
-    internal static string WithQuery(string url, IEnumerable<KeyValue> pairs, TreeItem item)
+    /// <summary>Appends the enabled pairs to the URL's query string; disabled ones go to <see cref="RequestItem.DisabledParams"/>.</summary>
+    internal static string WithQuery(string url, IEnumerable<KeyValue> pairs, RequestItem req)
     {
-        static string Pair(KeyValue p) => p.Value.Length > 0 ? $"{p.Key}={p.Value}" : p.Key;
-        List<string> on = [], off = [];
-        foreach (var p in pairs.Where(p => p.Key.Length > 0)) (p.Enabled ? on : off).Add(Pair(p));
-        if (off.Count > 0)
-        {
-            var line = "Disabled query parameters: " + string.Join("&", off);
-            item.Description = string.IsNullOrEmpty(item.Description) ? line : item.Description + "\n\n" + line;
-        }
+        List<string> on = [];
+        List<KeyValue> off = [];
+        foreach (var p in pairs.Where(p => p.Key.Length > 0))
+            if (p.Enabled) on.Add(p.Value.Length > 0 ? $"{p.Key}={p.Value}" : p.Key);
+            else off.Add(p);
+        req.DisabledParams = off.Count > 0 ? off : null;
         return on.Count == 0 ? url : url + (url.Contains('?') ? "&" : "?") + string.Join("&", on);
     }
 }

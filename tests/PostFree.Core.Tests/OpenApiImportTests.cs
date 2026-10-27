@@ -145,7 +145,7 @@ public sealed class OpenApiImportTests : IDisposable
         Assert.Equal(("pets", "Pet operations"), (pets.Name, pets.Description));
         var get = pets.Requests.Single(r => r.Name == "Get a pet");
         Assert.Equal(("GET", "{{baseUrl}}/pets/{{petId}}?fields=name"), (get.Method, get.Url));
-        Assert.Contains("verbose", get.Description);
+        Assert.Equal(("verbose", false), (get.DisabledParams!.Single().Key, get.DisabledParams![0].Enabled));
         Assert.Equal(("X-Trace", true), (get.Headers.Single().Key, get.Headers.Single().Enabled));
         Assert.Equal((AuthType.ApiKey, "X-Api-Key", "header"), (get.Auth.Type, get.Auth.Get(AuthKeys.Key), get.Auth.Get(AuthKeys.In)));
 
@@ -194,9 +194,8 @@ public sealed class OpenApiImportTests : IDisposable
     [InlineData("a: &x [*x]", ImportFormat.Unknown)]
     public void Detects_formats(string text, ImportFormat expected) => Assert.Equal(expected, ImportDetector.Detect(text, null));
 
-    // The import itself is then bound by one atomic file write per request (the same path as the Postman import).
     [Fact]
-    public void Large_spec_parses_quickly()
+    public void Large_spec_imports_quickly_with_each_file_written_once()
     {
         var yaml = new StringBuilder("openapi: 3.0.0\ninfo: { title: Big }\npaths:\n");
         for (var i = 0; yaml.Length < 5_000_000; i++)
@@ -207,5 +206,24 @@ public sealed class OpenApiImportTests : IDisposable
         var root = ImportDetector.Parse(text);
         Assert.Equal(ImportFormat.OpenApi, ImportDetector.Detect(root));
         Assert.True(sw.ElapsedMilliseconds < 1000, $"parsing 5 MB of YAML took {sw.ElapsedMilliseconds} ms");
+
+        var (store, ws) = NewWorkspace();
+        List<string> writes = [];
+        store.Mutated += (_, path, _) => { lock (writes) writes.Add(path); };
+        sw.Restart();
+        var result = ImportDetector.Import(store, ws, text, "big.yaml");
+        var elapsed = sw.ElapsedMilliseconds;
+        TestContext.Current.SendDiagnosticMessage($"5 MB OpenAPI import: {result.RequestCount} requests in {elapsed} ms");
+        // About 0.9 s in a standalone Release process; the bound is loose because test hosts write files more slowly.
+        Assert.True(elapsed < 4000, $"importing {result.RequestCount} requests took {elapsed} ms");
+        Assert.Equal(writes.Count, writes.Distinct().Count()); // one write per file
+        Assert.Equal(result.RequestCount + 51, writes.Count); // requests + collection + 50 tag folders
+
+        // Same bytes as an ordinary save: re-saving the loaded tree changes nothing.
+        writes.Clear();
+        var loaded = new WorkspaceStore(_root).Load().Collections.Single();
+        Assert.Equal(result.RequestCount, loaded.Folders.Sum(f => f.Requests.Count));
+        foreach (var r in loaded.Folders.SelectMany(f => f.Requests)) store.Save(r);
+        Assert.Empty(writes);
     }
 }

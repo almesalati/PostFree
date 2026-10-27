@@ -109,7 +109,8 @@ public sealed class InsomniaImportTests : IDisposable
         var create = users.Requests[1];
         Assert.Equal(("POST", "{{baseUrl}}/users?a=1", BodyMode.Json), (create.Method, create.Url, create.Body.Mode));
         Assert.Equal("{\"name\":\"{{name}}\"}", create.Body.Raw);
-        Assert.Contains("b=2", create.Description);
+        Assert.Equal(("b", "2", false), (create.DisabledParams!.Single().Key, create.DisabledParams![0].Value, create.DisabledParams[0].Enabled));
+        Assert.Null(create.Description);
         Assert.False(create.Headers[1].Enabled);
         Assert.Equal(AuthType.Inherit, create.Auth.Type);
         Assert.Equal("{{token}}", users.Requests[0].Auth.Get(AuthKeys.Token));
