@@ -1,0 +1,223 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.GrpcView"
+             x:DataType="vm:RequestTabViewModel"
+             x:Name="Root">
+    <!-- gRPC editor. DataContext: RequestTabViewModel with Kind = Grpc. Ctrl+Enter invokes / sends on the open stream.
+         Ctrl becomes Cmd on macOS (ShortcutText.Adapt in the code-behind). -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="Escape" Command="{Binding CancelGrpcCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+    </UserControl.KeyBindings>
+
+    <UserControl.Styles>
+        <Style Selector="Button ic|SymbolIcon">
+            <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        </Style>
+        <!-- WPF-UI ToggleSwitch look: label right of the switch (OnContent = OffContent), no WinUI minimum width. -->
+        <Style Selector="ToggleSwitch">
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+        <!-- THEME: lift. WPF-UI Appearance="Danger": a critical-filled button (Cancel of a running call). -->
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Opacity" Value="0.85" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*">
+        <!-- PORT: RequestBreadcrumb <views:RequestBreadcrumb /> -->
+        <ContentControl />
+
+        <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto">
+            <ContentControl Classes="methodBadge" Content="gRPC" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
+            <!-- PORT: UrlBox <views:UrlBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" /> -->
+            <ContentControl Grid.Column="1" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                <Button Classes="accent primaryButton" Command="{Binding InvokeGrpcCommand}"
+                        ToolTip.Tip="Invoke (Ctrl+Enter). Client / bidi streaming opens the stream." IsVisible="{Binding !IsInvoking}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="Send" />
+                        <TextBlock Text="Invoke" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="danger primaryButton" Command="{Binding CancelGrpcCommand}" ToolTip.Tip="Cancel (Esc)" IsVisible="{Binding IsInvoking}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="Stop" />
+                        <TextBlock Text="Cancel" />
+                    </StackPanel>
+                </Button>
+                <Button Margin="6,0,0,0" Command="{Binding SendGrpcCommand}" ToolTip.Tip="Send the message on the open stream (Ctrl+Enter)"
+                        IsVisible="{Binding IsStreamOpen}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="ArrowUp" />
+                        <TextBlock Text="Send" />
+                    </StackPanel>
+                </Button>
+                <Button Margin="6,0,0,0" Command="{Binding CompleteGrpcCommand}" ToolTip.Tip="End the request stream" IsVisible="{Binding IsStreamOpen}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="Checkmark" />
+                        <TextBlock Text="Complete" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
+                <Button ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="Save" />
+                        <TextBlock Text="Save" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="iconButton" Margin="4,0,0,0" Command="{x:Static vm:RequestLayout.ToggleCommand}"
+                        ToolTip.Tip="Result below / beside (Ctrl+Alt+L)" AutomationProperties.Name="Result below / beside">
+                    <ic:SymbolIcon Symbol="SplitVertical" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,*,Auto">
+            <Button Classes="subtleButton" Margin="0,0,6,0" Command="{Binding LoadSchemaCommand}"
+                    ToolTip.Tip="Fill the service and method lists from server reflection or the .proto files">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ic:SymbolIcon Symbol="ArrowDownload" />
+                    <TextBlock Text="Load schema" />
+                </StackPanel>
+            </Button>
+            <!-- Filled by Load schema; free text works too. -->
+            <ComboBox Grid.Column="1" IsEditable="True" HorizontalAlignment="Stretch" ItemsSource="{Binding GrpcServices}"
+                      Text="{Binding GrpcService, Mode=TwoWay}" PlaceholderText="Service, e.g. greet.Greeter" ToolTip.Tip="Service, e.g. greet.Greeter" />
+            <ComboBox Grid.Column="2" IsEditable="True" HorizontalAlignment="Stretch" ItemsSource="{Binding GrpcMethods}"
+                      Text="{Binding GrpcMethod, Mode=TwoWay}" PlaceholderText="Method, e.g. SayHello" ToolTip.Tip="Method, e.g. SayHello" Margin="6,0,0,0" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="12,0,0,0">
+                <ToggleSwitch OnContent="Reflection" OffContent="Reflection" IsChecked="{Binding UseReflection, Mode=TwoWay}"
+                              ToolTip.Tip="Discover services via server reflection" />
+                <ToggleSwitch OnContent="Plaintext" OffContent="Plaintext" IsChecked="{Binding Plaintext, Mode=TwoWay}" Margin="12,0,0,0"
+                              ToolTip.Tip="HTTP/2 without TLS (h2c)" />
+                <TextBlock Text="Timeout (s)" VerticalAlignment="Center" Margin="12,0,6,0" />
+                <TextBox Width="64" Text="{Binding GrpcTimeoutSeconds, Mode=TwoWay}" ToolTip.Tip="Deadline for unary and server-streaming calls; 0 = none" />
+            </StackPanel>
+        </Grid>
+
+        <views:SplitPane Grid.Row="3" Key="grpc" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+            <TabControl SelectedIndex="{Binding SubTab, Mode=TwoWay}">
+                <!-- PORT: TabIcon views:TabIcon.Symbol="Braces24" -->
+                <TabItem Header="Message">
+                    <Grid RowDefinitions="*,Auto">
+                        <views:CodeEditor Code="{Binding GrpcMessage, Mode=TwoWay}" Syntax="Json" />
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
+                            <!-- Recently sent: a left click opens the menu below the button. -->
+                            <Button Classes="subtleButton" ToolTip.Tip="Recently sent messages">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ic:SymbolIcon Symbol="History" />
+                                    <TextBlock Text="History" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding MessageHistory}">
+                                        <MenuFlyout.ItemContainerTheme>
+                                            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="x:String">
+                                                <Setter Property="Header" Value="{Binding Converter={x:Static views:EditorConverters.OneLine}}" />
+                                                <Setter Property="Command" Value="{Binding #Root.((vm:RequestTabViewModel)DataContext).UseHistoryCommand}" />
+                                                <Setter Property="CommandParameter" Value="{Binding}" />
+                                            </ControlTheme>
+                                        </MenuFlyout.ItemContainerTheme>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                            <TextBlock Classes="hintText" VerticalAlignment="Center" Margin="8,0,0,0" Text="Streaming: one JSON message per line." />
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+                <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
+                <TabItem Header="Metadata">
+                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" /> -->
+                    <ContentControl />
+                </TabItem>
+                <!-- PORT: TabIcon views:TabIcon.Symbol="DocumentBulletList24" -->
+                <TabItem Header="Proto files">
+                    <Grid RowDefinitions="Auto,*">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Button Command="{Binding AddProtoFileCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ic:SymbolIcon Symbol="Add" />
+                                    <TextBlock Text="Add .proto" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Classes="hintText" Text="Used when server reflection is off." VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </StackPanel>
+                        <ListBox x:Name="Protos" Grid.Row="1" ItemsSource="{Binding ProtoFiles}" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TextItemViewModel">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Classes="rowIconButton" ToolTip.Tip="Remove" AutomationProperties.Name="Remove"
+                                                Command="{Binding #Protos.((vm:RequestTabViewModel)DataContext).RemoveProtoFileCommand}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Symbol="Delete" />
+                                        </Button>
+                                        <TextBlock Text="{Binding Text}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </TabItem>
+                <!-- PORT: TabIcon views:TabIcon.Symbol="Settings24" -->
+                <TabItem Header="Settings">
+                    <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                        <TextBlock Classes="fieldLabel" Text="Description" />
+                        <TextBox Text="{Binding Description, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
+                                 VerticalContentAlignment="Top" PlaceholderText="Describe this call" />
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
+
+            <Grid RowDefinitions="Auto,*">
+                <StackPanel Orientation="Horizontal" Margin="4,0,0,6">
+                    <TextBlock Text="{Binding GrpcMethodKind}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding GrpcStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </StackPanel>
+                <TabControl Grid.Row="1">
+                    <!-- PORT: TabIcon views:TabIcon.Symbol="ChatMultiple24" -->
+                    <TabItem Header="Messages">
+                        <Panel>
+                            <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="{StaticResource MonoFont}" Background="Transparent" />
+                            <TextBlock Classes="hintText" Margin="4,0" IsVisible="{Binding !GrpcLog.Count}"
+                                       Text="No messages yet. Load schema, pick a method, then Invoke (Ctrl+Enter)." />
+                        </Panel>
+                    </TabItem>
+                    <!-- NOTE: KeyValuePair<string, string> rows use reflection bindings (generic types can't be an x:DataType); fine for a few header rows. -->
+                    <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
+                    <TabItem Header="Headers">
+                        <DataGrid ItemsSource="{Binding LastGrpcResult.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{ReflectionBinding Key}" Width="*" />
+                                <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+                    <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletList24" -->
+                    <TabItem Header="Trailers">
+                        <DataGrid ItemsSource="{Binding LastGrpcResult.Trailers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{ReflectionBinding Key}" Width="*" />
+                                <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </views:SplitPane>
+    </Grid>
+</UserControl>
