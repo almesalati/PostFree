@@ -28,6 +28,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Tabs.CollectionChanged += (_, e) =>
         {
             foreach (TabViewModel t in e.OldItems ?? Array.Empty<TabViewModel>()) t.OnClosed();
+            // A closed selected tab hands the selection to its right neighbour (else the new last tab), never stays selected.
+            if (SelectedTab is { } selected && !Tabs.Contains(selected))
+                SelectedTab = Tabs.Count == 0 ? null : Tabs[Math.Clamp(e.OldStartingIndex, 0, Tabs.Count - 1)];
             SessionChanged();
         };
         RebuildTree();
