@@ -9,7 +9,7 @@
              x:DataType="vm:MainViewModel"
              Classes="shellToolbar">
     <!-- Main toolbar (one row). Responsive: the root gets "noLabels" below 1100px and "narrow" below 800px (ShellToolbar.Fit);
-         Views/ShellStyles.axaml hides the labels and moves the low-priority group into the "…" menu from those classes. -->
+         Themes/Shell.axaml hides the labels and moves the low-priority group into the "…" menu from those classes. -->
     <DockPanel Classes="toolbarRow">
         <!-- Right: environment, cookies, account, settings. -->
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
