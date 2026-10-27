@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using PostFree.Desktop.ViewModels;
 using PostFree.Desktop.Views;
 
@@ -58,6 +59,20 @@ public partial class MainWindow : Window
         {
             if (e.Key is Key.LeftCtrl or Key.RightCtrl) viewModel.EndTabCycle();
         }, RoutingStrategies.Tunnel);
+
+        // Files dropped anywhere on the window (the sidebar keeps its own item drag) are imported into the open workspace.
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            e.DragEffects = _viewModel.Workspace is not null && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
+        });
+        AddHandler(DragDrop.DropEvent, async (_, e) =>
+        {
+            var files = e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().Where(File.Exists).ToList();
+            if (files is not { Count: > 0 } || _viewModel.Workspace is not { } ws) return;
+            e.Handled = true;
+            await ws.ImportFilesAsync(files);
+        });
 
         Opened += async (_, _) =>
         {

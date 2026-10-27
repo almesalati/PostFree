@@ -31,11 +31,11 @@
                         <TextBlock Text="An existing PostFree workspace" Classes="hintText" />
                     </StackPanel>
                 </Button>
-                <Button Classes="actionCard" Command="{Binding ImportCommand}" ToolTip.Tip="Import a Postman collection or environment">
+                <Button Classes="actionCard" Command="{Binding ImportCommand}" ToolTip.Tip="Import Postman, Insomnia, OpenAPI or cURL files">
                     <StackPanel>
                         <ic:SymbolIcon Symbol="ArrowImport" />
-                        <TextBlock Text="Import from Postman" Classes="bodyStrongText" Margin="0,8,0,2" />
-                        <TextBlock Text="Collection or environment (v2.1) into a new workspace" Classes="hintText" />
+                        <TextBlock Text="Import" Classes="bodyStrongText" Margin="0,8,0,2" />
+                        <TextBlock Text="Postman, Insomnia, OpenAPI or cURL into a new workspace" Classes="hintText" />
                     </StackPanel>
                 </Button>
                 <Button Classes="actionCard" Command="{Binding OpenServerWorkspacesCommand}" ToolTip.Tip="Sign in to a PostFree server">

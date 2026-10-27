@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
+using static PostFree.Core.Import.ImportUtil;
 
 namespace PostFree.Core.Import;
 
@@ -33,9 +34,11 @@ public static class PostmanConverter
     // ---------- import ----------
 
     /// <summary>Imports a v2.1 collection as a new collection in <paramref name="ws"/>, writing every item to disk.</summary>
-    public static Folder ImportCollection(WorkspaceStore store, Workspace ws, string json)
+    public static Folder ImportCollection(WorkspaceStore store, Workspace ws, string json) =>
+        ImportCollection(store, ws, JsonNode.Parse(json)?.AsObject() ?? throw new InvalidDataException("Empty Postman collection."));
+
+    internal static Folder ImportCollection(WorkspaceStore store, Workspace ws, JsonObject root)
     {
-        var root = JsonNode.Parse(json)?.AsObject() ?? throw new InvalidDataException("Empty Postman collection.");
         var info = root["info"] as JsonObject;
         var col = store.CreateCollection(ws, Str(info?["name"]) ?? "Imported");
         col.Description = Description(info?["description"]);
@@ -47,9 +50,11 @@ public static class PostmanConverter
     }
 
     /// <summary>Imports an environment. Secret values are left out of the saved file and returned for local state.</summary>
-    public static (EnvironmentModel Environment, Dictionary<string, string> Secrets) ImportEnvironment(WorkspaceStore store, Workspace ws, string json)
+    public static (EnvironmentModel Environment, Dictionary<string, string> Secrets) ImportEnvironment(WorkspaceStore store, Workspace ws, string json) =>
+        ImportEnvironment(store, ws, JsonNode.Parse(json)?.AsObject() ?? throw new InvalidDataException("Empty Postman environment."));
+
+    internal static (EnvironmentModel Environment, Dictionary<string, string> Secrets) ImportEnvironment(WorkspaceStore store, Workspace ws, JsonObject root)
     {
-        var root = JsonNode.Parse(json)?.AsObject() ?? throw new InvalidDataException("Empty Postman environment.");
         var env = store.CreateEnvironment(ws, Str(root["name"]) ?? "Imported");
         Dictionary<string, string> secrets = [];
         foreach (var v in Arr(root["values"]))
@@ -223,21 +228,6 @@ public static class PostmanConverter
     };
 
     static string? Description(JsonNode? d) => d is JsonObject o ? Str(o["content"]) : Str(d);
-
-    static IEnumerable<JsonObject> Arr(JsonNode? n) => n is JsonArray a ? a.OfType<JsonObject>() : [];
-
-    static string? Str(JsonNode? n) => n switch
-    {
-        null => null,
-        JsonValue v when v.GetValueKind() == JsonValueKind.String => v.GetValue<string>(),
-        JsonValue v => v.ToJsonString(),
-        _ => n.ToJsonString(),
-    };
-
-    static bool? Bool(JsonNode? n) => n is JsonValue v && v.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? v.GetValue<bool>() : null;
-
-    static double? Num(JsonNode? n) => n is JsonValue v && v.GetValueKind() == JsonValueKind.Number ? v.GetValue<double>()
-        : double.TryParse(Str(n), out var d) ? d : null;
 
     // ---------- export ----------
 
