@@ -75,18 +75,19 @@ public sealed class KeyValueEnabledTests : IDisposable
     [Fact]
     public async Task Multipart_streams_file_parts_with_their_content_type_and_repeats_a_key_for_several_files()
     {
-        string a = Path.Combine(_root, "a.png"), b = Path.Combine(_root, "b.txt");
-        await File.WriteAllTextAsync(a, "PNG", TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(b, "TXT", TestContext.Current.CancellationToken);
+        string a = Path.Combine(_root, "a.png"), b = Path.Combine(_root, "b.xyz"), c = Path.Combine(_root, "c.PDF");
+        foreach (var path in new[] { a, b, c }) await File.WriteAllTextAsync(path, "PNG", TestContext.Current.CancellationToken);
         var request = Post(BodyMode.FormData,
             new() { Key = "meta", Value = "{\"x\":1}", ContentType = "application/json" },
             new() { Key = "files", Value = a, IsFile = true, ContentType = "{{type}}" },
             new() { Key = "files", Value = b, IsFile = true },
+            new() { Key = "doc", Value = c, IsFile = true },
             new() { Key = "off", Value = "x", Enabled = false });
 
         var sent = await Send(request, new VariableContext { Local = { ["type"] = "image/png" } });
 
-        Assert.Equal([("meta", "application/json", false), ("files", "image/png", true), ("files", "application/octet-stream", true)],
+        Assert.Equal([("meta", "application/json", false), ("files", "image/png", true), ("files", "application/octet-stream", true),
+            ("doc", "application/pdf", true)],
             _server.Parts);
         Assert.Contains("PNG", _server.Body);
         Assert.DoesNotContain("\"off\"", _server.Body);
@@ -129,6 +130,12 @@ public sealed class KeyValueEnabledTests : IDisposable
         foreach (var target in Enum.GetValues<CodeTarget>())
             Assert.DoesNotContain("X-Off", CodeGenerator.Generate(request, null, target));
         Assert.Contains("open(\"/tmp/a.png\", \"rb\"), \"image/png\")", CodeGenerator.Generate(request, null, CodeTarget.Python));
+        Assert.Contains("File.OpenRead(\"/tmp/a.png\")) { Headers = { ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(\"image/png\") } }",
+            CodeGenerator.Generate(request, null, CodeTarget.CSharp));
+        Assert.Contains("fs.openAsBlob(\"/tmp/a.png\", { type: \"image/png\" })", CodeGenerator.Generate(request, null, CodeTarget.JavaScript));
+        var go = CodeGenerator.Generate(request, null, CodeTarget.Go);
+        Assert.Contains("writer.CreatePart(textproto.MIMEHeader{\"Content-Disposition\": {\"form-data; name=\\\"f\\\"; filename=\\\"a.png\\\"\"}, \"Content-Type\": {\"image/png\"}})", go);
+        Assert.Contains("\"net/textproto\"", go);
 
         var parsed = CurlConverter.Parse(curl);
         Assert.Equal(("f", "/tmp/a.png", true, "image/png"), (parsed.Body.Form[0].Key, parsed.Body.Form[0].Value, parsed.Body.Form[0].IsFile, parsed.Body.Form[0].ContentType));
@@ -155,9 +162,26 @@ public sealed class KeyValueEnabledTests : IDisposable
         Assert.Equal([("files", "C:/a.png", "image/png"), ("files", "C:/b.png", "image/png"), ("note", "hi", null)],
             up.Body.Form.Select(f => (f.Key, f.Value, f.ContentType)));
 
+        Assert.Equal(1, up.DisabledParams![0].Index);
         var again = PostmanConverter.ImportCollection(store, ws, PostmanConverter.ExportCollection(col)).Requests.Single();
-        Assert.Equal(("http://x.test/u?a=1", "b"), (again.Url, again.DisabledParams!.Single().Key));
+        Assert.Equal(("http://x.test/u?a=1", "b", 1), (again.Url, again.DisabledParams!.Single().Key, again.DisabledParams![0].Index));
         Assert.Equal(up.Body.Form.Select(f => (f.Key, f.Value, f.ContentType)), again.Body.Form.Select(f => (f.Key, f.Value, f.ContentType)));
+    }
+
+    [Fact]
+    public void Disabled_params_go_back_to_their_index()
+    {
+        Assert.Equal(["a", "b", "c", "d", "e"], KeyValue.Interleave(["a", "c", "e"], [(3, "d"), (1, "b")]));
+        Assert.Equal(["off", "x", "end"], KeyValue.Interleave(["x"], [(0, "off"), ((int?)null, "end")]));
+        Assert.Equal(["x", "far"], KeyValue.Interleave(["x"], [(9, "far")])); // the URL lost params since: clamped
+
+        var postman = PostmanConverter.ExportCollection(new Folder
+        {
+            Name = "C",
+            Requests = { new RequestItem { Name = "R", Url = "http://x.test/?a=1&c=3", DisabledParams = [new() { Key = "b", Enabled = false, Index = 1 }] } },
+        });
+        var query = System.Text.Json.Nodes.JsonNode.Parse(postman)!["item"]![0]!["request"]!["url"]!["query"]!.AsArray();
+        Assert.Equal(["a", "b", "c"], query.Select(q => (string)q!["key"]!));
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public enum CodeTarget { Curl, CSharp, JavaScript, Python, Go, HttPie }
 /// Code snippets that send what <see cref="HttpEngine"/> would send: same method, URL (incl. query API keys), enabled headers,
 /// auth header and body with the engine's default Content-Type. Variables resolve through the given context; without one they stay as <c>{{name}}</c>.
 /// </summary>
-// NOTE: per-part form-data Content-Types appear in the cURL, HTTPie (files) and Python snippets only; add them to C#, fetch and Go if asked.
+// NOTE: in fetch a typed text part is a Blob, so it goes out with filename="blob"; FormData has no other way to type a part.
 public static class CodeGenerator
 {
     public static string DisplayName(CodeTarget target) => target switch
@@ -191,8 +191,8 @@ public static class CodeGenerator
                 sb.Append("var form = new MultipartFormDataContent();\n");
                 foreach (var f in s.Fields)
                     sb.Append(f.IsFile
-                        ? $"form.Add(new StreamContent(File.OpenRead({Q(f.Value)})), {Q(f.Key)}, {Q(Path.GetFileName(f.Value))});\n"
-                        : $"form.Add(new StringContent({Q(f.Value)}), {Q(f.Key)});\n");
+                        ? $"form.Add(new StreamContent(File.OpenRead({Q(f.Value)})){CSharpType(f)}, {Q(f.Key)}, {Q(Path.GetFileName(f.Value))});\n"
+                        : $"form.Add(new StringContent({Q(f.Value)}){CSharpType(f)}, {Q(f.Key)});\n");
                 sb.Append("request.Content = form;\n");
                 break;
         }
@@ -220,8 +220,10 @@ public static class CodeGenerator
             sb.Append("const form = new FormData();\n");
             foreach (var f in s.Fields)
                 sb.Append(f.IsFile
-                    ? $"form.append({Q(f.Key)}, await fs.openAsBlob({Q(f.Value)}), {Q(Path.GetFileName(f.Value))});\n"
-                    : $"form.append({Q(f.Key)}, {Q(f.Value)});\n");
+                    ? $"form.append({Q(f.Key)}, await fs.openAsBlob({Q(f.Value)}{(f.ContentType is { } t ? $", {{ type: {Q(t)} }}" : "")}), {Q(Path.GetFileName(f.Value))});\n"
+                    : f.ContentType is { } type
+                        ? $"form.append({Q(f.Key)}, new Blob([{Q(f.Value)}], {{ type: {Q(type)} }}));\n"
+                        : $"form.append({Q(f.Key)}, {Q(f.Value)});\n");
             sb.Append('\n');
         }
         sb.Append($"const response = await fetch({Q(s.Url)}, {{\n");
@@ -294,6 +296,16 @@ public static class CodeGenerator
         return sb.ToString();
     }
 
+    static string CSharpType(KeyValue f) =>
+        f.ContentType is { } t ? $" {{ Headers = {{ ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse({Q(t)}) }} }}" : "";
+
+    /// <summary>Content-Disposition for a Go CreatePart, quoted the way CreateFormFile does it.</summary>
+    static string GoDisposition(KeyValue f)
+    {
+        static string E(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $"form-data; name=\"{E(f.Key)}\"" + (f.IsFile ? $"; filename=\"{E(Path.GetFileName(f.Value))}\"" : "");
+    }
+
     static string PyType(KeyValue f) => f.ContentType is { } t ? ", " + Q(t) : "";
 
     static string PythonText(string text) =>
@@ -331,14 +343,21 @@ public static class CodeGenerator
                 setup.Append("\tbody := &bytes.Buffer{}\n\twriter := multipart.NewWriter(body)\n");
                 foreach (var f in s.Fields)
                 {
+                    // A typed part needs CreatePart with its own headers (WriteField / CreateFormFile fix the type).
+                    var typed = f.ContentType is { } t
+                        ? $"writer.CreatePart(textproto.MIMEHeader{{\"Content-Disposition\": {{{Q(GoDisposition(f))}}}, \"Content-Type\": {{{Q(t)}}}}})"
+                        : null;
+                    if (typed is not null) imports.Add("net/textproto");
                     if (!f.IsFile)
                     {
-                        setup.Append($"\twriter.WriteField({Q(f.Key)}, {Q(f.Value)})\n");
+                        setup.Append(typed is null
+                            ? $"\twriter.WriteField({Q(f.Key)}, {Q(f.Value)})\n"
+                            : $"\tif part, err := {typed}; err == nil {{\n\t\tpart.Write([]byte({Q(f.Value)}))\n\t}}\n");
                         continue;
                     }
                     imports.Add("os");
                     setup.Append($"\tif f, err := os.Open({Q(f.Value)}); err == nil {{\n")
-                        .Append($"\t\tpart, _ := writer.CreateFormFile({Q(f.Key)}, {Q(Path.GetFileName(f.Value))})\n")
+                        .Append($"\t\tpart, _ := {typed ?? $"writer.CreateFormFile({Q(f.Key)}, {Q(Path.GetFileName(f.Value))})"}\n")
                         .Append("\t\tio.Copy(part, f)\n\t\tf.Close()\n\t}\n");
                 }
                 setup.Append("\twriter.Close()\n\n");

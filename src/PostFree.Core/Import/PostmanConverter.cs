@@ -92,7 +92,8 @@ public static class PostmanConverter
         req.Method = (Str(r["method"]) ?? "GET").ToUpperInvariant();
         req.Url = Url(r["url"]);
         // Postman keeps disabled params in url.query only (url.raw has the enabled ones).
-        var disabled = Arr((r["url"] as JsonObject)?["query"]).Select(KeyValueOf).Where(q => !q.Enabled).ToList();
+        var disabled = Arr((r["url"] as JsonObject)?["query"]).Select(KeyValueOf).Select((q, i) => { q.Index = i; return q; })
+            .Where(q => !q.Enabled).ToList();
         req.DisabledParams = disabled.Count > 0 ? disabled : null;
         req.Headers = [.. Arr(r["header"]).Select(KeyValueOf)];
         req.Auth = ReadAuth(r["auth"]);
@@ -384,7 +385,7 @@ public static class PostmanConverter
         var query = q < 0 ? "" : url[(q + 1)..].Split('#')[0];
         var enabled = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2))
             .Select(p => new KeyValue { Key = p[0], Value = p.Length > 1 ? p[1] : "" });
-        return new JsonObject { ["raw"] = url, ["query"] = KeyValues(enabled.Concat(disabled)) };
+        return new JsonObject { ["raw"] = url, ["query"] = KeyValues(Model.KeyValue.Interleave(enabled, disabled.Select(d => (d.Index, d)))) };
     }
 
     static JsonArray KeyValues(IEnumerable<KeyValue> items) => [.. items.Select(kv => (JsonNode)KeyValue(kv))];

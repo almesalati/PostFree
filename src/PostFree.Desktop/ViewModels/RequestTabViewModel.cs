@@ -53,12 +53,12 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Method = item.Method;
         _syncingParams = true;
         Url = item.Url;
-        Params.ReplaceAll(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value })
-            .Concat((item.DisabledParams ?? []).Select(p =>
+        Params.ReplaceAll(KeyValue.Interleave(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }),
+            (item.DisabledParams ?? []).Select(p =>
             {
                 var row = KeyValueViewModel.From(p);
                 row.Enabled = false;
-                return row;
+                return (p.Index, row);
             })));
         _syncingParams = false;
         Headers.ReplaceAll(item.Headers.Select(KeyValueViewModel.From));
@@ -151,8 +151,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public ObservableCollection<string> GrpcLog { get; } = [];
 
     // ---- Params <-> URL ----
-    // The URL holds the enabled params; disabled ones live only in the grid (and RequestItem.DisabledParams), after the enabled ones.
-    // NOTE: a disabled param's position among the enabled ones isn't kept: it moves to the end when the URL is rebuilt or reloaded.
+    // The URL holds the enabled params; disabled ones live only in the grid and in RequestItem.DisabledParams, each with its
+    // position in the grid, so a rebuild or reload puts it back in place.
 
     partial void OnUrlChanged(string value)
     {
@@ -167,8 +167,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
         }
         else
         {
-            var disabled = Params.Where(p => !p.Enabled).ToList();
-            Params.ReplaceAll(parsed.Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }).Concat(disabled));
+            var disabled = Params.Select((p, i) => ((int?)i, p)).Where(d => !d.p.Enabled).ToList();
+            Params.ReplaceAll(KeyValue.Interleave(parsed.Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }), disabled));
         }
         _syncingParams = false;
     }
@@ -184,6 +184,22 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     // ---- Model mapping ----
 
+    /// <summary>Disabled params with their index among the params that are kept (empty rows are dropped, keyless ones aren't in the URL).</summary>
+    List<KeyValue>? DisabledParamsModel()
+    {
+        List<KeyValue> off = [];
+        var index = 0;
+        foreach (var p in Params)
+        {
+            if (p.Enabled) { if (p.Key.Length > 0) index++; continue; }
+            if (p.Key.Length == 0 && p.Value.Length == 0) continue;
+            var kv = p.ToModel();
+            kv.Index = index++;
+            off.Add(kv);
+        }
+        return off.Count > 0 ? off : null;
+    }
+
     /// <summary>A detached copy of the request as currently edited (same Id/Parent, so variables and auth resolve).</summary>
     public RequestItem BuildRequest()
     {
@@ -191,7 +207,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             Id = _item.Id, Name = _item.Name, Seq = _item.Seq, Parent = _item.Parent, Path = _item.Path,
             Kind = Kind, Method = Method.Trim().ToUpperInvariant(), Url = Url.Trim(),
-            DisabledParams = KeyValues.ToModel(Params.Where(p => !p.Enabled)) is { Count: > 0 } off ? off : null,
+            DisabledParams = DisabledParamsModel(),
             Description = Description.Length == 0 ? null : Description,
             Headers = KeyValues.ToModel(Headers),
             Body = new RequestBody

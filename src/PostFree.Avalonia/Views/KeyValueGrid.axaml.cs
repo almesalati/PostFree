@@ -53,7 +53,14 @@ public partial class KeyValueGrid : UserControl
         DataContextChanged += (_, _) => Bind();
         // Tunnel: before a TextBox opens its own cut/copy/paste flyout.
         AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Tunnel);
+        // Form-data rows check their file path with this tab's variables.
+        List.ContainerPrepared += (_, e) =>
+        {
+            if (ShowFileColumn && e.Container.DataContext is KeyValueViewModel row) row.Resolver = ResolveVariables;
+        };
     }
+
+    string ResolveVariables(string text) => VariableMenu.FindTab(this) is { } tab ? VariableMenu.Context(tab).Resolve(text) : text;
 
     public bool ShowFileColumn
     {
