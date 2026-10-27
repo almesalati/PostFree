@@ -8,18 +8,18 @@
              x:Class="PostFree.Desktop.Views.ShellToolbar"
              x:DataType="vm:MainViewModel"
              Classes="shellToolbar">
-    <!-- Main toolbar (one row). Responsive: the root gets "noLabels" below 1100px and "narrow" below 800px (ShellToolbar.Fit);
-         Themes/Shell.axaml hides the labels and moves the low-priority group into the "…" menu from those classes. -->
-    <DockPanel Classes="toolbarRow">
+    <!-- Main toolbar (one row). Responsive: ShellToolbar.MeasureOverride adds "tight", "noLabels", then "narrow" until the groups
+         fit; Themes/Shell.axaml shortens the boxes, hides the labels and moves the low-priority group into the "…" menu from those classes. -->
+    <Grid x:Name="Row" Classes="toolbarRow" ColumnDefinitions="*,Auto">
         <!-- Right: environment, cookies, account, settings. -->
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel x:Name="RightGroup" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" IsVisible="{Binding HasWorkspace}">
                 <ComboBox x:Name="EnvCombo" Classes="toolCombo envCombo" ItemsSource="{Binding Workspace.EnvironmentOptions, FallbackValue={x:Null}}"
                           SelectedItem="{Binding Workspace.SelectedEnvironment, FallbackValue={x:Null}}"
                           ToolTip.Tip="Active environment (Ctrl+E to switch)">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="model:EnvironmentModel">
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
@@ -69,12 +69,14 @@
             </Button>
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- Clipped: if even the narrow layout doesn't fit (minimum width, large zoom) it can't paint over the right group. -->
+        <StackPanel x:Name="LeftGroup" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
             <!-- Workspace switcher -->
             <Button x:Name="WorkspaceButton" Classes="subtleButton tool" Click="Workspace_Click" ToolTip.Tip="Switch workspace">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <ic:SymbolIcon Symbol="FolderOpen" Classes="inlineIcon" />
-                    <TextBlock Classes="bodyStrongText workspaceName" Text="{Binding Workspace.Name, FallbackValue='No workspace', TargetNullValue='No workspace'}" />
+                    <TextBlock Classes="bodyStrongText workspaceName" Text="{Binding Workspace.Name, FallbackValue='No workspace', TargetNullValue='No workspace'}"
+                               ToolTip.Tip="{Binding $self.Text}" />
                     <ic:SymbolIcon Symbol="ChevronDown" Classes="chevron" />
                 </StackPanel>
             </Button>
@@ -164,5 +166,5 @@
                 </Button>
             </StackPanel>
         </StackPanel>
-    </DockPanel>
+    </Grid>
 </UserControl>

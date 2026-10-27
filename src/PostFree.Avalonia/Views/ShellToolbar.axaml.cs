@@ -1,28 +1,25 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
 
 /// <summary>
-/// Main toolbar (one row). Responsive: labels collapse below <see cref="LabelsWidth"/>, the run / monitors / mocks group moves into
-/// the "…" menu below <see cref="NarrowWidth"/> (root classes "noLabels" / "narrow"). Dropdowns are built from the command registry.
+/// Main toolbar (one row). Responsive (<see cref="MeasureOverride"/>): the widest layout that fits; each root class adds to the
+/// previous ones: "tight" (shorter search, environment and workspace boxes), "noLabels" (icons only), "narrow" (the run / monitors /
+/// mocks group moves into the "…" menu). Dropdowns are built from the command registry.
 /// </summary>
 public partial class ShellToolbar : UserControl
 {
-    public const double LabelsWidth = 1100, NarrowWidth = 800;
-
     public static readonly IValueConverter NonZero = new FuncValueConverter<int, bool>(n => n != 0);
 
     public ShellToolbar()
     {
         InitializeComponent();
-        SizeChanged += (_, e) =>
-        {
-            Classes.Set("noLabels", e.NewSize.Width < LabelsWidth);
-            Classes.Set("narrow", e.NewSize.Width < NarrowWidth);
-        };
         DataContextChanged += (_, _) =>
         {
             if (_main is { } old) old.ViewAction -= OnViewAction;
@@ -32,6 +29,30 @@ public partial class ShellToolbar : UserControl
     }
 
     MainViewModel? _main;
+
+    /// <summary>
+    /// Picks the layout from the groups' real widths (names, density, zoom and teammate avatars all change them), so the left group
+    /// never runs under the right one. A class change re-measures every descendant: Avalonia keeps a stale size for elements whose
+    /// style changed while hidden (the workspace groups before a workspace opens).
+    /// </summary>
+    static readonly string[] Levels = ["tight", "noLabels", "narrow"];
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var room = availableSize.Width - Row.Margin.Left - Row.Margin.Right;
+        for (var level = 0; level <= Levels.Length; level++)
+        {
+            if (Levels.Where((c, i) => Classes.Contains(c) != i < level).Any())
+            {
+                for (var i = 0; i < Levels.Length; i++) Classes.Set(Levels[i], i < level);
+                foreach (var c in this.GetVisualDescendants().OfType<Layoutable>()) c.InvalidateMeasure();
+            }
+            LeftGroup.Measure(Size.Infinity);
+            RightGroup.Measure(Size.Infinity);
+            if (LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width <= room) break;
+        }
+        return base.MeasureOverride(availableSize);
+    }
 
     void OnViewAction(ShellViewAction action, object? arg)
     {
