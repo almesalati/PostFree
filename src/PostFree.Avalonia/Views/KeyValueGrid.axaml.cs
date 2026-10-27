@@ -111,18 +111,17 @@ public partial class KeyValueGrid : UserControl
     void Bind()
     {
         if (BulkToggle.IsChecked == true) BulkToggle.IsChecked = false; // applies to the old list
-        if (_rows is ITrackedCollection old) old.Changed -= RowsChanged;
+        Watch(false);
         _rows = DataContext as IList;
-        if (_rows is ITrackedCollection tracked) tracked.Changed += RowsChanged;
         RowsChanged(null, EventArgs.Empty);
         _rowType = _rows?.GetType().GetGenericArguments().FirstOrDefault() ?? typeof(KeyValueViewModel);
         (KeyLabel, ValueLabel, ExtraLabel) = IsEnvironment ? ("Add variable", "Initial value", "Current value") : ("Add key", "Value", "Description");
         KeyHeader.Text = IsEnvironment ? "Variable" : "Key";
         ValueHeader.Text = ValueLabel;
         ExtraHeader.Text = ExtraLabel;
-        _view?.Dispose();
         _view = _rows is null ? null : new RowsWithPlaceholder(_rows, NewRowItem);
         List.ItemsSource = _view;
+        Watch(this.IsAttachedToVisualTree());
         // Preferences → bulk editor for headers: header grids (the ones with name suggestions) open as text. Posted: HeaderNames
         // is bound after DataContext.
         if (_rows is not null && AppSettings.Current?.Preferences.BulkHeaderEditor == true)
@@ -133,6 +132,38 @@ public partial class KeyValueGrid : UserControl
                 BulkToggle.IsChecked = true;
                 _autoBulk = false;
             }, DispatcherPriority.Background);
+    }
+
+    bool _watching;
+
+    /// <summary>
+    /// The rows' change events are watched only while the grid is in the visual tree: the tab and its rows outlive a view that is
+    /// evicted or closed, and their handlers would keep the whole view alive. Re-attached, it catches up with what changed meanwhile.
+    /// </summary>
+    void Watch(bool on)
+    {
+        if (_watching == on) return;
+        _watching = on;
+        if (_rows is ITrackedCollection tracked)
+        {
+            if (on) tracked.Changed += RowsChanged;
+            else tracked.Changed -= RowsChanged;
+        }
+        _view?.Watch(on);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_watching) return;
+        Watch(true);
+        RowsChanged(null, EventArgs.Empty);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Watch(false);
+        base.OnDetachedFromVisualTree(e);
     }
 
     IKeyValueRow NewRow(string key = "", string value = "", bool enabled = true)
@@ -439,24 +470,26 @@ public partial class KeyValueGrid : UserControl
     /// The rows plus the trailing placeholder, as one observable list (WPF: CompositeCollection). Row indexes are unchanged,
     /// so the rows' change notifications pass through as they are.
     /// </summary>
-    sealed class RowsWithPlaceholder : IList, INotifyCollectionChanged, IDisposable
+    sealed class RowsWithPlaceholder(IList rows, object placeholder) : IList, INotifyCollectionChanged
     {
-        readonly IList _rows;
-        readonly object _placeholder;
-
-        public RowsWithPlaceholder(IList rows, object placeholder)
-        {
-            (_rows, _placeholder) = (rows, placeholder);
-            if (rows is INotifyCollectionChanged incc) incc.CollectionChanged += Forward;
-        }
+        readonly IList _rows = rows;
+        readonly object _placeholder = placeholder;
 
         public event NotifyCollectionChangedEventHandler? CollectionChanged;
 
         void Forward(object? sender, NotifyCollectionChangedEventArgs e) => CollectionChanged?.Invoke(this, e);
 
-        public void Dispose()
+        /// <summary>Forwards the rows' changes while on; turned on again, a reset covers whatever changed while off.</summary>
+        public void Watch(bool on)
         {
-            if (_rows is INotifyCollectionChanged incc) incc.CollectionChanged -= Forward;
+            if (_rows is not INotifyCollectionChanged incc) return;
+            if (!on)
+            {
+                incc.CollectionChanged -= Forward;
+                return;
+            }
+            incc.CollectionChanged += Forward;
+            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         }
 
         public int Count => _rows.Count + 1;

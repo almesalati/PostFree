@@ -18,7 +18,8 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public sealed partial class DockShell
 {
-    /// <summary>A request view is ~2 MB managed; eight cover a working set of tabs without growing with every tab opened.</summary>
+    /// <summary>A request view is ~8 MB managed (~500 visuals, mostly style instances); eight cover a working set of tabs without
+    /// growing with every tab opened.</summary>
     const int MaxBuiltTabs = 8;
 
     readonly Queue<TabViewModel> _prebuild = new();
@@ -36,8 +37,27 @@ public sealed partial class DockShell
         if (tab is null || _recent.Count > 0 && _recent[0] == tab) return;
         _recent.Remove(tab);
         _recent.Insert(0, tab);
-        if (_cards.TryGetValue(tab, out var card) && card.Content is null) card.Content = View(tab);
+        if (_cards.TryGetValue(tab, out var card) && card.Content is null) Rebuild(tab, card);
         if (_recent.Count > MaxBuiltTabs) Dispatcher.UIThread.Post(Evict, DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>
+    /// An evicted tab shown again: the tab switch completes at once (its card shows its background), then the view is built and
+    /// styled in one dispatcher step and laid out in the next, below input priority, as <see cref="Prebuild"/> does; its editor and
+    /// response follow in their own steps (LazyContent). Done in the switch itself, build, styling and first layout were one 25-30 ms
+    /// step, plus any GC the ~11 MB a rebuild allocates sets off.
+    /// </summary>
+    void Rebuild(TabViewModel tab, ContentControl card)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            // Closed, evicted again or put back meanwhile.
+            if (card.Content is not null || !_recent.Contains(tab) || !_cards.TryGetValue(tab, out var current) || current != card) return;
+            var view = View(tab);
+            view.IsVisible = false; // styled now, templated and measured once shown
+            card.Content = view;
+            Dispatcher.UIThread.Post(() => view.IsVisible = true, DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     void Evict()
@@ -46,7 +66,9 @@ public sealed partial class DockShell
         {
             var tab = _recent[^1];
             _recent.RemoveAt(_recent.Count - 1);
-            if (_views.Remove(tab, out var view) && view.Parent is ContentControl card) card.Content = null;
+            if (!_views.Remove(tab, out var view) || view.Parent is not ContentControl card) continue;
+            Ui.ForgetFocus(view); // as for a closed tab: a focus memory would keep the view alive
+            card.Content = null;
         }
     }
 
