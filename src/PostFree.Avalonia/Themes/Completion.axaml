@@ -1,0 +1,31 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:cc="using:AvaloniaEdit.CodeCompletion">
+    <!--
+        Script completion popup (Views/ScriptCompletion.cs adds these to each completion window, after AvaloniaEdit's own
+        styles): the list and its signature / doc tip drawn as FluentAvalonia flyouts (flyout background and stroke, 8px overlay
+        radius), with menu-like rows, so both match the context menus in light and dark.
+    -->
+    <Style Selector="cc|CompletionListBox">
+        <Setter Property="Background" Value="{DynamicResource FlyoutPresenterBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource FlyoutBorderThemeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+        <Setter Property="Padding" Value="0,4" />
+    </Style>
+    <Style Selector="cc|CompletionListBox ListBoxItem">
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Margin" Value="4,1" />
+        <Setter Property="Padding" Value="8,3" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
+    </Style>
+    <Style Selector="cc|CompletionTipContentControl">
+        <Setter Property="Background" Value="{DynamicResource FlyoutPresenterBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource FlyoutBorderThemeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+        <Setter Property="Padding" Value="{DynamicResource Space8}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="MaxWidth" Value="440" />
+    </Style>
+</Styles>

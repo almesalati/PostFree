@@ -40,6 +40,16 @@
     <sys:Double x:Key="IconSizeHero">48</sys:Double>
     <!-- ControlHeight / RowHeight depend on the density: Density.Compact.axaml / Density.Comfortable.axaml (use DynamicResource). -->
 
+    <!-- Shell chrome (the WPF shell's sizes): title-bar row (MainWindow, ExtendClientAreaTitleBarHeightHint), the space left
+         free for the macOS traffic lights, toolbar row and its buttons, status bar and its items, longest document tab title. -->
+    <sys:Double x:Key="TitleBarHeight">34</sys:Double>
+    <Thickness x:Key="TitleBarMacInset">78,0,0,0</Thickness>
+    <sys:Double x:Key="ToolbarHeight">40</sys:Double>
+    <sys:Double x:Key="ToolButtonHeight">30</sys:Double>
+    <sys:Double x:Key="StatusBarHeight">24</sys:Double>
+    <sys:Double x:Key="StatusItemHeight">22</sys:Double>
+    <sys:Double x:Key="TabTitleMaxWidth">200</sys:Double>
+
     <!-- Cascadia Mono rather than Code: no ligatures, so operators and markup read literally. Bundled, so every OS renders the same. -->
     <FontFamily x:Key="MonoFont">avares://PostFree.Avalonia/Assets/Fonts#Cascadia Mono, Consolas, Courier New</FontFamily>
 </ResourceDictionary>

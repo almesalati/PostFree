@@ -47,6 +47,15 @@
                      ToggleButton.secretToggle / bulkToggle   editable grid rows (hover and focus reveal grip and delete)
                      ListBox.compact, ListBox.treeRows, ToggleButton.treeChevron(.leaf)   dense log rows, tree rows
                      TextBlock.historyCell / lineNo, Border.diffRemoved / diffAdded   response history and diffs
+                     Button.sidebarButton(.filtered), ToggleButton.sectionToggle, Thumb.sectionGrip, Border.sectionDivider,
+                     ListBox.sidebarList (rows; items .dropBefore / .dropInto), TextBox.renameBox, TextBlock.countText   sidebar
+                     Button.actionCard / recentCard        start page cards
+                     TextBlock.disabledStep, Border.pipelineRule   script pipeline
+                     Border.conflictPill(.deleted)         remote-conflict pill
+                     Grid.page / StackPanel.page, TextBlock.columnHeader, ProgressBar.sectionBusy, Border.sheetScrim /
+                     sheetSurface                          settings-like pages and in-window modal sheets
+        Shell chrome (title bar, toolbar, status bar, tab headers) is in Themes/Shell.axaml; the code-completion popup in
+        Themes/Completion.axaml.
         Global behaviour: keyboard focus ring (focus-visible only) on every focusable control, tooltips after Avalonia's 400 ms everywhere (FluentAvalonia's style), controls
         follow the density keys, FluentAvalonia's thin auto-expanding scrollbars. No transitions in list rows.
     -->
@@ -101,11 +110,17 @@
     <Style Selector="Menu > MenuItem">
         <Setter Property="Padding" Value="{DynamicResource MenuBarItemButtonPadding}" />
     </Style>
-    <!-- FluentAvalonia's TabItem is the WinUI pivot header (24px text); the app's tabs are body-size text, as in WPF. -->
+    <!-- FluentAvalonia's TabItem is the WinUI pivot header (24px text, 48px high); the app's tabs (request, response, folder,
+         environments, gRPC) are WPF's compact tabs: body-size text. Unselected headers use the secondary text colour, which
+         is AA in both themes (FluentAvalonia's is fainter). -->
     <Style Selector="TabItem">
         <Setter Property="MinHeight" Value="{DynamicResource TabItemMinHeight}" />
         <Setter Property="Padding" Value="{DynamicResource TabItemHeaderPadding}" />
-        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="FontSize" Value="{DynamicResource TabItemHeaderFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="TabItem:pointerover, TabItem:selected">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     </Style>
     <Style Selector="CheckBox">
         <Setter Property="MinHeight" Value="{DynamicResource CheckBoxHeight}" />
@@ -633,9 +648,7 @@
         <Setter Property="MinHeight" Value="0" />
     </Style>
     <!-- Tree rows (JSON tree): one fixed height, the density's tree row, and no item margin. -->
-    <!-- NOTE: the ListBox#JsonTree selector keeps ResponseView's list styled without a view edit; give that list
-         Classes="treeRows" and drop the name selector when ResponseView is next touched. -->
-    <Style Selector="ListBox.treeRows > ListBoxItem, ListBox#JsonTree > ListBoxItem">
+    <Style Selector="ListBox.treeRows > ListBoxItem">
         <Setter Property="Padding" Value="4,0" />
         <Setter Property="Margin" Value="0" />
         <Setter Property="MinHeight" Value="0" />
@@ -687,6 +700,215 @@
         <Setter Property="Padding" Value="0,0,8,0" />
         <Setter Property="TextAlignment" Value="Right" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+
+    <!-- ===== Sidebar ===== -->
+    <!-- Small icon button in the sidebar chrome (WPF SidebarButton); .filtered while a filter is on. -->
+    <Style Selector="Button.sidebarButton">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.sidebarButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.sidebarButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Button.sidebarButton ic|SymbolIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+    </Style>
+    <Style Selector="Button.sidebarButton.filtered">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <!-- Section header: chevron + caption; the whole strip toggles the section (WPF SectionToggle). -->
+    <Style Selector="ToggleButton.sectionToggle">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Strip" Background="Transparent" Padding="2,0" CornerRadius="{StaticResource RadiusSmall}"
+                        BorderThickness="1" BorderBrush="Transparent">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ic:SymbolIcon Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{TemplateBinding Content}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.sectionToggle:checked /template/ ic|SymbolIcon#Chevron">
+        <Setter Property="Symbol" Value="ChevronDown" />
+    </Style>
+    <Style Selector="ToggleButton.sectionToggle:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.sectionToggle:focus-visible /template/ Border#Strip">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+    </Style>
+    <!-- Drag handle on top of a section: drag up / down to resize it (WPF SectionGrip). -->
+    <Style Selector="Thumb.sectionGrip">
+        <Setter Property="Height" Value="5" />
+        <Setter Property="Cursor" Value="SizeNorthSouth" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <!-- Divider strip above Environments / History / Monitors. -->
+    <Style Selector="Border.sectionDivider">
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Height" Value="26" />
+    </Style>
+    <!-- Compact sidebar rows (WPF SidebarItem): RowHeight, hover / selected fill, accent pill, focus ring, drop indicators
+         (.dropBefore: a line above, .dropInto: an accent outline). -->
+    <Style Selector="ListBox.sidebarList">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Height="{DynamicResource RowHeight}" Background="Transparent">
+                    <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                    <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                               Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                    <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                    <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
+                    <ContentPresenter Name="Presenter" Margin="6,0,12,0" VerticalAlignment="Center"
+                                      HorizontalContentAlignment="Stretch"
+                                      Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:pointerover /template/ Border#Fill">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Border#Fill">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Rectangle#Pill">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:focus-visible /template/ Border#Fill">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem.dropBefore /template/ Border#DropLine">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem.dropInto /template/ Border#Fill">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <!-- Inline rename box inside a row (WPF RenameBox). -->
+    <Style Selector="TextBox.renameBox">
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- Small count / time text at the end of a row (WPF CountText). -->
+    <Style Selector="TextBlock.countText">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Start page ===== -->
+    <!-- Start action card (WPF ActionCard) with a 24px accent icon; recent workspace card. -->
+    <Style Selector="Button.actionCard">
+        <Setter Property="Width" Value="196" />
+        <Setter Property="Height" Value="96" />
+        <Setter Property="Margin" Value="0,0,12,12" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Button.actionCard ic|SymbolIcon">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.recentCard">
+        <Setter Property="Width" Value="268" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="Margin" Value="0,0,12,12" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- ===== Scripts, conflicts, admin ===== -->
+    <!-- Disabled script step, dimmed in the pipeline; the "Send" rule between pre-request and post-response steps. -->
+    <Style Selector="TextBlock.disabledStep">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="Border.pipelineRule">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Remote-conflict pill next to a row title (WPF ConflictPill): caution, or critical with .deleted. -->
+    <Style Selector="Border.conflictPill">
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.conflictPill.deleted">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.conflictPill > TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+    </Style>
+    <Style Selector="Border.conflictPill.deleted > TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <!-- Settings-like page body (server admin sections) and the caption above a column of values. -->
+    <Style Selector="Grid.page, StackPanel.page">
+        <Setter Property="Margin" Value="24,16,24,16" />
+    </Style>
+    <Style Selector="TextBlock.columnHeader">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Thin indeterminate bar while a section loads. -->
+    <Style Selector="ProgressBar.sectionBusy">
+        <Setter Property="IsIndeterminate" Value="True" />
+        <Setter Property="MinHeight" Value="3" />
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+    </Style>
+    <!-- In-window modal sheet: a smoke layer over the window and a solid surface card on it. -->
+    <Style Selector="Border.sheetScrim">
+        <Setter Property="Background" Value="{DynamicResource SmokeFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.sheetSurface">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource ShadowFlyout}" />
     </Style>
 
     <!-- NOTE: the AvalonEdit find bar (SearchPanel) template is not ported here; it belongs to the editor port (Phase 3). -->

@@ -35,7 +35,7 @@ namespace PostFree.Desktop.Views;
 /// The docking area, as the WPF app's DockShell: the sidebar tool on the left, the documents (one per open tab, mirroring
 /// <c>Workspace.Tabs</c>, the active one two-way with <c>SelectedTab</c>), and the console auto-hidden at the bottom (the response is
 /// part of each request document, as in WPF's RequestView). DataContext: <see cref="MainViewModel"/>. Owns the tab headers and their
-/// context menu, the Dock theme brushes and layout persistence in ApplicationData/PostFree.Avalonia/layout.json (tools only;
+/// context menu and layout persistence in ApplicationData/PostFree.Avalonia/layout.json (tools only;
 /// documents come back from the session).
 /// </summary>
 public sealed class DockShell : UserControl
@@ -249,7 +249,7 @@ public sealed class DockShell : UserControl
         }));
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
             doc is not null && _tabs.TryGetValue(doc, out var tab) ? Card(new ContentControl { Content = new DocumentChrome { DataContext = tab } }) : null));
-        // Tab headers: badge, title, dirty dot, close / pin (Views/ShellStyles.axaml shows one of them per state).
+        // Tab headers: badge, title, dirty dot, close / pin (Themes/Shell.axaml shows one of them per state).
         app.Styles.Add(new Style(x => x.OfType<DocumentControl>())
         {
             Setters =
@@ -314,7 +314,7 @@ public sealed class DockShell : UserControl
         return rows;
     }
 
-    /// <summary>Tab header. Classes carry the state (dirty, pinned); ShellStyles.axaml picks dot, close or pin from them and :selected.</summary>
+    /// <summary>Tab header. Classes carry the state (dirty, pinned); Themes/Shell.axaml picks dot, close or pin from them and :selected.</summary>
     Control Header(IDockable? doc)
     {
         if (doc is null || !_tabs.TryGetValue(doc, out var tab)) return new TextBlock { Text = doc?.Title };

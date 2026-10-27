@@ -15,16 +15,6 @@
         <Style Selector="Button ic|SymbolIcon">
             <Setter Property="FontSize" Value="{StaticResource IconSize}" />
         </Style>
-        <!-- THEME: lift. Disabled steps are dimmed in the list. -->
-        <Style Selector="TextBlock.disabledStep">
-            <Setter Property="Opacity" Value="0.5" />
-        </Style>
-        <!-- THEME: lift. Horizontal rule of the "Send" divider in the pipeline. -->
-        <Style Selector="Border.pipelineRule">
-            <Setter Property="Height" Value="1" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-        </Style>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="280,*">
