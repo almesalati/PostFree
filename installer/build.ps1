@@ -1,4 +1,4 @@
-# Publishes a desktop app (self-contained win-x64) and compiles the Inno Setup installer.
+# Publishes a desktop app (self-contained win-x64, ReadyToRun) and compiles the Inno Setup installer.
 #   pwsh installer/build.ps1 [-Version 1.2.3] [-App Wpf|Avalonia]
 # Output: artifacts/installer/PostFree-<version>-win-x64-setup.exe (Wpf)
 #         artifacts/installer/PostFree-Avalonia-<version>-win-x64-setup.exe (Avalonia; installs side by side with Wpf)
@@ -19,7 +19,7 @@ if ($App -eq 'Avalonia') {
 }
 
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
-dotnet publish $project -c Release -r win-x64 --self-contained `
+dotnet publish $project -c Release -r win-x64 --self-contained -p:PublishReadyToRun=true `
     -p:Version=$Version -p:SatelliteResourceLanguages=en -o $publish
 if ($LASTEXITCODE) { throw 'dotnet publish failed' }
 

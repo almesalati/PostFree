@@ -1,5 +1,5 @@
 ; PostFree desktop installer (Inno Setup 6). Build with installer/build.ps1, which publishes
-; a self-contained win-x64 app to artifacts/publish/desktop and then compiles this script.
+; a self-contained win-x64 app to artifacts/publish/desktop (or avalonia) and then compiles this script.
 ; Wizard bitmaps and the icon come from art/render.ps1.
 
 ; build.ps1 -App Avalonia overrides AppName, AppExe, AppId, SetupName and PublishDir with /D; the defaults are the WPF app.
