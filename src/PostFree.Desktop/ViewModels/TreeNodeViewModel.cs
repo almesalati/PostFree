@@ -48,6 +48,9 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     }.Where(s => !string.IsNullOrEmpty(s)));
 
     [ObservableProperty] public partial string Name { get; set; } = item.Name;
+
+    /// <summary>What screen readers announce for the row.</summary>
+    public override string ToString() => Name;
     [ObservableProperty] public partial bool IsExpanded { get; set; }
     [ObservableProperty] public partial bool IsSelected { get; set; }
     [ObservableProperty] public partial bool IsEditing { get; set; }

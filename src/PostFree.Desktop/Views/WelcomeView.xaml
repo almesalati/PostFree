@@ -22,7 +22,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="860" Margin="32,40,32,32" HorizontalAlignment="Center">
             <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
-                <ui:SymbolIcon Symbol="Send24" FontSize="32" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="{StaticResource Gap8R}" />
+                <Image Source="{StaticResource LogoImage}" Width="40" Height="40" Margin="{StaticResource Gap8R}" />
                 <TextBlock Text="PostFree" Style="{StaticResource TitleText}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock Text="Offline-first API client. A workspace is a folder (a git repository) of collections, environments and monitors."

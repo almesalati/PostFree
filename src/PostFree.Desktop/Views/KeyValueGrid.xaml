@@ -81,7 +81,7 @@
                                Visibility="{Binding IsFile, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
                 <ui:Button x:Name="Delete" Grid.Column="6" Style="{StaticResource RowIconButton}" Icon="{ui:SymbolIcon Dismiss16}"
-                           ToolTip="Delete row" Click="Remove_Click" Visibility="Hidden" />
+                           ToolTip="Delete row" Click="Remove_Click" Visibility="Collapsed" />
             </Grid>
             <DataTemplate.Triggers>
                 <Trigger SourceName="RowRoot" Property="IsMouseOver" Value="True">
@@ -135,7 +135,7 @@
                     <ui:SymbolIcon x:Name="Lock" Symbol="LockOpen16" FontSize="14" />
                 </ToggleButton>
                 <ui:Button x:Name="Delete" Grid.Column="6" Style="{StaticResource RowIconButton}" Icon="{ui:SymbolIcon Dismiss16}"
-                           ToolTip="Delete row" Click="Remove_Click" Visibility="Hidden" />
+                           ToolTip="Delete row" Click="Remove_Click" Visibility="Collapsed" />
             </Grid>
             <DataTemplate.Triggers>
                 <Trigger SourceName="RowRoot" Property="IsMouseOver" Value="True">
@@ -254,7 +254,6 @@
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
         </ItemsControl>
-
-        <views:CodeEditor x:Name="BulkEditor" Grid.Row="1" Visibility="Collapsed" ShowLineNumbers="False" TextChanged="BulkEditor_TextChanged" />
+        <!-- Bulk editor (a CodeEditor in row 1): created on first use, KeyValueGrid.xaml.cs. -->
     </Grid>
 </UserControl>

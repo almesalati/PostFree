@@ -74,18 +74,21 @@ public partial class ResponseView : UserControl
             ShowBody(ResponseViewModel.PrettyView);
         Dispatcher.InvokeAsync(() =>
         {
-            var editor = vm.BodyView == ResponseViewModel.RawView ? RawEditor : vm.IsFiltered ? FilterEditor : PrettyEditor;
+            if (Named<CodeEditor>(vm.BodyView == ResponseViewModel.RawView ? "RawEditor" : vm.IsFiltered ? "FilterEditor" : "PrettyEditor") is not { } editor) return;
             editor.TextArea.Focus();
             ApplicationCommands.Find.Execute(null, editor.TextArea);
-        }, DispatcherPriority.Input);
+        }, DispatcherPriority.ContextIdle); // after a first-shown section is created (LazyContent) and laid out
     }
 
     void OpenFilter()
     {
         if (Vm is not { } vm || !vm.Shown.IsJson) return;
         (vm.Section, vm.BodyView, vm.IsFilterOpen) = (ResponseViewModel.BodySection, ResponseViewModel.PrettyView, true);
-        Dispatcher.InvokeAsync(() => { FilterBox.Focus(); FilterBox.SelectAll(); }, DispatcherPriority.Input);
+        Dispatcher.InvokeAsync(() => { if (Named<Wpf.Ui.Controls.TextBox>("FilterBox") is { } box) { box.Focus(); box.SelectAll(); } }, DispatcherPriority.ContextIdle);
     }
+
+    /// <summary>An element of the response pane by name: the sections are created on first use (LazyContent), so null until then.</summary>
+    T? Named<T>(string name) where T : FrameworkElement => LazyContent.Find<T>(this, name);
 
     void ShowHistory()
     {
@@ -101,7 +104,7 @@ public partial class ResponseView : UserControl
         if (_tab is not null) _tab.Response = null;
     }
 
-    void More_Click(object sender, RoutedEventArgs e) => Open(MoreButton.ContextMenu, MoreButton);
+    void More_Click(object sender, RoutedEventArgs e) => Open(((FrameworkElement)sender).ContextMenu, (UIElement)sender);
 
     static void Open(ContextMenu menu, UIElement target)
     {
@@ -113,16 +116,16 @@ public partial class ResponseView : UserControl
     /// <summary>"Latest ▾": the latest response and the recorded ones, newest first.</summary>
     async void HistoryButton_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm is not { } vm) return;
+        if (Vm is not { } vm || sender is not FrameworkElement { ContextMenu: { } historyMenu } historyButton) return;
         await vm.LoadHistoryAsync();
-        HistoryMenu.Items.Clear();
-        HistoryMenu.Items.Add(Item("Latest", vm.BackToLatestCommand, null, !vm.IsViewingHistory));
+        historyMenu.Items.Clear();
+        historyMenu.Items.Add(Item("Latest", vm.BackToLatestCommand, null, !vm.IsViewingHistory));
         foreach (var entry in vm.History.Where(h => !h.IsLatest))
-            HistoryMenu.Items.Add(Item(entry.Summary, vm.ViewEntryCommand, entry, vm.Shown.HistoryAt == entry.Entry.At.LocalDateTime));
-        if (vm.History.Count == 0) HistoryMenu.Items.Add(new MenuItem { Header = "No recorded responses yet", IsEnabled = false });
-        HistoryMenu.Items.Add(new Separator());
-        HistoryMenu.Items.Add(Item("Response history…", vm.ShowHistoryCommand, null, false));
-        Open(HistoryMenu, HistoryButton);
+            historyMenu.Items.Add(Item(entry.Summary, vm.ViewEntryCommand, entry, vm.Shown.HistoryAt == entry.Entry.At.LocalDateTime));
+        if (vm.History.Count == 0) historyMenu.Items.Add(new MenuItem { Header = "No recorded responses yet", IsEnabled = false });
+        historyMenu.Items.Add(new Separator());
+        historyMenu.Items.Add(Item("Response history…", vm.ShowHistoryCommand, null, false));
+        Open(historyMenu, historyButton);
 
         static MenuItem Item(string header, ICommand command, object? parameter, bool isChecked) =>
             new() { Header = header, Command = command, CommandParameter = parameter, IsChecked = isChecked };
@@ -132,10 +135,10 @@ public partial class ResponseView : UserControl
     void CopyJsonPath_Click(object sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        if (vm.BodyView == ResponseViewModel.TreeView && JsonTree.SelectedItem is JsonTreeNode node)
+        if (vm.BodyView == ResponseViewModel.TreeView && Named<ListBox>("JsonTree")?.SelectedItem is JsonTreeNode node)
             ResponseViewModel.Copy(node.Path);
-        else if (vm.Shown.Language == "Json" && PrettyEditor.Document is { } doc)
-            ResponseViewModel.Copy(ResponseViewModel.JsonPathAt(doc.GetText(0, PrettyEditor.CaretOffset), PrettyEditor.CaretOffset));
+        else if (vm.Shown.Language == "Json" && Named<CodeEditor>("PrettyEditor") is { Document: { } doc } pretty)
+            ResponseViewModel.Copy(ResponseViewModel.JsonPathAt(doc.GetText(0, pretty.CaretOffset), pretty.CaretOffset));
     }
 
     // ---- Filter bar ----
@@ -143,27 +146,27 @@ public partial class ResponseView : UserControl
     void FilterBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) Vm?.RememberQuery();
-        else if (e.Key == Key.Escape && Vm is { } vm) { vm.IsFilterOpen = false; PrettyEditor.TextArea.Focus(); }
+        else if (e.Key == Key.Escape && Vm is { } vm) { vm.IsFilterOpen = false; Named<CodeEditor>("PrettyEditor")?.TextArea.Focus(); }
     }
 
     void FilterBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => Vm?.RememberQuery();
     void CopyResult_Click(object sender, RoutedEventArgs e) => Vm?.RememberQuery();
-    void RecentButton_Click(object sender, RoutedEventArgs e) => Open(RecentButton.ContextMenu, RecentButton);
+    void RecentButton_Click(object sender, RoutedEventArgs e) => Open(((FrameworkElement)sender).ContextMenu, (UIElement)sender);
 
     // ---- Tree ----
 
     /// <summary>Right / Left expand and collapse (Left on a collapsed row goes to its parent), Enter toggles.</summary>
     void JsonTree_KeyDown(object sender, KeyEventArgs e)
     {
-        if (JsonTree.SelectedItem is not JsonTreeNode node) return;
+        if (sender is not ListBox { SelectedItem: JsonTreeNode node } tree) return;
         switch (e.Key)
         {
             case Key.Right when node.HasChildren && !node.IsExpanded: node.IsExpanded = true; break;
             case Key.Left when node.IsExpanded: node.IsExpanded = false; break;
             case Key.Left when node.Parent is { } parent:
-                JsonTree.SelectedItem = parent;
-                JsonTree.ScrollIntoView(parent);
-                (JsonTree.ItemContainerGenerator.ContainerFromItem(parent) as ListBoxItem)?.Focus();
+                tree.SelectedItem = parent;
+                tree.ScrollIntoView(parent);
+                (tree.ItemContainerGenerator.ContainerFromItem(parent) as ListBoxItem)?.Focus();
                 break;
             case Key.Enter when node.HasChildren: node.IsExpanded = !node.IsExpanded; break;
             default: return;
@@ -173,7 +176,7 @@ public partial class ResponseView : UserControl
 
     void JsonTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (JsonTree.SelectedItem is JsonTreeNode { HasChildren: true } node) node.IsExpanded = !node.IsExpanded;
+        if (sender is ListBox { SelectedItem: JsonTreeNode { HasChildren: true } node }) node.IsExpanded = !node.IsExpanded;
     }
 
     void TreeMenu_Click(object sender, RoutedEventArgs e)

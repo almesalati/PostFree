@@ -227,6 +227,8 @@ public sealed partial class JsonTreeNode : ObservableObject
         _ => _value.GetRawText(),
     };
 
+    public override string ToString() => $"{Key}: {Value}"; // the row's accessible name
+
     [ObservableProperty] public partial bool IsExpanded { get; set; }
 
     partial void OnIsExpandedChanged(bool value)

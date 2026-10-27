@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:PostFree.Desktop.Views">
     <!-- DataContext: any VM with PreRequestScript / TestScript (request or folder tab). -->
-    <TabControl TabStripPlacement="Left">
+    <TabControl>
         <TabItem Header="Pre-request">
             <views:CodeEditor Code="{Binding PreRequestScript}" Syntax="JavaScript" />
         </TabItem>

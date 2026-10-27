@@ -8,37 +8,58 @@
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:EnvironmentsTabViewModel}">
-    <!-- Environment manager. DataContext: EnvironmentsTabViewModel. -->
-    <Grid Margin="8">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <ui:Button Content="New" Icon="{ui:SymbolIcon Add24}" Command="{Binding CreateCommand}" />
-                <ui:Button Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete environment" Margin="6,0,0,0"
-                           Command="{Binding DeleteCommand}" CommandParameter="{Binding Selected}" />
-                <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
-            </StackPanel>
-            <ListBox Grid.Row="1" ItemsSource="{Binding Environments}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" />
-        </Grid>
+    <!-- Environment manager and globals. DataContext: EnvironmentsTabViewModel. -->
+    <TabControl Margin="8" SelectedIndex="{Binding Section}">
+        <TabItem views:TabIcon.Symbol="Globe24" Header="Environments">
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="240" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <ui:Button Content="New" Icon="{ui:SymbolIcon Add24}" Command="{Binding CreateCommand}" />
+                        <ui:Button Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete environment" Margin="6,0,0,0"
+                                   Command="{Binding DeleteCommand}" CommandParameter="{Binding Selected}" />
+                        <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
+                    </StackPanel>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding Environments}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" />
+                </Grid>
 
-        <Grid Grid.Column="1" Margin="8,0,0,0" DataContext="{Binding Selected}" Visibility="{Binding Converter={StaticResource NullToVis}}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <ui:TextBox PlaceholderText="Environment name" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="320"
-                        HorizontalAlignment="Left" Margin="0,0,0,6" />
-            <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Variables}" />
-            <TextBlock Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                       Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
-        </Grid>
-    </Grid>
+                <!-- No environments yet. -->
+                <TextBlock Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="An environment is a set of variables, such as baseUrl or token, that requests use as {{name}}. Create one with New, then pick it in the toolbar."
+                           Visibility="{Binding Selected, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
+
+                <Grid Grid.Column="1" Margin="8,0,0,0" DataContext="{Binding Selected}" Visibility="{Binding Converter={StaticResource NullToVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ui:TextBox PlaceholderText="Environment name" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="320"
+                                HorizontalAlignment="Left" Margin="0,0,0,6" />
+                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Variables}" />
+                    <TextBlock Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
+                </Grid>
+            </Grid>
+        </TabItem>
+        <TabItem views:TabIcon.Symbol="Earth24" Header="Globals">
+            <Grid Margin="0,8,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <views:KeyValueGrid DataContext="{Binding Globals}" />
+                <TextBlock Grid.Row="1" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="Globals apply to every request in the workspace, below environment and collection variables. They are shared through workspace.json, so keep secrets in an environment instead. Save with Ctrl+S." />
+            </Grid>
+        </TabItem>
+    </TabControl>
 </UserControl>

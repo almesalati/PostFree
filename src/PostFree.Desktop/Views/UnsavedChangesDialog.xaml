@@ -19,7 +19,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="Unsaved changes" ShowMinimize="False" ShowMaximize="False" />
+        <ui:TitleBar Title="Unsaved changes" ShowMinimize="False" ShowMaximize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <StackPanel Grid.Row="1" Margin="16,4,16,8">
             <TextBlock Text="{Binding Summary}" Style="{StaticResource SubtitleText}" />
             <TextBlock Style="{StaticResource HintText}" Margin="0,4,0,0"

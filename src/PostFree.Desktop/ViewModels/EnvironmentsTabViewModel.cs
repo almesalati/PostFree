@@ -6,8 +6,9 @@ using PostFree.Desktop.Views;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
-/// Environment manager. Create/delete hit disk immediately; names and variables are saved with Ctrl+S.
+/// Environment manager and globals editor. Create/delete hit disk immediately; names, variables and globals are saved with Ctrl+S.
 /// Initial values go to the shared .env.json; current values (and every secret) go to <see cref="WorkspaceViewModel.State"/>.
+/// Globals are shared through workspace.json.
 /// </summary>
 public sealed partial class EnvironmentsTabViewModel : TabViewModel
 {
@@ -16,6 +17,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Title = "Environments";
         LoadFields(Owner.ActiveEnvironment?.Id ?? Guid.Empty);
         Environments.Changed += MarkDirty;
+        Globals.Changed += MarkDirty;
     }
 
     protected override bool IsModelProperty(string? name) => false;
@@ -26,11 +28,16 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
 
     public TrackedCollection<EnvironmentViewModel> Environments { get; } = [];
     [ObservableProperty] public partial EnvironmentViewModel? Selected { get; set; }
+    public TrackedCollection<KeyValueViewModel> Globals { get; } = [];
+
+    /// <summary>0: environments, 1: globals.</summary>
+    [ObservableProperty] public partial int Section { get; set; }
 
     void Load(Guid? selectId)
     {
         Environments.ReplaceAll(Owner.Workspace.Environments.Select(e => new EnvironmentViewModel(e, Owner.State.CurrentValues(e.Id))));
         Selected = Environments.FirstOrDefault(e => e.Model.Id == selectId) ?? Environments.FirstOrDefault();
+        Globals.ReplaceAll(Owner.Workspace.Info.Globals.Select(KeyValueViewModel.From));
     }
 
     /// <summary>Environments or current values changed outside the editor (script run, import, sync): show them unless the user has pending edits.</summary>
@@ -44,11 +51,14 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
 
     protected override void OnOtherChange(WorkspaceChanged m)
     {
-        if (m.Workspace == Owner && m.Item is EnvironmentModel or null) ReloadIfClean();
+        if (m.Workspace == Owner && m.Item is EnvironmentModel or WorkspaceInfo or null) ReloadIfClean();
     }
 
-    protected override object SnapshotModel() =>
-        Environments.Select(e => new { e.Model.Id, e.Name, Variables = e.ToModel(), Current = e.CurrentValues() }).ToList();
+    protected override object SnapshotModel() => new
+    {
+        Environments = Environments.Select(e => new { e.Model.Id, e.Name, Variables = e.ToModel(), Current = e.CurrentValues() }).ToList(),
+        Globals = KeyValues.ToModel(Globals),
+    };
 
     protected override void SaveCore()
     {
@@ -68,6 +78,8 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
             ClearState(env.Model.Id);
             foreach (var (key, (value, secret)) in env.CurrentValues()) Owner.State.Set(env.Model.Id, key, value, secret);
         }
+        Owner.Workspace.Info.Globals = KeyValues.ToModel(Globals);
+        Owner.Store.SaveInfo(Owner.Workspace.Info); // unchanged bytes are skipped
         Owner.SaveState();
         Owner.RefreshEnvironments();
         Owner.Changed("Update environments");

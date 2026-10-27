@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 using PostFree.Desktop.Views;
@@ -21,13 +22,11 @@ public partial class MainWindow : FluentWindow
         ShellMenu.Populate(MenuBar, viewModel.Commands);
         AppShortcuts.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);
         RestorePlacement(settings.Window);
-        ContentRendered += (_, _) =>
+        ContentRendered += async (_, _) =>
         {
             Perf.OnWindowShown();
-            // The window is up; the workspace loads behind the "Opening…" overlay while the dock is built here.
-            viewModel.OpenLastWorkspace();
-            DockHost.Content = _dock = new DockShell();
             _ = viewModel.StartServerAsync();
+            await BuildOutAsync();
         };
         Loaded += (_, _) => viewModel.WatchSystemTheme(this);
         Closing += async (_, e) =>
@@ -46,6 +45,31 @@ public partial class MainWindow : FluentWindow
             _dock?.SaveLayout();
             viewModel.Shutdown();
         };
+    }
+
+    /// <summary>
+    /// The rest of the shell after the first frame, one part per step: each part is created, then a yield at Background priority
+    /// lets its layout pass and input run before the next, so no single UI-thread step is long. The workspace loads on the pool
+    /// meanwhile, behind the "Opening…" overlay; started from a Background step, it also binds in one, after the dock's first layout.
+    /// </summary>
+    async Task BuildOutAsync()
+    {
+        var t = Perf.Now;
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        _viewModel.OpenLastWorkspace();
+        var dock = new DockShell();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        dock.RestoreLayout();
+        DockHost.Content = _dock = dock; // only now: closing saves _dock's layout, which must be the restored one
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        ToolbarHost.Child = new ShellToolbar();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        StatusBarHost.Child = new ShellStatusBar();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        WelcomeHost.Child = new WelcomeView();
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        PaletteHost.Child = new CommandPalette();
+        Perf.Log("shell built after first frame", t);
     }
 
     /// <summary>Ctrl+Tab / Ctrl+Shift+Tab walk tabs in MRU order; editors and tab controls never see them.</summary>

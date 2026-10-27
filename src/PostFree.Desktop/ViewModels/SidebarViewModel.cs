@@ -391,12 +391,14 @@ public sealed record SidebarHistoryEntry(RequestItem Request, Guid Id, string Na
     public string Time => At.ToString(At.Date == DateTime.Today ? "t" : "g");
     public string StatusText => Status is > 0 ? Status.Value.ToString() : Error is not null ? "Error" : "";
     public string ToolTip => $"{Name}\n{Request.Url}\n{At:g}{(Error is null ? "" : "\n" + Error)}";
+    public override string ToString() => $"{Badge} {Name}"; // the row's accessible name
 }
 
 /// <param name="State">"passed", "failed", "never" or "off": the status dot.</param>
 public sealed record SidebarMonitor(MonitorModel Model, string State, string Detail)
 {
     public string Name => Model.Name;
+    public override string ToString() => Name; // the row's accessible name
 
     public static SidebarMonitor From(MonitorModel m, MonitorRunDto? last) =>
         new(m,
@@ -409,6 +411,7 @@ public sealed partial class SidebarEnvironment(EnvironmentModel model, Workspace
 {
     public EnvironmentModel Model { get; } = model;
     public string Name => Model.Name;
+    public override string ToString() => Name; // the row's accessible name
     [ObservableProperty] public partial bool IsActive { get; set; }
     [ObservableProperty] public partial bool IsEditing { get; set; }
     [ObservableProperty] public partial string EditName { get; set; } = "";

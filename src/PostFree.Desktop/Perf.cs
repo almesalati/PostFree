@@ -21,7 +21,8 @@ namespace PostFree.Desktop;
 /// </summary>
 public static class Perf
 {
-    static readonly string LogPath = Path.Combine(
+    // POSTFREE_PERF_LOG redirects the log, so concurrent measurement runs don't interleave.
+    static readonly string LogPath = Environment.GetEnvironmentVariable("POSTFREE_PERF_LOG") ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "perf.log");
 
     static readonly Lock Gate = new();

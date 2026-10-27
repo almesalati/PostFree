@@ -17,7 +17,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="Monitors" />
+        <ui:TitleBar Title="Monitors" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
 
         <ui:InfoBar Grid.Row="1" Margin="12,0,12,8" Title="Monitor failed" Severity="Error" IsClosable="True"
                     Message="{Binding FailureMessage}" IsOpen="{Binding IsFailureOpen, Mode=TwoWay}" />
@@ -70,7 +70,7 @@
 
             <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
 
-            <TextBlock Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+            <TextBlock Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                        Text="Monitors run a collection (or one of its folders) on a schedule: on the server for linked workspaces, and on this machine while PostFree is open."
                        Visibility="{Binding HasEditor, Converter={StaticResource InverseBoolToVis}}" />

@@ -17,7 +17,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="{Binding Title}" />
+        <ui:TitleBar Title="{Binding Title}" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
 
         <!-- Options -->
         <WrapPanel Grid.Row="1" Margin="12,0,12,8" IsEnabled="{Binding CanRun}">
@@ -60,7 +60,14 @@
                 <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="80" />
                 <DataGridTextColumn Header="Passed" Binding="{Binding Passed}" Width="60" />
                 <DataGridTextColumn Header="Failed" Binding="{Binding Failed}" Width="60" />
-                <DataGridTextColumn Header="Error" Binding="{Binding Error}" Width="2*" />
+                <DataGridTextColumn Header="Error" Binding="{Binding Error}" Width="2*">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            <Setter Property="ToolTip" Value="{Binding Error}" />
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
             </DataGrid.Columns>
         </DataGrid>
 

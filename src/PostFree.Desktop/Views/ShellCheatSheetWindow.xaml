@@ -12,7 +12,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="Keyboard shortcuts" ShowMinimize="False" ShowMaximize="False" />
+        <ui:TitleBar Title="Keyboard shortcuts" ShowMinimize="False" ShowMaximize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <ui:TextBox x:Name="Filter" Grid.Row="1" Margin="16,0,16,8" PlaceholderText="Filter by action or key" Icon="{ui:SymbolIcon Search24}"
                     TextChanged="Filter_TextChanged" />
         <ScrollViewer Grid.Row="2" Margin="16,0,16,12" VerticalScrollBarVisibility="Auto">

@@ -14,6 +14,7 @@
                 <ResourceDictionary Source="Themes/Controls.xaml" />
                 <!-- Swapped for Density.Comfortable.xaml by ThemeResources.SetDensity. -->
                 <ResourceDictionary Source="Themes/Density.Compact.xaml" />
+                <ResourceDictionary Source="Assets/Logo.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVis" />
             <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
@@ -21,7 +22,6 @@
             <conv:MethodBrushConverter x:Key="MethodBrush" />
             <conv:StatusBrushConverter x:Key="StatusBrush" />
             <conv:EqualsToVisibilityConverter x:Key="EqualsToVis" />
-            <conv:EqualsToBoolConverter x:Key="EqualsToBool" />
-        </ResourceDictionary>
+            <conv:EqualsToBoolConverter x:Key="EqualsToBool" />        </ResourceDictionary>
     </Application.Resources>
 </Application>

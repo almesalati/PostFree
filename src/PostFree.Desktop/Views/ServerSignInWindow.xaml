@@ -10,7 +10,7 @@
                  Title="Sign in" Width="420" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
                  WindowBackdropType="Mica" ExtendsContentIntoTitleBar="True">
     <StackPanel>
-        <ui:TitleBar Title="Sign in to a PostFree server" ShowMinimize="False" ShowMaximize="False" />
+        <ui:TitleBar Title="Sign in to a PostFree server" ShowMinimize="False" ShowMaximize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <StackPanel Margin="16,4,16,16">
             <TextBlock Text="Server" Margin="0,0,0,4" />
             <ui:TextBox Text="{Binding ServerUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="http://localhost:8080" Margin="0,0,0,10" />

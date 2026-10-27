@@ -5,7 +5,6 @@
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
-                 xmlns:views="clr-namespace:PostFree.Desktop.Views"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance vm:MainViewModel}"
                  Title="{Binding Workspace.Name, StringFormat='PostFree — {0}', FallbackValue=PostFree, TargetNullValue=PostFree}"
@@ -23,7 +22,7 @@
         <!-- Title bar: app icon and menu bar (the workspace name is in the toolbar switcher). -->
         <ui:TitleBar x:Name="TitleBar" Grid.Row="0" Height="34" Padding="8,0,0,0" Title="">
             <ui:TitleBar.Icon>
-                <ui:SymbolIcon Symbol="Send24" />
+                <ui:ImageIcon Source="{StaticResource LogoImage}" Width="16" Height="16" />
             </ui:TitleBar.Icon>
             <ui:TitleBar.Header>
                 <Menu x:Name="MenuBar" Height="28" VerticalAlignment="Center" HorizontalAlignment="Left" Background="Transparent" FontSize="13">
@@ -80,10 +79,12 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <views:ShellToolbar Grid.Row="0" />
+            <!-- The toolbar, status bar, welcome screen and palette are built after the first frame (MainWindow.BuildOutAsync);
+                 the hosts reserve their space so nothing moves when they arrive. -->
+            <Border x:Name="ToolbarHost" Grid.Row="0" Height="40" />
             <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
-            <!-- Holds the DockShell, built after the first frame (MainWindow.ContentRendered).
+            <!-- Holds the DockShell, built after the first frame (MainWindow.BuildOutAsync).
                  Hidden, not collapsed, without a workspace: the dock keeps its template applied. -->
             <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" IsTabStop="False">
                 <ContentControl.Style>
@@ -96,21 +97,45 @@
                     </Style>
                 </ContentControl.Style>
             </ContentControl>
-            <views:WelcomeView Grid.Row="1" Visibility="{Binding HasWorkspace, Converter={StaticResource InverseBoolToVis}}" />
+            <Border x:Name="WelcomeHost" Grid.Row="1" Visibility="{Binding HasWorkspace, Converter={StaticResource InverseBoolToVis}}" />
 
-            <views:ShellStatusBar Grid.Row="2" />
+            <Border x:Name="StatusBarHost" Grid.Row="2" Height="24" />
 
             <!-- Opening a workspace: files load off the UI thread. -->
-            <Grid Grid.Row="1" Background="{DynamicResource ApplicationBackgroundBrush}"
+            <Grid x:Name="LoadingOverlay" Grid.Row="1" Background="{DynamicResource ApplicationBackgroundBrush}"
                   Visibility="{Binding LoadingText, Converter={StaticResource NullToVis}}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <ui:ProgressRing IsIndeterminate="True" />
+                    <!-- Only for slow opens: a spinning ring renders every frame, which holds back Background and Input dispatcher work
+                         (at startup, the shell parts built after the first frame). -->
+                    <ui:ProgressRing IsIndeterminate="True">
+                        <ui:ProgressRing.Style>
+                            <Style TargetType="ui:ProgressRing" BasedOn="{StaticResource {x:Type ui:ProgressRing}}">
+                                <Setter Property="Visibility" Value="Hidden" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsVisible, ElementName=LoadingOverlay}" Value="True">
+                                        <DataTrigger.EnterActions>
+                                            <BeginStoryboard x:Name="ShowRingLater">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility" BeginTime="0:0:1">
+                                                        <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.EnterActions>
+                                        <DataTrigger.ExitActions>
+                                            <RemoveStoryboard BeginStoryboardName="ShowRingLater" />
+                                        </DataTrigger.ExitActions>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:ProgressRing.Style>
+                    </ui:ProgressRing>
                     <TextBlock Text="{Binding LoadingText}" Margin="0,12,0,0" HorizontalAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </Grid>
 
-            <views:CommandPalette Grid.Row="0" Grid.RowSpan="3" DataContext="{Binding Palette}" />
+            <Border x:Name="PaletteHost" Grid.Row="0" Grid.RowSpan="3" DataContext="{Binding Palette}" />
         </Grid>
     </Grid>
 </ui:FluentWindow>

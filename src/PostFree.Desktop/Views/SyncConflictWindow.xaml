@@ -17,7 +17,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="Sync conflicts" ShowMinimize="False" />
+        <ui:TitleBar Title="Sync conflicts" ShowMinimize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <TextBlock Grid.Row="1" Margin="12,0,12,8" TextWrapping="Wrap"
                    Text="These files were changed both here and on the server. Pick a version for each file, then complete the merge (or abort it to keep your local state unsynced)." />
 

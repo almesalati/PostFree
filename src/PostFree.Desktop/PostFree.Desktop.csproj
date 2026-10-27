@@ -6,6 +6,7 @@
     <!-- Startup: precompiled code on publish (dotnet publish -r win-x64), dynamic PGO for steady state. -->
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredPGO>true</TieredPGO>
+    <ApplicationIcon>Assets\PostFree.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" />

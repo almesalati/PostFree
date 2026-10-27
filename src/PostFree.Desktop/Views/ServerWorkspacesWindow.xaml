@@ -16,7 +16,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="Server workspaces" ShowMinimize="False" />
+        <ui:TitleBar Title="Server workspaces" ShowMinimize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <Grid Grid.Row="1" Margin="12,0,12,8">
             <ui:InfoBar Message="{Binding Message}" IsOpen="{Binding HasMessage, Mode=OneWay}" IsClosable="False" Severity="Informational" />
             <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" HorizontalAlignment="Right"

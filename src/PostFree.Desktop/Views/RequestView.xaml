@@ -149,7 +149,9 @@
             </StackPanel>
         </Grid>
 
-        <views:SplitPane Grid.Row="2" Key="request" MinFirst="160" MinSecond="120"
+        <!-- Editor and response: built in a step after the URL bar has rendered (LazyContent). -->
+        <views:LazyContent Grid.Row="2"><DataTemplate>
+        <views:SplitPane Key="request" MinFirst="160" MinSecond="120"
                          IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
             <!-- Request editor (+ code panel) -->
             <Grid>
@@ -160,12 +162,16 @@
 
                 <TabControl x:Name="SubTabs" SelectedIndex="{Binding SubTab}">
                     <TabItem views:TabIcon.Symbol="Options24" Header="{Binding ParamsHeader}">
+                        <views:LazyContent><DataTemplate>
                         <views:KeyValueGrid DataContext="{Binding Params}" />
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
                     <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="{Binding HeadersHeader}">
+                        <views:LazyContent><DataTemplate>
                         <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
-                    <TabItem>
+                    <TabItem AutomationProperties.Name="Body">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="DocumentText24" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -173,6 +179,7 @@
                                 <Ellipse Style="{StaticResource SetDot}" Visibility="{Binding HasBody, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </TabItem.Header>
+                        <views:LazyContent><DataTemplate>
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -194,16 +201,20 @@
 
                             <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="This request has no body."
                                        Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=None}" />
-                            <views:CodeEditor x:Name="JsonBody" Grid.Row="1" Code="{Binding BodyRaw}" Syntax="Json"
-                                              Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Json}" />
-                            <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}"
-                                              Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Raw}" />
-                            <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Form}"
-                                                Visibility="{Binding DataContext.BodyMode, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource EqualsToVis}, ConverterParameter=FormUrlEncoded}" />
-                            <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Form}" ShowFileColumn="True"
-                                                Visibility="{Binding DataContext.BodyMode, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource EqualsToVis}, ConverterParameter=FormData}" />
-                            <Grid Grid.Row="1" VerticalAlignment="Top"
-                                  Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Binary}">
+                            <views:LazyContent Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Json}"><DataTemplate>
+                            <views:CodeEditor x:Name="JsonBody" Code="{Binding BodyRaw}" Syntax="Json" />
+                            </DataTemplate></views:LazyContent>
+                            <views:LazyContent Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Raw}"><DataTemplate>
+                            <views:CodeEditor Code="{Binding BodyRaw}" />
+                            </DataTemplate></views:LazyContent>
+                            <views:LazyContent Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=FormUrlEncoded}"><DataTemplate>
+                            <views:KeyValueGrid DataContext="{Binding Form}" />
+                            </DataTemplate></views:LazyContent>
+                            <views:LazyContent Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=FormData}"><DataTemplate>
+                            <views:KeyValueGrid DataContext="{Binding Form}" ShowFileColumn="True" />
+                            </DataTemplate></views:LazyContent>
+                            <views:LazyContent Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Binary}"><DataTemplate>
+                            <Grid VerticalAlignment="Top">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -211,7 +222,9 @@
                                 <ui:TextBox PlaceholderText="File path" Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" />
                                 <ui:Button Grid.Column="1" Content="Browse" Icon="{ui:SymbolIcon FolderOpen24}" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" />
                             </Grid>
-                            <Grid Grid.Row="1" views:Splits.Key="graphql" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=GraphQL}">
+                            </DataTemplate></views:LazyContent>
+                            <views:LazyContent Grid.Row="1" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=GraphQL}"><DataTemplate>
+                            <Grid views:Splits.Key="graphql">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="3*" />
                                     <ColumnDefinition Width="Auto" />
@@ -227,6 +240,7 @@
                                 <TextBlock Grid.Column="2" Style="{StaticResource CaptionText}" Text="Variables (JSON)" Margin="4,0,0,4" />
                                 <views:CodeEditor x:Name="GraphQLVars" Grid.Column="2" Grid.Row="1" Code="{Binding GraphQLVariables}" Syntax="Json" />
                             </Grid>
+                            </DataTemplate></views:LazyContent>
 
                             <!-- JSON error bar: click jumps to the error. -->
                             <Border Grid.Row="2" Margin="0,6,0,0" Padding="8,5" CornerRadius="{StaticResource RadiusSmall}" Cursor="Hand"
@@ -239,8 +253,9 @@
                                 </DockPanel>
                             </Border>
                         </Grid>
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
-                    <TabItem>
+                    <TabItem AutomationProperties.Name="Auth">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="LockClosed24" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -248,9 +263,11 @@
                                 <Ellipse Style="{StaticResource SetDot}" Visibility="{Binding HasAuth, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </TabItem.Header>
+                        <views:LazyContent><DataTemplate>
                         <views:AuthEditor DataContext="{Binding Auth}" />
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
-                    <TabItem>
+                    <TabItem AutomationProperties.Name="Scripts">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="Code24" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -258,9 +275,12 @@
                                 <Ellipse Style="{StaticResource SetDot}" Visibility="{Binding HasScripts, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </TabItem.Header>
+                        <views:LazyContent><DataTemplate>
                         <views:ScriptsView />
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
                     <TabItem views:TabIcon.Symbol="Settings24" Header="Settings">
+                        <views:LazyContent><DataTemplate>
                         <Grid MaxWidth="720" HorizontalAlignment="Left">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -270,8 +290,10 @@
                             <ui:TextBox Grid.Row="1" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
                                         TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="120" PlaceholderText="Describe this request" />
                         </Grid>
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
                     <TabItem views:TabIcon.Symbol="Lightbulb24" Header="Examples">
+                        <views:LazyContent><DataTemplate>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="220" />
@@ -303,20 +325,25 @@
                                 </StackPanel>
                                 <TabControl Grid.Row="1">
                                     <TabItem views:TabIcon.Symbol="DocumentText24" Header="Body">
+                                        <views:LazyContent><DataTemplate>
                                         <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
+                                        </DataTemplate></views:LazyContent>
                                     </TabItem>
                                     <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="Headers">
+                                        <views:LazyContent><DataTemplate>
                                         <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                                        </DataTemplate></views:LazyContent>
                                     </TabItem>
                                 </TabControl>
                             </Grid>
                         </Grid>
+                        </DataTemplate></views:LazyContent>
                     </TabItem>
                 </TabControl>
 
                 <!-- Code snippet panel (Ctrl+Alt+C) -->
-                <Border Grid.Column="1" Margin="8,0,0,0" Padding="8" Style="{StaticResource Card}"
-                        Visibility="{Binding IsCodeOpen, Converter={StaticResource BoolToVis}}">
+                <views:LazyContent Grid.Column="1" Visibility="{Binding IsCodeOpen, Converter={StaticResource BoolToVis}}"><DataTemplate>
+                <Border Margin="8,0,0,0" Padding="8" Style="{StaticResource Card}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -340,9 +367,11 @@
                                           Code="{Binding GeneratedCode, Mode=OneWay}" Syntax="{Binding CodeSyntax}" />
                     </Grid>
                 </Border>
+                </DataTemplate></views:LazyContent>
             </Grid>
 
             <views:ResponseView />
         </views:SplitPane>
+        </DataTemplate></views:LazyContent>
     </Grid>
 </UserControl>

@@ -113,7 +113,9 @@ public partial class KeyValueGrid : UserControl
     {
         if (List.ItemContainerGenerator.ContainerFromItem(row) is not ContentPresenter presenter) return;
         presenter.ApplyTemplate();
-        if (presenter.ContentTemplate?.FindName(field, presenter) is not TextBox box) return;
+        // Rows get their template from the list's selector; ContentTemplate stays null then.
+        var template = presenter.ContentTemplate ?? presenter.ContentTemplateSelector?.SelectTemplate(row, presenter);
+        if (template?.FindName(field, presenter) is not TextBox box) return;
         box.Focus();
         box.CaretIndex = box.Text.Length;
     });
@@ -172,6 +174,22 @@ public partial class KeyValueGrid : UserControl
 
     // ---- Bulk edit ----
 
+    CodeEditor? _bulkEditor;
+
+    /// <summary>Created on first use: most grids are never bulk-edited and an editor is costly to build.</summary>
+    CodeEditor BulkEditor
+    {
+        get
+        {
+            if (_bulkEditor is not null) return _bulkEditor;
+            _bulkEditor = new CodeEditor { ShowLineNumbers = false, Visibility = Visibility.Collapsed };
+            Grid.SetRow(_bulkEditor, 1);
+            _bulkEditor.TextChanged += BulkEditor_TextChanged;
+            ((Grid)Content).Children.Add(_bulkEditor);
+            return _bulkEditor;
+        }
+    }
+
     void Bulk_Checked(object sender, RoutedEventArgs e)
     {
         _loadingBulk = true;
@@ -204,7 +222,7 @@ public partial class KeyValueGrid : UserControl
     void ApplyBulk()
     {
         _bulkApply.Stop();
-        if (_rows is null || BulkToggle.IsChecked != true && BulkEditor.Visibility != Visibility.Visible) return;
+        if (_rows is null || _bulkEditor is null || BulkToggle.IsChecked != true && _bulkEditor.Visibility != Visibility.Visible) return;
         var pool = Rows.ToList();
         List<IKeyValueRow> next = [];
         foreach (var p in KeyValueText.Parse(BulkEditor.Text))
@@ -231,7 +249,7 @@ public partial class KeyValueGrid : UserControl
         FrameworkElement? owner = null;
         for (var d = source; d is not null && d != this; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
             if (d is FrameworkElement { ContextMenu: not null } fe) { owner = fe; break; }
-        if (owner?.ContextMenu is not { } menu || BulkEditor.IsAncestorOf(owner) || owner == BulkEditor) return;
+        if (owner?.ContextMenu is not { } menu || _bulkEditor is not null && (_bulkEditor.IsAncestorOf(owner) || owner == _bulkEditor)) return;
         var box = owner as TextBox;
         var row = owner.DataContext as IKeyValueRow;
         menu.Items.Clear();

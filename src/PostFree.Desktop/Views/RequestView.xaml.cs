@@ -58,7 +58,7 @@ public partial class RequestView
     void JsonError_Click(object sender, MouseButtonEventArgs e)
     {
         if (Vm is not { JsonError: not null } vm) return;
-        var editor = vm.BodyMode == Core.Model.BodyMode.GraphQL ? GraphQLVars : JsonBody;
+        if (LazyContent.Find<CodeEditor>(this, vm.BodyMode == Core.Model.BodyMode.GraphQL ? "GraphQLVars" : "JsonBody") is not { } editor) return;
         var doc = editor.Document;
         var line = Math.Clamp(vm.JsonErrorLine, 1, doc.LineCount);
         var column = Math.Clamp(vm.JsonErrorColumn, 1, doc.GetLineByNumber(line).Length + 1);

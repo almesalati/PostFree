@@ -77,7 +77,8 @@
                        Margin="0,4,0,0" ToolTip="Past responses of this request (Ctrl+Shift+H)" Click="ShowHistory_Click" />
         </StackPanel>
 
-        <Grid Visibility="{Binding Response, Converter={StaticResource NullToVis}}">
+        <views:LazyContent Visibility="{Binding Response, Converter={StaticResource NullToVis}}"><DataTemplate>
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -142,8 +143,10 @@
 
             <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
                 <TabItem views:TabIcon.Symbol="DocumentText24" Header="Body">
+                    <views:LazyContent><DataTemplate>
                     <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top">
                         <TabItem views:TabIcon.Symbol="Braces24" Header="Pretty">
+                            <views:LazyContent><DataTemplate>
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -159,7 +162,8 @@
                                 </StackPanel>
 
                                 <!-- JSONPath filter bar. -->
-                                <Grid Grid.Row="1" Margin="0,0,0,4" Visibility="{Binding Response.IsFilterOpen, Converter={StaticResource BoolToVis}}">
+                                <views:LazyContent Grid.Row="1" Visibility="{Binding Response.IsFilterOpen, Converter={StaticResource BoolToVis}}"><DataTemplate>
+                                <Grid Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -200,20 +204,26 @@
                                                Text="{Binding Response.FilterError}"
                                                Visibility="{Binding Response.FilterError, Converter={StaticResource NullToVis}}" />
                                 </Grid>
+                                </DataTemplate></views:LazyContent>
 
                                 <views:CodeEditor x:Name="PrettyEditor" Grid.Row="2" IsReadOnly="True"
                                                   Document="{Binding Response.Shown.PrettyDocument}" Syntax="{Binding Response.Shown.Language}"
                                                   views:ResponseFolding.Syntax="{Binding Response.Shown.Language}"
                                                   Visibility="{Binding Response.IsFiltered, Converter={StaticResource InverseBoolToVis}}" />
-                                <views:CodeEditor x:Name="FilterEditor" Grid.Row="2" IsReadOnly="True" Syntax="Json" views:ResponseFolding.Syntax="Json"
-                                                  Document="{Binding Response.FilterDocument}"
-                                                  Visibility="{Binding Response.IsFiltered, Converter={StaticResource BoolToVis}}" />
+                                <views:LazyContent Grid.Row="2" Visibility="{Binding Response.IsFiltered, Converter={StaticResource BoolToVis}}"><DataTemplate>
+                                <views:CodeEditor x:Name="FilterEditor" IsReadOnly="True" Syntax="Json" views:ResponseFolding.Syntax="Json"
+                                                  Document="{Binding Response.FilterDocument}" />
+                                </DataTemplate></views:LazyContent>
                             </Grid>
+                            </DataTemplate></views:LazyContent>
                         </TabItem>
                         <TabItem views:TabIcon.Symbol="SlideText24" Header="Raw">
+                            <views:LazyContent><DataTemplate>
                             <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
+                            </DataTemplate></views:LazyContent>
                         </TabItem>
                         <TabItem views:TabIcon.Symbol="DataTreemap24" Header="Tree">
+                            <views:LazyContent><DataTemplate>
                             <Grid>
                                 <TextBlock Text="{Binding Response.Shown.TreeStatus}" Margin="8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                            TextWrapping="Wrap" Visibility="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToVis}}" />
@@ -235,7 +245,7 @@
                                         <DataTemplate DataType="{x:Type vm:JsonTreeNode}">
                                             <StackPanel Orientation="Horizontal" Margin="{Binding Indent}" TextElement.FontFamily="{StaticResource MonoFont}"
                                                         TextElement.FontSize="12.5">
-                                                <ToggleButton x:Name="Expander" IsChecked="{Binding IsExpanded}" Width="18" Height="18" Margin="0,0,2,0" Focusable="False"
+                                                <ToggleButton x:Name="Expander" AutomationProperties.Name="Expand" IsChecked="{Binding IsExpanded}" Width="18" Height="18" Margin="0,0,2,0" Focusable="False"
                                                               Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0">
                                                     <ToggleButton.Template>
                                                         <ControlTemplate TargetType="ToggleButton">
@@ -264,8 +274,10 @@
                                     </ListBox.ItemTemplate>
                                 </ListBox>
                             </Grid>
+                            </DataTemplate></views:LazyContent>
                         </TabItem>
                         <TabItem views:TabIcon.Symbol="Eye24" Header="Preview">
+                            <views:LazyContent><DataTemplate>
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -276,11 +288,14 @@
                                     <Image Source="{Binding Response.Shown.PreviewImage}" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" />
                                 </ScrollViewer>
                             </Grid>
+                            </DataTemplate></views:LazyContent>
                         </TabItem>
                     </TabControl>
+                    </DataTemplate></views:LazyContent>
                 </TabItem>
 
                 <TabItem views:TabIcon.Symbol="TextBulletListSquare24" Header="{Binding Response.Shown.HeadersHeader}">
+                    <views:LazyContent><DataTemplate>
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -308,9 +323,11 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
+                    </DataTemplate></views:LazyContent>
                 </TabItem>
 
                 <TabItem views:TabIcon.Symbol="Cookies24" Header="{Binding Response.Shown.CookiesHeader}">
+                    <views:LazyContent><DataTemplate>
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="This response set no cookies." Margin="8" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    Visibility="{Binding Response.Shown.Cookies.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0}" />
@@ -328,9 +345,11 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
+                    </DataTemplate></views:LazyContent>
                 </TabItem>
 
                 <TabItem views:TabIcon.Symbol="Beaker24" Header="{Binding Response.TestsHeader}">
+                    <views:LazyContent><DataTemplate>
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -364,9 +383,11 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                     </Grid>
+                    </DataTemplate></views:LazyContent>
                 </TabItem>
 
                 <TabItem views:TabIcon.Symbol="WindowConsole20" Header="Console">
+                    <views:LazyContent><DataTemplate>
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -390,13 +411,17 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                     </Grid>
+                    </DataTemplate></views:LazyContent>
                 </TabItem>
 
                 <TabItem views:TabIcon.Symbol="History24" Header="History">
+                    <views:LazyContent><DataTemplate>
                     <views:ResponseHistoryView DataContext="{Binding Response}" />
+                    </DataTemplate></views:LazyContent>
                 </TabItem>
             </TabControl>
         </Grid>
+        </DataTemplate></views:LazyContent>
 
         <!-- Sending overlay with cancel. -->
         <Border Background="{DynamicResource LayerFillColorDefaultBrush}" Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}">

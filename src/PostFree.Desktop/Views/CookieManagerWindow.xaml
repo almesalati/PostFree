@@ -15,7 +15,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ui:TitleBar Title="Cookies" ShowMinimize="False" />
+        <ui:TitleBar Title="Cookies" ShowMinimize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <DataGrid x:Name="CookieGrid" Grid.Row="1" Margin="12,0" ItemsSource="{Binding Cookies}" AutoGenerateColumns="False" IsReadOnly="True"
                   HeadersVisibility="Column">
             <DataGrid.Columns>

@@ -10,7 +10,7 @@
                  Title="Mock server" Width="520" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
                  WindowBackdropType="Mica" ExtendsContentIntoTitleBar="True">
     <StackPanel>
-        <ui:TitleBar Title="Mock server" ShowMinimize="False" ShowMaximize="False" />
+        <ui:TitleBar Title="Mock server" ShowMinimize="False" ShowMaximize="False" Icon="{ui:ImageIcon {StaticResource LogoImage}, Width=16, Height=16}" />
         <StackPanel Margin="16,0,16,16">
             <TextBlock Text="Collection" Margin="0,0,0,4" />
             <ComboBox ItemsSource="{Binding Collections}" SelectedItem="{Binding Collection}" DisplayMemberPath="Name"

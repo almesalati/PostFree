@@ -130,8 +130,10 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         var passed = Results.Sum(r => r.Passed);
         var failed = Results.Sum(r => r.Failed);
         var errors = Results.Count(r => r.Error is not null);
-        Summary = $"{state ?? "Running…"} · {Results.Count} requests · {passed} passed · {failed} failed · {errors} errors";
+        Summary = $"{state ?? "Running…"} · {Results.Count} request{S(Results.Count)} · {passed} passed · {failed} failed · {errors} error{S(errors)}";
     }
+
+    static string S(int n) => n == 1 ? "" : "s";
 
     static string Ms(TimeSpan t) => t.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms";
 }

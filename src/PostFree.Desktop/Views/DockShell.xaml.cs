@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -39,6 +41,48 @@ public partial class DockShell : UserControl
 
     string? _defaultLayout;
 
+    static DockShell()
+    {
+        DockGridRefresh.Register();
+        // Dock tabs (documents and tool panes) are announced by their title, not as their layout model's type name.
+        EventManager.RegisterClassHandler(typeof(TabItem), LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            if (s is TabItem { DataContext: LayoutContent } tab && !BindingOperations.IsDataBound(tab, AutomationProperties.NameProperty))
+                tab.SetBinding(AutomationProperties.NameProperty, nameof(LayoutContent.Title));
+        }));
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new ShellAutomationPeer(this);
+
+    /// <summary>
+    /// AvalonDock's document pane (a <c>TabControlEx</c>) keeps each tab's content in its own holder rather than in the selected
+    /// content presenter that UI Automation reads a tab's content from, so the open editors were invisible to screen readers and
+    /// UI tests. This adds the shown documents' views under the shell.
+    /// </summary>
+    // NOTE: shown documents of the main window only; a floated document is still unreachable. Drop this once AvalonDock's
+    // TabControlEx exposes its content to automation.
+    sealed class ShellAutomationPeer(DockShell shell) : UserControlAutomationPeer(shell)
+    {
+        protected override List<AutomationPeer> GetChildrenCore()
+        {
+            var children = base.GetChildrenCore() ?? [];
+            foreach (var doc in Shown<LayoutDocumentControl>(shell.Dock))
+                if (FindChild<UserControl>(doc) is { } view && CreatePeerForElement(view) is { } peer && !children.Contains(peer)) children.Add(peer);
+            return children;
+        }
+
+        static IEnumerable<T> Shown<T>(DependencyObject parent) where T : UIElement
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is UIElement { IsVisible: false }) continue;
+                if (child is T found) yield return found;
+                else foreach (var deeper in Shown<T>(child)) yield return deeper;
+            }
+        }
+    }
+
     public DockShell()
     {
         InitializeComponent();
@@ -49,8 +93,8 @@ public partial class DockShell : UserControl
         ApplyTheme(ApplicationThemeManager.GetAppTheme());
         ApplicationThemeManager.Changed += (theme, _) => ApplyTheme(theme);
         DataContextChanged += OnDataContextChanged;
-        // Before the first layout pass: the pane controls are created once, for the restored layout.
-        RestoreLayout();
+        // Warms the request editor's XAML (type and resource lookups) while idle, so the first tab opens as fast as later ones.
+        Loaded += (_, _) => Dispatcher.InvokeAsync(() => { _ = new RequestView(); _ = new KeyValueGrid(); }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     MainViewModel? Main => DataContext as MainViewModel;
@@ -123,8 +167,11 @@ public partial class DockShell : UserControl
 
     // ---- Layout persistence ----
 
-    /// <summary>Remembers the built-in layout (for "Reset layout"), then applies the saved one if there is one.</summary>
-    void RestoreLayout()
+    /// <summary>
+    /// Remembers the built-in layout (for "Reset layout"), then applies the saved one if there is one. Call once, before the
+    /// first layout pass, so the pane controls are created once, for the restored layout.
+    /// </summary>
+    public void RestoreLayout()
     {
         var t = Perf.Now;
         _defaultLayout = SaveLayoutText();
