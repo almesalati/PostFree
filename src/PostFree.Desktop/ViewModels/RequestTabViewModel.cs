@@ -279,7 +279,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
                 return (new ResponseViewModel(result, ui), result, received);
             }, cts.Token);
             Response = response;
-            var resolvedUrl = vars.Resolve(request.Url);
+            var resolvedUrl = result.Response?.RequestUrl ?? vars.Resolve(request.Url); // the URL as sent, not a second resolution
             Response.OnSent(request, resolvedUrl, result);
             _ = Perf.Rendered("response received → rendered", t);
             return result.Response is not null;

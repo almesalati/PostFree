@@ -40,14 +40,15 @@ public sealed partial class VariableContext
         Local.TryGetValue(name, out var v) || Data.TryGetValue(name, out v) || Environment.TryGetValue(name, out v)
         || Collection.TryGetValue(name, out v) || Globals.TryGetValue(name, out v) ? v : null;
 
-    /// <summary>Replaces {{name}} and dynamic {{$guid}} / {{$randomInt 1 10}} variables (a fresh value per occurrence). Unknown names are left as-is. Resolves nested references up to 10 levels.</summary>
+    /// <summary>Replaces {{name}} and dynamic {{$guid}} / {{$randomInt 1 10}} variables (a fresh value per occurrence). Unknown names are left as-is.
+    /// Resolves nested references (values holding {{other}}, variables inside dynamic-variable arguments) up to 10 levels; a self-referencing cycle stops at once.</summary>
     public string Resolve(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
         for (var depth = 0; depth < 10 && text.Contains("{{", StringComparison.Ordinal); depth++)
         {
             var next = ResolveOnce(text);
-            if (ReferenceEquals(next, text)) break;
+            if (next == text) break; // nothing resolved, or a cycle like a = {{a}}
             text = next;
         }
         return text;
