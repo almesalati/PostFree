@@ -1,0 +1,34 @@
+<!--
+    PostFree logo: braces around a send arrow on a teal-to-blue tile, drawn on a 256x256 grid.
+    Port of the WPF app's Assets/Logo.xaml (the single source of the brand mark); keep the two in step.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DrawingImage x:Key="LogoImage">
+        <DrawingGroup>
+            <!-- Transparent 256 frame so the tile keeps its 16px margin when scaled. -->
+            <GeometryDrawing Brush="Transparent" Geometry="M0,0 H256 V256 H0 Z" />
+            <GeometryDrawing>
+                <GeometryDrawing.Brush>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Offset="0" Color="#14B8A6" />
+                        <GradientStop Offset="1" Color="#2563EB" />
+                    </LinearGradientBrush>
+                </GeometryDrawing.Brush>
+                <GeometryDrawing.Geometry>
+                    <RectangleGeometry Rect="16,16,224,224" RadiusX="52" RadiusY="52" />
+                </GeometryDrawing.Geometry>
+            </GeometryDrawing>
+            <GeometryDrawing Geometry="M96,64 C76,64 72,72 72,88 L72,110 C72,122 66,128 54,128 C66,128 72,134 72,146 L72,168 C72,184 76,192 96,192 M160,64 C180,64 184,72 184,88 L184,110 C184,122 190,128 202,128 C190,128 184,134 184,146 L184,168 C184,184 180,192 160,192">
+                <GeometryDrawing.Pen>
+                    <Pen Brush="White" Thickness="20" LineCap="Round" LineJoin="Round" />
+                </GeometryDrawing.Pen>
+            </GeometryDrawing>
+            <GeometryDrawing Brush="White" Geometry="M110,98 L154,128 L110,158 Z">
+                <GeometryDrawing.Pen>
+                    <Pen Brush="White" Thickness="10" LineJoin="Round" />
+                </GeometryDrawing.Pen>
+            </GeometryDrawing>
+        </DrawingGroup>
+    </DrawingImage>
+</ResourceDictionary>

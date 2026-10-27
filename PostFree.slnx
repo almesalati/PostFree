@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/PostFree.Avalonia/PostFree.Avalonia.csproj" />
     <Project Path="src/PostFree.Core/PostFree.Core.csproj" />
     <Project Path="src/PostFree.Desktop/PostFree.Desktop.csproj" />
     <Project Path="src/PostFree.Server/PostFree.Server.csproj" />

@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        Design tokens, same keys as the WPF app's Themes/Tokens.xaml.
+        Spacing scale 4 / 8 / 12 / 16 / 24; radius 4 (pills, inputs) / 8 (cards, panes).
+        Names: Space{n} = uniform margin/padding, Gap{n}R / Gap{n}B = trailing right / bottom gap between siblings.
+    -->
+    <Thickness x:Key="Space4">4</Thickness>
+    <Thickness x:Key="Space8">8</Thickness>
+    <Thickness x:Key="Space12">12</Thickness>
+    <Thickness x:Key="Space16">16</Thickness>
+    <Thickness x:Key="Space24">24</Thickness>
+    <Thickness x:Key="Gap4R">0,0,4,0</Thickness>
+    <Thickness x:Key="Gap8R">0,0,8,0</Thickness>
+    <Thickness x:Key="Gap4B">0,0,0,4</Thickness>
+    <Thickness x:Key="Gap8B">0,0,0,8</Thickness>
+    <Thickness x:Key="Gap12B">0,0,0,12</Thickness>
+    <Thickness x:Key="Gap16B">0,0,0,16</Thickness>
+    <!-- Window content inset under the title bar, and dialog footer padding. -->
+    <Thickness x:Key="DialogPadding">16,4,16,16</Thickness>
+    <Thickness x:Key="FooterPadding">16,12</Thickness>
+
+    <CornerRadius x:Key="RadiusSmall">4</CornerRadius>
+    <CornerRadius x:Key="RadiusMedium">8</CornerRadius>
+    <CornerRadius x:Key="RadiusPill">10</CornerRadius>
+
+    <!-- Icons: 16 in buttons and rows, 14 in dense chrome (tab headers, badges), 48 in empty states. -->
+    <sys:Double x:Key="IconSize">16</sys:Double>
+    <sys:Double x:Key="IconSizeSmall">14</sys:Double>
+    <sys:Double x:Key="IconSizeHero">48</sys:Double>
+    <!-- ControlHeight / RowHeight depend on the density: Density.Compact.axaml / Density.Comfortable.axaml (use DynamicResource). -->
+
+    <!-- Cascadia Mono rather than Code: no ligatures, so operators and markup read literally. Bundled, so every OS renders the same. -->
+    <FontFamily x:Key="MonoFont">avares://PostFree.Avalonia/Assets/Fonts#Cascadia Mono, Consolas, Courier New</FontFamily>
+</ResourceDictionary>

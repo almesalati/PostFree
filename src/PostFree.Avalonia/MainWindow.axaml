@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PostFree.Desktop.MainWindow"
+        Title="PostFree (Avalonia)"
+        Icon="avares://PostFree.Avalonia/Assets/PostFree.ico"
+        Width="1400" Height="860" MinWidth="720" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="34"
+        TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
+        Background="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <Grid RowDefinitions="34,*">
+        <!-- Title bar: drag area with the app icon and menu bar; caption buttons are drawn by Avalonia (native traffic lights on macOS). -->
+        <Border x:Name="TitleBar" WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
+            <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="8,0,0,0" Spacing="4">
+                <Image Source="{StaticResource LogoImage}" Width="16" Height="16" VerticalAlignment="Center" />
+                <!-- NOTE: empty until the shell port (Phase 2); on macOS the menu moves to NativeMenu and this one is hidden. -->
+                <Menu x:Name="MenuBar" Height="28" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="User" />
+            </StackPanel>
+        </Border>
+
+        <!-- Content area: the dock shell lands here (Phase 2). Panes keep their own solid layer brushes over the backdrop. -->
+        <Border Grid.Row="1" Background="{DynamicResource LayerFillColorDefaultBrush}">
+            <TextBlock Classes="hintText" Text="PostFree (Avalonia)" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+    </Grid>
+</Window>

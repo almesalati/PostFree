@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        Compact density (default): ~28px controls and rows, 13px body text. Swapped for Density.Comfortable.axaml as one
+        merged dictionary. FluentAvalonia reads the same WinUI size keys as WPF-UI, so overriding them here is enough;
+        Comfortable leaves them out and FluentAvalonia's own values apply.
+    -->
+
+    <!-- ===== Tokens (DynamicResource in Controls.axaml and views) ===== -->
+    <sys:Double x:Key="ControlHeight">28</sys:Double>
+    <sys:Double x:Key="RowHeight">28</sys:Double>
+    <Thickness x:Key="ListBoxItemPadding">8,4</Thickness>
+
+    <!-- ===== WinUI size keys (FluentAvalonia) ===== -->
+    <sys:Double x:Key="ControlContentThemeFontSize">13</sys:Double>
+    <sys:Double x:Key="TextControlThemeMinHeight">28</sys:Double>
+    <Thickness x:Key="TextControlThemePadding">8,5,8,4</Thickness>
+    <Thickness x:Key="ComboBoxPadding">8,5,8,4</Thickness>
+    <Thickness x:Key="ComboBoxItemThemePadding">8,4,8,4</Thickness>
+    <sys:Double x:Key="ListViewItemMinHeight">28</sys:Double>
+    <sys:Double x:Key="TreeViewItemMinHeight">24</sys:Double>
+    <Thickness x:Key="ButtonPadding">10,4,10,5</Thickness>
+    <Thickness x:Key="MenuBarItemButtonPadding">8,0</Thickness>
+    <Thickness x:Key="MenuFlyoutItemThemePadding">11,5,11,6</Thickness>
+    <sys:Double x:Key="TabItemMinHeight">28</sys:Double>
+    <!-- NOTE: the WPF app's compact DataGrid row/cell/header styles are not ported yet; they land with KeyValueGrid (Phase 4)
+         as keys here, or as a density Styles file if FluentAvalonia's DataGrid has no size keys. -->
+</ResourceDictionary>
