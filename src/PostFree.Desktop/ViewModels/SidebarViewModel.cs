@@ -290,7 +290,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         if (e.PropertyName == nameof(TabViewModel.IsDirty)) SetDirty(tab, tab.IsDirty);
         else if (e.PropertyName == nameof(RequestTabViewModel.Response) && tab is RequestTabViewModel { Response: { } response } r)
             AddHistory(new(r.ItemModel, r.ItemModel.Id, r.ItemModel.Name, TreeNodeViewModel.BadgeFor(r.ItemModel), DateTimeOffset.Now,
-                response.Data?.StatusCode, response.Error));
+                response.Data?.StatusCode ?? 0, response.Error));
     }
 
     void SetDirty(TabViewModel tab, bool dirty)
