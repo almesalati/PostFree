@@ -49,7 +49,7 @@
                 <!-- No workspace: start actions and recent workspaces. -->
                 <views:WelcomeView Grid.Row="1" IsVisible="{Binding !HasWorkspace}" />
 
-                <views:ShellStatusBar Grid.Row="2" />
+                <views:ShellStatusBar x:Name="StatusBar" Grid.Row="2" />
 
                 <!-- Opening a workspace: files load off the UI thread. -->
                 <Panel x:Name="LoadingOverlay" Grid.Row="1" Classes="loadingOverlay" IsVisible="{Binding LoadingText, Converter={StaticResource NullToBool}}">

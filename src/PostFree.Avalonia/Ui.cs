@@ -171,6 +171,7 @@ internal static class Ui
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesDialog(),
         // {{$prompt}} values: true = Send; Esc / Cancel give null = the send is aborted.
         [typeof(PromptDialogViewModel)] = _ => new PromptDialog(),
+        [typeof(NewPullRequestViewModel)] = _ => new NewPullRequestDialog(),
     };
 
     /// <summary>
@@ -199,6 +200,7 @@ internal static class Ui
         [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
         [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
         [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),
+        [typeof(PullRequestsViewModel)] = _ => new PullRequestsWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);

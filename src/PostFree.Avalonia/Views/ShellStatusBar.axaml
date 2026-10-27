@@ -41,12 +41,19 @@
                         <TextBlock Text="{Binding SyncText}" />
                     </StackPanel>
                 </Button>
-                <!-- Git history of the workspace. -->
-                <Button Classes="statusItem" ToolTip.Tip="Git branch: click for the workspace history" Command="{Binding ShowWorkspaceHistoryCommand}" IsVisible="{Binding HasWorkspace}">
+                <!-- Branch picker (switch, new, rename, delete, publish, merge); disabled for a server workspace while signed out. -->
+                <Button x:Name="BranchButton" Classes="statusItem" IsVisible="{Binding HasWorkspace}"
+                        IsEnabled="{Binding Workspace.BranchPicker, Converter={StaticResource NullToBool}, FallbackValue=False}"
+                        ToolTip.ShowOnDisabled="True" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SwitchBranch}, Label='Current branch; switch, create or merge branches'}">
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="BranchFork" Classes="statusIcon" />
-                        <TextBlock Text="main" />
+                        <TextBlock Text="{Binding Workspace.CurrentBranch, FallbackValue=''}" MaxWidth="240" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                            <views:BranchPicker x:Name="Picker" DataContext="{Binding Workspace.BranchPicker, FallbackValue={x:Null}}" />
+                        </Flyout>
+                    </Button.Flyout>
                 </Button>
                 <!-- Account: sign in, or the server's workspaces. -->
                 <Button Classes="statusItem" ToolTip.Tip="{Binding AccountTip}" Click="Account_Click">

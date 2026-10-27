@@ -39,9 +39,10 @@ public partial class MainWindow : Window
         RestorePlacement(settings.Window);
 
         viewModel.PropertyChanged += OnViewModelChanged;
-        viewModel.ViewAction += (action, _) =>
+        viewModel.ViewAction += (action, arg) =>
         {
             if (action == ShellViewAction.ShowCheatSheet) ShellCheatSheetWindow.ShowSingle();
+            else if (action == ShellViewAction.BranchPicker) StatusBar.OpenBranchPicker(arg is true);
         };
         UpdateTitle();
 

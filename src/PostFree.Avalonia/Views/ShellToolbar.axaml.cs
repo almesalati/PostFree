@@ -121,7 +121,8 @@ public partial class ShellToolbar : UserControl
     {
         if (_main is not { } main) return;
         ShellMenu.Show((Control)sender!,
-            [main.Find("Request/Run collection…"), main.Find("Workspace/Monitors…"), main.Find("Workspace/Mocks…"), main.Find("Workspace/Cookies…")]);
+            [main.Find("Request/Run collection…"), main.Find("Workspace/Monitors…"), main.Find("Workspace/Mocks…"), main.Find("Workspace/Pull requests…"),
+             main.Find("Workspace/Cookies…")]);
     }
 
     void Settings_Click(object? sender, RoutedEventArgs e)

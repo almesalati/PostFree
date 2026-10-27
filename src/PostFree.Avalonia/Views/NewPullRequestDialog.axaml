@@ -1,0 +1,51 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.NewPullRequestDialog"
+                  x:DataType="vm:NewPullRequestViewModel"
+                  Title="New pull request" Width="620" SizeToContent="Height" CanResize="False" CanMinimize="False">
+    <!-- Enter in the title = Create, Esc = Cancel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Classes="dialogFooter">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
+                    <Button Classes="accent primaryButton" IsDefault="True" Content="Create pull request" Command="{Binding CreateCommand}" />
+                    <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+                </StackPanel>
+                <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
+                                   Margin="{DynamicResource Gap8R}" IsVisible="{Binding IsBusy}" />
+                <TextBlock Classes="errorText" VerticalAlignment="Center" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+            </DockPanel>
+        </Border>
+
+        <StackPanel Classes="form" Margin="{StaticResource DialogPadding}">
+            <Grid ColumnDefinitions="*,Auto,*">
+                <StackPanel>
+                    <TextBlock Classes="fieldLabel" Text="Merge" />
+                    <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding SourceBranch}" HorizontalAlignment="Stretch" Classes="monoText" />
+                </StackPanel>
+                <ic:SymbolIcon Grid.Column="1" Classes="inlineIcon" Symbol="ArrowRight" VerticalAlignment="Bottom" Margin="12,0,12,8" />
+                <StackPanel Grid.Column="2">
+                    <TextBlock Classes="fieldLabel" Text="into" />
+                    <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding TargetBranch}" HorizontalAlignment="Stretch" Classes="monoText" />
+                </StackPanel>
+            </Grid>
+
+            <ui:FAInfoBar Title="Publish the branch first" Severity="Warning" IsClosable="False" IsOpen="{Binding NeedsPublish}"
+                          Message="Teammates and the server only see published branches.">
+                <ui:FAInfoBar.ActionButton>
+                    <Button Content="Publish branch" Command="{Binding PublishCommand}" />
+                </ui:FAInfoBar.ActionButton>
+            </ui:FAInfoBar>
+
+            <TextBlock Classes="fieldLabel" Text="Title" />
+            <TextBox x:Name="FirstField" Text="{Binding Title}" />
+            <TextBlock Classes="fieldLabel" Text="Description" />
+            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="280"
+                     PlaceholderText="What changes and why (optional)" />
+        </StackPanel>
+    </DockPanel>
+</views:ToolWindow>
