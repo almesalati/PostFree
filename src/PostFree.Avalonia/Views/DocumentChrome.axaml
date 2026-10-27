@@ -22,7 +22,7 @@
                         IsVisible="{Binding Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Deleted}" />
             </StackPanel>
         </ui:FAInfoBar>
-        <ContentControl Grid.Row="1" Content="{Binding}" Focusable="False" />
+        <ContentControl x:Name="Body" Grid.Row="1" Focusable="False" />
         <views:PresenceBanner Grid.Row="1" Classes="documentPresence" Item="{Binding Item}" />
     </Grid>
 </UserControl>

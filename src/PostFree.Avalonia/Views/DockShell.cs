@@ -56,6 +56,11 @@ public sealed class DockShell : UserControl
     readonly DockControl _dock = new() { InitializeLayout = true, InitializeFactory = true };
     /// <summary>Document → the tab it shows. Kept out of the model (Context) so the layout file never serializes a view-model.</summary>
     readonly Dictionary<IDockable, TabViewModel> _tabs = [];
+    /// <summary>
+    /// Tab → its built view. Dock rebuilds a document's content from the template on every activation; rebuilding a request view
+    /// cost 300-500 ms per tab switch, re-hosting the kept one costs a layout pass. Dropped when the tab closes.
+    /// </summary>
+    readonly Dictionary<TabViewModel, DocumentChrome> _views = [];
     MainViewModel? _main;
     WorkspaceViewModel? _workspace;
     SidebarView? _sidebarView;
@@ -141,6 +146,7 @@ public sealed class DockShell : UserControl
         try
         {
             foreach (var doc in _tabs.Keys.ToList()) RemoveDocument(doc);
+            foreach (var tab in _views.Keys.Where(t => _workspace?.Tabs.Contains(t) != true).ToList()) _views.Remove(tab);
             foreach (var tab in _workspace?.Tabs ?? []) AddDocument(tab, -1);
         }
         finally { _syncing = false; }
@@ -158,7 +164,10 @@ public sealed class DockShell : UserControl
         try
         {
             foreach (TabViewModel tab in e.OldItems ?? Array.Empty<TabViewModel>())
+            {
+                _views.Remove(tab);
                 if (DocumentOf(tab) is { } doc) RemoveDocument(doc);
+            }
             var index = e.NewStartingIndex;
             foreach (TabViewModel tab in e.NewItems ?? Array.Empty<TabViewModel>()) AddDocument(tab, index < 0 ? -1 : index++);
         }
@@ -250,7 +259,7 @@ public sealed class DockShell : UserControl
             _ => null,
         }));
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
-            doc is not null && _tabs.TryGetValue(doc, out var tab) ? Card(new ContentControl { Content = new DocumentChrome { DataContext = tab } }) : null));
+            doc is not null && _tabs.TryGetValue(doc, out var tab) ? Card(new ContentControl { Content = View(tab) }) : null));
         // Tab headers: badge, title, dirty dot, close / pin (Themes/Shell.axaml shows one of them per state).
         app.Styles.Add(new Style(x => x.OfType<DocumentControl>())
         {
@@ -261,6 +270,16 @@ public sealed class DockShell : UserControl
                 new Setter(DocumentControl.EmptyContentTemplateProperty, new FuncDataTemplate<object>((_, _) => EmptyHintsView(EmptyHints))),
             },
         });
+    }
+
+    /// <summary>The tab's kept view, taken out of the card that showed it last (a control has one parent).</summary>
+    // NOTE: two simultaneous hosts of one document (a drag preview of its content) would leave the older card empty until the
+    // tab is shown again; Dock's previews show the header only. A per-host clone would be needed if that changes.
+    DocumentChrome View(TabViewModel tab)
+    {
+        if (!_views.TryGetValue(tab, out var view)) _views[tab] = view = new DocumentChrome(tab);
+        else if (view.Parent is ContentControl previous) previous.Content = null;
+        return view;
     }
 
     /// <summary>The sidebar pane: SidebarView on the shell's view-model (a new one per re-host; the last one gets focus requests).</summary>
