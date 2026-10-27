@@ -10,19 +10,57 @@
         TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
         Background="Transparent"
         TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <!-- The drawn title-bar text would sit under the menu: the title shows in the taskbar and window switcher only. -->
+    <Window.WindowDecorationsTheme>
+        <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">
+            <Style Selector="^ /template/ Panel#PART_TitleTextPanel > TextBlock">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ControlTheme>
+    </Window.WindowDecorationsTheme>
+    <Window.Styles>
+        <!-- Compact top-level menu headers, as the WPF title-bar menu (FluentAvalonia's default is taller than the 34px row). -->
+        <Style Selector="Menu#MenuBar > MenuItem">
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Margin" Value="1,3" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        </Style>
+        <Style Selector="Button.iconButton.tool">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="Padding" Value="7,0" />
+            <Setter Property="Margin" Value="1,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Styles>
+
     <Grid RowDefinitions="34,*">
         <!-- Title bar: drag area with the app icon and menu bar; caption buttons are drawn by Avalonia (native traffic lights on macOS). -->
         <Border x:Name="TitleBar" WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
             <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="8,0,0,0" Spacing="4">
                 <Image Source="{StaticResource LogoImage}" Width="16" Height="16" VerticalAlignment="Center" />
-                <!-- NOTE: empty until the shell port (Phase 2); on macOS the menu moves to NativeMenu and this one is hidden. -->
+                <!-- Hidden on macOS: the same commands go to NativeMenu there. -->
                 <Menu x:Name="MenuBar" Height="28" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="User" />
             </StackPanel>
         </Border>
 
-        <!-- Content area: the dock shell lands here (Phase 2). Panes keep their own solid layer brushes over the backdrop. -->
-        <Border Grid.Row="1" Background="{DynamicResource LayerFillColorDefaultBrush}">
-            <TextBlock Classes="hintText" Text="PostFree (Avalonia)" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
+        <!-- Panes keep their own solid layer brushes over the backdrop. -->
+        <Grid Grid.Row="1" RowDefinitions="40,*,24">
+            <!-- Toolbar -->
+            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                <StackPanel x:Name="ToolbarItems" Orientation="Horizontal" Margin="6,0" VerticalAlignment="Center" />
+            </Border>
+
+            <!-- The DockShell, built after the first frame (MainWindow.BuildOutAsync). -->
+            <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" />
+
+            <!-- Status bar -->
+            <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                    Background="{DynamicResource LayerFillColorAltBrush}" TextElement.FontSize="11"
+                    TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                <TextBlock x:Name="StatusText" Margin="10,0" Text="No workspace open" VerticalAlignment="Center" />
+            </Border>
+        </Grid>
     </Grid>
 </Window>
