@@ -49,9 +49,13 @@ The username, password (and domain for NTLM) are given to the HTTP stack as cred
 
 ### OAuth2
 
-If the **Access token** field has a value, it is sent as `Authorization: Bearer <access token>` and nothing is fetched.
+The token sent as `Authorization: Bearer <access token>` is, in order:
 
-If it is empty, PostFree fetches a token from the **Access token URL** before sending, then sends it as a Bearer token. The token request is a form POST with `grant_type`, `client_id`, `client_secret` (when set) and `scope` (when set), and expects a JSON response with `access_token` (and optionally `expires_in`).
+1. The **Access token** field, when it has a value. Something you type there (or a `{{variable}}`) is a deliberate choice: it is saved with the request or folder like any other field, and therefore goes into the workspace files and git. To keep a hand-made token out of the shared files, store it in a secret environment variable and reference it as `{{accessToken}}`.
+2. Else the token fetched with **Get new access token** and stored on this device, until 30 seconds before it expires.
+3. Else, or once that token has expired, a token fetched before sending, as below.
+
+When a token has to be fetched, PostFree fetches it from the **Access token URL** before sending, then sends it as a Bearer token. The token request is a form POST with `grant_type`, `client_id`, `client_secret` (when set) and `scope` (when set), and expects a JSON response with `access_token` (and optionally `expires_in`).
 
 | Grant type | How the token is obtained |
 |---|---|
@@ -59,9 +63,11 @@ If it is empty, PostFree fetches a token from the **Access token URL** before se
 | `password` | Adds **Username** and **Password** to the token request. |
 | `authorization_code` | Opens the **Auth URL** in your browser with PKCE (S256) and a random `state`. PostFree listens on the **Callback URL** for the redirect; when that is empty it uses `http://127.0.0.1:<free port>/callback`. After you sign in the browser shows "Signed in. You can close this window.", and PostFree exchanges the code for a token. |
 
-Fetched tokens are cached in memory for the open workspace, per token URL, client ID and scope, until 30 seconds before they expire (`expires_in`, or one hour when the response has none). The cache is not saved: closing the workspace or the app clears it.
+Tokens fetched before sending are cached in memory for the open workspace, per token URL, client ID and scope, until 30 seconds before they expire (`expires_in`, or one hour when the response has none). The cache is not saved: closing the workspace or the app clears it.
 
-**Get new access token** fetches a token with the current (even unsaved) settings and puts it in the **Access token** field; **Cancel** stops a running fetch. A token in that field is saved with the request or folder like any other field, and therefore goes into the workspace files and git. To keep it out of the shared files, store it in a secret environment variable and reference it as `{{accessToken}}` instead.
+**Get new access token** always requests a new token, with the current (even unsaved) settings; **Cancel** stops a running fetch. The token is stored on this device only, in the workspace's `.postfree/state.json`, encrypted like secret variables (see [Local state](../workspace-format/local-state.md#statejson)). It is never written to the request or folder file, so it is never committed, pushed or synced to the server. Below the button the editor shows "Token stored on this device, fetched 10:42, expires in 55 min.", with buttons to copy the token and to **Clear** it. A token fetched on a folder or collection is used by every request that inherits its auth.
+
+Older versions put fetched tokens in the **Access token** field. Files are not rewritten when opened: such a token keeps being used until you click **Get new access token**, which stores the new token on this device and empties the field (a `{{variable}}` there is kept). Save the request or folder to remove the old token from the file. It stays in the git history, so revoke it if the repository is shared.
 
 Errors such as "Token request failed (401): …" or "OAuth2 state mismatch." are shown as the request's error.
 

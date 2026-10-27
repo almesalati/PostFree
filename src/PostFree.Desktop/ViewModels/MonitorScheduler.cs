@@ -194,7 +194,7 @@ public sealed class MonitorScheduler : IDisposable
         try
         {
             var snapshot = new WorkspaceStore(_ws.Workspace.Root).Load();
-            var s = await MonitorRunner.RunAsync(snapshot, monitor, _ => values, _ws.Engine, timeout.Token);
+            var s = await MonitorRunner.RunAsync(snapshot, monitor, _ => values, _ws.Engine, timeout.Token, _ws.State.GetToken);
             return new(Guid.NewGuid(), wsId, monitor.Id, started, s.Duration, s.TotalTests, s.PassedTests, s.FailedTests, s.Errors,
                 [.. s.Results.Select(r => new MonitorRequestResult(r.Request.Name, r.Response?.StatusCode,
                     (long)(r.Response?.Elapsed.TotalMilliseconds ?? 0), [.. r.Tests.Where(t => !t.Passed).Select(t => t.Name)], r.Error))]);

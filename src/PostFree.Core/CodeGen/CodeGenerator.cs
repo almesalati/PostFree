@@ -67,7 +67,7 @@ public static class CodeGenerator
             (AuthType, string, string)? basic = null;
             if (auth.Type is AuthType.Basic or AuthType.Digest or AuthType.Ntlm)
                 basic = (auth.Type, R(auth.Get(AuthKeys.Username)), R(auth.Get(AuthKeys.Password)));
-            else if (HttpEngine.AuthHeader(auth, ctx, auth.Type == AuthType.OAuth2 ? R(auth.Get(AuthKeys.AccessToken)) : null) is var (name, value)
+            else if (HttpEngine.AuthHeader(auth, ctx, auth.Type == AuthType.OAuth2 ? ctx.AccessToken(request) : null) is var (name, value)
                 && !headers.Any(h => h.Item1.Equals(name, StringComparison.OrdinalIgnoreCase)))
                 headers.Add((name, value));
             // NOTE: OAuth2 without a stored access token is fetched at send time; snippets leave it out. The default User-Agent is left out too.

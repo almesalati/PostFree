@@ -181,11 +181,14 @@ public abstract class TreeItem
     [JsonIgnore] public string Path { get; set; } = "";
 
     /// <summary>Walks up through Inherit to the effective auth (None if nothing set).</summary>
-    public AuthConfig EffectiveAuth()
+    public AuthConfig EffectiveAuth() => AuthOwner()?.Auth ?? new AuthConfig { Type = AuthType.None };
+
+    /// <summary>The item whose auth <see cref="EffectiveAuth"/> returns (this or the nearest non-Inherit ancestor); null if none.</summary>
+    public TreeItem? AuthOwner()
     {
         for (TreeItem? i = this; i is not null; i = i.Parent)
-            if (i.Auth.Type != AuthType.Inherit) return i.Auth;
-        return new AuthConfig { Type = AuthType.None };
+            if (i.Auth.Type != AuthType.Inherit) return i;
+        return null;
     }
 
     /// <summary>Root collection → ... → this.</summary>

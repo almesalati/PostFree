@@ -28,6 +28,12 @@ public sealed record ResponseData(
     public string? RequestUrl { get; init; }
 }
 
+/// <summary>A fetched OAuth2 access token. <see cref="ExpiresAt"/> is null when the token response had no <c>expires_in</c>.</summary>
+public sealed record OAuth2Token(string Token, DateTimeOffset FetchedAt, DateTimeOffset? ExpiresAt)
+{
+    public bool Expired => ExpiresAt <= DateTimeOffset.UtcNow;
+}
+
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
 public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? handler = null)
 {
@@ -37,7 +43,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     readonly HttpClient? _custom = handler is null ? null : new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     readonly Lock _gate = new();
     (HttpOptions Options, HttpClient Client)? _built;
-    readonly ConcurrentDictionary<(string TokenUrl, string ClientId, string Scope), (string Token, DateTimeOffset Expires)> _tokens = new();
+    readonly ConcurrentDictionary<(string TokenUrl, string ClientId, string Scope), (OAuth2Token Token, DateTimeOffset Until)> _tokens = new();
 
     public CookieContainer Cookies { get; } = cookies;
 
@@ -107,7 +113,7 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         }
 
         var token = auth.Type == AuthType.OAuth2
-            ? vars.Resolve(auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } t ? t : await GetOAuth2TokenAsync(auth, vars, options, timeout, ct).ConfigureAwait(false)
+            ? vars.AccessToken(request) is { Length: > 0 } t ? t : (await GetOAuth2TokenAsync(auth, vars, options, timeout, cached: true, ct).ConfigureAwait(false)).Token
             : null;
         if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
             msg.Headers.TryAddWithoutValidation(name, val);
@@ -250,16 +256,16 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     static bool IsQueryApiKey(AuthConfig auth, VariableContext vars) => string.Equals(vars.Resolve(auth.Get(AuthKeys.In)).Trim(), "query", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Fetches an OAuth2 access token (client_credentials, password, or authorization_code + PKCE via the system browser).
-    /// Tokens are cached in memory per (tokenUrl, clientId, scope) until they expire.</summary>
-    public Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, CancellationToken ct = default) =>
-        GetOAuth2TokenAsync(auth, vars, Options, null, ct);
+    /// Always requests a new one, outside the in-memory cache that sends without an access token use (per tokenUrl, clientId, scope, until it expires).</summary>
+    public Task<OAuth2Token> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, CancellationToken ct = default) =>
+        GetOAuth2TokenAsync(auth, vars, Options, null, cached: false, ct);
 
     /// <param name="timeout">When given, armed for the token request only (linked to <paramref name="ct"/>).</param>
-    async Task<string> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, HttpOptions options, CancellationTokenSource? timeout, CancellationToken ct)
+    async Task<OAuth2Token> GetOAuth2TokenAsync(AuthConfig auth, VariableContext vars, HttpOptions options, CancellationTokenSource? timeout, bool cached, CancellationToken ct)
     {
         string V(string key) => vars.Resolve(auth.Get(key));
         var cacheKey = (V(AuthKeys.TokenUrl), V(AuthKeys.ClientId), V(AuthKeys.Scope));
-        if (_tokens.TryGetValue(cacheKey, out var cached) && cached.Expires > DateTimeOffset.UtcNow) return cached.Token;
+        if (cached && _tokens.TryGetValue(cacheKey, out var hit) && hit.Until > DateTimeOffset.UtcNow) return hit.Token;
 
         var grant = V(AuthKeys.GrantType) is { Length: > 0 } g ? g : "client_credentials";
         var form = new Dictionary<string, string> { ["grant_type"] = grant, ["client_id"] = cacheKey.Item2 };
@@ -290,11 +296,13 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         using var doc = JsonDocument.Parse(text);
         var token = doc.RootElement.TryGetProperty("access_token", out var at) ? at.GetString() : null;
         if (string.IsNullOrEmpty(token)) throw new HttpRequestException($"Token response has no access_token: {text}");
-        var seconds = doc.RootElement.TryGetProperty("expires_in", out var ei)
-            ? ei.ValueKind == JsonValueKind.Number ? ei.GetDouble() : double.TryParse(ei.GetString(), CultureInfo.InvariantCulture, out var s) ? s : 3600
-            : 3600;
-        _tokens[cacheKey] = (token, DateTimeOffset.UtcNow.AddSeconds(seconds - 30));
-        return token;
+        double? seconds = doc.RootElement.TryGetProperty("expires_in", out var ei)
+            ? ei.ValueKind == JsonValueKind.Number ? ei.GetDouble() : double.TryParse(ei.GetString(), CultureInfo.InvariantCulture, out var s) ? s : null
+            : null;
+        var now = DateTimeOffset.UtcNow;
+        var result = new OAuth2Token(token, now, seconds is { } sec ? now.AddSeconds(sec - 30) : null); // 30 s early: no send with a just-expired token
+        if (cached) _tokens[cacheKey] = (result, result.ExpiresAt ?? now.AddSeconds(3600 - 30));
+        return result;
     }
 
     static async Task<(string Code, string Verifier, string RedirectUri)> AuthorizeInBrowserAsync(

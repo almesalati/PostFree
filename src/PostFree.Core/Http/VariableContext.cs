@@ -16,6 +16,16 @@ public sealed partial class VariableContext
     public Dictionary<string, string> Local { get; } = [];
     /// <summary>Answers to <c>{{$prompt "Label"}}</c> by label, filled before a send (<see cref="Prompts"/>). An unanswered prompt stays literal.</summary>
     public Dictionary<string, string> Prompts { get; } = [];
+    /// <summary>OAuth2 tokens fetched into local state (<see cref="LocalState.GetToken"/>), by the Id of the item that owns the auth.
+    /// Called from the sending thread.</summary>
+    public Func<Guid, OAuth2Token?>? StoredTokens { get; set; }
+
+    /// <summary>The OAuth2 access token to send for <paramref name="item"/>: the Access token field of its effective auth when set
+    /// (typed by the user or a variable), else an unexpired token stored locally for the item owning that auth; "" if neither.</summary>
+    public string AccessToken(TreeItem item) =>
+        item.AuthOwner() is not { Auth.Type: AuthType.OAuth2 } owner ? ""
+        : Resolve(owner.Auth.Get(AuthKeys.AccessToken)) is { Length: > 0 } typed ? typed
+        : StoredTokens?.Invoke(owner.Id) is { Expired: false } stored ? stored.Token : "";
 
     /// <param name="envValues">Local "current values" (incl. secrets) overriding the shared env values.</param>
     public static VariableContext For(Workspace ws, TreeItem item, EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues = null)

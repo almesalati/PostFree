@@ -3,9 +3,9 @@ using PostFree.Core.Storage;
 
 namespace PostFree.Core.Http;
 
-/// <summary>Per-workspace local-only state in .postfree/state.json: active environment, per-environment "current values" and
-/// remembered <c>{{$prompt}}</c> answers.
-/// Secret values are protected with the OS keyring (<see cref="SecretProtector"/>).</summary>
+/// <summary>Per-workspace local-only state in .postfree/state.json: active environment, per-environment "current values",
+/// remembered <c>{{$prompt}}</c> answers and fetched OAuth2 tokens.
+/// Secret values and tokens are protected with the OS keyring (<see cref="SecretProtector"/>).</summary>
 public sealed class LocalState
 {
     sealed class StateFile
@@ -14,6 +14,14 @@ public sealed class LocalState
         public Dictionary<Guid, Dictionary<string, string>> Values { get; set; } = [];
         public Dictionary<Guid, Dictionary<string, string>> Secrets { get; set; } = [];
         public Dictionary<string, string> PromptValues { get; set; } = [];
+        public Dictionary<Guid, TokenEntry> Tokens { get; set; } = [];
+    }
+
+    sealed class TokenEntry
+    {
+        public string Token { get; set; } = "";
+        public DateTimeOffset FetchedAt { get; set; }
+        public DateTimeOffset? ExpiresAt { get; set; }
     }
 
     /// <summary>Value null: stored here but unreadable on this machine/user (kept as-is). Stored null or Dirty: protect on save.</summary>
@@ -27,6 +35,8 @@ public sealed class LocalState
     readonly string _path;
     readonly Dictionary<Guid, Dictionary<string, string>> _values;
     readonly Dictionary<Guid, Dictionary<string, Secret>> _secrets;
+    readonly Dictionary<Guid, (Secret Token, DateTimeOffset FetchedAt, DateTimeOffset? ExpiresAt)> _tokens; // guarded by _gate: read on send threads
+    readonly Lock _gate = new();
     readonly List<string> _orphans = []; // removed secrets' keyring entries, deleted once state.json no longer points at them
 
     LocalState(string path, StateFile file)
@@ -36,6 +46,7 @@ public sealed class LocalState
         PromptValues = file.PromptValues;
         _values = file.Values;
         _secrets = file.Secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => new Secret(SecretProtector.Unprotect(kv.Value), kv.Value)));
+        _tokens = file.Tokens.ToDictionary(e => e.Key, e => (new Secret(SecretProtector.Unprotect(e.Value.Token), e.Value.Token), e.Value.FetchedAt, e.Value.ExpiresAt));
     }
 
     public Guid? ActiveEnvironmentId { get; set; }
@@ -53,19 +64,23 @@ public sealed class LocalState
     /// <exception cref="IOException">Also when a secret can't be protected (no OS keyring): nothing is written then.</exception>
     public void Save()
     {
-        foreach (var s in _secrets.Values.SelectMany(d => d.Values).Where(s => s.Dirty && s.Value is not null))
-            (s.Stored, s.Dirty) = (SecretProtector.Protect(s.Value!, s.Stored), false);
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        var file = new StateFile
+        lock (_gate)
         {
-            ActiveEnvironmentId = ActiveEnvironmentId,
-            Values = _values,
-            PromptValues = PromptValues,
-            Secrets = _secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => kv.Value.Stored!)),
-        };
-        WorkspaceStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(file, WorkspaceStore.Json)); // a torn write would lose the secrets
-        foreach (var orphan in _orphans) SecretProtector.Delete(orphan);
-        _orphans.Clear();
+            foreach (var s in _secrets.Values.SelectMany(d => d.Values).Concat(_tokens.Values.Select(t => t.Token)).Where(s => s.Dirty && s.Value is not null))
+                (s.Stored, s.Dirty) = (SecretProtector.Protect(s.Value!, s.Stored), false);
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            var file = new StateFile
+            {
+                ActiveEnvironmentId = ActiveEnvironmentId,
+                Values = _values,
+                PromptValues = PromptValues,
+                Secrets = _secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => kv.Value.Stored!)),
+                Tokens = _tokens.ToDictionary(e => e.Key, e => new TokenEntry { Token = e.Value.Token.Stored!, FetchedAt = e.Value.FetchedAt, ExpiresAt = e.Value.ExpiresAt }),
+            };
+            WorkspaceStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(file, WorkspaceStore.Json)); // a torn write would lose the secrets
+            foreach (var orphan in _orphans) SecretProtector.Delete(orphan);
+            _orphans.Clear();
+        }
     }
 
     /// <summary>Current values (secrets included, decrypted) for <c>VariableContext.For(..., envValues)</c>.</summary>
@@ -94,5 +109,29 @@ public sealed class LocalState
     {
         _values.GetValueOrDefault(envId)?.Remove(key);
         if (_secrets.GetValueOrDefault(envId) is { } secrets && secrets.Remove(key, out var gone) && gone.Stored is { } stored) _orphans.Add(stored);
+    }
+
+    /// <summary>The OAuth2 token fetched for the item <paramref name="ownerId"/> (request, folder or collection), or null.
+    /// Thread-safe: senders read it through <see cref="VariableContext.StoredTokens"/>.</summary>
+    public OAuth2Token? GetToken(Guid ownerId)
+    {
+        lock (_gate)
+            return _tokens.TryGetValue(ownerId, out var t) && t.Token.Value is { } token ? new OAuth2Token(token, t.FetchedAt, t.ExpiresAt) : null;
+    }
+
+    public void SetToken(Guid ownerId, OAuth2Token token)
+    {
+        lock (_gate)
+        {
+            var old = _tokens.GetValueOrDefault(ownerId).Token;
+            if (old is not null) (old.Value, old.Dirty) = (token.Token, true); // same keyring entry
+            _tokens[ownerId] = (old ?? new Secret(token.Token, null), token.FetchedAt, token.ExpiresAt);
+        }
+    }
+
+    public void RemoveToken(Guid ownerId)
+    {
+        lock (_gate)
+            if (_tokens.Remove(ownerId, out var gone) && gone.Token.Stored is { } stored) _orphans.Add(stored);
     }
 }
