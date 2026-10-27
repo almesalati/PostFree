@@ -59,7 +59,7 @@
     <Application.Styles>
         <!-- Replaces the built-in FluentTheme: WinUI 3 control styles and resource keys, as WPF-UI. Fonts are pinned per OS in App.axaml.cs. -->
         <fa:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" UseSystemFontOnWindows="False" />
-        <dock:DockFluentTheme />
+        <dock:DockFluentTheme CacheDocumentTabContent="True" />
         <!-- Design system: tokens, Dock brushes, density bindings, focus ring, typography, button/badge/surface classes.
              Before the editor and view styles, so their more specific styles win over its control-wide ones. -->
         <StyleInclude Source="avares://PostFree.Avalonia/Themes/Controls.axaml" />

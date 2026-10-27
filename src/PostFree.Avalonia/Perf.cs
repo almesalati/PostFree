@@ -119,7 +119,6 @@ public static class Perf
     // ---- UI-thread watchdog ----
 
     public const double StallMs = 200;
-    static readonly TimeSpan ProbeInterval = TimeSpan.FromMilliseconds(100);
     static readonly ConcurrentDictionary<string, double> WorstStalls = new();
 
     sealed record LastCommand(string Name, long At);
@@ -143,9 +142,10 @@ public static class Perf
     /// <summary>
     /// A background thread posts a no-op to <paramref name="dispatcher"/> every 100 ms at Input priority (so it waits behind
     /// everything that would delay input) and reports each wait over <paramref name="thresholdMs"/> to <paramref name="onStall"/>
-    /// (on the watchdog thread), until the dispatcher shuts down.
+    /// (on the watchdog thread), until the dispatcher shuts down. A shorter <paramref name="intervalMs"/> (benchmarks) catches
+    /// shorter stalls.
     /// </summary>
-    public static void StartWatchdog(Dispatcher dispatcher, Action<double> onStall, double thresholdMs = StallMs)
+    public static void StartWatchdog(Dispatcher dispatcher, Action<double> onStall, double thresholdMs = StallMs, int intervalMs = 100)
     {
         var shutdown = new CancellationTokenSource();
         dispatcher.ShutdownStarted += (_, _) => shutdown.Cancel();
@@ -162,7 +162,7 @@ public static class Perf
                 catch (OperationCanceledException) { return; } // the dispatcher shut down
                 var ms = Stopwatch.GetElapsedTime(posted).TotalMilliseconds;
                 if (ms > thresholdMs) onStall(ms);
-                Thread.Sleep(ProbeInterval);
+                Thread.Sleep(intervalMs);
             }
         })
         { IsBackground = true, Name = "UI watchdog" }.Start();

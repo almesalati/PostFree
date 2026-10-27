@@ -155,7 +155,7 @@ public sealed class UiPerfTests
         if (!_watching)
         {
             _watching = true;
-            Perf.StartWatchdog(Dispatcher.UIThread, Stalls.Enqueue, 30);
+            Perf.StartWatchdog(Dispatcher.UIThread, Stalls.Enqueue, 16, 2);
         }
         var settings = new AppSettings();
         AppSettings.Current = settings;
@@ -227,6 +227,19 @@ public sealed class UiPerfTests
         if (Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP") == "branch") return;
         // POSTFREE_PERF_LOOP=<scenario>: repeat one path 30 times and stop, for a focused dotnet-trace.
         var loop = Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP");
+        if (loop == "follow")
+        {
+            var a = ws.Tabs.First(t => t.Item is RequestItem r && r.Collection == requests[0].Collection);
+            ws.Open(requests[^1]);
+            var b = ws.SelectedTab!;
+            ws.Sidebar.SelectCollection(requests[^1].Collection);
+            ws.Sidebar.ExpandAllCommand.Execute(null);
+            await Settle(window, 6);
+            for (var i = 0; i < 50; i++) await Measure("tab switch, sidebar follows (loop)", window, () => ws.SelectedTab = i % 2 == 0 ? a : b, 6);
+            var tree = Find<ListBox>(window, l => l.Name == "Tree");
+            Report($"UIPERF sidebar rows {ws.Sidebar.Rows.Count}, realized {tree.GetRealizedContainers().Count()}, list height {tree.Bounds.Height}");
+            return;
+        }
         if (loop == "switch")
         {
             for (var i = 0; i < 30; i++)
@@ -243,8 +256,24 @@ public sealed class UiPerfTests
             for (var i = 0; i < 30; i++) await Measure("palette (loop)", window, () => vm.Palette.Query = i % 2 == 0 ? "req 1" : "req 15", 1);
             return;
         }
-        await Measure("tab switch (repeat, to an open tab)", window, () => ws.SelectedTab = ws.Tabs[3], 6);
+        await Measure("tab switch (first show of a background tab)", window, () => ws.SelectedTab = ws.Tabs[3], 6);
+        await Measure("tab switch (first show, another)", window, () => ws.SelectedTab = ws.Tabs[10], 6);
+        await Measure("tab switch (repeat)", window, () => ws.SelectedTab = ws.Tabs[3], 6);
         await Measure("tab switch (repeat, another)", window, () => ws.SelectedTab = ws.Tabs[10], 6);
+        // The sidebar follows the tab into its collection: every folder expanded, tabs in two collections (500 rows each).
+        {
+            var a = ws.Tabs.First(t => t.Item is RequestItem r && r.Collection == requests[0].Collection);
+            ws.Open(requests[^1]);
+            var b = ws.SelectedTab!;
+            await Settle(window, 6);
+            ws.Sidebar.SelectCollection(requests[^1].Collection);
+            ws.Sidebar.ExpandAllCommand.Execute(null);
+            await Settle(window, 6);
+            for (var i = 0; i < 4; i++)
+                await Measure($"tab switch, sidebar follows ({(i < 2 ? "first" : "repeat")}, all expanded)", window, () => ws.SelectedTab = i % 2 == 0 ? a : b, 6);
+            ws.Sidebar.SelectCollection(null);
+            await Settle(window, 6);
+        }
 
         GC.Collect();
         GC.WaitForPendingFinalizers();

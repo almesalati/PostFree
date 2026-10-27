@@ -54,11 +54,12 @@ public sealed partial class GitSync
     }
 
     /// <summary>Switches the working tree to <paramref name="name"/> (a remote-only branch gets a tracking local branch).
-    /// Pending changes are committed first by the caller (<see cref="CommitAll"/>); throws if the tree is dirty or mid-merge.</summary>
-    public void Checkout(string name)
+    /// Pending changes are committed first by the caller (<see cref="CommitAll"/>); throws if the tree is dirty or mid-merge.
+    /// Returns the workdir-relative paths ('/') the checkout wrote or deleted, or null when libgit2 checked out (paths unknown).</summary>
+    public IReadOnlyList<string>? Checkout(string name)
     {
         using var repo = Open();
-        if (repo.Head.FriendlyName == name) return;
+        if (repo.Head.FriendlyName == name) return [];
         if (repo.Info.CurrentOperation != CurrentOperation.None)
             throw new InvalidOperationException("Finish or abort the merge before switching branches.");
         if (repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true }).IsDirty)
@@ -71,13 +72,16 @@ public sealed partial class GitSync
             branch = repo.Branches.Update(branch, b => b.Remote = Origin, b => b.UpstreamBranch = "refs/heads/" + name);
         }
         var from = repo.Head.FriendlyName;
-        if (repo.Head.Tip is { } tip && branch.Tip is { } target && WriteChanges(repo, tip.Tree, target.Tree))
+        if (repo.Head.Tip is { } tip && branch.Tip is { } target && WriteChanges(repo, tip.Tree, target.Tree, out var changed))
         {
             repo.Refs.UpdateTarget(repo.Refs.Head, repo.Refs[branch.CanonicalName], $"checkout: moving from {from} to {name}");
             // Whatever the direct write missed (it shouldn't): libgit2 brings the tree in line, touching only what differs.
-            if (repo.RetrieveStatus(new StatusOptions()).IsDirty) Commands.Checkout(repo, branch, new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+            if (!repo.RetrieveStatus(new StatusOptions()).IsDirty) return changed;
+            Commands.Checkout(repo, branch, new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+            return null;
         }
-        else Commands.Checkout(repo, branch);
+        Commands.Checkout(repo, branch);
+        return null;
     }
 
     /// <summary>
@@ -86,8 +90,9 @@ public sealed partial class GitSync
     /// ~1.5-2 ms under real-time antivirus). False, with nothing touched, when a change isn't a plain file (renames, executables,
     /// links, .gitattributes): libgit2's checkout handles those.
     /// </summary>
-    static bool WriteChanges(Repository repo, Tree from, Tree to)
+    static bool WriteChanges(Repository repo, Tree from, Tree to, out IReadOnlyList<string>? changed)
     {
+        changed = null;
         var changes = repo.Diff.Compare<TreeChanges>(from, to);
         List<string> write = [], delete = [];
         foreach (var c in changes)
@@ -117,15 +122,28 @@ public sealed partial class GitSync
                 Directory.Delete(dir);
         }
         HashSet<string> replaced = [.. write, .. delete];
-        ParallelIndex.Run(root.TrimEnd(Path.DirectorySeparatorChar), write, null, (handle, share) =>
-        {
-            foreach (var path in share)
+        if (OperatingSystem.IsWindows())
+            ParallelIndex.WriteIndexed(root.TrimEnd(Path.DirectorySeparatorChar), [.. write.Select(p => ((Blob)to[p].Target) is var blob ? (p, blob.Id, Bytes(blob)) : default)],
+                path => !replaced.Contains(path));
+        else
+            ParallelIndex.Run(root.TrimEnd(Path.DirectorySeparatorChar), write, null, (handle, share) =>
             {
-                WriteBlob((Blob)to[path].Target, Path.Combine(root, path));
-                handle.Index.Add(path);
-            }
-        }, keep: path => !replaced.Contains(path));
+                foreach (var path in share)
+                {
+                    WriteBlob((Blob)to[path].Target, Path.Combine(root, path));
+                    handle.Index.Add(path);
+                }
+            }, keep: path => !replaced.Contains(path));
+        changed = [.. write, .. delete];
         return true;
+    }
+
+    static byte[] Bytes(Blob blob)
+    {
+        using var stream = blob.GetContentStream();
+        var bytes = new byte[blob.Size];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     /// <summary>Renames the local branch; its upstream (if any) follows the new name, which the next push or sync publishes.</summary>

@@ -411,9 +411,14 @@
                                         </TextBlock.IsVisible>
                                     </TextBlock>
                                 </DockPanel>
-                                <TextBox Grid.Column="2" Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
-                                         AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
-                                         PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
+                                <!-- Built the first time the row is renamed: a TextBox costs more to style than the rest of the row. -->
+                                <views:LazyContent Grid.Column="2" IsVisible="{Binding IsEditing}">
+                                    <DataTemplate x:DataType="vm:TreeNodeViewModel">
+                                        <TextBox Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
+                                                 AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
+                                                 PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
+                                    </DataTemplate>
+                                </views:LazyContent>
                                 <Ellipse Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Unsaved changes"
                                          Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding IsDirty}" />
                                 <!-- Request count of a non-empty folder. -->
