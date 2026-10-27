@@ -51,9 +51,10 @@ public sealed class GrpcSession : IAsyncDisposable
     public IReadOnlyList<GrpcMessage> Sent => _sent;
 
     /// <summary>Sends, waits for and returns the whole call. Client/bidi streams send every JSON value in the message, then complete.</summary>
-    public static async Task<GrpcResult> InvokeAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default)
+    public static async Task<GrpcResult> InvokeAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
-        var session = await StartAsync(schema, req, vars, timeout, ct).ConfigureAwait(false);
+        var session = await StartAsync(schema, req, vars, timeout, ct, options).ConfigureAwait(false);
         await using (session.ConfigureAwait(false))
         {
             if (session._writer is not null) await session.CompleteAsync().ConfigureAwait(false);
@@ -62,7 +63,11 @@ public sealed class GrpcSession : IAsyncDisposable
     }
 
     /// <summary>Starts the call. Unary/server-streaming send the message; client/bidi send each JSON value in it (may be none) and stay open.</summary>
-    public static async Task<GrpcSession> StartAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default)
+    /// <param name="timeout">The deadline; when null and <see cref="GrpcSettings.TimeoutSeconds"/> is unset, unary and server-streaming
+    /// calls use <paramref name="options"/>' <see cref="HttpOptions.TimeoutMs"/>.</param>
+    /// <param name="options">App defaults (<see cref="HttpEngine.Options"/>): proxy, certificate validation, timeout.</param>
+    public static async Task<GrpcSession> StartAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
         var g = req.Grpc ?? throw new ArgumentException("Request has no gRPC settings.", nameof(req));
         var md = schema.FindMethod(vars.Resolve(g.Service), vars.Resolve(g.Method));
@@ -77,7 +82,9 @@ public sealed class GrpcSession : IAsyncDisposable
                 (true, true) => MethodType.DuplexStreaming,
             }, md.Service.FullName, md.Name, Bytes, Bytes);
 
-        var channel = CreateChannel(req, vars);
+        if (timeout is null && options is { TimeoutMs: > 0 } && g.TimeoutSeconds is null && !md.IsClientStreaming)
+            timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
+        var channel = CreateChannel(req, vars, options);
         var invoker = channel.CreateCallInvoker();
         var opts = new CallOptions(CreateMetadata(req, vars), timeout is { } t ? DateTime.UtcNow + t : null, ct);
         var single = method.Type is MethodType.Unary or MethodType.ServerStreaming
@@ -180,17 +187,19 @@ public sealed class GrpcSession : IAsyncDisposable
         return list;
     }
 
-    internal static GrpcChannel CreateChannel(RequestItem req, VariableContext vars)
+    /// <summary>SkipTlsVerify on the request wins; otherwise certificate validation and proxy come from <paramref name="options"/>.</summary>
+    internal static GrpcChannel CreateChannel(RequestItem req, VariableContext vars, HttpOptions? options = null)
     {
         var url = vars.Resolve(req.Url).Trim();
         var plain = req.Grpc?.Plaintext == true;
         if (!url.Contains("://", StringComparison.Ordinal)) url = (plain ? "http://" : "https://") + url;
         else if (plain && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) url = "http://" + url[8..];
         // http:// → HTTP/2 prior knowledge (h2c); .NET 5+ needs no Http2UnencryptedSupport switch for gRPC.
-        if (req.Grpc?.SkipTlsVerify != true) return GrpcChannel.ForAddress(url);
-        // Opt-in per request, for self-signed development certificates.
-        var handler = new SocketsHttpHandler { EnableMultipleHttp2Connections = true };
-        handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        options ??= HttpOptions.Default;
+        if (req.Grpc?.SkipTlsVerify == true) options = options with { ValidateCertificates = false }; // self-signed development certificates
+        var handler = options.CreateHandler();
+        handler.AllowAutoRedirect = false;
+        handler.AutomaticDecompression = System.Net.DecompressionMethods.None; // gRPC compresses per message, not per response
         return GrpcChannel.ForAddress(url, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
     }
 

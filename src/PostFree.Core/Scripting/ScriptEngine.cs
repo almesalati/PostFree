@@ -24,39 +24,41 @@ public sealed class ScriptContext(VariableContext vars, RequestItem request)
     public string? NextRequest { get; set; }
 }
 
-/// <summary>Runs one script in a fresh sandboxed Jint engine (no CLR access) exposing a Postman-compatible <c>pm</c> subset.</summary>
+/// <summary>Runs one script in a fresh sandboxed Jint engine (no CLR access) exposing a Postman-compatible <c>pm</c> subset.
+/// Limits and capabilities come from <see cref="HttpEngine.ScriptOptions"/>; an explicit <paramref name="timeout"/> wins over its TimeoutMs.</summary>
 public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
-    const long MemoryLimit = 256_000_000;
-    const int RecursionLimit = 256;
 
     const int MaxCachedScripts = 500;
 
     /// <summary>Parsed on first run, not at type load (keeps app startup free of Jint parsing).</summary>
     static readonly Lazy<Prepared<Script>> Prelude = new(() => Engine.PrepareScript(PreludeJs, "prelude"));
-    /// <summary>Parsed user scripts by source text. Prepared scripts are immutable and shareable across engines.</summary>
-    static readonly ConcurrentDictionary<string, Prepared<Script>> Parsed = new();
+    /// <summary>Parsed user scripts by strictness and source text. Prepared scripts are immutable and shareable across engines.</summary>
+    static readonly ConcurrentDictionary<(bool Strict, string Script), Prepared<Script>> Parsed = new();
 
-    static Prepared<Script> Prepare(string script)
+    static Prepared<Script> Prepare(string script, bool strict)
     {
-        if (Parsed.TryGetValue(script, out var prepared)) return prepared;
+        if (Parsed.TryGetValue((strict, script), out var prepared)) return prepared;
         // NOTE: crude bound: clears the whole cache when full instead of evicting LRU. Fine below ~500 distinct scripts.
         if (Parsed.Count >= MaxCachedScripts) Parsed.Clear();
-        return Parsed[script] = Engine.PrepareScript(script, "script");
+        return Parsed[(strict, script)] = Engine.PrepareScript(script, "script", strict);
     }
 
     /// <returns>Null on success, else the error message. Tests/console/request changes up to the error are kept in <paramref name="ctx"/>.</returns>
     public string? Run(string? script, ScriptContext ctx, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(script)) return null;
-        var limit = timeout ?? DefaultTimeout;
-        var engine = new Engine(o => o
-            .TimeoutInterval(limit)
-            .LimitMemory(MemoryLimit)
-            .LimitRecursion(RecursionLimit)
-            .CancellationToken(ct)
-            .CatchClrExceptions());
+        var so = http.ScriptOptions;
+        // 0 (or less) = no limit, as for HttpOptions.TimeoutMs; cancellation still stops the script.
+        var limit = timeout ?? (so.TimeoutMs > 0 ? TimeSpan.FromMilliseconds(so.TimeoutMs) : Timeout.InfiniteTimeSpan);
+        var engine = new Engine(o =>
+        {
+            o.CancellationToken(ct).CatchClrExceptions().Strict(so.StrictMode);
+            if (limit > TimeSpan.Zero) o.TimeoutInterval(limit);
+            if (so.MemoryMb > 0) o.LimitMemory(so.MemoryMb * 1_000_000L);
+            if (so.RecursionLimit > 0) o.LimitRecursion(so.RecursionLimit);
+        });
         var vars = ctx.Vars;
 
         engine.SetValue("__pf_get", new Func<string, string, string?>((scope, key) =>
@@ -69,7 +71,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         engine.SetValue("__pf_log", new Action<string, string>((level, text) => ctx.Console.Add(level == "log" ? text : $"[{level}] {text}")));
         engine.SetValue("__pf_test", new Action<string, bool, string?>((name, passed, error) => ctx.Tests.Add(new TestResult(name, passed, error))));
         engine.SetValue("__pf_next", new Action<string?>(name => (ctx.HasNextRequest, ctx.NextRequest) = (true, name)));
-        engine.SetValue("__pf_send", new Func<string, string>(json => Send(json, vars, ct)));
+        engine.SetValue("__pf_send", so.AllowSendRequest
+            ? new Func<string, string>(json => Send(json, vars, ct))
+            : new Func<string, string>(_ => throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.")));
         engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
         engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
         engine.SetValue("__pf_request", ToJson(ctx.Request));
@@ -78,7 +82,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         try
         {
             engine.Execute(Prelude.Value);
-            engine.Execute(Prepare(script));
+            engine.Execute(Prepare(script, so.StrictMode));
             ApplyJson(ctx.Request, engine.Invoke("__pf_export").AsString());
             return null;
         }
