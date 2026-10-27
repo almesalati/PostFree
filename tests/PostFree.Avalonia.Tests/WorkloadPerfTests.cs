@@ -155,7 +155,7 @@ public sealed class WorkloadPerfTests
         var scratch = root + "-files";
         var log = root + "-perf.log";
         Environment.SetEnvironmentVariable("POSTFREE_PERF_LOG", log);
-        Perf.Init(["--perf"]);
+        if (Environment.GetEnvironmentVariable("PF_NOPERF") is null) Perf.Init(["--perf"]);
         Directory.CreateDirectory(scratch);
         UiPerfTests.Generate(root);
 
@@ -301,32 +301,46 @@ public sealed class WorkloadPerfTests
             var before = ws.Workspace.Collections.Count;
             probe.TakeMax();
             var sw = Stopwatch.StartNew();
+            var pause = GC.GetTotalPauseDuration();
+            var gen2 = GC.CollectionCount(2);
             var import = ws.ImportFilesAsync([file]);
-            var frame = await Frames(() => import.IsCompleted);
+            List<(double At, double Step)> steps = [];
+            var frame = await Frames(() => import.IsCompleted, () => steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax())));
+            Report($"WORKLOAD import GC: {(GC.GetTotalPauseDuration() - pause).TotalMilliseconds:0} ms paused, {GC.CollectionCount(2) - gen2} gen2");
+            Report("WORKLOAD import steps over 30 ms (at ms: step ms): " + string.Join(", ", steps.Where(s => s.Step > 30).Select(s => $"{s.At:0}: {s.Step:0}")));
             try { await import; }
             catch (InvalidOperationException) { } // the summary alert: no desktop lifetime to own it headless
             Assert.Equal(before + 1, ws.Workspace.Collections.Count);
             var requests = CountRequests(ws.Workspace.Collections[^1]);
-            Report($"WORKLOAD import {label,-26} {sw.Elapsed.TotalMilliseconds,7:0} ms, {requests} requests, longest UI step {probe.TakeMax(),5:0} ms, slowest frame {frame,5:0} ms");
+            Report($"WORKLOAD import {label,-26} {sw.Elapsed.TotalMilliseconds,7:0} ms, {requests} requests, longest UI step {Math.Max(probe.TakeMax(), steps.Max(s => s.Step)),5:0} ms, slowest frame {frame,5:0} ms");
             await Task.Delay(1500); // auto-commit
             await Frames(() => true);
         }
 
-        // 3. Collection runner: 500 requests against localhost with its window open.
-        if (Run("runner"))
+        // 3. Collection runner: 500 requests against localhost with its window open; the first run pays the DataGrid's first rows.
+        foreach (var pass in Run("runner") ? new[] { "first run", "second run" } : [])
         {
             var folder = ws.Workspace.Collections.First(c => c.Name == "Runner");
             var runner = new CollectionRunnerViewModel(ws, folder);
-            Ui.Show(runner, runner.Cancel);
+            if (Environment.GetEnvironmentVariable("PF_NOWIN") is null) Ui.Show(runner, runner.Cancel);
             await Frames(() => true);
             probe.TakeMax();
             var sw = Stopwatch.StartNew();
             var run = runner.RunCommand.ExecuteAsync(null);
-            var frame = await Frames(() => run.IsCompleted);
+            List<(double At, double Step, int Rows)> steps = [];
+            var frame = await Frames(() => run.IsCompleted, () => steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax(), runner.Results.Count)));
             await run;
+            steps.Add((sw.Elapsed.TotalMilliseconds, probe.TakeMax(), runner.Results.Count));
+            var longest = steps.Max(s => s.Step);
+            Report("WORKLOAD runner slowest steps (at ms: step ms, rows): " + string.Join(", ", steps.Select(s => $"{s.At:0}: {s.Step:0}, {s.Rows}")));
             var elapsed = sw.Elapsed.TotalSeconds;
             Assert.Equal(500, runner.Results.Count(r => r.StatusCode == 200));
-            Report($"WORKLOAD collection runner 500 requests        {500 / elapsed,7:0} req/s ({elapsed * 1000:0} ms), longest UI step {probe.TakeMax(),5:0} ms, slowest frame {frame,5:0} ms");
+            Report($"WORKLOAD collection runner 500 requests ({pass}) {500 / elapsed,7:0} req/s ({elapsed * 1000:0} ms), longest UI step {longest,5:0} ms, slowest frame {frame,5:0} ms");
+            if (Environment.GetEnvironmentVariable("PF_DIAG") is not null)
+            {
+                var shown = ((Dictionary<object, Window>)typeof(Ui).GetField("Shown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!)[runner];
+                Report($"WORKLOAD runner rows realized: {shown.GetVisualDescendants().OfType<ListBoxItem>().Count()}");
+            }
             Ui.Close(runner);
             await Frames(() => true);
         }
@@ -353,7 +367,7 @@ public sealed class WorkloadPerfTests
 
         listener.Stop();
         window.Close();
-        foreach (var line in File.ReadLines(log).Where(l => !l.StartsWith("---", StringComparison.Ordinal)).Where(l =>
+        foreach (var line in (File.Exists(log) ? File.ReadLines(log) : []).Where(l => !l.StartsWith("---", StringComparison.Ordinal)).Where(l =>
             l.Contains("palette", StringComparison.Ordinal) || l.Contains("tree", StringComparison.Ordinal) || l.Contains("stall", StringComparison.Ordinal)
             || l.Contains("import", StringComparison.Ordinal) || l.Contains("sidebar", StringComparison.Ordinal)).Take(200))
             Report("PERFLOG " + line);
