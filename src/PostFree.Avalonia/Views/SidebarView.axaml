@@ -162,6 +162,18 @@
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
+        <!-- Collections header: all five buttons when there is room, else Filter and "More" (the caption needs ~100 px). -->
+        <ContainerQuery Name="CollectionsHeader" Query="min-width:230">
+            <Style Selector="Button.narrowOnly">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ContainerQuery>
+        <ContainerQuery Name="CollectionsHeader" Query="max-width:229">
+            <Style Selector="Button.wideOnly">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ContainerQuery>
+
         <!-- "Move to ▸" entries are MoveTarget records. -->
         <Style Selector="MenuItem.moveTo > MenuItem" x:DataType="vm:MoveTarget">
             <Setter Property="Header" Value="{Binding Label}" />
@@ -288,23 +300,25 @@
         <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto,Auto,Auto" IsEnabled="{Binding HasWorkspace}">
 
             <!-- ===== Collections ===== -->
-            <Grid Height="26" ColumnDefinitions="*,Auto">
+            <!-- Too narrow for the caption plus five buttons: reveal / expand / collapse / sort fold into a "More" menu (container
+                 queries in the styles above). -->
+            <Grid Height="26" ColumnDefinitions="*,Auto" Container.Name="CollectionsHeader" Container.Sizing="Width">
                 <ToggleButton Classes="sectionToggle" Content="COLLECTIONS" HorizontalAlignment="Left" AutomationProperties.Name="Collections section"
-                              IsChecked="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}" />
+                              ToolTip.Tip="Collections" IsChecked="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Classes="sidebarButton" ToolTip.Tip="Reveal the active tab" AutomationProperties.Name="Reveal the active tab"
+                    <Button Classes="sidebarButton wideOnly" ToolTip.Tip="Reveal the active tab" AutomationProperties.Name="Reveal the active tab"
                             Command="{Binding Workspace.Sidebar.RevealActiveCommand, FallbackValue={x:Null}}">
                         <ic:SymbolIcon Symbol="Target" />
                     </Button>
-                    <Button Classes="sidebarButton" ToolTip.Tip="Expand all" AutomationProperties.Name="Expand all"
+                    <Button Classes="sidebarButton wideOnly" ToolTip.Tip="Expand all" AutomationProperties.Name="Expand all"
                             Command="{Binding Workspace.Sidebar.ExpandAllCommand, FallbackValue={x:Null}}">
                         <ic:SymbolIcon Symbol="ChevronDoubleDown" />
                     </Button>
-                    <Button Classes="sidebarButton" ToolTip.Tip="Collapse all" AutomationProperties.Name="Collapse all"
+                    <Button Classes="sidebarButton wideOnly" ToolTip.Tip="Collapse all" AutomationProperties.Name="Collapse all"
                             Command="{Binding Workspace.Sidebar.CollapseAllCommand, FallbackValue={x:Null}}">
                         <ic:SymbolIcon Symbol="ChevronDoubleUp" />
                     </Button>
-                    <Button Classes="sidebarButton" ToolTip.Tip="Sort" AutomationProperties.Name="Sort">
+                    <Button Classes="sidebarButton wideOnly" ToolTip.Tip="Sort" AutomationProperties.Name="Sort">
                         <ic:SymbolIcon Symbol="ArrowSort" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -314,6 +328,24 @@
                                           IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Name, FallbackValue=False}" />
                                 <MenuItem Header="Method" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Method}"
                                           IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Method, FallbackValue=False}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Classes="sidebarButton narrowOnly" ToolTip.Tip="More" AutomationProperties.Name="More">
+                        <ic:SymbolIcon Symbol="MoreHorizontal" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Reveal the active tab" Icon="{icm:SymbolIcon Symbol=Target}" Command="{Binding Workspace.Sidebar.RevealActiveCommand, FallbackValue={x:Null}}" />
+                                <MenuItem Header="Expand all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleDown}" Command="{Binding Workspace.Sidebar.ExpandAllCommand, FallbackValue={x:Null}}" />
+                                <MenuItem Header="Collapse all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleUp}" Command="{Binding Workspace.Sidebar.CollapseAllCommand, FallbackValue={x:Null}}" />
+                                <MenuItem Header="Sort" Icon="{icm:SymbolIcon Symbol=ArrowSort}">
+                                    <MenuItem Header="Manual order" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Manual}"
+                                              IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Manual, FallbackValue=False}" />
+                                    <MenuItem Header="Name" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Name}"
+                                              IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Name, FallbackValue=False}" />
+                                    <MenuItem Header="Method" ToggleType="Radio" Command="{Binding Workspace.Sidebar.SetSortCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static vm:SidebarSort.Method}"
+                                              IsChecked="{Binding Workspace.Sidebar.Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Method, FallbackValue=False}" />
+                                </MenuItem>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -394,10 +426,10 @@
             <!-- ===== Environments ===== -->
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
                 <Border Classes="sectionDivider">
-                    <Grid>
+                    <Grid ColumnDefinitions="*,Auto">
                         <ToggleButton Classes="sectionToggle" Content="ENVIRONMENTS" HorizontalAlignment="Left" AutomationProperties.Name="Environments section"
-                                      IsChecked="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}" />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                      ToolTip.Tip="Environments" IsChecked="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button Classes="sidebarButton" ToolTip.Tip="New environment" AutomationProperties.Name="New environment"
                                     Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}">
                                 <ic:SymbolIcon Symbol="Add" />

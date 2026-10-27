@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace PostFree.Desktop.Views;
 
@@ -38,6 +39,14 @@ public class ToolWindow : Window
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { } main })
             WindowDecorationsTheme = main.WindowDecorationsTheme;
         Styles.Add(CreateStyles());
+        // A read-only DataGrid marks Esc handled (it has no edit to cancel), so the bubbling OnKeyDown never sees it: catch it on the way down.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None || !CloseOnEscape
+                || (e.Source as Visual)?.FindAncestorOfType<DataGrid>(includeSelf: true) is not { IsReadOnly: true }) return;
+            e.Handled = true;
+            Close();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     /// <summary>The window styles (danger button, empty states, …); also used by <see cref="Ui.ConfirmAsync"/>'s dialog.</summary>
