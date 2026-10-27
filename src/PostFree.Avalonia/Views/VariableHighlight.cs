@@ -18,7 +18,7 @@ using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
 
-public enum VariableState { Defined, Secret, Undefined, Dynamic }
+public enum VariableState { Defined, Secret, Undefined, Dynamic, Prompt }
 
 /// <summary>A <c>{{name}}</c> occurrence: text range, name, how it resolves (<see cref="Info"/> is null when it doesn't).</summary>
 public sealed record VariableToken(int Start, int Length, string Name, VariableState State, VariableEntry? Info)
@@ -42,6 +42,7 @@ public sealed partial class VariableResolver(TabViewModel tab)
     VariableToken Classify(int start, int length, string name)
     {
         if (name.StartsWith('$') && FakeData.Find(name) is not null) return new(start, length, name, VariableState.Dynamic, null);
+        if (IsPrompt(name)) return new(start, length, name, VariableState.Prompt, null); // asked at send time, never on hover
         var info = name.Any(char.IsWhiteSpace) ? null : VariableMenu.Lookup(_ctx, name, _env.Name);
         if (info?.Value is { } raw && raw.Contains("{{", StringComparison.Ordinal)) // nested: show what it sends
             info = info with { Value = $"{raw}  →  {VariableMenu.Masked(_ctx, _env.Secrets).Resolve(raw)}" }; // secrets stay masked
@@ -50,6 +51,11 @@ public sealed partial class VariableResolver(TabViewModel tab)
                 ? VariableState.Secret : VariableState.Defined;
         return new(start, length, name, state, info);
     }
+
+    static bool IsPrompt(string name) => name.StartsWith("$prompt", StringComparison.Ordinal) && (name.Length == 7 || char.IsWhiteSpace(name[7]));
+
+    /// <summary>The label of a <c>{{$prompt "Label" …}}</c> token (its name without the braces).</summary>
+    internal static string PromptLabel(string name) => Prompts.Find("{{" + name + "}}") is [var f, ..] ? f.Label : "a value";
 
     // Spaces allowed inside: dynamic tokens take arguments ({{$uuid v7}}); a plain name with spaces never resolves (undefined).
     [GeneratedRegex(@"\{\{\s*([^{}]+?)\s*\}\}")]
@@ -146,6 +152,7 @@ public static class VariableHighlight
     {
         VariableState.Undefined => $"{{{{{t.Name}}}}} is not defined\n{ClickModifier}+Click to add it to an environment",
         VariableState.Dynamic => $"{FakeData.Describe(t.Name)}\nGenerated per request",
+        VariableState.Prompt => $"Asks for a value when sent: {VariableResolver.PromptLabel(t.Name)}",
         VariableState.Secret => $"{{{{{t.Name}}}}} = ••••••••\n{t.Info!.Scope} · secret · {ClickModifier}+Click to edit",
         _ => $"{{{{{t.Name}}}}} = {(t.Info!.Value is { Length: > 0 } v ? VariableMenu.Truncate(v, 200) : "(empty)")}\n{t.Info.Scope} · {ClickModifier}+Click to edit",
     };
@@ -154,7 +161,7 @@ public static class VariableHighlight
     internal static bool TryEdit(Control owner, PointerPressedEventArgs e, VariableToken? t)
     {
         var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
-        if (t is null or { State: VariableState.Dynamic } || e.KeyModifiers != command
+        if (t is null or { State: VariableState.Dynamic or VariableState.Prompt } || e.KeyModifiers != command
             || !e.GetCurrentPoint(owner).Properties.IsLeftButtonPressed || VariableMenu.FindTab(owner) is not { } tab)
             return false;
         tab.EditVariable(t.Name, t.Info?.Scope);
@@ -336,7 +343,7 @@ public static class VariableHighlight
                     var rect = new Rect(origin.X + r.X - 1, origin.Y + r.Y, r.Width + 2, r.Height);
                     if (t.State == VariableState.Undefined)
                         dc.DrawRectangle(undefined, null, new Rect(rect.Left + 1, rect.Bottom - 1.5, rect.Width - 2, 1.5));
-                    else dc.DrawRectangle(t.State == VariableState.Dynamic ? dynamic : defined, null, rect, 3, 3);
+                    else dc.DrawRectangle(t.State is VariableState.Dynamic or VariableState.Prompt ? dynamic : defined, null, rect, 3, 3);
                 }
             }
         }

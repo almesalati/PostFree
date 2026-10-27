@@ -3,7 +3,8 @@ using PostFree.Core.Storage;
 
 namespace PostFree.Core.Http;
 
-/// <summary>Per-workspace local-only state in .postfree/state.json: active environment and per-environment "current values".
+/// <summary>Per-workspace local-only state in .postfree/state.json: active environment, per-environment "current values" and
+/// remembered <c>{{$prompt}}</c> answers.
 /// Secret values are protected with the OS keyring (<see cref="SecretProtector"/>).</summary>
 public sealed class LocalState
 {
@@ -12,6 +13,7 @@ public sealed class LocalState
         public Guid? ActiveEnvironmentId { get; set; }
         public Dictionary<Guid, Dictionary<string, string>> Values { get; set; } = [];
         public Dictionary<Guid, Dictionary<string, string>> Secrets { get; set; } = [];
+        public Dictionary<string, string> PromptValues { get; set; } = [];
     }
 
     /// <summary>Value null: stored here but unreadable on this machine/user (kept as-is). Stored null or Dirty: protect on save.</summary>
@@ -31,11 +33,15 @@ public sealed class LocalState
     {
         _path = path;
         ActiveEnvironmentId = file.ActiveEnvironmentId;
+        PromptValues = file.PromptValues;
         _values = file.Values;
         _secrets = file.Secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => new Secret(SecretProtector.Unprotect(kv.Value), kv.Value)));
     }
 
     public Guid? ActiveEnvironmentId { get; set; }
+
+    /// <summary>Last answers of <c>{{$prompt … remember}}</c> by label, offered next time. Never secret prompts.</summary>
+    public Dictionary<string, string> PromptValues { get; }
 
     public static LocalState Load(string workspaceRoot)
     {
@@ -54,6 +60,7 @@ public sealed class LocalState
         {
             ActiveEnvironmentId = ActiveEnvironmentId,
             Values = _values,
+            PromptValues = PromptValues,
             Secrets = _secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => kv.Value.Stored!)),
         };
         WorkspaceStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(file, WorkspaceStore.Json)); // a torn write would lose the secrets

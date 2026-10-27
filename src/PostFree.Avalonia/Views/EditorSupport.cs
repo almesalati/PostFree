@@ -98,7 +98,8 @@ public static class VariableMenu
     }
 
     /// <summary>
-    /// "Insert variable ▸" with one item per variable (name, scope on the right) and "Fake data…" (<see cref="ShowFakeData"/>);
+    /// "Insert variable ▸" with one item per variable (name, scope on the right), "Fake data…" (<see cref="ShowFakeData"/>) and
+    /// "Prompt…" (<c>{{$prompt "Value"}}</c>, the label selected);
     /// <paramref name="insert"/> gets "{{name}}" and must put the caret after it.
     /// </summary>
     public static MenuItem Build(Control owner, Action<string> insert)
@@ -124,6 +125,18 @@ public static class VariableMenu
         ToolTip.SetTip(fake, "Generated values: ids, dates, names, emails, addresses, numbers…");
         fake.Click += (_, _) => Dispatcher.UIThread.Post(() => ShowFakeData(owner, insert)); // after the context menu closed
         root.Items.Add(fake);
+        var prompt = new MenuItem { Header = "Prompt…" };
+        ToolTip.SetTip(prompt, "A value asked when the request is sent (one-time codes, logins)");
+        prompt.Click += (_, _) =>
+        {
+            const string Head = "{{$prompt \"", Label = "Value";
+            var at = owner switch { TextBox b => Math.Min(b.SelectionStart, b.SelectionEnd), TextEditor e => e.SelectionStart, _ => -1 };
+            insert(Head + Label + "\"}}");
+            if (at < 0) return;
+            if (owner is TextBox box) (box.SelectionStart, box.SelectionEnd) = (at + Head.Length, at + Head.Length + Label.Length);
+            else if (owner is TextEditor editor) editor.Select(at + Head.Length, Label.Length);
+        };
+        root.Items.Add(prompt);
         return root;
     }
 

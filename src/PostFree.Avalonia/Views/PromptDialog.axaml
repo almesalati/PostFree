@@ -1,0 +1,29 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.PromptDialog"
+                  x:DataType="vm:PromptDialogViewModel"
+                  Title="{Binding Title}" Width="420" SizeToContent="Height"
+                  CanResize="False" CanMinimize="False" CanMaximize="False">
+    <!-- {{$prompt}} values asked at send time: Enter = Send, Esc = Cancel. -->
+    <StackPanel>
+        <ItemsControl ItemsSource="{Binding Fields}" Margin="{DynamicResource DialogPadding}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PromptFieldViewModel">
+                    <StackPanel Classes="form">
+                        <TextBlock Classes="fieldLabel" Text="{Binding Label}" />
+                        <TextBox Text="{Binding Value}" Classes.password="{Binding IsSecret}" Classes.revealPasswordButton="{Binding IsSecret}" />
+                        <CheckBox Content="Remember" IsChecked="{Binding Remember}" IsVisible="{Binding CanRemember}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="dialogFooter">
+            <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
+                <Button Classes="accent primaryButton" Content="Send" IsDefault="True" Click="Send_Click" />
+                <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</views:ToolWindow>

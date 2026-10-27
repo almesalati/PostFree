@@ -23,7 +23,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         State = loaded.State;
         Engine = new HttpEngine(loaded.Cookies);
         if (AppSettings.Current is { } settings) PreferencesViewModel.ApplyTo(Engine, settings.Preferences);
-        Runner = new RequestRunner(Engine);
+        Runner = new RequestRunner(Engine) { Prompt = AskPromptsAsync };
         SelectedEnvironment = Workspace.Environments.FirstOrDefault(e => e.Id == State.ActiveEnvironmentId) ?? NoEnvironment;
         Tabs.CollectionChanged += (_, e) =>
         {
