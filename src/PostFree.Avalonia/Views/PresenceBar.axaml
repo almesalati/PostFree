@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PresenceBar"
+             x:DataType="vm:RealtimeSession">
+    <!-- Who's online + connection indicator. DataContext: RealtimeSession (null hides the bar). -->
+    <UserControl.Styles>
+        <Style Selector="Ellipse.status">
+            <Setter Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Ellipse.status.live">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Ellipse.status.reconnecting">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <ItemsControl ItemsSource="{Binding OnlineShown}" VerticalAlignment="Center" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:Peer">
+                    <Border Width="24" Height="24" CornerRadius="12" Margin="-6,0,0,0" BorderThickness="2" ToolTip.Tip="{Binding Tooltip}"
+                            Background="{Binding Color, Converter={x:Static views:PresenceAvatars.PeerBrushConverter}}"
+                            BorderBrush="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+                        <!-- NOTE: white on the fixed peer palette, as PresenceAvatars. -->
+                        <TextBlock Text="{Binding Initials}" Classes="captionText" FontWeight="SemiBold" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding OnlineMore}" ToolTip.Tip="{Binding OnlineMoreTip}" Classes="captionText" Margin="4,0,0,0" VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Border Margin="8,0,0,0" Padding="8,2" CornerRadius="{StaticResource RadiusPill}" BorderThickness="1" ToolTip.Tip="{Binding StatusTip}"
+                Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <StackPanel Orientation="Horizontal">
+                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Classes="status"
+                         Classes.live="{Binding Status, Converter={StaticResource EqualsToBool}, ConverterParameter=Live}"
+                         Classes.reconnecting="{Binding Status, Converter={StaticResource EqualsToBool}, ConverterParameter=Reconnecting}" />
+                <TextBlock Text="{Binding StatusText}" Classes="captionText" Margin="6,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

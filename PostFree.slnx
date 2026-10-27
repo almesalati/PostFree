@@ -2,13 +2,11 @@
   <Folder Name="/src/">
     <Project Path="src/PostFree.Avalonia/PostFree.Avalonia.csproj" />
     <Project Path="src/PostFree.Core/PostFree.Core.csproj" />
-    <Project Path="src/PostFree.Desktop/PostFree.Desktop.csproj" />
     <Project Path="src/PostFree.Server/PostFree.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PostFree.Avalonia.Tests/PostFree.Avalonia.Tests.csproj" />
     <Project Path="tests/PostFree.Core.Tests/PostFree.Core.Tests.csproj" />
-    <Project Path="tests/PostFree.Desktop.Tests/PostFree.Desktop.Tests.csproj" />
     <Project Path="tests/PostFree.Server.Tests/PostFree.Server.Tests.csproj" />
   </Folder>
 </Solution>
