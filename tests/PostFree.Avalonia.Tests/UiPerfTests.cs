@@ -203,6 +203,17 @@ public sealed class UiPerfTests
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     });
 
+    /// <summary>The perf log's lines so far: flushes the background writer, then reads alongside its open handle.</summary>
+    internal static List<string> LogLines(string log)
+    {
+        Perf.Flush();
+        if (!File.Exists(log)) return [];
+        using var reader = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        List<string> lines = [];
+        while (reader.ReadLine() is { } line) lines.Add(line);
+        return lines;
+    }
+
     static T Find<T>(Visual root, Func<T, bool>? where = null) where T : Visual =>
         root.GetVisualDescendants().OfType<T>().First(c => where?.Invoke(c) ?? true);
 
@@ -285,13 +296,13 @@ public sealed class UiPerfTests
         var requests = ws.Workspace.AllItems().OfType<RequestItem>().ToList();
         if (Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP") == "open")
         {
-            var mark = File.ReadLines(log).Count();
+            var mark = LogLines(log).Count();
             for (var i = 0; i < 15; i++)
             {
                 await Measure("tab open (loop, new tab)", window, () => ws.Open(requests[100 + i]), 8);
                 if (i % 3 == 2) foreach (var t in ws.Tabs.ToList()) await ws.CloseTabAsync(t);
             }
-            foreach (var line in File.ReadLines(log).Skip(mark).Where(l => l.Contains("tab open") || l.Contains("stall"))) Report("PERFLOG " + line);
+            foreach (var line in LogLines(log).Skip(mark).Where(l => l.Contains("tab open") || l.Contains("stall"))) Report("PERFLOG " + line);
             return;
         }
         await Measure("tab open (first request view)", window, () => ws.Open(requests[0]), 6);
@@ -301,10 +312,10 @@ public sealed class UiPerfTests
         while (ws.Git is null) await Task.Delay(20);
         await Settle(window, 3);
         {
-            var mark = File.ReadLines(log).Count();
+            var mark = LogLines(log).Count();
             foreach (var branch in new[] { "feature", "main", "feature", "main" })
                 await Measure($"branch switch → {branch} (2,000 requests, 340 differ)", window, async () => Assert.True(await ws.SwitchBranchAsync(branch)), 3);
-            foreach (var line in File.ReadLines(log).Skip(mark).Where(l => l.Contains("branch") || l.Contains("reload") || l.Contains("stall")))
+            foreach (var line in LogLines(log).Skip(mark).Where(l => l.Contains("branch") || l.Contains("reload") || l.Contains("stall")))
                 Report("PERFLOG " + line);
         }
         if (Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP") == "branch") return;
@@ -318,9 +329,9 @@ public sealed class UiPerfTests
             ws.Sidebar.SelectCollection(requests[^1].Collection);
             ws.Sidebar.ExpandAllCommand.Execute(null);
             await Settle(window, 6);
-            var mark = File.ReadLines(log).Count();
+            var mark = LogLines(log).Count();
             for (var i = 0; i < 50; i++) await Measure("tab switch, sidebar follows (loop)", window, () => ws.SelectedTab = i % 2 == 0 ? a : b, 6);
-            foreach (var line in File.ReadLines(log).Skip(mark).Where(l => l.Contains("sidebar") || l.Contains("stall"))) Report("PERFLOG " + line);
+            foreach (var line in LogLines(log).Skip(mark).Where(l => l.Contains("sidebar") || l.Contains("stall"))) Report("PERFLOG " + line);
             var tree = Find<ListBox>(window, l => l.Name == "Tree");
             Report($"UIPERF sidebar rows {ws.Sidebar.Rows.Count}, realized {tree.GetRealizedContainers().Count()}, list height {tree.Bounds.Height}");
             return;
@@ -331,7 +342,7 @@ public sealed class UiPerfTests
             {
                 await Measure("tab switch (loop)", window, () => ws.SelectedTab = ws.Tabs[i % 2 == 0 ? 3 : 10], 6);
             }
-            foreach (var line in File.ReadLines(log).Where(l => l.Contains("tab switch"))) Report("PERFLOG " + line);
+            foreach (var line in LogLines(log).Where(l => l.Contains("tab switch"))) Report("PERFLOG " + line);
             return;
         }
         if (loop == "palette")
@@ -378,9 +389,9 @@ public sealed class UiPerfTests
         await Typing("typing in URL box", window, ch => window.KeyTextInput(ch.ToString()), "&q={{userId}}x");
         if (loop == "url")
         {
-            var mark = File.ReadLines(log).Count();
+            var mark = LogLines(log).Count();
             for (var i = 0; i < 3; i++) await Typing("typing in URL box (loop)", window, ch => window.KeyTextInput(ch.ToString()), "abcdefghijklmnopqrst");
-            foreach (var line in File.ReadLines(log).Skip(mark)) Report("PERFLOG " + line);
+            foreach (var line in LogLines(log).Skip(mark)) Report("PERFLOG " + line);
             return;
         }
 
@@ -497,7 +508,7 @@ public sealed class UiPerfTests
         Report($"UIPERF leak check: {refs.Count(r => r.IsAlive)} of {refs.Count} closed tabs/views/windows still alive: "
             + string.Join(", ", refs.Where(r => r.IsAlive).Select(r => r.Target?.GetType().Name).GroupBy(n => n).Select(g => $"{g.Key} x{g.Count()}")));
 
-        foreach (var line in File.ReadLines(log)) Report("PERFLOG " + line);
+        foreach (var line in LogLines(log)) Report("PERFLOG " + line);
         try { Directory.Delete(root, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     });
