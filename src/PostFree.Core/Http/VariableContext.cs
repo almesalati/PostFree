@@ -40,7 +40,7 @@ public sealed partial class VariableContext
         Local.TryGetValue(name, out var v) || Data.TryGetValue(name, out v) || Environment.TryGetValue(name, out v)
         || Collection.TryGetValue(name, out v) || Globals.TryGetValue(name, out v) ? v : null;
 
-    /// <summary>Replaces {{name}} and dynamic {{$guid}}-style variables. Unknown names are left as-is. Resolves nested references up to 10 levels.</summary>
+    /// <summary>Replaces {{name}} and dynamic {{$guid}} / {{$randomInt 1 10}} variables (a fresh value per occurrence). Unknown names are left as-is. Resolves nested references up to 10 levels.</summary>
     public string Resolve(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
@@ -61,25 +61,17 @@ public sealed partial class VariableContext
         foreach (var m in VarPattern().EnumerateMatches(text))
         {
             var name = text.AsSpan(m.Index + 2, m.Length - 4).Trim().ToString();
-            if ((Dynamic(name) ?? Get(name)) is not { } value) continue;
+            if ((name[0] == '$' ? FakeData.Generate(name) ?? Get(name) : Get(name)) is not { } value) continue;
             (sb ??= new StringBuilder(text.Length + 32)).Append(text, copied, m.Index - copied).Append(value);
             copied = m.Index + m.Length;
         }
         return sb is null ? text : sb.Append(text, copied, text.Length - copied).ToString();
     }
 
-    /// <summary>The dynamic variables <see cref="Resolve"/> understands.</summary>
-    public static IReadOnlyList<string> DynamicNames { get; } = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
+    /// <summary>The dynamic variables <see cref="Resolve"/> understands (<see cref="FakeData"/>).</summary>
+    public static IReadOnlyList<string> DynamicNames => FakeData.Names;
 
-    static string? Dynamic(string name) => name switch
-    {
-        "$guid" or "$randomUUID" => Guid.NewGuid().ToString(),
-        "$timestamp" => DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-        "$isoTimestamp" => DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
-        "$randomInt" => Random.Shared.Next(0, 1001).ToString(CultureInfo.InvariantCulture),
-        _ => null,
-    };
-
-    [GeneratedRegex(@"\{\{\s*([^{}\s]+)\s*\}\}")]
+    /// <summary><c>{{name}}</c>, or <c>{{$name args…}}</c> (only dynamic variables take space-separated arguments).</summary>
+    [GeneratedRegex(@"\{\{\s*(\$[^{}]*?|[^{}\s]+)\s*\}\}")]
     private static partial Regex VarPattern();
 }

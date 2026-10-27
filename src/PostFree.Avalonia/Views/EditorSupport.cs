@@ -5,7 +5,9 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Desktop.ViewModels;
@@ -18,8 +20,6 @@ public sealed record VariableEntry(string Name, string? Value, string Scope);
 /// <summary>Variables in scope for the tab hosting an element; "Insert variable ▸" menus.</summary>
 public static class VariableMenu
 {
-    public static readonly string[] DynamicNames = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
-
     /// <summary>
     /// The tab view-model in <paramref name="element"/>'s DataContext chain: logical parents first (a context menu's is its
     /// owner), else visual ones.
@@ -44,7 +44,7 @@ public static class VariableMenu
     /// <summary>Scope label and value of <paramref name="name"/>, or null when it doesn't resolve.</summary>
     public static VariableEntry? Lookup(VariableContext ctx, string name, string? environmentName)
     {
-        if (DynamicNames.Contains(name)) return new(name, null, "Dynamic");
+        if (name.StartsWith('$') && FakeData.Find(name) is not null) return new(name, null, "Fake data");
         if (ctx.Local.TryGetValue(name, out var v)) return new(name, v, "Local");
         if (ctx.Data.TryGetValue(name, out v)) return new(name, v, "Data");
         if (ctx.Environment.TryGetValue(name, out v)) return new(name, v, environmentName is null ? "Environment" : $"Environment · {environmentName}");
@@ -57,15 +57,17 @@ public static class VariableMenu
         var ctx = Context(tab);
         var env = tab.Owner.ActiveEnvironment?.Name;
         return [.. ctx.Local.Keys.Concat(ctx.Data.Keys).Concat(ctx.Environment.Keys).Concat(ctx.Collection.Keys).Concat(ctx.Globals.Keys)
-            .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => Lookup(ctx, n, env)!)
-            .Concat(DynamicNames.Select(n => new VariableEntry(n, null, "Dynamic")))];
+            .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => Lookup(ctx, n, env)!)];
     }
 
-    /// <summary>"Insert variable ▸" with one item per variable (name, scope on the right); <paramref name="insert"/> gets "{{name}}".</summary>
+    /// <summary>
+    /// "Insert variable ▸" with one item per variable (name, scope on the right) and "Fake data…" (<see cref="ShowFakeData"/>);
+    /// <paramref name="insert"/> gets "{{name}}" and must put the caret after it.
+    /// </summary>
     public static MenuItem Build(Control owner, Action<string> insert)
     {
         var root = new MenuItem { Header = "Insert variable" };
-        var vars = FindTab(owner) is { } tab ? All(tab) : [.. DynamicNames.Select(n => new VariableEntry(n, null, "Dynamic"))];
+        var vars = FindTab(owner) is { } tab ? All(tab) : [];
         foreach (var group in vars.GroupBy(v => v.Scope))
         {
             if (root.Items.Count > 0) root.Items.Add(new Separator());
@@ -80,7 +82,99 @@ public static class VariableMenu
                 root.Items.Add(item);
             }
         }
+        if (root.Items.Count > 0) root.Items.Add(new Separator());
+        var fake = new MenuItem { Header = "Fake data…" };
+        ToolTip.SetTip(fake, "Generated values: ids, dates, names, emails, addresses, numbers…");
+        fake.Click += (_, _) => Dispatcher.UIThread.Post(() => ShowFakeData(owner, insert)); // after the context menu closed
+        root.Items.Add(fake);
         return root;
+    }
+
+    /// <summary>
+    /// The fake-data picker at the pointer: a search box over the generators grouped by category, each row with its usage, a fresh
+    /// sample and its description. Picking one inserts <c>{{$name}}</c>; placeholder arguments are left selected for editing.
+    /// Up/Down choose, Enter inserts, Esc closes.
+    /// </summary>
+    public static void ShowFakeData(Control owner, Action<string> insert)
+    {
+        var search = new TextBox { PlaceholderText = "Search fake data", Classes = { "search" }, Margin = new Thickness(0, 0, 0, 8) };
+        var list = new ListBox { Classes = { "flat" }, Width = 480, Height = 380 };
+        DockPanel.SetDock(search, Avalonia.Controls.Dock.Top);
+        var flyout = new Flyout { Content = new DockPanel { Children = { search, list } }, Placement = PlacementMode.Pointer };
+        var samples = new Dictionary<FakeGenerator, string>();
+
+        void Accept(FakeGenerator g)
+        {
+            flyout.Hide();
+            var at = owner switch { TextBox b => Math.Min(b.SelectionStart, b.SelectionEnd), TextEditor e => e.SelectionStart, _ => -1 };
+            insert(g.Example);
+            if (g.Placeholder.Length == 0 || at < 0) return;
+            var start = at + 3 + g.Name.Length; // after "{{$name "
+            if (owner is TextBox box) (box.SelectionStart, box.SelectionEnd) = (start, start + g.Placeholder.Length);
+            else if (owner is TextEditor editor) editor.Select(start, g.Placeholder.Length);
+        }
+
+        ListBoxItem Row(FakeGenerator g)
+        {
+            var sample = samples.TryGetValue(g, out var cached) ? cached : samples[g] = Truncate(g.Sample().ReplaceLineEndings(" "), 60);
+            var value = new TextBlock
+            {
+                Text = sample, Classes = { "hintText", "monoText" }, MaxWidth = 200, TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
+                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+            };
+            DockPanel.SetDock(value, Avalonia.Controls.Dock.Right);
+            var text = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = g.Args.Length == 0 ? g.Name : g.Name + " " + g.Args, Classes = { "monoText" } },
+                    new TextBlock { Text = g.Description, Classes = { "hintText" } },
+                },
+            };
+            var row = new ListBoxItem { Content = new DockPanel { Children = { value, text } }, Tag = g };
+            ToolTip.SetTip(row, g.Example);
+            row.Tapped += (_, _) => Accept(g);
+            return row;
+        }
+
+        void Fill()
+        {
+            var q = search.Text?.Trim() ?? "";
+            var items = new List<ListBoxItem>();
+            foreach (var group in FakeData.All.Where(g => q.Length == 0 || g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                         || g.Description.Contains(q, StringComparison.OrdinalIgnoreCase) || g.Category.Contains(q, StringComparison.OrdinalIgnoreCase))
+                         .GroupBy(g => g.Category))
+            {
+                items.Add(new ListBoxItem { IsEnabled = false, Content = new TextBlock { Text = group.Key, Classes = { "fieldLabel" } } });
+                items.AddRange(group.Select(Row));
+            }
+            list.ItemsSource = items;
+            list.SelectedIndex = items.Count > 1 ? 1 : -1;
+        }
+
+        void Move(int step)
+        {
+            if (list.ItemsSource is not List<ListBoxItem> items) return;
+            for (var i = list.SelectedIndex + step; i >= 0 && i < items.Count; i += step)
+                if (items[i].IsEnabled) { list.SelectedIndex = i; list.ScrollIntoView(i); return; }
+        }
+
+        search.TextChanged += (_, _) => Fill();
+        search.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case Key.Down: Move(1); break;
+                case Key.Up: Move(-1); break;
+                case Key.Enter when list.SelectedItem is ListBoxItem { Tag: FakeGenerator g }: Accept(g); break;
+                case Key.Escape: flyout.Hide(); break;
+                default: return;
+            }
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        flyout.Opened += (_, _) => Dispatcher.UIThread.Post(() => search.Focus());
+        Fill();
+        flyout.ShowAt(owner, showAtPointer: true);
     }
 
     public static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "…";

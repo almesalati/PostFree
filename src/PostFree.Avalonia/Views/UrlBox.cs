@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using PostFree.Core.Import;
+using PostFree.Core.Http;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -144,7 +145,7 @@ public sealed partial class UrlBox : TextBox
         {
             null => null,
             { Info: null } => $"{{{{{span.Name}}}}} is not defined\n{ClickModifier}+Click to add it to an environment",
-            { Info.Value: null } => $"{{{{{span.Name}}}}}: generated per request ({span.Info.Scope})",
+            { Info.Value: null } => FakeData.Describe(span.Name) ?? $"{{{{{span.Name}}}}}: generated per request ({span.Info.Scope})",
             _ => $"{{{{{span.Name}}}}} = {VariableMenu.Truncate(span.Info.Value!, 200)}\n{span.Info.Scope} · {ClickModifier}+Click to edit",
         };
         if (!Equals(ToolTip.GetTip(this), tip)) ToolTip.SetTip(this, tip);
@@ -181,7 +182,7 @@ public sealed partial class UrlBox : TextBox
         finally { _pasting = false; }
     }
 
-    [GeneratedRegex(@"\{\{\s*([^{}\s]+)\s*\}\}")]
+    [GeneratedRegex(@"\{\{\s*(\$[^{}]*?|[^{}\s]+)\s*\}\}")] // as VariableContext: only {{$name args}} takes spaces
     private static partial Regex VarPattern();
 
     /// <summary>Draws the variable markers over the text box (clipped to it). Positions come from the text layout at render time.</summary>

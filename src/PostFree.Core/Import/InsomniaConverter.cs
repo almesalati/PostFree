@@ -392,9 +392,10 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
         Description = NonEmpty(p["description"]),
     };
 
-    /// <summary><c>{{ _.name }}</c> → <c>{{name}}</c>; template tags are kept and reported.</summary>
+    /// <summary><c>{{ _.name }}</c> → <c>{{name}}</c>; faker/now/uuid tags become dynamic variables, other tags are kept and reported.</summary>
     string Vars(string text)
     {
+        text = InsomniaTemplateTags.Map(text);
         if (text.Contains("{%", StringComparison.Ordinal)) _templateTags = true;
         return text.Contains("{{", StringComparison.Ordinal) ? VarPattern().Replace(text, "{{$1}}") : text;
     }
