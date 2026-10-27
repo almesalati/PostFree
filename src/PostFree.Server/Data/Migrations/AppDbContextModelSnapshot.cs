@@ -248,6 +248,21 @@ namespace PostFree.Server.Data.Migrations
                     b.ToTable("MonitorRuns");
                 });
 
+            modelBuilder.Entity("PostFree.Server.Data.ServerSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Registration")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Settings");
+                });
+
             modelBuilder.Entity("PostFree.Server.Data.User", b =>
                 {
                     b.Property<string>("Id")
@@ -270,6 +285,9 @@ namespace PostFree.Server.Data.Migrations
 
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");

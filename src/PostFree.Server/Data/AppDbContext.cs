@@ -8,7 +8,26 @@ namespace PostFree.Server.Data;
 
 public sealed class User : IdentityUser
 {
+    public const string AdminRole = "Admin";
+
+    /// <summary>Lockout end of a disabled account; normal lockouts after failed logins end within minutes.</summary>
+    public static readonly DateTimeOffset DisabledUntil = DateTimeOffset.MaxValue;
+    /// <summary>Lockouts ending after this mean "disabled" (robust to how the provider stores <see cref="DisabledUntil"/>).</summary>
+    public static readonly DateTimeOffset DisabledFrom = new(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     [MaxLength(100)] public string? DisplayName { get; set; }
+
+    /// <summary>Last authorized request, at most ~30 s stale (updated when the account status cache refreshes).</summary>
+    public DateTimeOffset? LastSeenAt { get; set; }
+}
+
+/// <summary>Single-row table (<see cref="SingletonId"/>) of settings admins change at runtime.</summary>
+public sealed class ServerSettings
+{
+    public const int SingletonId = 1;
+
+    public int Id { get; init; } = SingletonId;
+    public RegistrationMode Registration { get; set; }
 }
 
 public sealed class Workspace
@@ -72,6 +91,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<MockSettings> MockSettings => Set<MockSettings>();
     public DbSet<MonitorRun> MonitorRuns => Set<MonitorRun>();
+    public DbSet<ServerSettings> Settings => Set<ServerSettings>();
+
+    /// <summary>Ids of users in the <see cref="User.AdminRole"/> role.</summary>
+    public IQueryable<string> AdminIds =>
+        from ur in UserRoles
+        join r in Roles on ur.RoleId equals r.Id
+        where r.NormalizedName == "ADMIN"
+        select ur.UserId;
 
     /// <summary>The user's role in the workspace, or null if not a member (or no such workspace).</summary>
     public Task<WorkspaceRole?> RoleOfAsync(Guid workspaceId, string userId, CancellationToken ct) =>
@@ -110,6 +137,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
             e.HasIndex(r => new { r.WorkspaceId, r.MonitorId, r.StartedAt });
             e.HasOne<Workspace>().WithMany().HasForeignKey(r => r.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
             e.Property(r => r.Results).HasColumnType("jsonb");
+        });
+
+        b.Entity<ServerSettings>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Registration).HasConversion<string>().HasMaxLength(16);
         });
     }
 }
