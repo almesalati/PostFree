@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -36,9 +37,9 @@ public partial class ScriptStagesView : UserControl
         {
             (Key.Up, KeyModifiers.Alt) => stage.MoveUpCommand,
             (Key.Down, KeyModifiers.Alt) => stage.MoveDownCommand,
-            (Key.Delete, KeyModifiers.None) => stage.RemoveCommand,
-            (Key.Space, KeyModifiers.None) => stage.ToggleEnabledCommand,
-            (Key.Insert, KeyModifiers.None) => stage.AddCommand,
+            _ when ShortcutKeys.Matches(AppShortcuts.DeleteStep, e) => stage.RemoveCommand,
+            _ when ShortcutKeys.Matches(AppShortcuts.ToggleStep, e) => stage.ToggleEnabledCommand,
+            _ when ShortcutKeys.Matches(AppShortcuts.AddStep, e) => stage.AddCommand,
             _ => null,
         };
         if (command is not null)
@@ -48,7 +49,7 @@ public partial class ScriptStagesView : UserControl
             // Keep keyboard focus on the (moved / new) selected row so repeated Alt+Up keeps going.
             if (sender is ListBox list && stage.SelectedStep is { } s) list.ContainerFromItem(s)?.Focus();
         }
-        else if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None && stage.SelectedStep is not null)
+        else if (ShortcutKeys.Matches(AppShortcuts.RenameStep, e) && stage.SelectedStep is not null)
         {
             var box = stage == ((ScriptsViewModel)DataContext!).PreRequest ? PreName : PostName;
             box.Focus();

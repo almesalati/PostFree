@@ -128,7 +128,7 @@ The Avalonia views are written fresh from the WPF ones. Apply these rules mechan
 - `RelativeSource AncestorType` → `$parent[Type]`; `ElementName` → `#name`.
 - `DependencyProperty` / attached properties → `StyledProperty` / `AttachedProperty`; change callbacks via `Changed.AddClassHandler` in a static constructor.
 - `FrameworkElementFactory` (`TabIcon`) → `FuncDataTemplate`.
-- `InputBindings`/`KeyBinding` → `Window.KeyBindings`, built from the shared `Shortcuts/` table. Ctrl maps to `PlatformHotkeyConfiguration.CommandModifiers`, so macOS gets Cmd.
+- `InputBindings`/`KeyBinding` → `Window.KeyBindings`, built from the shared `Shortcuts/` table. Ctrl maps to `PlatformHotkeyConfiguration.CommandModifiers`, so macOS gets Cmd. Shortcuts are user-rebindable (Preferences → Keyboard, `Preferences.KeyOverrides`): bind gestures, menu gestures and tooltips with `{views:Keys {x:Static sc:AppShortcuts.X}}` (or `ShortcutKeys.Bind` / `ShortcutKeys.Matches` in code) instead of literal keys, so a rebind applies live; entries handled by a control or a key pattern are `Fixed`.
 - `GroupStyle` (`UnsavedChangesView`) → flatten groups into header rows in the view-model (shared, so WPF can use the same rows).
 - `Adorner` in `UrlBox` → Avalonia `AdornerLayer`, or an overlay in the same `Panel`.
 - `po:Freeze` → drop.

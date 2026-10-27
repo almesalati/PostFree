@@ -3,6 +3,7 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.FolderView"
              x:DataType="vm:FolderTabViewModel">
     <!-- Collection / folder settings. DataContext: FolderTabViewModel. -->
@@ -10,7 +11,7 @@
         <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
             <ic:SymbolIcon Symbol="Folder" FontSize="20" VerticalAlignment="Center" />
             <TextBlock Text="{Binding Title}" Classes="subtitleText" Margin="8,0,0,0" VerticalAlignment="Center" />
-            <Button Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="12,0,0,0" Command="{Binding SaveCommand}">
+            <Button Classes="iconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save'}" AutomationProperties.Name="Save" Margin="12,0,0,0" Command="{Binding SaveCommand}">
                 <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
             </Button>
         </StackPanel>

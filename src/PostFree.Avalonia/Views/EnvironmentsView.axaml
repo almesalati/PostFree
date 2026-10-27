@@ -3,6 +3,7 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.EnvironmentsView"
              x:DataType="vm:EnvironmentsTabViewModel">
     <!-- Environment manager and globals. DataContext: EnvironmentsTabViewModel. -->
@@ -21,7 +22,7 @@
                                 Command="{Binding DeleteCommand}" CommandParameter="{Binding Selected}">
                             <ic:SymbolIcon Symbol="Delete" Classes="inlineIcon" />
                         </Button>
-                        <Button Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="6,0,0,0" Command="{Binding SaveCommand}">
+                        <Button Classes="iconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save'}" AutomationProperties.Name="Save" Margin="6,0,0,0" Command="{Binding SaveCommand}">
                             <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
                         </Button>
                     </StackPanel>

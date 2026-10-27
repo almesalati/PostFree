@@ -5,6 +5,7 @@
              xmlns:conv="using:PostFree.Desktop.Converters"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              xmlns:model="using:PostFree.Core.Model"
              x:Class="PostFree.Desktop.Views.SidebarView"
              x:DataType="vm:MainViewModel">
@@ -17,7 +18,7 @@
     <UserControl.Resources>
         <!-- ===== Context menus (DataContext set to the row when opened) ===== -->
         <ContextMenu x:Key="CollectionMenu" x:DataType="vm:TreeNodeViewModel">
-            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
             <MenuItem Header="New" Icon="{icm:SymbolIcon Symbol=Add}">
                 <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
                 <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
@@ -38,15 +39,15 @@
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
             </MenuItem>
             <Separator />
-            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
-            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
-            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
         </ContextMenu>
 
         <ContextMenu x:Key="FolderMenu" x:DataType="vm:TreeNodeViewModel">
-            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
             <MenuItem Header="New" Icon="{icm:SymbolIcon Symbol=Add}">
                 <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
                 <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
@@ -68,19 +69,19 @@
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
             <MenuItem Classes="moveTo" Header="Move to collection…" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" />
             <Separator />
-            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
-            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
-            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
         </ContextMenu>
 
         <ContextMenu x:Key="RequestMenu" x:DataType="vm:TreeNodeViewModel">
-            <MenuItem Header="Open" Icon="{icm:SymbolIcon Symbol=Open}" InputGesture="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open" Icon="{icm:SymbolIcon Symbol=Open}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
             <MenuItem Header="Open in new tab" Icon="{icm:SymbolIcon Symbol=WindowNew}" Command="{Binding OpenInNewTabCommand}" />
-            <MenuItem Header="Send" Icon="{icm:SymbolIcon Symbol=Send}" InputGesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+            <MenuItem Header="Send" Icon="{icm:SymbolIcon Symbol=Send}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpenAndSend}}" Command="{Binding SendCommand}" />
             <Separator />
-            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
                 <MenuItem Header="URL" Command="{Binding CopyUrlCommand}" />
                 <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
@@ -88,8 +89,8 @@
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
             <MenuItem Classes="moveTo" Header="Move to collection…" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" />
             <Separator />
-            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
-            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
             <MenuItem Header="Response history…" Icon="{icm:SymbolIcon Symbol=DocumentBulletListClock}" Command="{Binding ResponseHistoryCommand}" />
@@ -97,7 +98,7 @@
 
         <!-- Empty space in the Collections list. DataContext: MainViewModel. -->
         <ContextMenu x:Key="TreeMenu" x:DataType="vm:MainViewModel">
-            <MenuItem Header="New collection" Icon="{icm:SymbolIcon Symbol=Add}" InputGesture="Ctrl+Shift+N" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
+            <MenuItem Header="New collection" Icon="{icm:SymbolIcon Symbol=Add}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.NewCollection}}" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
             <MenuItem Header="Import…" Icon="{icm:SymbolIcon Symbol=ArrowImport}" Command="{Binding ImportCommand}" />
             <Separator />
             <MenuItem Header="Expand all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleDown}" Command="{Binding Workspace.Sidebar.ExpandAllCommand, FallbackValue={x:Null}}" />
@@ -108,10 +109,10 @@
 
         <ContextMenu x:Key="EnvironmentMenu" x:DataType="vm:SidebarEnvironment">
             <MenuItem Header="Set active" Icon="{icm:SymbolIcon Symbol=CheckmarkCircle}" Command="{Binding SetActiveCommand}" />
-            <MenuItem Header="Edit" Icon="{icm:SymbolIcon Symbol=Edit}" InputGesture="Enter" Command="{Binding EditCommand}" />
-            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="Ctrl+D" Command="{Binding DuplicateCommand}" />
-            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="F2" Command="{Binding BeginRenameCommand}" />
-            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="Delete" Command="{Binding DeleteCommand}" />
+            <MenuItem Header="Edit" Icon="{icm:SymbolIcon Symbol=Edit}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding EditCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
         </ContextMenu>
     </UserControl.Resources>
 
@@ -252,8 +253,8 @@
 
         <!-- Filter + New -->
         <Grid Grid.Row="1" Margin="0,0,0,4" ColumnDefinitions="*,Auto" IsEnabled="{Binding HasWorkspace}">
-            <TextBox x:Name="SearchBox" PlaceholderText="Filter (Ctrl+Shift+F)" Text="{Binding Workspace.SearchText, FallbackValue=''}"
-                     AutomationProperties.Name="Filter the sidebar" ToolTip.Tip="Filter requests and folders by name (Ctrl+Shift+F; Down moves into the list, Esc clears)">
+            <TextBox x:Name="SearchBox" PlaceholderText="{views:Keys {x:Static sc:AppShortcuts.FocusSidebarSearch}, Label='Filter'}" Text="{Binding Workspace.SearchText, FallbackValue=''}"
+                     AutomationProperties.Name="Filter the sidebar" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.FocusSidebarSearch}, Label='Filter requests and folders by name; Down moves into the list, Esc clears'}">
                 <TextBox.InnerLeftContent>
                     <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </TextBox.InnerLeftContent>
@@ -269,13 +270,13 @@
                 <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                        <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" InputGesture="Ctrl+N" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                        <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.NewRequest}}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Http}" />
                         <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
                         <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
                         <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
                         <Separator />
                         <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding Workspace.Sidebar.NewFolderCommand, FallbackValue={x:Null}}" />
-                        <MenuItem Header="Collection" Icon="{icm:SymbolIcon Symbol=Box}" InputGesture="Ctrl+Shift+N" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
+                        <MenuItem Header="Collection" Icon="{icm:SymbolIcon Symbol=Box}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.NewCollection}}" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
                         <MenuItem Header="Environment" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}" />
                         <Separator />
                         <MenuItem Header="Import…" Icon="{icm:SymbolIcon Symbol=ArrowImport}" Command="{Binding Workspace.Sidebar.ImportCommand, FallbackValue={x:Null}}" />
@@ -363,7 +364,7 @@
                                 <Panel Grid.Column="4" Margin="6,0,2,0" IsVisible="{Binding IsFolder}">
                                     <TextBlock Classes="countText" Text="{Binding ItemCount}" ToolTip.Tip="Requests"
                                                IsVisible="{Binding !!Children.Count}" />
-                                    <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" ToolTip.Tip="Select the folder and press Ctrl+N for a new request"
+                                    <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewRequest}, Label='Select the folder for a new request'}"
                                                IsVisible="{Binding !Children.Count}" />
                                 </Panel>
                                 <views:PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" />
@@ -380,7 +381,7 @@
                     <ic:SymbolIcon Symbol="Box" />
                     <TextBlock Text="No collections yet" />
                     <TextBlock Classes="hintText" Text="Collections hold your requests and folders." />
-                    <Button Classes="accent primaryButton" Content="Create a collection" ToolTip.Tip="New collection (Ctrl+Shift+N)"
+                    <Button Classes="accent primaryButton" Content="Create a collection" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewCollection}, Label='New collection'}"
                             Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
                 </StackPanel>
                 <StackPanel Classes="emptyState" IsVisible="{Binding Workspace.Sidebar.IsCollectionEmpty, FallbackValue=False}">

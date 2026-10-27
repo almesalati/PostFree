@@ -30,7 +30,8 @@ public static class ShortcutText
                 binding.Gesture = new KeyGesture(g.Key, (g.KeyModifiers & ~KeyModifiers.Control) | KeyModifiers.Meta);
         foreach (var control in root.GetLogicalDescendants().OfType<Control>())
         {
-            if (ToolTip.GetTip(control) is string tip) ToolTip.SetTip(control, Display(tip));
+            // Only literal "Ctrl+" text: tips bound through ShortcutKeys already say Cmd, and setting them would drop the binding.
+            if (ToolTip.GetTip(control) is string tip && Display(tip) is var display && display != tip) ToolTip.SetTip(control, display);
             // Literal hints only: bound text is still empty here (no DataContext yet), so no binding is replaced.
             if (control is TextBlock { Text: { } text } block && text.Contains("Ctrl+", StringComparison.Ordinal)) block.Text = Display(text);
         }

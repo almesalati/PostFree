@@ -306,7 +306,9 @@ public sealed class DockShell : UserControl
         {
             var row = new Grid { ColumnDefinitions = new("*,*"), Classes = { "emptyHintRow" } };
             row.Children.Add(new TextBlock { Text = s.Action, Classes = { "emptyHintAction" } });
-            var keys = new Border { Classes = { "keyCap" }, Child = new TextBlock { Text = s.Keys } };
+            var text = new TextBlock();
+            text.Bind(TextBlock.TextProperty, ShortcutKeys.TextBinding(s, ""));
+            var keys = new Border { Classes = { "keyCap" }, Child = text };
             Grid.SetColumn(keys, 1);
             row.Children.Add(keys);
             rows.Children.Add(row);
@@ -335,7 +337,7 @@ public sealed class DockShell : UserControl
         Grid.SetColumn(avatars, 2);
         root.Children.Add(avatars);
         var close = new Button { Classes = { "tabButton", "tabClose" }, Content = new SymbolIcon { Symbol = Symbol.Dismiss }, Command = tab.CloseCommand };
-        ToolTip.SetTip(close, $"Close ({AppShortcuts.CloseTab.Keys})");
+        close.Bind(ToolTip.TipProperty, ShortcutKeys.TextBinding(AppShortcuts.CloseTab, "Close"));
         var pin = new Button { Classes = { "tabButton", "tabPin" }, Content = new SymbolIcon { Symbol = Symbol.Pin }, Command = _main?.TogglePinCommand, CommandParameter = tab };
         ToolTip.SetTip(pin, "Pinned: click to unpin");
         var state = new Panel { Classes = { "tabState" }, Children = { new Ellipse { Classes = { "dirtyDot" } }, close, pin } };
@@ -397,7 +399,7 @@ public sealed class DockShell : UserControl
         void Add(string header, Shortcut? shortcut, Action action, bool enabled = true)
         {
             var item = new MenuItem { Header = new TextBlock { Text = header }, IsEnabled = enabled, Command = new RelayCommand(action) };
-            if (shortcut is not null && ShellMenu.Gestures(shortcut).FirstOrDefault() is { } gesture) item.InputGesture = gesture;
+            if (shortcut is not null) item.InputGesture = ShortcutKeys.Gesture(shortcut);
             menu.Items.Add(item);
         }
         Add("Close", AppShortcuts.CloseTab, () => tab.CloseCommand.Execute(null));

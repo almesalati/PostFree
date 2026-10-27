@@ -13,9 +13,9 @@ public static partial class AppShortcuts
     public static readonly Shortcut Send = new("Ctrl+Enter", "Send request / connect / invoke", "Tabs");
     public static readonly Shortcut CloseTab = new("Ctrl+W", "Close tab", "Tabs");
     public static readonly Shortcut ReopenTab = new("Ctrl+Shift+T", "Reopen closed tab", "Tabs");
-    public static readonly Shortcut NextTab = new("Ctrl+Tab", "Next tab (most recently used)", "Tabs");
-    public static readonly Shortcut PreviousTab = new("Ctrl+Shift+Tab", "Previous tab (most recently used)", "Tabs");
-    public static readonly Shortcut GoToTab = new("Ctrl+1…9", "Go to tab 1…9", "Tabs");
+    public static readonly Shortcut NextTab = new("Ctrl+Tab", "Next tab (most recently used)", "Tabs") { Fixed = true };
+    public static readonly Shortcut PreviousTab = new("Ctrl+Shift+Tab", "Previous tab (most recently used)", "Tabs") { Fixed = true };
+    public static readonly Shortcut GoToTab = new("Ctrl+1…9", "Go to tab 1…9", "Tabs") { Fixed = true };
 
     // Navigation
     public static readonly Shortcut QuickOpen = new("Ctrl+P", "Quick open request", "Navigation");

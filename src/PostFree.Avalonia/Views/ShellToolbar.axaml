@@ -5,6 +5,7 @@
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:model="using:PostFree.Core.Model"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.ShellToolbar"
              x:DataType="vm:MainViewModel"
              Classes="shellToolbar">
@@ -16,7 +17,7 @@
             <StackPanel Orientation="Horizontal" IsVisible="{Binding HasWorkspace}">
                 <ComboBox x:Name="EnvCombo" Classes="toolCombo envCombo" ItemsSource="{Binding Workspace.EnvironmentOptions, FallbackValue={x:Null}}"
                           SelectedItem="{Binding Workspace.SelectedEnvironment, FallbackValue={x:Null}}"
-                          ToolTip.Tip="Active environment (Ctrl+E to switch)">
+                          ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SwitchEnvironment}, Label='Active environment; switch'}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="model:EnvironmentModel">
                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
@@ -64,7 +65,7 @@
                     <ic:SymbolIcon Symbol="PersonCircle" Classes="inlineIcon" IsVisible="{Binding Session.IsSignedOut}" />
                 </Panel>
             </Button>
-            <Button x:Name="SettingsButton" Classes="subtleButton tool" ToolTip.Tip="Settings (Ctrl+,)" Click="Settings_Click">
+            <Button x:Name="SettingsButton" Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Settings}, Label='Settings'}" Click="Settings_Click">
                 <ic:SymbolIcon Symbol="Settings" Classes="inlineIcon" />
             </Button>
         </StackPanel>
@@ -83,7 +84,7 @@
             <StackPanel Orientation="Horizontal" IsVisible="{Binding HasWorkspace}">
                 <Border Classes="toolbarSeparator" />
                 <!-- New: split button (HTTP request | more) -->
-                <Button Classes="subtleButton tool" ToolTip.Tip="New HTTP request (Ctrl+N)" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}">
+                <Button Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewRequest}, Label='New HTTP request'}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}">
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
                         <TextBlock Classes="toolLabel" Text="New" />
@@ -96,11 +97,11 @@
 
                 <!-- Search: opens quick open. -->
                 <Button Classes="searchBox" Focusable="False" Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static vm:PaletteMode.Requests}"
-                        ToolTip.Tip="Quick open a request (Ctrl+P); type &gt; for commands">
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label='Quick open a request; type &gt; for commands'}">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                         <ic:SymbolIcon Symbol="Search" Classes="searchIcon" />
                         <TextBlock Grid.Column="1" Classes="searchPlaceholder" Text="Search requests…" />
-                        <TextBlock Grid.Column="2" Classes="searchKeys" Text="Ctrl+P" />
+                        <TextBlock Grid.Column="2" Classes="searchKeys" Text="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label=''}" />
                     </Grid>
                 </Button>
                 <Border Classes="toolbarSeparator" />

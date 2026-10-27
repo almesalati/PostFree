@@ -1,5 +1,6 @@
 namespace PostFree.Desktop.Tests;
 
+[Collection(nameof(SmokeTests))] // KeyboardShortcutsTests changes the static AppSettings.Current / KeysChanged
 public sealed class SmokeTests
 {
     [Fact]

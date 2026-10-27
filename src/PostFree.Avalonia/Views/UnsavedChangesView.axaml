@@ -4,6 +4,7 @@
              xmlns:conv="using:PostFree.Desktop.Converters"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.UnsavedChangesView"
              x:DataType="vm:UnsavedChangesViewModel">
     <!--
@@ -29,7 +30,7 @@
         <DockPanel Margin="12,8,8,8" IsVisible="{Binding !IsCheckable}">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding HasRows}">
                 <Button Classes="accent primaryButton" Height="{DynamicResource ControlHeight}" Padding="10,0"
-                        Command="{Binding Owner.SaveAllCommand}" ToolTip.Tip="Save all (Ctrl+Alt+S)">
+                        Command="{Binding Owner.SaveAllCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveAll}, Label='Save all'}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ic:SymbolIcon Symbol="SaveMultiple" Classes="inlineIcon" />
                         <TextBlock Text="Save all" VerticalAlignment="Center" />
@@ -85,7 +86,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0"
                                     IsVisible="{Binding !$parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).IsCheckable, FallbackValue=False}">
-                            <Button Classes="rowIconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" CommandParameter="{Binding}"
+                            <Button Classes="rowIconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save'}" AutomationProperties.Name="Save" CommandParameter="{Binding}"
                                     Command="{Binding $parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).SaveCommand}">
                                 <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
                             </Button>

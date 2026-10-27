@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
+using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -34,7 +35,8 @@ public partial class SidebarView : UserControl
     public SidebarView()
     {
         InitializeComponent();
-        _focusSearch = new KeyBinding { Gesture = new KeyGesture(Key.F, Cmd | KeyModifiers.Shift), Command = new RelayCommand(FocusSearch) };
+        _focusSearch = new KeyBinding { Command = new RelayCommand(FocusSearch) };
+        ShortcutKeys.Bind(_focusSearch, AppShortcuts.FocusSidebarSearch);
 
         // Tunnel: these run before the TextBox / ListBox handle the keys and pointer themselves.
         SearchBox.AddHandler(KeyDownEvent, SearchBox_KeyDown, RoutingStrategies.Tunnel);
@@ -55,9 +57,6 @@ public partial class SidebarView : UserControl
         PickerSearch.AddHandler(KeyDownEvent, Picker_KeyDown, RoutingStrategies.Tunnel);
         PickerList.AddHandler(KeyDownEvent, Picker_KeyDown, RoutingStrategies.Tunnel);
     }
-
-    /// <summary>Ctrl on Windows/Linux, Cmd on macOS.</summary>
-    static KeyModifiers Cmd => Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
 
     WorkspaceViewModel? Workspace => _main?.Workspace;
 
@@ -323,10 +322,10 @@ public partial class SidebarView : UserControl
     {
         if (Workspace is not { } ws || _sidebar is not { } sidebar) return;
         var mods = e.KeyModifiers;
-        var cmd = Cmd;
+        bool Is(Shortcut shortcut) => ShortcutKeys.Matches(shortcut, e);
         if (Tree.SelectedItem is not TreeNodeViewModel node)
         {
-            if (e.Key == Key.V && mods == cmd)
+            if (Is(AppShortcuts.SidebarPaste))
             {
                 sidebar.Paste(null);
                 e.Handled = true;
@@ -336,13 +335,16 @@ public partial class SidebarView : UserControl
         if (node.IsEditing || e.Source is TextBox) return;
         switch (e.Key)
         {
-            case Key.Enter when mods == KeyModifiers.None: node.OpenCommand.Execute(null); break;
-            case Key.Enter when mods == cmd && node.IsRequest: node.SendCommand.Execute(null); break;
-            case Key.F2 when mods == KeyModifiers.None: node.BeginRenameCommand.Execute(null); break;
-            case Key.Delete when mods == KeyModifiers.None: node.DeleteCommand.Execute(null); break;
-            case Key.D when mods == cmd: node.DuplicateCommand.Execute(null); break;
-            case Key.C when mods == cmd: sidebar.Copy(node); break;
-            case Key.V when mods == cmd: sidebar.Paste(node); break;
+            case var _ when Is(AppShortcuts.SidebarOpen): node.OpenCommand.Execute(null); break;
+            case var _ when Is(AppShortcuts.SidebarOpenAndSend):
+                if (!node.IsRequest) return;
+                node.SendCommand.Execute(null);
+                break;
+            case var _ when Is(AppShortcuts.SidebarRename): node.BeginRenameCommand.Execute(null); break;
+            case var _ when Is(AppShortcuts.SidebarDelete): node.DeleteCommand.Execute(null); break;
+            case var _ when Is(AppShortcuts.SidebarDuplicate): node.DuplicateCommand.Execute(null); break;
+            case var _ when Is(AppShortcuts.SidebarCopy): sidebar.Copy(node); break;
+            case var _ when Is(AppShortcuts.SidebarPaste): sidebar.Paste(node); break;
             case Key.Up or Key.Down when mods == KeyModifiers.Alt:
                 ws.MoveSibling(node.Item, e.Key == Key.Up ? -1 : 1);
                 _ = sidebar.RevealAsync(node.Item);
@@ -371,15 +373,11 @@ public partial class SidebarView : UserControl
     void EnvironmentList_KeyDown(object? sender, KeyEventArgs e)
     {
         if (EnvironmentList.SelectedItem is not SidebarEnvironment { IsEditing: false } env || e.Source is TextBox) return;
-        var mods = e.KeyModifiers;
-        switch (e.Key)
-        {
-            case Key.Enter when mods == KeyModifiers.None: env.EditCommand.Execute(null); break;
-            case Key.F2 when mods == KeyModifiers.None: env.BeginRenameCommand.Execute(null); break;
-            case Key.Delete when mods == KeyModifiers.None: env.DeleteCommand.Execute(null); break;
-            case Key.D when mods == Cmd: env.DuplicateCommand.Execute(null); break;
-            default: return;
-        }
+        if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e)) env.EditCommand.Execute(null);
+        else if (ShortcutKeys.Matches(AppShortcuts.SidebarRename, e)) env.BeginRenameCommand.Execute(null);
+        else if (ShortcutKeys.Matches(AppShortcuts.SidebarDelete, e)) env.DeleteCommand.Execute(null);
+        else if (ShortcutKeys.Matches(AppShortcuts.SidebarDuplicate, e)) env.DuplicateCommand.Execute(null);
+        else return;
         e.Handled = true;
     }
 

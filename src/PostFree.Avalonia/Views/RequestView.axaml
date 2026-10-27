@@ -3,6 +3,7 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              xmlns:conv="using:PostFree.Desktop.Converters"
              xmlns:codegen="using:PostFree.Core.CodeGen"
              x:Class="PostFree.Desktop.Views.RequestView"
@@ -10,13 +11,13 @@
     <!-- Http / GraphQL request editor + response. DataContext: RequestTabViewModel. Shortcuts: Shortcuts/Shortcuts.Request.cs
          (Ctrl+L in RequestView.axaml.cs; Ctrl becomes Cmd on macOS through ShortcutText.Adapt). -->
     <UserControl.KeyBindings>
-        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
-        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
-        <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
-        <KeyBinding Gesture="Ctrl+Alt+F" Command="{Binding BeautifyCommand}" />
-        <KeyBinding Gesture="Ctrl+Alt+C" Command="{Binding ToggleCodeCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+C" Command="{Binding CopyAsCurlCommand}" />
-        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding SendCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}}" Command="{Binding CancelCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.Beautify}}" Command="{Binding BeautifyCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}}" Command="{Binding ToggleCodeCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CopyAsCurl}}" Command="{Binding CopyAsCurlCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}}" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
         <KeyBinding Gesture="Ctrl+Alt+D1" Command="{Binding SelectSubTabCommand}" CommandParameter="0" />
         <KeyBinding Gesture="Ctrl+Alt+D2" Command="{Binding SelectSubTabCommand}" CommandParameter="1" />
         <KeyBinding Gesture="Ctrl+Alt+D3" Command="{Binding SelectSubTabCommand}" CommandParameter="2" />
@@ -54,13 +55,13 @@
             <!-- Send ▾ (Cancel while running) -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
                 <Panel>
-                    <Button Classes="accent primaryButton" ToolTip.Tip="Send (Ctrl+Enter)" Command="{Binding SendCommand}" IsVisible="{Binding !IsSending}">
+                    <Button Classes="accent primaryButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Send'}" Command="{Binding SendCommand}" IsVisible="{Binding !IsSending}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <ic:SymbolIcon Classes="inlineIcon" Symbol="Send" />
                             <TextBlock Text="Send" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="danger primaryButton" ToolTip.Tip="Cancel (Esc)" Command="{Binding CancelCommand}" IsVisible="{Binding IsSending}">
+                    <Button Classes="danger primaryButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}" Command="{Binding CancelCommand}" IsVisible="{Binding IsSending}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
                             <TextBlock Text="Cancel" VerticalAlignment="Center" />
@@ -71,12 +72,12 @@
                     <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" />
                     <Button.ContextMenu>
                         <ContextMenu Opening="SendMenu_Opening">
-                            <MenuItem Header="Send" InputGesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+                            <MenuItem Header="Send" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding SendCommand}" />
                             <MenuItem Header="Send and download" Command="{Binding SendAndDownloadCommand}" />
                             <MenuItem x:Name="SendWithEnvironment" Header="Send with environment" />
                             <Separator />
-                            <MenuItem Header="Copy as cURL" InputGesture="Ctrl+Shift+C" Command="{Binding CopyAsCurlCommand}" />
-                            <MenuItem Header="Generate code" InputGesture="Ctrl+Alt+C" Command="{Binding ToggleCodeCommand}" />
+                            <MenuItem Header="Copy as cURL" InputGesture="{views:Keys {x:Static sc:AppShortcuts.CopyAsCurl}}" Command="{Binding CopyAsCurlCommand}" />
+                            <MenuItem Header="Generate code" InputGesture="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}}" Command="{Binding ToggleCodeCommand}" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -84,7 +85,7 @@
 
             <!-- Save ▾ -->
             <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
-                <Button ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+                <Button ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}, Label='Save'}" Command="{Binding SaveCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
                         <TextBlock Text="Save" VerticalAlignment="Center" />
@@ -94,7 +95,7 @@
                     <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" />
                     <Button.ContextMenu>
                         <ContextMenu Opening="SaveMenu_Opening">
-                            <MenuItem Header="Save" InputGesture="Ctrl+S" Command="{Binding SaveCommand}" />
+                            <MenuItem Header="Save" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
                             <MenuItem x:Name="SaveAs" Header="Save as" />
                         </ContextMenu>
                     </Button.ContextMenu>
@@ -104,10 +105,10 @@
             <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="4,0,0,0" Spacing="2">
                 <ToggleButton IsChecked="{Binding IsCodeOpen}" Width="{DynamicResource ControlHeight}" Height="{DynamicResource ControlHeight}" Padding="0"
                               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                              ToolTip.Tip="Code snippet (Ctrl+Alt+C)" AutomationProperties.Name="Code snippet">
+                              ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}, Label='Code snippet'}" AutomationProperties.Name="Code snippet">
                     <ic:SymbolIcon Classes="inlineIcon" Symbol="Code" />
                 </ToggleButton>
-                <Button Classes="iconButton" Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip.Tip="Response below / beside (Ctrl+Alt+L)"
+                <Button Classes="iconButton" Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Response below / beside'}"
                         AutomationProperties.Name="Response below / beside">
                     <Panel>
                         <ic:SymbolIcon Classes="inlineIcon" Symbol="SplitVertical" IsVisible="{Binding !IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
@@ -162,7 +163,7 @@
                                                          IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw|Json|Binary}" />
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                                                             IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Json|GraphQL}">
-                                                    <Button Classes="subtleButton" ToolTip.Tip="Beautify JSON (Ctrl+Alt+F)" Command="{Binding BeautifyCommand}">
+                                                    <Button Classes="subtleButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Beautify}, Label='Beautify JSON'}" Command="{Binding BeautifyCommand}">
                                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                                             <ic:SymbolIcon Classes="inlineIcon" Symbol="Braces" />
                                                             <TextBlock Text="Beautify" VerticalAlignment="Center" />
@@ -336,7 +337,7 @@
                                 <Border Classes="card" Margin="8,0,0,0" Padding="{StaticResource Space8}">
                                     <Grid RowDefinitions="Auto,*">
                                         <DockPanel Margin="0,0,0,6">
-                                            <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="Close (Ctrl+Alt+C)" Command="{Binding ToggleCodeCommand}">
+                                            <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}, Label='Close'}" Command="{Binding ToggleCodeCommand}">
                                                 <ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" />
                                             </Button>
                                             <Button DockPanel.Dock="Right" Classes="subtleButton" ToolTip.Tip="Copy snippet" Command="{Binding CopyCodeCommand}">

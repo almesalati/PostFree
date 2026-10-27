@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using AvaloniaEdit.Document;
 using CommunityToolkit.Mvvm.Input;
+using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -15,7 +16,9 @@ public partial class RequestView : UserControl
     {
         InitializeComponent();
         // View-only shortcut (focus lives here, not in the view-model).
-        KeyBindings.Add(new KeyBinding { Gesture = KeyGesture.Parse("Ctrl+L"), Command = new RelayCommand(FocusUrl) });
+        var focusUrl = new KeyBinding { Command = new RelayCommand(FocusUrl) };
+        ShortcutKeys.Bind(focusUrl, AppShortcuts.FocusUrl);
+        KeyBindings.Add(focusUrl);
         ShortcutText.Adapt(this);
     }
 
