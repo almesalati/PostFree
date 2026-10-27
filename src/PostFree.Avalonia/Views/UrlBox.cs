@@ -36,7 +36,6 @@ public sealed partial class UrlBox : TextBox
     // FluentAvalonia's TextBox template and styles.
     protected override Type StyleKeyOverride => typeof(TextBox);
 
-    static UrlBox() => TabVariables.Install();
 
     public UrlBox()
     {
@@ -109,9 +108,9 @@ public sealed partial class UrlBox : TextBox
         var t = Perf.Now;
         _spans.Clear();
         var text = Text ?? "";
-        if (text.Contains("{{", StringComparison.Ordinal) && TabVariables.FindTab(this) is { } tab)
+        if (text.Contains("{{", StringComparison.Ordinal) && VariableMenu.FindTab(this) is { } tab)
         {
-            var ctx = TabVariables.Context(tab);
+            var ctx = VariableMenu.Context(tab);
             var env = tab.Owner.ActiveEnvironment?.Name;
             foreach (Match m in VarPattern().Matches(text))
             {
@@ -155,7 +154,7 @@ public sealed partial class UrlBox : TextBox
     {
         var command = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
         if (e.KeyModifiers == command && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && SpanAt(e) is { } span
-            && TabVariables.FindTab(this) is RequestTabViewModel tab)
+            && VariableMenu.FindTab(this) is RequestTabViewModel tab)
         {
             tab.EditVariable(span.Name, span.Info?.Scope);
             e.Handled = true;

@@ -44,7 +44,6 @@ public partial class KeyValueGrid : UserControl
     bool _loadingBulk;
     string _keyLabel = "Add key", _valueLabel = "Value", _extraLabel = "Description";
 
-    static KeyValueGrid() => TabVariables.Install();
 
     public KeyValueGrid()
     {
