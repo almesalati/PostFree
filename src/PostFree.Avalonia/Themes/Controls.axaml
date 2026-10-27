@@ -1146,7 +1146,11 @@
     </Style>
     <!-- Parts of other controls' templates (split button halves, dock chrome buttons, an editable combo box's text box) bring
          their own themes, so the default themes above don't reach them: the same density and focus ring as styles. Only template
-         parts match, without a class to watch. -->
+         parts match, without a class to watch.
+         NOTE: a style wins over any theme, so a Button / ToggleButton / TextBox / CheckBox with one of the variant themes (IconButtonTheme, CellBoxTheme, …)
+         must not be a part of one of the app's own control templates (put it in a DataTemplate or the view instead); to allow
+         it, list FluentAvalonia's and Dock's hosts here instead of :is(Control). -->
+
     <Style Selector=":is(Control) /template/ Button, :is(Control) /template/ ToggleButton">
         <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />

@@ -34,7 +34,8 @@
         </Style>
     </Window.Styles>
     <Window.Resources>
-        <ControlTemplate x:Key="Samples">
+        <!-- A data template, not a control template: the samples must not be template parts (Controls.axaml styles those as FluentAvalonia's). -->
+        <DataTemplate x:Key="Samples">
             <StackPanel Spacing="12" Margin="16">
                 <!-- Typography -->
                 <Border Theme="{StaticResource CardTheme}">
@@ -290,7 +291,7 @@
                     </WrapPanel>
                 </Border>
             </StackPanel>
-        </ControlTemplate>
+        </DataTemplate>
     </Window.Resources>
 
     <DockPanel>
@@ -306,13 +307,13 @@
             <ThemeVariantScope RequestedThemeVariant="Light">
                 <!-- Text inherits the window's foreground (resolved for the app theme): re-resolve it in this scope. -->
                 <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                    <ScrollViewer><TemplatedControl x:Name="LightSamples" Template="{StaticResource Samples}" /></ScrollViewer>
+                    <ScrollViewer><ContentControl x:Name="LightSamples" Content="samples" ContentTemplate="{StaticResource Samples}" /></ScrollViewer>
                 </Border>
             </ThemeVariantScope>
             <ThemeVariantScope Grid.Column="1" RequestedThemeVariant="Dark">
                 <!-- Text inherits the window's foreground (resolved for the app theme): re-resolve it in this scope. -->
                 <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                    <ScrollViewer><TemplatedControl x:Name="DarkSamples" Template="{StaticResource Samples}" /></ScrollViewer>
+                    <ScrollViewer><ContentControl x:Name="DarkSamples" Content="samples" ContentTemplate="{StaticResource Samples}" /></ScrollViewer>
                 </Border>
             </ThemeVariantScope>
         </Grid>
