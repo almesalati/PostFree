@@ -7,6 +7,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using PostFree.Core.Http;
+using PostFree.Core.Model;
+using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
 
@@ -18,10 +20,30 @@ public static class VariableMenu
 {
     public static readonly string[] DynamicNames = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
 
-    // NOTE: hook until the view-models are linked. Then FindTab / Context / All come over from the WPF EditorSupport.cs
-    // (they walk the DataContext chain to the TabViewModel), Build calls them, and this goes. Unset: dynamic variables only.
-    /// <summary>The variables in scope for the tab hosting a control, or null outside a tab.</summary>
-    public static Func<Control, IReadOnlyList<VariableEntry>?>? Variables { get; set; }
+    /// <summary>
+    /// The tab view-model in <paramref name="element"/>'s DataContext chain: logical parents first (a context menu's is its
+    /// owner), else visual ones.
+    /// </summary>
+    public static TabViewModel? FindTab(StyledElement? element)
+    {
+        for (var e = element; e is not null; e = e.Parent ?? (e as Visual)?.GetVisualParent())
+            if (e.DataContext is TabViewModel tab) return tab;
+        return null;
+    }
+
+    /// <summary>The variable context a tab resolves with (globals + active environment for non-item tabs).</summary>
+    public static VariableContext Context(TabViewModel tab)
+    {
+        if (tab.Item is TreeItem item) return tab.Owner.CreateVariableContext(item);
+        var ctx = new VariableContext();
+        foreach (var kv in tab.Owner.Workspace.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
+        if (tab.Owner.ActiveEnvironment is { } env)
+        {
+            foreach (var v in env.Variables.Where(v => v.Enabled)) ctx.Environment[v.Key] = v.Value;
+            foreach (var (k, v) in tab.Owner.State.CurrentValues(env.Id)) ctx.Environment[k] = v;
+        }
+        return ctx;
+    }
 
     /// <summary>Scope label and value of <paramref name="name"/>, or null when it doesn't resolve.</summary>
     public static VariableEntry? Lookup(VariableContext ctx, string name, string? environmentName)
@@ -34,11 +56,20 @@ public static class VariableMenu
         return ctx.Globals.TryGetValue(name, out v) ? new(name, v, "Globals") : null;
     }
 
+    public static List<VariableEntry> All(TabViewModel tab)
+    {
+        var ctx = Context(tab);
+        var env = tab.Owner.ActiveEnvironment?.Name;
+        return [.. ctx.Local.Keys.Concat(ctx.Data.Keys).Concat(ctx.Environment.Keys).Concat(ctx.Collection.Keys).Concat(ctx.Globals.Keys)
+            .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => Lookup(ctx, n, env)!)
+            .Concat(DynamicNames.Select(n => new VariableEntry(n, null, "Dynamic")))];
+    }
+
     /// <summary>"Insert variable ▸" with one item per variable (name, scope on the right); <paramref name="insert"/> gets "{{name}}".</summary>
     public static MenuItem Build(Control owner, Action<string> insert)
     {
         var root = new MenuItem { Header = "Insert variable" };
-        var vars = Variables?.Invoke(owner) ?? [.. DynamicNames.Select(n => new VariableEntry(n, null, "Dynamic"))];
+        var vars = FindTab(owner) is { } tab ? All(tab) : [.. DynamicNames.Select(n => new VariableEntry(n, null, "Dynamic"))];
         foreach (var group in vars.GroupBy(v => v.Scope))
         {
             if (root.Items.Count > 0) root.Items.Add(new Separator());
