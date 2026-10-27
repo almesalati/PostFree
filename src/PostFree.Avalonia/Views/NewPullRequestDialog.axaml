@@ -9,28 +9,28 @@
                   Title="New pull request" Width="620" SizeToContent="Height" CanResize="False" CanMinimize="False">
     <!-- Enter in the title = Create, Esc = Cancel. -->
     <DockPanel>
-        <Border DockPanel.Dock="Bottom" Classes="dialogFooter">
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
-                    <Button Classes="accent primaryButton" IsDefault="True" Content="Create pull request" Command="{Binding CreateCommand}" />
-                    <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="16,0,0,0">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Content="Create pull request" Command="{Binding CreateCommand}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
                 </StackPanel>
                 <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
                                    Margin="{DynamicResource Gap8R}" IsVisible="{Binding IsBusy}" />
-                <TextBlock Classes="errorText" VerticalAlignment="Center" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                <TextBlock Theme="{StaticResource ErrorTextTheme}" VerticalAlignment="Center" Text="{Binding Error}" IsVisible="{Binding HasError}" />
             </DockPanel>
         </Border>
 
-        <StackPanel Classes="form" Margin="{StaticResource DialogPadding}">
+        <StackPanel Spacing="2" Margin="{StaticResource DialogPadding}">
             <Grid ColumnDefinitions="*,Auto,*">
                 <StackPanel>
-                    <TextBlock Classes="fieldLabel" Text="Merge" />
-                    <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding SourceBranch}" HorizontalAlignment="Stretch" Classes="monoText" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Merge" />
+                    <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding SourceBranch}" HorizontalAlignment="Stretch" Theme="{StaticResource MonoComboBoxTheme}" />
                 </StackPanel>
-                <ic:SymbolIcon Grid.Column="1" Classes="inlineIcon" Symbol="ArrowRight" VerticalAlignment="Bottom" Margin="12,0,12,8" />
+                <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" Symbol="ArrowRight" VerticalAlignment="Bottom" Margin="12,0,12,8" />
                 <StackPanel Grid.Column="2">
-                    <TextBlock Classes="fieldLabel" Text="into" />
-                    <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding TargetBranch}" HorizontalAlignment="Stretch" Classes="monoText" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="into" />
+                    <ComboBox ItemsSource="{Binding Branches}" SelectedItem="{Binding TargetBranch}" HorizontalAlignment="Stretch" Theme="{StaticResource MonoComboBoxTheme}" />
                 </StackPanel>
             </Grid>
 
@@ -41,10 +41,10 @@
                 </ui:FAInfoBar.ActionButton>
             </ui:FAInfoBar>
 
-            <TextBlock Classes="fieldLabel" Text="Title" />
-            <TextBox x:Name="FirstField" Text="{Binding Title}" />
-            <TextBlock Classes="fieldLabel" Text="Description" />
-            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="280"
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Title" />
+            <TextBox Margin="{StaticResource Gap8B}" x:Name="FirstField" Text="{Binding Title}" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
+            <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="280"
                      PlaceholderText="What changes and why (optional)" />
         </StackPanel>
     </DockPanel>

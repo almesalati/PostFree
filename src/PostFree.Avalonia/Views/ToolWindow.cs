@@ -72,7 +72,7 @@ public class ToolWindow : Window
         logo.Bind(Image.SourceProperty, logo.GetResourceObservable("LogoImage"));
         logo.Bind(WidthProperty, logo.GetResourceObservable("IconSize"));
         logo.Bind(HeightProperty, logo.GetResourceObservable("IconSize"));
-        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "captionText" } };
+        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Theme = AppThemes.Get("CaptionTextTheme") };
         title.Bind(TextBlock.TextProperty, this.GetObservable(TitleProperty));
         var row = new Border
         {

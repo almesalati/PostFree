@@ -25,13 +25,13 @@
 
     <Grid ColumnDefinitions="280,*">
         <!-- ===== Pipeline ===== -->
-        <Border Classes="card" Padding="{StaticResource Space8}" Margin="{StaticResource Gap8R}">
+        <Border Theme="{StaticResource CardTheme}" Padding="{StaticResource Space8}" Margin="{StaticResource Gap8R}">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                     <!-- Pre-request -->
                     <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
-                        <TextBlock Classes="bodyStrongText" Text="{Binding PreRequest.Title}" VerticalAlignment="Center" Margin="4,0" />
-                        <Button Grid.Column="1" Classes="iconButton" Command="{Binding PreRequest.AddCommand}"
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding PreRequest.Title}" VerticalAlignment="Center" Margin="4,0" />
+                        <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding PreRequest.AddCommand}"
                                 ToolTip.Tip="Add pre-request step (Insert)" AutomationProperties.Name="Add pre-request step">
                             <ic:SymbolIcon Symbol="Add" />
                         </Button>
@@ -40,7 +40,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:InheritedStep">
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2" ToolTip.Tip="Inherited: runs before this item's own steps. Edit it in its folder or collection.">
-                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="LockClosed" Margin="{StaticResource Gap8R}"
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="LockClosed" Margin="{StaticResource Gap8R}"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -59,27 +59,27 @@
                                     <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" MinWidth="0" ToolTip.Tip="Enabled (Space)"
                                               AutomationProperties.Name="Enabled" />
                                     <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                               Classes.disabledStep="{Binding !Enabled}" />
+                                               Theme="{StaticResource StateTextTheme}" Classes.disabledStep="{Binding !Enabled}" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Classes="hintText" Margin="8,2" IsVisible="{Binding PreRequest.IsEmpty}" Text="{Binding PreRequest.EmptyText}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Margin="8,2" IsVisible="{Binding PreRequest.IsEmpty}" Text="{Binding PreRequest.EmptyText}" />
 
                     <!-- Send -->
                     <Grid ColumnDefinitions="*,Auto,*" Margin="0,12">
-                        <Border Classes="pipelineRule" />
+                        <Border Theme="{StaticResource PipelineRuleTheme}" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Send" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Classes="captionText" Text="Send" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Send" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Send" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
-                        <Border Grid.Column="2" Classes="pipelineRule" />
+                        <Border Grid.Column="2" Theme="{StaticResource PipelineRuleTheme}" />
                     </Grid>
 
                     <!-- Post-response -->
                     <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
-                        <TextBlock Classes="bodyStrongText" Text="{Binding PostResponse.Title}" VerticalAlignment="Center" Margin="4,0" />
-                        <Button Grid.Column="1" Classes="iconButton" Command="{Binding PostResponse.AddCommand}"
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding PostResponse.Title}" VerticalAlignment="Center" Margin="4,0" />
+                        <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding PostResponse.AddCommand}"
                                 ToolTip.Tip="Add post-response step (Insert)" AutomationProperties.Name="Add post-response step">
                             <ic:SymbolIcon Symbol="Add" />
                         </Button>
@@ -88,7 +88,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:InheritedStep">
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2" ToolTip.Tip="Inherited: runs before this item's own steps. Edit it in its folder or collection.">
-                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="LockClosed" Margin="{StaticResource Gap8R}"
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="LockClosed" Margin="{StaticResource Gap8R}"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -107,19 +107,19 @@
                                     <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" MinWidth="0" ToolTip.Tip="Enabled (Space)"
                                               AutomationProperties.Name="Enabled" />
                                     <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                               Classes.disabledStep="{Binding !Enabled}" />
+                                               Theme="{StaticResource StateTextTheme}" Classes.disabledStep="{Binding !Enabled}" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Classes="hintText" Margin="8,2" IsVisible="{Binding PostResponse.IsEmpty}" Text="{Binding PostResponse.EmptyText}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Margin="8,2" IsVisible="{Binding PostResponse.IsEmpty}" Text="{Binding PostResponse.EmptyText}" />
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
         <!-- ===== Selected step ===== -->
         <Panel Grid.Column="1" ClipToBounds="True">
-            <TextBlock Classes="hintText" IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Text="Select a step on the left, or add one with +." />
 
             <DockPanel IsVisible="{Binding PreRequest.IsActive}">
@@ -132,15 +132,15 @@
                               AutomationProperties.Name="Enabled">
                         <TextBlock Classes="enabledLabel" Text="Enabled" />
                     </CheckBox>
-                    <Button Grid.Column="2" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveUpCommand}"
+                    <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveUpCommand}"
                             ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
                         <ic:SymbolIcon Symbol="ArrowUp" />
                     </Button>
-                    <Button Grid.Column="3" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveDownCommand}"
+                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveDownCommand}"
                             ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
                         <ic:SymbolIcon Symbol="ArrowDown" />
                     </Button>
-                    <Button Grid.Column="4" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.RemoveCommand}"
+                    <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.RemoveCommand}"
                             ToolTip.Tip="Delete step (Del)" AutomationProperties.Name="Delete step">
                         <ic:SymbolIcon Symbol="Delete" />
                     </Button>
@@ -159,15 +159,15 @@
                               AutomationProperties.Name="Enabled">
                         <TextBlock Classes="enabledLabel" Text="Enabled" />
                     </CheckBox>
-                    <Button Grid.Column="2" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveUpCommand}"
+                    <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveUpCommand}"
                             ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
                         <ic:SymbolIcon Symbol="ArrowUp" />
                     </Button>
-                    <Button Grid.Column="3" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveDownCommand}"
+                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveDownCommand}"
                             ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
                         <ic:SymbolIcon Symbol="ArrowDown" />
                     </Button>
-                    <Button Grid.Column="4" Classes="iconButton" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.RemoveCommand}"
+                    <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.RemoveCommand}"
                             ToolTip.Tip="Delete step (Del)" AutomationProperties.Name="Delete step">
                         <ic:SymbolIcon Symbol="Delete" />
                     </Button>

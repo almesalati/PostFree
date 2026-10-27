@@ -9,17 +9,17 @@
     <!-- The status bar's branch flyout: search (Enter switches to the selected branch, Down/Up move), the branches with owner and
          ahead/behind, row actions (merge into current, publish, rename, delete; disabled ones say why), New branch below. -->
     <DockPanel>
-        <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Classes="search" Text="{Binding Search}" PlaceholderText="Find or create a branch…"
+        <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" PlaceholderText="Find or create a branch…"
                  Margin="{DynamicResource Gap8B}" />
 
         <!-- New branch / rename -->
-        <Border DockPanel.Dock="Bottom" Classes="card" Margin="0,8,0,0" IsVisible="{Binding IsEditing}">
-            <StackPanel Classes="form">
-                <TextBlock Classes="bodyStrongText" Text="{Binding EditTitle}" />
-                <TextBox x:Name="EditBox" Text="{Binding EditName}" PlaceholderText="feature/my-change" Classes="monoText" />
-                <TextBlock Classes="fieldLabel" Text="From" IsVisible="{Binding IsCreating}" />
-                <ComboBox ItemsSource="{Binding FromOptions}" SelectedItem="{Binding EditFrom}" HorizontalAlignment="Stretch" IsVisible="{Binding IsCreating}" />
-                <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource CardTheme}" Margin="0,8,0,0" IsVisible="{Binding IsEditing}">
+            <StackPanel Spacing="2">
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding EditTitle}" />
+                <TextBox Margin="{StaticResource Gap8B}" x:Name="EditBox" Text="{Binding EditName}" PlaceholderText="feature/my-change" Theme="{StaticResource MonoTextBoxTheme}" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="From" IsVisible="{Binding IsCreating}" />
+                <ComboBox Margin="{StaticResource Gap8B}" ItemsSource="{Binding FromOptions}" SelectedItem="{Binding EditFrom}" HorizontalAlignment="Stretch" IsVisible="{Binding IsCreating}" />
+                <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
                     <Button Classes="accent" Content="{Binding EditAction}" Command="{Binding CommitEditCommand}" />
                     <Button Content="Cancel" Command="{Binding CancelEditCommand}" />
                 </StackPanel>
@@ -28,61 +28,61 @@
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" IsVisible="{Binding !IsEditing}">
             <Button DockPanel.Dock="Left" Command="{Binding BeginNewCommand}">
-                <StackPanel Classes="iconLabel">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                     <TextBlock Text="New branch" />
                 </StackPanel>
             </Button>
             <ui:FAProgressRing DockPanel.Dock="Right" IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
                                IsVisible="{Binding IsBusy}" />
-            <TextBlock Classes="hintText" Margin="8,0" VerticalAlignment="Center" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="8,0" VerticalAlignment="Center" Text="{Binding Error}" IsVisible="{Binding HasError}" />
         </DockPanel>
 
-        <Border Classes="pane" MaxHeight="360">
+        <Border Theme="{StaticResource PaneTheme}" MaxHeight="360">
             <Panel>
-                <ListBox x:Name="List" Classes="flat" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+                <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:BranchRowViewModel">
                             <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="{Binding Tip}" Background="Transparent">
                                 <Panel Margin="{DynamicResource Gap8R}">
-                                    <ic:SymbolIcon Classes="inlineIcon accent" Symbol="Checkmark" IsVisible="{Binding IsCurrent}" ToolTip.Tip="Current branch" />
-                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Cloud" IsVisible="{Binding IsRemoteOnly}" ToolTip.Tip="Only on the server" />
-                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="BranchFork" IsVisible="{Binding IsLocal}" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" IsVisible="{Binding IsCurrent}" ToolTip.Tip="Current branch" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Cloud" IsVisible="{Binding IsRemoteOnly}" ToolTip.Tip="Only on the server" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchFork" IsVisible="{Binding IsLocal}" />
                                 </Panel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Classes="monoText" Classes.bodyStrongText="{Binding IsCurrent}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource MonoStateTextTheme}" Classes.bodyStrongText="{Binding IsCurrent}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
-                                        <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Owner}"
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Owner}"
                                                    IsVisible="{Binding Owner, Converter={StaticResource NullToBool}}" />
-                                        <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Detail}"
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Detail}"
                                                    IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
                                     </StackPanel>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Classes="rowIconButton" ToolTip.Tip="{Binding MergeTip}" ToolTip.ShowOnDisabled="True" IsEnabled="{Binding CanMerge}"
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{Binding MergeTip}" ToolTip.ShowOnDisabled="True" IsEnabled="{Binding CanMerge}"
                                             IsVisible="{Binding !IsCurrent}"
                                             Command="{Binding $parent[ListBox].((vm:BranchPickerViewModel)DataContext).MergeCommand}" CommandParameter="{Binding}">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="BranchCompare" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchCompare" />
                                     </Button>
-                                    <Button Classes="rowIconButton" ToolTip.Tip="Publish: push this branch to the server" IsVisible="{Binding ShowPublish}"
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Publish: push this branch to the server" IsVisible="{Binding ShowPublish}"
                                             IsEnabled="{Binding CanPublish}"
                                             Command="{Binding $parent[ListBox].((vm:BranchPickerViewModel)DataContext).PublishCommand}" CommandParameter="{Binding}">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="CloudArrowUp" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowUp" />
                                     </Button>
-                                    <Button Classes="rowIconButton" ToolTip.Tip="{Binding RenameTip}" ToolTip.ShowOnDisabled="True" IsEnabled="{Binding CanRename}"
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{Binding RenameTip}" ToolTip.ShowOnDisabled="True" IsEnabled="{Binding CanRename}"
                                             Command="{Binding $parent[ListBox].((vm:BranchPickerViewModel)DataContext).BeginRenameCommand}" CommandParameter="{Binding}">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Rename" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Rename" />
                                     </Button>
-                                    <Button Classes="rowIconButton" ToolTip.Tip="{Binding DeleteTip}" ToolTip.ShowOnDisabled="True" IsEnabled="{Binding CanDelete}"
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{Binding DeleteTip}" ToolTip.ShowOnDisabled="True" IsEnabled="{Binding CanDelete}"
                                             Command="{Binding $parent[ListBox].((vm:BranchPickerViewModel)DataContext).DeleteCommand}" CommandParameter="{Binding}">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                     </Button>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Classes="emptyState" IsVisible="{Binding !Rows.Count}" Text="No branch matches. New branch creates it." />
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Rows.Count}" Text="No branch matches. New branch creates it." />
             </Panel>
         </Border>
     </DockPanel>

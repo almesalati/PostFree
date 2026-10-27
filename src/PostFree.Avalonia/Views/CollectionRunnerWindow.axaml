@@ -12,79 +12,79 @@
         <!-- Options -->
         <WrapPanel Margin="{DynamicResource DialogPadding}" IsEnabled="{Binding CanRun}">
             <StackPanel Margin="{DynamicResource Gap16B}">
-                <TextBlock Classes="fieldLabel" Text="Iterations (0 = one per data row)" />
-                <TextBox x:Name="FirstField" Classes="numberField" Text="{Binding Iterations}" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Iterations (0 = one per data row)" />
+                <TextBox x:Name="FirstField" Theme="{StaticResource NumberFieldTheme}" Text="{Binding Iterations}" />
             </StackPanel>
             <StackPanel Margin="16,0,0,16">
-                <TextBlock Classes="fieldLabel" Text="Delay between requests (ms)" />
-                <TextBox Classes="numberField" Text="{Binding DelayMs}" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Delay between requests (ms)" />
+                <TextBox Theme="{StaticResource NumberFieldTheme}" Text="{Binding DelayMs}" />
             </StackPanel>
             <StackPanel Margin="16,0,0,16">
-                <TextBlock Classes="fieldLabel" Text="Data file (CSV / JSON)" />
-                <StackPanel Classes="buttonRow">
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Data file (CSV / JSON)" />
+                <StackPanel Theme="{StaticResource ButtonRowTheme}">
                     <Button Command="{Binding BrowseDataCommand}">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="FolderOpen" />
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderOpen" />
                             <TextBlock Text="Choose…" />
                         </StackPanel>
                     </Button>
                     <TextBlock Text="{Binding DataFile}" VerticalAlignment="Center" />
-                    <Button Classes="iconButton" ToolTip.Tip="Remove data file" Command="{Binding ClearDataCommand}"
+                    <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Remove data file" Command="{Binding ClearDataCommand}"
                             IsVisible="{Binding DataFile, Converter={StaticResource NullToBool}}">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
                     </Button>
                 </StackPanel>
             </StackPanel>
             <StackPanel Margin="16,0,0,16">
-                <TextBlock Classes="fieldLabel" Text="Environment" />
-                <TextBlock Classes="bodyStrongText" Text="{Binding EnvironmentName}" Margin="0,6,0,0" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environment" />
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding EnvironmentName}" Margin="0,6,0,0" />
             </StackPanel>
             <CheckBox Content="Stop on error" IsChecked="{Binding StopOnError}" VerticalAlignment="Bottom" Margin="16,0,0,16" />
         </WrapPanel>
 
-        <Border Grid.Row="1" Classes="pane" Margin="16,0">
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}" Margin="16,0">
             <Panel>
                 <!-- Drawn rows (RunResultList), not a DataGrid or ListBox: the grid measured every appended row (about 0.7 ms each,
                      350 ms per 500-request run on the UI thread), the list spent ~4 ms on each realized row's container and cells.
                      The header's columns and side padding (6) are the ones the list draws with. -->
                 <Grid RowDefinitions="Auto,*">
                     <Grid ColumnDefinitions="40,80,2*,*,80,60,60,2*" Margin="6,4">
-                        <TextBlock Text="#" Classes="columnHeader" />
-                        <TextBlock Grid.Column="1" Text="Method" Classes="columnHeader" />
-                        <TextBlock Grid.Column="2" Text="Request" Classes="columnHeader" />
-                        <TextBlock Grid.Column="3" Text="Status" Classes="columnHeader" Margin="12,0" />
-                        <TextBlock Grid.Column="4" Text="Time" Classes="columnHeader" />
-                        <TextBlock Grid.Column="5" Text="Passed" Classes="columnHeader" />
-                        <TextBlock Grid.Column="6" Text="Failed" Classes="columnHeader" />
-                        <TextBlock Grid.Column="7" Text="Error" Classes="columnHeader" Margin="12,0" />
+                        <TextBlock Text="#" Theme="{StaticResource ColumnHeaderTheme}" />
+                        <TextBlock Grid.Column="1" Text="Method" Theme="{StaticResource ColumnHeaderTheme}" />
+                        <TextBlock Grid.Column="2" Text="Request" Theme="{StaticResource ColumnHeaderTheme}" />
+                        <TextBlock Grid.Column="3" Text="Status" Theme="{StaticResource ColumnHeaderTheme}" Margin="12,0" />
+                        <TextBlock Grid.Column="4" Text="Time" Theme="{StaticResource ColumnHeaderTheme}" />
+                        <TextBlock Grid.Column="5" Text="Passed" Theme="{StaticResource ColumnHeaderTheme}" />
+                        <TextBlock Grid.Column="6" Text="Failed" Theme="{StaticResource ColumnHeaderTheme}" />
+                        <TextBlock Grid.Column="7" Text="Error" Theme="{StaticResource ColumnHeaderTheme}" Margin="12,0" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                         <views:RunResultList Items="{Binding Results}" AutomationProperties.Name="Results" />
                     </ScrollViewer>
                 </Grid>
-                <TextBlock Classes="emptyState" IsVisible="{Binding !Results.Count}"
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Results.Count}"
                            Text="Run the collection to see each request's status, time and test results here." />
             </Panel>
         </Border>
 
         <!-- Summary bar -->
-        <Border Grid.Row="2" Classes="dialogFooter" Margin="0,16,0,0">
+        <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}" Margin="0,16,0,0">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Classes="bodyStrongText" Text="{Binding Summary}" TextWrapping="Wrap"
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Summary}" TextWrapping="Wrap"
                                IsVisible="{Binding Summary, Converter={StaticResource NullToBool}}" />
-                    <TextBlock Classes="hintText" Text="{Binding RequestCount, StringFormat='{}{0} HTTP / GraphQL requests per iteration'}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding RequestCount, StringFormat='{}{0} HTTP / GraphQL requests per iteration'}" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Classes="buttonRow">
-                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding RunCommand}">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Play" />
+                <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding RunCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
                             <TextBlock Text="Run" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="secondaryButton" Command="{Binding CancelCommand}">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding CancelCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
                             <TextBlock Text="Cancel" />
                         </StackPanel>
                     </Button>

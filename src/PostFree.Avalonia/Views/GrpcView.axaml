@@ -36,10 +36,10 @@
 
         <!-- Address and the call's main actions. -->
         <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto">
-            <ContentControl Classes="methodBadge" Content="gRPC" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
+            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="gRPC" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
             <views:UrlBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                <Button Classes="accent primaryButton" Command="{Binding InvokeGrpcCommand}" IsVisible="{Binding !IsInvoking}"
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding InvokeGrpcCommand}" IsVisible="{Binding !IsInvoking}"
                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcInvoke}, Label='Invoke; client / bidi streaming opens the stream, send from the composer'}">
                     <Panel>
                         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsClientStreamingMethod}">
@@ -52,7 +52,7 @@
                         </StackPanel>
                     </Panel>
                 </Button>
-                <Button Classes="danger primaryButton" Command="{Binding CancelGrpcCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcCancel}, Label='Cancel the call'}" IsVisible="{Binding IsInvoking}">
+                <Button Theme="{StaticResource DangerButtonTheme}" Command="{Binding CancelGrpcCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcCancel}, Label='Cancel the call'}" IsVisible="{Binding IsInvoking}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" />
                         <TextBlock Text="Cancel" />
@@ -66,11 +66,11 @@
                         <TextBlock Text="Save" />
                     </StackPanel>
                 </Button>
-                <Button Classes="iconButton" Margin="4,0,0,0" Command="{Binding CopyAsGrpcurlCommand}"
+                <Button Theme="{StaticResource IconButtonTheme}" Margin="4,0,0,0" Command="{Binding CopyAsGrpcurlCommand}"
                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcCopyAsGrpcurl}, Label='Copy as grpcurl'}" AutomationProperties.Name="Copy as grpcurl">
                     <ic:SymbolIcon Symbol="WindowConsole" />
                 </Button>
-                <Button Classes="iconButton" Command="{x:Static vm:RequestLayout.ToggleCommand}"
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{x:Static vm:RequestLayout.ToggleCommand}"
                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Result below / beside'}" AutomationProperties.Name="Result below / beside">
                     <ic:SymbolIcon Symbol="SplitVertical" />
                 </Button>
@@ -82,67 +82,67 @@
             <Button x:Name="PickerButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                     ToolTip.Tip="Pick the service and method" AutomationProperties.Name="Service and method">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Server" Margin="0,0,8,0" />
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Server" Margin="0,0,8,0" />
                     <TextBlock Grid.Column="1" Text="{Binding GrpcMethodPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                IsVisible="{Binding GrpcMethodPath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <TextBlock Grid.Column="1" Classes="hintText" Text="Pick a method: load from reflection or add a .proto file"
+                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="Pick a method: load from reflection or add a .proto file"
                                VerticalAlignment="Center" IsVisible="{Binding GrpcMethodPath, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
-                    <Border Grid.Column="2" Classes="badge" Margin="8,0,0,0" ToolTip.Tip="Streaming kind"
+                    <Border Grid.Column="2" Theme="{StaticResource BadgeTheme}" Margin="8,0,0,0" ToolTip.Tip="Streaming kind"
                             IsVisible="{Binding GrpcMethodKind, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <TextBlock Text="{Binding GrpcMethodKind}" />
+                        <TextBlock Theme="{StaticResource BadgeTextTheme}" Text="{Binding GrpcMethodKind}" />
                     </Border>
-                    <ic:SymbolIcon Grid.Column="3" Classes="inlineIcon" Symbol="ChevronDown" Margin="8,0,0,0" />
+                    <ic:SymbolIcon Grid.Column="3" Theme="{StaticResource InlineIconTheme}" Symbol="ChevronDown" Margin="8,0,0,0" />
                 </Grid>
                 <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedLeft" Opened="Picker_Opened">
                         <!-- Within the flyout's 456 px cap (padding included): wider content is clipped, not scrolled. -->
                         <StackPanel Width="420" Spacing="8">
-                            <TextBox x:Name="PickerSearch" Classes="search" PlaceholderText="Search services and methods"
+                            <TextBox x:Name="PickerSearch" Theme="{StaticResource SearchBoxTheme}" PlaceholderText="Search services and methods"
                                      Text="{Binding GrpcFilter}" KeyDown="PickerSearch_KeyDown" />
                             <WrapPanel ItemSpacing="6" LineSpacing="6">
                                 <Button Command="{Binding LoadFromReflectionCommand}" ToolTip.Tip="Ask the server for its services (gRPC server reflection)">
-                                    <StackPanel Classes="iconLabel" Orientation="Horizontal" Spacing="6">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowDownload" />
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}" Orientation="Horizontal" Spacing="6">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDownload" />
                                         <TextBlock Text="Load from reflection" />
                                     </StackPanel>
                                 </Button>
                                 <Button Command="{Binding AddProtoFileCommand}" ToolTip.Tip="Pick .proto files and load their services">
-                                    <StackPanel Classes="iconLabel" Orientation="Horizontal" Spacing="6">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}" Orientation="Horizontal" Spacing="6">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                                         <TextBlock Text="Add .proto…" />
                                     </StackPanel>
                                 </Button>
                                 <Button Command="{Binding LoadFromProtosCommand}" IsVisible="{Binding !!ProtoFiles.Count}"
                                         ToolTip.Tip="Load the services from this request's .proto files (Proto files tab)">
-                                    <StackPanel Classes="iconLabel" Orientation="Horizontal" Spacing="6">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="DocumentBulletList" />
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}" Orientation="Horizontal" Spacing="6">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentBulletList" />
                                         <TextBlock Text="Use .proto files" />
                                     </StackPanel>
                                 </Button>
                                 <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Center" IsVisible="{Binding IsLoadingSchema}" />
                             </WrapPanel>
-                            <TextBlock Classes="errorText" Text="{Binding GrpcSchemaError}"
+                            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding GrpcSchemaError}"
                                        IsVisible="{Binding GrpcSchemaError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             <Panel>
-                                <ListBox x:Name="PickerList" Classes="flat" MaxHeight="360" ItemsSource="{Binding GrpcPicker}"
+                                <ListBox x:Name="PickerList" Theme="{StaticResource FlatListTheme}" MaxHeight="360" ItemsSource="{Binding GrpcPicker}"
                                          SelectionChanged="PickerList_SelectionChanged">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:GrpcPickerRow">
                                             <Panel>
-                                                <TextBlock Classes="captionText" FontWeight="SemiBold" Text="{Binding Service}" IsVisible="{Binding IsHeader}"
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" FontWeight="SemiBold" Text="{Binding Service}" IsVisible="{Binding IsHeader}"
                                                            TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding Service}"
                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                 <Grid ColumnDefinitions="*,Auto" Margin="12,0,0,0" IsVisible="{Binding !IsHeader}">
                                                     <TextBlock Text="{Binding Method}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <Border Grid.Column="1" Classes="badge" Margin="8,0,0,0">
-                                                        <TextBlock Text="{Binding Kind}" />
+                                                    <Border Grid.Column="1" Theme="{StaticResource BadgeTheme}" Margin="8,0,0,0">
+                                                        <TextBlock Theme="{StaticResource BadgeTextTheme}" Text="{Binding Kind}" />
                                                     </Border>
                                                 </Grid>
                                             </Panel>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <TextBlock Classes="emptyState" IsVisible="{Binding !GrpcPicker.Count}"
+                                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !GrpcPicker.Count}"
                                            Text="No methods yet. Load them from server reflection or from .proto files." />
                             </Panel>
                         </StackPanel>
@@ -150,7 +150,7 @@
                 </Button.Flyout>
             </Button>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0" Spacing="12">
-                <Button Classes="iconButton" Command="{Binding LoadSchemaCommand}" AutomationProperties.Name="Reload methods"
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding LoadSchemaCommand}" AutomationProperties.Name="Reload methods"
                         ToolTip.Tip="Reload the methods from the current source (server reflection or .proto files)">
                     <ic:SymbolIcon Symbol="ArrowSync" />
                 </Button>
@@ -160,11 +160,11 @@
                           ToolTip.Tip="Accept any server certificate (self-signed development servers only)" />
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Text="Deadline (s)" VerticalAlignment="Center" />
-                    <TextBox Classes="numberField" Text="{Binding GrpcTimeoutSeconds, Mode=TwoWay}"
+                    <TextBox Theme="{StaticResource NumberFieldTheme}" Text="{Binding GrpcTimeoutSeconds, Mode=TwoWay}"
                              ToolTip.Tip="Deadline for unary and server-streaming calls, in seconds; 0 = none" />
                 </StackPanel>
             </StackPanel>
-            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="errorText" Margin="0,4,0,0" Text="{Binding GrpcSchemaError}"
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Theme="{StaticResource ErrorTextTheme}" Margin="0,4,0,0" Text="{Binding GrpcSchemaError}"
                        IsVisible="{Binding GrpcSchemaError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </Grid>
 
@@ -174,7 +174,7 @@
                     <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
                         <DockPanel Grid.ColumnSpan="2" HorizontalSpacing="6" Margin="0,0,0,6">
                             <!-- Recently sent: a left click opens the menu below the button. -->
-                            <Button Classes="subtleButton" ToolTip.Tip="Recently sent messages">
+                            <Button Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Recently sent messages">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <ic:SymbolIcon Symbol="History" />
                                     <TextBlock Text="History" />
@@ -191,7 +191,7 @@
                                     </MenuFlyout>
                                 </Button.Flyout>
                             </Button>
-                            <Button Classes="subtleButton" Command="{Binding ResetGrpcTemplateCommand}"
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ResetGrpcTemplateCommand}"
                                     IsEnabled="{Binding GrpcInputType, Converter={x:Static ObjectConverters.IsNotNull}}"
                                     ToolTip.Tip="Replace the message with a skeleton of every field of the request type">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -199,11 +199,11 @@
                                     <TextBlock Text="Reset to template" />
                                 </StackPanel>
                             </Button>
-                            <ToggleButton x:Name="FieldsToggle" Classes="iconButton" AutomationProperties.Name="Request fields"
+                            <ToggleButton x:Name="FieldsToggle" Theme="{StaticResource IconToggleButtonTheme}" AutomationProperties.Name="Request fields"
                                           ToolTip.Tip="Show / hide the request type's fields">
                                 <ic:SymbolIcon Symbol="TextBulletListSquare" />
                             </ToggleButton>
-                            <TextBlock Classes="hintText" VerticalAlignment="Center" Margin="4,0,0,0"
+                            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="4,0,0,0"
                                        Text="Ctrl+Space suggests fields. Client / bidi streams: this message seeds the composer." />
                         </DockPanel>
 
@@ -211,28 +211,28 @@
                                           views:GrpcCompletion.IsEnabled="True" />
 
                         <!-- Request type reference: every message type the request reaches, with field types and docs. -->
-                        <Border Grid.Row="1" Grid.Column="1" Classes="pane" Width="300" Margin="6,0,0,0" IsVisible="{Binding #FieldsToggle.IsChecked}">
+                        <Border Grid.Row="1" Grid.Column="1" Theme="{StaticResource PaneTheme}" Width="300" Margin="6,0,0,0" IsVisible="{Binding #FieldsToggle.IsChecked}">
                             <Panel>
                                 <ScrollViewer>
                                     <ItemsControl ItemsSource="{Binding GrpcFieldDocs}" Margin="8">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="grpc:GrpcTypeDoc">
                                                 <StackPanel Margin="0,0,0,12">
-                                                    <TextBlock Classes="bodyStrongText" Text="{Binding Name}" TextWrapping="Wrap" />
-                                                    <TextBlock Classes="hintText" Text="{Binding Doc}"
+                                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextWrapping="Wrap" />
+                                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Doc}"
                                                                IsVisible="{Binding Doc, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                     <ItemsControl ItemsSource="{Binding Fields}" Margin="0,4,0,0">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="grpc:GrpcFieldDoc">
                                                                 <StackPanel Margin="0,2">
                                                                     <Grid ColumnDefinitions="*,Auto">
-                                                                        <TextBlock Classes="monoText" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Grid.Column="1" Classes="captionText" Margin="8,0,0,0"
+                                                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Margin="8,0,0,0"
                                                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                                                             <Run Text="{Binding Type}" /><Run Text=" = " /><Run Text="{Binding Number}" />
                                                                         </TextBlock>
                                                                     </Grid>
-                                                                    <TextBlock Classes="hintText" Text="{Binding Doc}"
+                                                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Doc}"
                                                                                IsVisible="{Binding Doc, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                                                 </StackPanel>
                                                             </DataTemplate>
@@ -243,22 +243,22 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </ScrollViewer>
-                                <TextBlock Classes="emptyState" IsVisible="{Binding !GrpcFieldDocs.Count}"
+                                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !GrpcFieldDocs.Count}"
                                            Text="Pick a method to see its request fields." />
                             </Panel>
                         </Border>
 
                         <!-- Message problems, checked as you type and before send: click to go back to the editor. -->
-                        <Button Grid.Row="2" Grid.ColumnSpan="2" Classes="errorBar" Margin="0,6,0,0" Click="Errors_Click"
+                        <Button Grid.Row="2" Grid.ColumnSpan="2" Theme="{StaticResource ErrorBarTheme}" Margin="0,6,0,0" Click="Errors_Click"
                                 ToolTip.Tip="Message problems: unknown fields and wrong types (the call is not sent until they are fixed)"
                                 IsVisible="{Binding !!GrpcErrors.Count}">
                             <DockPanel>
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0" VerticalAlignment="Top"
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0" VerticalAlignment="Top"
                                                Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
                                 <ItemsControl ItemsSource="{Binding GrpcErrors}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="x:String">
-                                            <TextBlock Classes="monoText" Text="{Binding}" TextTrimming="CharacterEllipsis"
+                                            <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding}" TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -279,14 +279,14 @@
                                     <TextBlock Text="Add .proto…" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Classes="hintText" Text="Used when server reflection is off." VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Used when server reflection is off." VerticalAlignment="Center" Margin="12,0,0,0" />
                         </StackPanel>
                         <Panel Grid.Row="1">
-                            <ListBox x:Name="Protos" Classes="flat" ItemsSource="{Binding ProtoFiles}">
+                            <ListBox x:Name="Protos" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding ProtoFiles}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TextItemViewModel">
                                         <StackPanel Orientation="Horizontal">
-                                            <Button Classes="rowIconButton" ToolTip.Tip="Remove this .proto file" AutomationProperties.Name="Remove"
+                                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove this .proto file" AutomationProperties.Name="Remove"
                                                     Command="{Binding #Protos.((vm:RequestTabViewModel)DataContext).RemoveProtoFileCommand}" CommandParameter="{Binding}">
                                                 <ic:SymbolIcon Symbol="Delete" />
                                             </Button>
@@ -295,7 +295,7 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock Classes="emptyState" IsVisible="{Binding !ProtoFiles.Count}" Text="No .proto files. Add one, or use server reflection." />
+                            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !ProtoFiles.Count}" Text="No .proto files. Add one, or use server reflection." />
                         </Panel>
 
                         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,6">
@@ -305,15 +305,15 @@
                                     <TextBlock Text="Add import path…" />
                                 </StackPanel>
                             </Button>
-                            <TextBlock Classes="hintText" VerticalAlignment="Center" Margin="12,0,0,0"
+                            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="12,0,0,0"
                                        Text="Each file's own directory is searched too; google/protobuf/* is built in." />
                         </StackPanel>
                         <Panel Grid.Row="3">
-                            <ListBox x:Name="Imports" Classes="flat" ItemsSource="{Binding ImportPaths}">
+                            <ListBox x:Name="Imports" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding ImportPaths}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TextItemViewModel">
                                         <StackPanel Orientation="Horizontal">
-                                            <Button Classes="rowIconButton" ToolTip.Tip="Remove this import path" AutomationProperties.Name="Remove"
+                                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove this import path" AutomationProperties.Name="Remove"
                                                     Command="{Binding #Imports.((vm:RequestTabViewModel)DataContext).RemoveImportPathCommand}" CommandParameter="{Binding}">
                                                 <ic:SymbolIcon Symbol="Delete" />
                                             </Button>
@@ -322,7 +322,7 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock Classes="emptyState" IsVisible="{Binding !ImportPaths.Count}" Text="No extra import paths." />
+                            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !ImportPaths.Count}" Text="No extra import paths." />
                         </Panel>
                     </Grid>
                 </TabItem>
@@ -330,7 +330,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="720" /></Grid.ColumnDefinitions>
                         <StackPanel>
-                        <TextBlock Classes="fieldLabel" Text="Description" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
                         <TextBox Text="{Binding Description, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
                                  VerticalContentAlignment="Top" PlaceholderText="Describe this call" />
                     </StackPanel>
@@ -340,7 +340,7 @@
 
             <Grid RowDefinitions="Auto,*">
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="4,0,0,6">
-                    <ContentControl Classes="statusPill" Classes.success="{Binding IsGrpcOk}" Classes.error="{Binding IsGrpcFailed}"
+                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes.success="{Binding IsGrpcOk}" Classes.error="{Binding IsGrpcFailed}"
                                     Content="{Binding GrpcStatusCode}" ToolTip.Tip="gRPC status code"
                                     IsVisible="{Binding GrpcStatusCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <TextBlock Text="{Binding GrpcStatus}" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -350,27 +350,27 @@
                         <Grid RowDefinitions="*,Auto">
                             <Panel>
                                 <!-- Timeline: one row per message (direction, time, size, preview); expand for the JSON. -->
-                                <ListBox Classes="flat" ItemsSource="{Binding GrpcLog}">
+                                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding GrpcLog}">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:GrpcLogEntry">
                                             <Expander HorizontalAlignment="Stretch">
                                                 <Expander.Header>
                                                     <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                                                        <TextBlock Classes="monoText" Classes.errorText="{Binding IsError}" Text="{Binding Arrow}" Margin="0,0,8,0" />
-                                                        <TextBlock Grid.Column="1" Classes="monoText captionText" Text="{Binding Time}" Margin="0,0,8,0"
+                                                        <TextBlock Theme="{StaticResource MonoStateTextTheme}" Classes.errorText="{Binding IsError}" Text="{Binding Arrow}" Margin="0,0,8,0" />
+                                                        <TextBlock Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" Margin="0,0,8,0"
                                                                    VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                        <TextBlock Grid.Column="2" Classes="monoText" Classes.errorText="{Binding IsError}" Text="{Binding Preview}"
+                                                        <TextBlock Grid.Column="2" Theme="{StaticResource MonoStateTextTheme}" Classes.errorText="{Binding IsError}" Text="{Binding Preview}"
                                                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                                        <TextBlock Grid.Column="3" Classes="captionText" Text="{Binding Size}" Margin="8,0,0,0"
+                                                        <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Size}" Margin="8,0,0,0"
                                                                    VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                     </Grid>
                                                 </Expander.Header>
-                                                <SelectableTextBlock Classes="monoText" Text="{Binding Text}" TextWrapping="Wrap" />
+                                                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Text}" TextWrapping="Wrap" />
                                             </Expander>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <TextBlock Classes="emptyState" IsVisible="{Binding !GrpcLog.Count}"
+                                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !GrpcLog.Count}"
                                            Text="No messages yet. Pick a method, then Invoke (Ctrl+Enter)." />
                             </Panel>
 
@@ -403,7 +403,7 @@
                                     <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Classes="emptyState" IsVisible="{Binding !LastGrpcResult.Headers.Count, FallbackValue=True}"
+                            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !LastGrpcResult.Headers.Count, FallbackValue=True}"
                                        Text="No response headers yet." />
                         </Panel>
                     </TabItem>
@@ -415,7 +415,7 @@
                                     <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Classes="emptyState" IsVisible="{Binding !LastGrpcResult.Trailers.Count, FallbackValue=True}"
+                            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !LastGrpcResult.Trailers.Count, FallbackValue=True}"
                                        Text="No trailers yet. Status and trailers arrive when the call ends." />
                         </Panel>
                     </TabItem>

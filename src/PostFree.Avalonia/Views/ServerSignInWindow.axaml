@@ -11,19 +11,19 @@
     </views:ToolWindow.Resources>
     <!-- Enter = Sign in (once the form is valid), Esc = Cancel. -->
     <StackPanel>
-        <StackPanel Classes="form" Margin="{DynamicResource DialogPadding}">
-            <TextBlock Classes="fieldLabel" Text="Server" />
-            <TextBox x:Name="FirstField" Text="{Binding ServerUrl}" PlaceholderText="http://localhost:8080" />
-            <TextBlock Classes="fieldLabel" Text="Email" />
-            <TextBox Text="{Binding Email}" PlaceholderText="you@example.com" />
-            <TextBlock Classes="fieldLabel" Text="Password" />
-            <TextBox Classes="password revealPasswordButton" Text="{Binding Password}" />
-            <CheckBox Content="Create a new account" IsChecked="{Binding IsRegister}" />
-            <StackPanel Classes="form" IsVisible="{Binding IsRegister}">
-                <TextBlock Classes="fieldLabel" Text="Display name (optional)" />
-                <TextBox Text="{Binding DisplayName}" />
+        <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Server" />
+            <TextBox Margin="{StaticResource Gap8B}" x:Name="FirstField" Text="{Binding ServerUrl}" PlaceholderText="http://localhost:8080" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Email" />
+            <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Email}" PlaceholderText="you@example.com" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Password" />
+            <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}" />
+            <CheckBox Margin="{StaticResource Gap8B}" Content="Create a new account" IsChecked="{Binding IsRegister}" />
+            <StackPanel Spacing="2" IsVisible="{Binding IsRegister}">
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Display name (optional)" />
+                <TextBox Margin="{StaticResource Gap8B}" Text="{Binding DisplayName}" />
             </StackPanel>
-            <TextBlock Classes="hintText" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                 <TextBlock.Text>
                     <MultiBinding Converter="{StaticResource SignInHint}">
                         <Binding Path="ServerUrl" />
@@ -32,13 +32,13 @@
                     </MultiBinding>
                 </TextBlock.Text>
             </TextBlock>
-            <TextBlock Classes="errorText" Text="{Binding Error}" Margin="{DynamicResource Gap4B}"
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" Margin="{DynamicResource Gap4B}"
                        IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
         </StackPanel>
-        <Border Classes="dialogFooter">
-            <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
-                <Button Classes="accent primaryButton" Content="{Binding SubmitText}" Command="{Binding SubmitCommand}" IsDefault="True" />
-                <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+        <Border Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="{Binding SubmitText}" Command="{Binding SubmitCommand}" IsDefault="True" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
             </StackPanel>
         </Border>
     </StackPanel>

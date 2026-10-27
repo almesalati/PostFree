@@ -26,30 +26,30 @@
         <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsComparing}">
             <DockPanel Margin="{StaticResource Gap4B}">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="4">
-                    <Button x:Name="CompareButton" Classes="subtleButton" IsEnabled="False" Click="Compare_Click"
+                    <Button x:Name="CompareButton" Theme="{StaticResource SubtleButtonTheme}" IsEnabled="False" Click="Compare_Click"
                             ToolTip.Tip="Select two responses (Ctrl+click) to diff their bodies">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="BranchCompare" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchCompare" />
                             <TextBlock Text="Compare" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="DeleteButton" Classes="subtleButton" IsEnabled="False" Click="Delete_Click"
+                    <Button x:Name="DeleteButton" Theme="{StaticResource SubtleButtonTheme}" IsEnabled="False" Click="Delete_Click"
                             ToolTip.Tip="Delete the selected responses (Delete)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                             <TextBlock Text="Delete" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="subtleButton" Command="{Binding ClearHistoryCommand}" ToolTip.Tip="Delete every recorded response of this request">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ClearHistoryCommand}" ToolTip.Tip="Delete every recorded response of this request">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="DeleteDismiss" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DeleteDismiss" />
                             <TextBlock Text="Clear history" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <TextBlock Classes="hintText" VerticalAlignment="Center" Margin="4,0,0,0" Text="Click to view, Ctrl+click two to compare." />
+                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="4,0,0,0" Text="Click to view, Ctrl+click two to compare." />
             </DockPanel>
-            <TextBlock Grid.Row="1" Classes="hintText" Text="{Binding HistoryStatus}" Margin="{StaticResource Space8}"
+            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="{Binding HistoryStatus}" Margin="{StaticResource Space8}"
                        IsVisible="{Binding HistoryStatus, Converter={StaticResource NullToBool}}" />
             <ListBox x:Name="Entries" Grid.Row="1" ItemsSource="{Binding History}" SelectionMode="Multiple"
                      SelectionChanged="Entries_SelectionChanged" KeyDown="Entries_KeyDown" Background="Transparent">
@@ -58,17 +58,17 @@
                         <Grid ColumnDefinitions="128,170,72,84,*">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding When}" VerticalAlignment="Center" />
-                                <TextBlock Classes="captionText" Text=" latest" VerticalAlignment="Center"
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text=" latest" VerticalAlignment="Center"
                                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" IsVisible="{Binding IsLatest}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Failure}"
                                        conv:ThemeBrush.Foreground="{Binding Entry.Status, Converter={StaticResource StatusBrush}}" />
-                            <TextBlock Grid.Column="2" Classes="historyCell" Text="{Binding Duration}" />
-                            <TextBlock Grid.Column="3" Classes="historyCell" Text="{Binding Size}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource HistoryCellTheme}" Text="{Binding Duration}" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource HistoryCellTheme}" Text="{Binding Size}" TextTrimming="CharacterEllipsis" />
                             <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                <ContentControl Classes="methodBadge" Content="{Binding Method}" Margin="0,0,6,0" />
-                                <TextBlock Classes="historyCell" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
+                                <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="{Binding Method}" Margin="0,0,6,0" />
+                                <TextBlock Theme="{StaticResource HistoryCellTheme}" Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
@@ -79,14 +79,14 @@
         <!-- Compare -->
         <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsComparing}">
             <DockPanel Margin="{StaticResource Gap4B}">
-                <Button Classes="subtleButton" Command="{Binding CloseCompareCommand}" ToolTip.Tip="Back to the list (Esc)">
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CloseCompareCommand}" ToolTip.Tip="Back to the list (Esc)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowLeft" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowLeft" />
                         <TextBlock Text="Back" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <TextBlock Classes="bodyStrongText" Text="{Binding CompareTitle}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                <TextBlock Classes="hintText" Text="{Binding CompareSummary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding CompareTitle}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding CompareSummary}" VerticalAlignment="Center" Margin="12,0,0,0" />
             </DockPanel>
             <!-- One row per line pair: both sides scroll together. -->
             <ListBox x:Name="CompareList" Grid.Row="1" ItemsSource="{Binding CompareRows}" Background="Transparent"
@@ -95,16 +95,16 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:DiffRow">
                         <Grid ColumnDefinitions="*,1,*">
-                            <Border Classes.diffRemoved="{Binding Kind, Converter={StaticResource EqualsToBool}, ConverterParameter=Removed|Changed}">
+                            <Border Theme="{StaticResource DiffCellTheme}" Classes.diffRemoved="{Binding Kind, Converter={StaticResource EqualsToBool}, ConverterParameter=Removed|Changed}">
                                 <DockPanel>
-                                    <TextBlock Classes="lineNo" Text="{Binding LeftNo}" />
+                                    <TextBlock Theme="{StaticResource LineNoTheme}" Text="{Binding LeftNo}" />
                                     <TextBlock Text="{Binding Left}" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Border>
                             <Border Grid.Column="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                            <Border Grid.Column="2" Classes.diffAdded="{Binding Kind, Converter={StaticResource EqualsToBool}, ConverterParameter=Added|Changed}">
+                            <Border Grid.Column="2" Theme="{StaticResource DiffCellTheme}" Classes.diffAdded="{Binding Kind, Converter={StaticResource EqualsToBool}, ConverterParameter=Added|Changed}">
                                 <DockPanel>
-                                    <TextBlock Classes="lineNo" Text="{Binding RightNo}" />
+                                    <TextBlock Theme="{StaticResource LineNoTheme}" Text="{Binding RightNo}" />
                                     <TextBlock Text="{Binding Right}" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Border>

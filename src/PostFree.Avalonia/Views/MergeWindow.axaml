@@ -11,44 +11,44 @@
     <Grid RowDefinitions="*,8,*,Auto">
         <Grid RowDefinitions="Auto,*" Margin="16,0,16,0">
             <Grid ColumnDefinitions="*,*">
-                <TextBlock Classes="fieldLabel bodyStrongText" Text="Mine (local)" />
-                <TextBlock Grid.Column="1" Classes="fieldLabel bodyStrongText" Text="Theirs" />
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Mine (local)" />
+                <TextBlock Grid.Column="1" Theme="{StaticResource StrongFieldLabelTheme}" Text="Theirs" />
             </Grid>
-            <Border Grid.Row="1" Classes="pane">
+            <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
                 <views:DiffView DataContext="{Binding Diff}" />
             </Border>
         </Grid>
         <GridSplitter Grid.Row="1" Background="Transparent" ResizeDirection="Rows" />
         <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="16,0,16,16">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Classes="subtleButton" Command="{Binding ResetCommand}" ToolTip.Tip="Rebuild the result from the hunk choices">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowReset" />
+                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ResetCommand}" ToolTip.Tip="Rebuild the result from the hunk choices">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
                         <TextBlock Text="Reset result" />
                     </StackPanel>
                 </Button>
-                <TextBlock Classes="fieldLabel bodyStrongText" Text="Result" />
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Result" />
             </DockPanel>
-            <Border Grid.Row="1" Classes="pane">
+            <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
                 <views:CodeEditor Code="{Binding Result}" Syntax="Json" />
             </Border>
         </Grid>
-        <Border Grid.Row="3" Classes="dialogFooter">
+        <Border Grid.Row="3" Theme="{StaticResource DialogFooterTheme}">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
-                    <Button Classes="accent primaryButton" Command="{Binding SaveCommand}" ToolTip.Tip="Check the result and mark the file resolved">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Checkmark" />
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="16,0,0,0">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding SaveCommand}" ToolTip.Tip="Check the result and mark the file resolved">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
                             <TextBlock Text="Save result" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
                 </StackPanel>
                 <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
                                    Margin="{DynamicResource Gap8R}" IsVisible="{Binding IsBusy}" />
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Classes="errorText" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
-                    <TextBlock Classes="hintText" Text="{Binding Hint}" />
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Hint}" />
                 </StackPanel>
             </DockPanel>
         </Border>

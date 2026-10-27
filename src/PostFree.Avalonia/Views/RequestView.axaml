@@ -34,7 +34,7 @@
         <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
             <Panel Width="108" Margin="0,0,6,0">
                 <Border Background="{Binding #MethodBox.Foreground}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
-                <ComboBox x:Name="MethodBox" Classes="methodBox" ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True"
+                <ComboBox x:Name="MethodBox" Theme="{StaticResource MethodBoxTheme}" ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True"
                           Text="{Binding Method}" IsEnabled="{Binding IsHttpLike}" ToolTip.Tip="Method (type any custom method)">
                     <conv:ThemeBrush.Foreground>
                         <MultiBinding Converter="{x:Static views:RequestViewConverters.MethodTint}">
@@ -44,7 +44,7 @@
                     </conv:ThemeBrush.Foreground>
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
-                            <ContentControl Classes="methodBadge" Content="{Binding}" MinWidth="56" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="{Binding}" MinWidth="56" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                     <!-- The editable text box already shows the method; the default (ItemTemplate) would draw the badge under it. -->
@@ -59,15 +59,15 @@
             <!-- Send ▾ (Cancel while running) -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
                 <Panel>
-                    <Button Classes="accent primaryButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Send'}" Command="{Binding SendCommand}" IsVisible="{Binding !IsSending}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Send'}" Command="{Binding SendCommand}" IsVisible="{Binding !IsSending}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Send" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Send" />
                             <TextBlock Text="Send" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="danger primaryButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}" Command="{Binding CancelCommand}" IsVisible="{Binding IsSending}">
+                    <Button Theme="{StaticResource DangerButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}" Command="{Binding CancelCommand}" IsVisible="{Binding IsSending}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
                             <TextBlock Text="Cancel" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -91,7 +91,7 @@
             <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
                 <Button ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}, Label='Save'}" Command="{Binding SaveCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
                         <TextBlock Text="Save" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
@@ -110,13 +110,13 @@
                 <ToggleButton IsChecked="{Binding IsCodeOpen}" Width="{DynamicResource ControlHeight}" Height="{DynamicResource ControlHeight}" Padding="0"
                               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                               ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}, Label='Code snippet'}" AutomationProperties.Name="Code snippet">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Code" />
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" />
                 </ToggleButton>
-                <Button Classes="iconButton" Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Response below / beside'}"
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Response below / beside'}"
                         AutomationProperties.Name="Response below / beside">
                     <Panel>
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="SplitVertical" IsVisible="{Binding !IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="SplitHorizontal" IsVisible="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="SplitVertical" IsVisible="{Binding !IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="SplitHorizontal" IsVisible="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
                     </Panel>
                 </Button>
             </StackPanel>
@@ -154,7 +154,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="DocumentText" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="Body" VerticalAlignment="Center" />
-                                        <Ellipse Classes="setDot" IsVisible="{Binding HasBody}" />
+                                        <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding HasBody}" />
                                     </StackPanel>
                                 </TabItem.Header>
                                 <views:LazyContent>
@@ -167,17 +167,17 @@
                                                          IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw|Json|Binary}" />
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                                                             IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Json|GraphQL}">
-                                                    <Button Classes="subtleButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Beautify}, Label='Beautify JSON'}" Command="{Binding BeautifyCommand}">
+                                                    <Button Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Beautify}, Label='Beautify JSON'}" Command="{Binding BeautifyCommand}">
                                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Braces" />
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Braces" />
                                                             <TextBlock Text="Beautify" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
-                                                    <Button Classes="subtleButton" Content="Minify" ToolTip.Tip="Minify JSON" Command="{Binding MinifyCommand}" />
+                                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Minify" ToolTip.Tip="Minify JSON" Command="{Binding MinifyCommand}" />
                                                 </StackPanel>
                                             </DockPanel>
 
-                                            <TextBlock Grid.Row="1" Classes="hintText" Text="This request has no body. Pick a body type to add one."
+                                            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="This request has no body. Pick a body type to add one."
                                                        IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=None}" />
                                             <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Json}">
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
@@ -205,7 +205,7 @@
                                                         <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="File path" Text="{Binding FilePath}" />
                                                         <Button Grid.Column="1" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" ToolTip.Tip="Pick the file to send">
                                                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="FolderOpen" />
+                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderOpen" />
                                                                 <TextBlock Text="Browse" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </Button>
@@ -215,20 +215,20 @@
                                             <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=GraphQL}">
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid views:Splits.Key="graphql" ColumnDefinitions="3*,Auto,2*" RowDefinitions="Auto,*">
-                                                        <TextBlock Classes="captionText" Text="Query" Margin="4,0,0,4" />
+                                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Query" Margin="4,0,0,4" />
                                                         <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}" Syntax="JavaScript" />
                                                         <GridSplitter Grid.Column="1" Grid.RowSpan="2" Width="6" Background="Transparent" ResizeDirection="Columns" />
-                                                        <TextBlock Grid.Column="2" Classes="captionText" Text="Variables (JSON)" Margin="4,0,0,4" />
+                                                        <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="Variables (JSON)" Margin="4,0,0,4" />
                                                         <views:CodeEditor x:Name="GraphQLVars" Grid.Column="2" Grid.Row="1" Code="{Binding GraphQLVariables}" Syntax="Json" />
                                                     </Grid>
                                                 </DataTemplate>
                                             </views:LazyContent>
 
                                             <!-- JSON error bar: click (or Enter) jumps to the error. -->
-                                            <Button Grid.Row="2" Classes="errorBar" Margin="0,6,0,0" Click="JsonError_Click" ToolTip.Tip="Go to the error"
+                                            <Button Grid.Row="2" Theme="{StaticResource ErrorBarTheme}" Margin="0,6,0,0" Click="JsonError_Click" ToolTip.Tip="Go to the error"
                                                     IsVisible="{Binding JsonError, Converter={StaticResource NullToBool}}">
                                                 <DockPanel>
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0"
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0"
                                                                    Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
                                                     <TextBlock Text="{Binding JsonError}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                                Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -243,7 +243,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="LockClosed" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="Auth" VerticalAlignment="Center" />
-                                        <Ellipse Classes="setDot" IsVisible="{Binding HasAuth}" />
+                                        <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding HasAuth}" />
                                     </StackPanel>
                                 </TabItem.Header>
                                 <views:LazyContent>
@@ -257,7 +257,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="Code" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="Scripts" VerticalAlignment="Center" />
-                                        <Ellipse Classes="setDot" IsVisible="{Binding HasScripts}" />
+                                        <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding HasScripts}" />
                                     </StackPanel>
                                 </TabItem.Header>
                                 <views:LazyContent>
@@ -271,78 +271,90 @@
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="Settings" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="Settings" VerticalAlignment="Center" />
-                                        <Ellipse Classes="setDot" IsVisible="{Binding HasSettings}" />
+                                        <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding HasSettings}" />
                                     </StackPanel>
                                 </TabItem.Header>
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
                                         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                                            <!-- A setting row (SettingRowTheme with the settingRow class): its label stack and its control, centred (as in Preferences). -->
+                                            <ScrollViewer.Styles>
+                                                <Style Selector="Grid.settingRow > Control">
+                                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                                </Style>
+                                                <Style Selector="Grid.settingRow > StackPanel">
+                                                    <Setter Property="Spacing" Value="2" />
+                                                </Style>
+                                                <Style Selector="Grid.settingRow ComboBox">
+                                                    <Setter Property="MinWidth" Value="200" />
+                                                </Style>
+                                            </ScrollViewer.Styles>
                                             <!-- A readable line length, filled up to it. -->
                                             <StackPanel MaxWidth="720" Margin="0,0,12,12">
-                                                <TextBlock Classes="fieldLabel" Text="Description" />
+                                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
                                                 <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                                          MinHeight="96" MaxHeight="320" PlaceholderText="Describe this request" AutomationProperties.Name="Description" />
 
                                                 <Grid ColumnDefinitions="*,Auto">
-                                                    <TextBlock Classes="settingsSection" Text="Request settings" />
-                                                    <Button Grid.Column="1" Classes="subtleButton" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                                                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Request settings" />
+                                                    <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" VerticalAlignment="Bottom" Margin="0,0,0,4"
                                                             Command="{Binding ResetSettingsCommand}" IsVisible="{Binding HasSettings}"
                                                             ToolTip.Tip="Use the defaults from Preferences → General for every setting">
-                                                        <StackPanel Classes="iconLabel">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowReset" />
+                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
                                                             <TextBlock Text="Reset to defaults" />
                                                         </StackPanel>
                                                     </Button>
                                                 </Grid>
-                                                <Border Classes="settingsCard">
+                                                <Border Theme="{StaticResource SettingsCardTheme}">
                                                     <StackPanel>
-                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                                             <StackPanel>
                                                                 <TextBlock Text="Request timeout (ms)" />
-                                                                <TextBlock Classes="hintText" Text="Covers the whole exchange, body download included. 0 = no timeout." />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Covers the whole exchange, body download included. 0 = no timeout." />
                                                             </StackPanel>
-                                                            <TextBox Grid.Column="1" Classes="numberField" Width="200" Text="{Binding TimeoutSetting}"
+                                                            <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" Text="{Binding TimeoutSetting}"
                                                                      PlaceholderText="{Binding TimeoutPlaceholder}" AutomationProperties.Name="Request timeout in milliseconds" />
                                                         </Grid>
-                                                        <Border Classes="settingDivider" />
-                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                        <Border Theme="{StaticResource SettingDividerTheme}" />
+                                                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                                             <StackPanel>
                                                                 <TextBlock Text="Follow redirects" />
-                                                                <TextBlock Classes="hintText" Text="Follow 3xx responses to their Location instead of showing them." />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Follow 3xx responses to their Location instead of showing them." />
                                                             </StackPanel>
                                                             <ComboBox Grid.Column="1" ItemsSource="{Binding FollowRedirectsChoices}" SelectedItem="{Binding FollowRedirectsChoice}"
                                                                       AutomationProperties.Name="Follow redirects" />
                                                         </Grid>
-                                                        <Border Classes="settingDivider" />
-                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                        <Border Theme="{StaticResource SettingDividerTheme}" />
+                                                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                                             <StackPanel>
                                                                 <TextBlock Text="Maximum redirects" />
-                                                                <TextBlock Classes="hintText" Text="Stop after this many redirects in a row." />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Stop after this many redirects in a row." />
                                                             </StackPanel>
-                                                            <TextBox Grid.Column="1" Classes="numberField" Width="200" Text="{Binding MaxRedirectsSetting}"
+                                                            <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" Text="{Binding MaxRedirectsSetting}"
                                                                      PlaceholderText="{Binding MaxRedirectsPlaceholder}" AutomationProperties.Name="Maximum redirects" />
                                                         </Grid>
-                                                        <Border Classes="settingDivider" />
-                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                        <Border Theme="{StaticResource SettingDividerTheme}" />
+                                                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                                             <StackPanel>
                                                                 <TextBlock Text="Verify SSL certificates" />
-                                                                <TextBlock Classes="hintText" Text="Off accepts any server certificate (self-signed development servers only)." />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Off accepts any server certificate (self-signed development servers only)." />
                                                             </StackPanel>
                                                             <ComboBox Grid.Column="1" ItemsSource="{Binding ValidateCertificatesChoices}" SelectedItem="{Binding ValidateCertificatesChoice}"
                                                                       AutomationProperties.Name="Verify SSL certificates" />
                                                         </Grid>
-                                                        <Border Classes="settingDivider" />
-                                                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                        <Border Theme="{StaticResource SettingDividerTheme}" />
+                                                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                                             <StackPanel>
                                                                 <TextBlock Text="HTTP version" />
-                                                                <TextBlock Classes="hintText" Text="HTTP/2 and HTTP/3 fall back to an older version when the server does not offer them." />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="HTTP/2 and HTTP/3 fall back to an older version when the server does not offer them." />
                                                             </StackPanel>
                                                             <ComboBox Grid.Column="1" ItemsSource="{Binding HttpVersionChoices}" SelectedItem="{Binding HttpVersionChoice}"
                                                                       AutomationProperties.Name="HTTP version" />
                                                         </Grid>
                                                     </StackPanel>
                                                 </Border>
-                                                <TextBlock Classes="hintText" Margin="0,8,0,0"
+                                                <TextBlock Theme="{StaticResource HintTextTheme}" Margin="0,8,0,0"
                                                            Text="Saved with the request; the collection runner and monitors use them too. Defaults come from Preferences → General." />
                                             </StackPanel>
                                         </ScrollViewer>
@@ -354,28 +366,28 @@
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="Lightbulb" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="Examples" VerticalAlignment="Center" />
-                                        <Ellipse Classes="setDot" IsVisible="{Binding !!Examples.Count}" />
+                                        <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding !!Examples.Count}" />
                                     </StackPanel>
                                 </TabItem.Header>
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
                                         <Panel>
-                                            <StackPanel Classes="emptyState" IsVisible="{Binding !Examples.Count}">
-                                                <ic:SymbolIcon Symbol="Lightbulb" />
-                                                <TextBlock Text="No examples yet" />
-                                                <TextBlock Classes="hintText" TextAlignment="Center"
+                                            <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !Examples.Count}">
+                                                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Lightbulb" />
+                                                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No examples yet" />
+                                                <TextBlock Theme="{StaticResource EmptyStateHintTheme}" TextAlignment="Center"
                                                            Text="Examples document what this request returns; mock servers serve them." />
-                                                <StackPanel Classes="buttonRow" HorizontalAlignment="Center">
+                                                <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Center">
                                                     <Button Classes="accent" Command="{Binding SaveResponseAsExampleCommand}"
                                                             IsEnabled="{Binding Response, Converter={StaticResource NullToBool}}">
-                                                        <StackPanel Classes="iconLabel">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
                                                             <TextBlock Text="Save current response" />
                                                         </StackPanel>
                                                     </Button>
                                                     <Button Command="{Binding AddExampleCommand}">
-                                                        <StackPanel Classes="iconLabel">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                                                             <TextBlock Text="New example" />
                                                         </StackPanel>
                                                     </Button>
@@ -385,23 +397,23 @@
                                             <Grid ColumnDefinitions="240,*" IsVisible="{Binding !!Examples.Count}">
                                                 <Grid RowDefinitions="Auto,*">
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                                        <Button Classes="iconButton" ToolTip.Tip="New example" AutomationProperties.Name="New example" Command="{Binding AddExampleCommand}">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                                                        <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="New example" AutomationProperties.Name="New example" Command="{Binding AddExampleCommand}">
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                                                         </Button>
-                                                        <Button Classes="iconButton" ToolTip.Tip="Save the current response as an example" AutomationProperties.Name="Save the current response as an example"
+                                                        <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Save the current response as an example" AutomationProperties.Name="Save the current response as an example"
                                                                 Command="{Binding SaveResponseAsExampleCommand}" IsEnabled="{Binding Response, Converter={StaticResource NullToBool}}">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
                                                         </Button>
-                                                        <Button Classes="iconButton" ToolTip.Tip="Duplicate example" AutomationProperties.Name="Duplicate example"
+                                                        <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Duplicate example" AutomationProperties.Name="Duplicate example"
                                                                 Command="{Binding DuplicateExampleCommand}" CommandParameter="{Binding SelectedExample}">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="DocumentCopy" />
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentCopy" />
                                                         </Button>
-                                                        <Button Classes="iconButton" ToolTip.Tip="Delete example" AutomationProperties.Name="Delete example"
+                                                        <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Delete example" AutomationProperties.Name="Delete example"
                                                                 Command="{Binding RemoveExampleCommand}" CommandParameter="{Binding SelectedExample}">
-                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                                         </Button>
                                                     </StackPanel>
-                                                    <ListBox Grid.Row="1" Classes="flat" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}"
+                                                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}"
                                                              AutomationProperties.Name="Examples">
                                                         <ListBox.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:ExampleViewModel">
@@ -414,7 +426,7 @@
                                                         </ListBox.ItemTemplate>
                                                     </ListBox>
                                                 </Grid>
-                                                <TextBlock Grid.Column="1" Classes="emptyState" Text="Select an example on the left."
+                                                <TextBlock Grid.Column="1" Theme="{StaticResource EmptyStateTextTheme}" Text="Select an example on the left."
                                                            IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
                                                 <Panel Grid.Column="1" Margin="12,0,0,0" IsVisible="{Binding SelectedExample, Converter={StaticResource NullToBool}}">
                                                     <Grid DataContext="{Binding SelectedExample}" x:DataType="vm:ExampleViewModel" RowDefinitions="Auto,*">
@@ -431,13 +443,13 @@
                                                                     <DataTemplate x:DataType="vm:ExampleViewModel">
                                                                         <Grid RowDefinitions="Auto,*">
                                                                             <DockPanel Margin="0,0,0,4">
-                                                                                <Button DockPanel.Dock="Right" Classes="subtleButton" ToolTip.Tip="Pretty-print JSON" Command="{Binding BeautifyCommand}">
-                                                                                    <StackPanel Classes="iconLabel">
-                                                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="TextIndentIncrease" />
+                                                                                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Pretty-print JSON" Command="{Binding BeautifyCommand}">
+                                                                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" />
                                                                                         <TextBlock Text="Beautify" />
                                                                                     </StackPanel>
                                                                                 </Button>
-                                                                                <TextBlock Classes="hintText" VerticalAlignment="Center" Text="{Binding BodySize}" />
+                                                                                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding BodySize}" />
                                                                             </DockPanel>
                                                                             <views:CodeEditor Grid.Row="1" Code="{Binding Body}" Syntax="{Binding BodySyntax}" />
                                                                         </Grid>
@@ -464,15 +476,15 @@
                         <!-- Code snippet panel (Ctrl+Alt+C) -->
                         <views:LazyContent Grid.Column="1" IsVisible="{Binding IsCodeOpen}">
                             <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                <Border Classes="card" Margin="8,0,0,0" Padding="{StaticResource Space8}">
+                                <Border Theme="{StaticResource CardTheme}" Margin="8,0,0,0" Padding="{StaticResource Space8}">
                                     <Grid RowDefinitions="Auto,*">
                                         <DockPanel Margin="0,0,0,6">
-                                            <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}, Label='Close'}" Command="{Binding ToggleCodeCommand}">
-                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" />
+                                            <Button DockPanel.Dock="Right" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}, Label='Close'}" Command="{Binding ToggleCodeCommand}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
                                             </Button>
-                                            <Button DockPanel.Dock="Right" Classes="subtleButton" ToolTip.Tip="Copy snippet" Command="{Binding CopyCodeCommand}">
+                                            <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Copy snippet" Command="{Binding CopyCodeCommand}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                                                     <TextBlock Text="Copy" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>

@@ -9,77 +9,77 @@
                   Title="Sync conflicts" Width="1200" Height="720" MinWidth="800" MinHeight="420" CanMinimize="False">
     <!-- Enter = Complete merge (once every file is resolved), Esc = Later. -->
     <Grid RowDefinitions="Auto,*,Auto">
-        <TextBlock Classes="hintText" Margin="16,0,16,8"
+        <TextBlock Theme="{StaticResource HintTextTheme}" Margin="16,0,16,8"
                    Text="These files were changed both here and on the server. Pick a version for each file (or merge it by hand), then complete the merge (or abort it to keep your local state unsynced)." />
 
         <Grid Grid.Row="1" ColumnDefinitions="260,*,*" RowDefinitions="Auto,*,Auto" Margin="16,4,16,16">
-            <TextBlock Classes="fieldLabel bodyStrongText" Text="Conflicted files" />
-            <Border Grid.Row="1" Grid.RowSpan="2" Classes="pane" Margin="{DynamicResource Gap8R}">
+            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Conflicted files" />
+            <Border Grid.Row="1" Grid.RowSpan="2" Theme="{StaticResource PaneTheme}" Margin="{DynamicResource Gap8R}">
                 <Panel>
                     <ListBox x:Name="FirstField" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" Background="Transparent" />
-                    <TextBlock Classes="emptyState" IsVisible="{Binding !Files.Count}" Text="All files resolved. Complete the merge to sync." />
+                    <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Files.Count}" Text="All files resolved. Complete the merge to sync." />
                 </Panel>
             </Border>
 
-            <TextBlock Grid.Column="1" Classes="fieldLabel bodyStrongText" Text="Mine (local)" />
-            <Border Grid.Column="1" Grid.Row="1" Classes="pane" Margin="{DynamicResource Gap4R}">
+            <TextBlock Grid.Column="1" Theme="{StaticResource StrongFieldLabelTheme}" Text="Mine (local)" />
+            <Border Grid.Column="1" Grid.Row="1" Theme="{StaticResource PaneTheme}" Margin="{DynamicResource Gap4R}">
                 <Panel>
                     <views:CodeEditor Code="{Binding Mine, Mode=OneWay}" Syntax="Json" IsReadOnly="True"
                                       IsVisible="{Binding SelectedFile, Converter={StaticResource NullToBool}}" />
-                    <TextBlock Classes="emptyState" Text="Select a file to compare the two versions."
+                    <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="Select a file to compare the two versions."
                                IsVisible="{Binding SelectedFile, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
                 </Panel>
             </Border>
             <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
                 <Button Command="{Binding KeepMineCommand}">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Checkmark" />
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
                         <TextBlock Text="Keep mine" />
                     </StackPanel>
                 </Button>
                 <Button Command="{Binding MergeManuallyCommand}" ToolTip.Tip="Combine both versions hunk by hunk, then edit the result">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Merge" />
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Merge" />
                         <TextBlock Text="Merge manually…" />
                     </StackPanel>
                 </Button>
             </StackPanel>
 
-            <TextBlock Grid.Column="2" Classes="fieldLabel bodyStrongText" Text="Theirs (server)" Margin="4,0,0,4" />
-            <Border Grid.Column="2" Grid.Row="1" Classes="pane" Margin="4,0,0,0">
+            <TextBlock Grid.Column="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="Theirs (server)" Margin="4,0,0,4" />
+            <Border Grid.Column="2" Grid.Row="1" Theme="{StaticResource PaneTheme}" Margin="4,0,0,0">
                 <views:CodeEditor Code="{Binding Theirs, Mode=OneWay}" Syntax="Json" IsReadOnly="True"
                                   IsVisible="{Binding SelectedFile, Converter={StaticResource NullToBool}}" />
             </Border>
             <Button Grid.Column="2" Grid.Row="2" Command="{Binding TakeTheirsCommand}" Margin="4,8,0,0">
-                <StackPanel Classes="iconLabel">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Checkmark" />
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
                     <TextBlock Text="Take theirs" />
                 </StackPanel>
             </Button>
         </Grid>
 
-        <Border Grid.Row="2" Classes="dialogFooter">
+        <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
-                    <Button Classes="danger" Command="{Binding AbortCommand}" ToolTip.Tip="Drop the merge and keep your local state unsynced">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowUndo" />
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="16,0,0,0">
+                    <Button Theme="{StaticResource DangerButtonTheme}" Command="{Binding AbortCommand}" ToolTip.Tip="Drop the merge and keep your local state unsynced">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
                             <TextBlock Text="Abort merge" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding CompleteMergeCommand}">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowSync" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding CompleteMergeCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
                             <TextBlock Text="Complete merge" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="secondaryButton" Content="Later" Click="OnCloseClick" ToolTip.Tip="Close; the merge stays pending until the next Sync" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Later" Click="OnCloseClick" ToolTip.Tip="Close; the merge stays pending until the next Sync" />
                 </StackPanel>
                 <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
                                    Margin="{DynamicResource Gap8R}" IsVisible="{Binding IsBusy}" />
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Classes="errorText" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
-                    <TextBlock Classes="hintText" IsVisible="{Binding !!Files.Count}"
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding !!Files.Count}"
                                Text="Keep mine, take theirs or merge each file manually to enable Complete merge." />
                 </StackPanel>
             </DockPanel>

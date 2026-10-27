@@ -7,29 +7,29 @@
     <Button x:Name="Toggle" MinWidth="220" HorizontalContentAlignment="Stretch">
         <Grid ColumnDefinitions="*,Auto">
             <TextBlock x:Name="Label" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <TextBlock x:Name="Missing" Grid.Column="1" Classes="captionText" Text="not installed" Margin="8,0,0,0" VerticalAlignment="Center"
+            <TextBlock x:Name="Missing" Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="not installed" Margin="8,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource SystemFillColorCautionBrush}" IsVisible="False" />
         </Grid>
         <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedRight">
                 <DockPanel Width="320">
-                    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Classes="search" PlaceholderText="Find a font…"
+                    <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Theme="{StaticResource SearchBoxTheme}" PlaceholderText="Find a font…"
                              AutomationProperties.Name="Find a font" Margin="{DynamicResource Gap8B}" />
                     <CheckBox x:Name="MonoBox" DockPanel.Dock="Top" Content="Monospace only" Margin="{DynamicResource Gap8B}" />
-                    <Border Classes="pane" Height="320">
+                    <Border Theme="{StaticResource PaneTheme}" Height="320">
                         <Panel>
-                            <ListBox x:Name="List" Classes="flat">
+                            <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="pf:FontEntry">
                                         <Grid ColumnDefinitions="*,Auto" Background="Transparent">
                                             <TextBlock Text="{Binding Name}" FontFamily="{Binding Family}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Classes="captionText" Text="Bundled" Margin="8,0,0,0" VerticalAlignment="Center"
+                                            <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="Bundled" Margin="8,0,0,0" VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsBundled}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock x:Name="Empty" Classes="emptyState" Text="No font matches." IsVisible="False" />
+                            <TextBlock x:Name="Empty" Theme="{StaticResource EmptyStateTextTheme}" Text="No font matches." IsVisible="False" />
                         </Panel>
                     </Border>
                 </DockPanel>

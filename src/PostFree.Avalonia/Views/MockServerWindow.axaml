@@ -7,44 +7,44 @@
                   x:DataType="vm:MockServerViewModel"
                   Title="Mock server" Width="520" SizeToContent="Height" CanResize="False" CanMinimize="False" CanMaximize="False">
     <StackPanel>
-        <StackPanel Classes="form" Margin="{DynamicResource DialogPadding}">
-            <TextBlock Classes="fieldLabel" Text="Collection" />
-            <ComboBox x:Name="FirstField" ItemsSource="{Binding Collections}" SelectedItem="{Binding Collection}"
+        <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Collection" />
+            <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" x:Name="FirstField" ItemsSource="{Binding Collections}" SelectedItem="{Binding Collection}"
                       DisplayMemberBinding="{ReflectionBinding Name}" IsEnabled="{Binding CanEdit}"
                       IsVisible="{Binding !!Collections.Count}" />
-            <TextBlock Classes="errorText" Margin="{DynamicResource Gap8B}" IsVisible="{Binding !Collections.Count}"
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Margin="{DynamicResource Gap8B}" IsVisible="{Binding !Collections.Count}"
                        Text="This workspace has no collections to serve. Create a collection and save an example first." />
-            <TextBlock Classes="fieldLabel" Text="Port" />
-            <TextBox Classes="numberField" Text="{Binding Port}" IsEnabled="{Binding CanEdit}" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Port" />
+            <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource NumberFieldTheme}" Text="{Binding Port}" IsEnabled="{Binding CanEdit}" />
 
-            <StackPanel Classes="buttonRow" Margin="{DynamicResource Gap12B}">
-                <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding StartCommand}">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Play" />
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="{DynamicResource Gap12B}">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding StartCommand}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
                         <TextBlock Text="Start" />
                     </StackPanel>
                 </Button>
-                <Button Classes="secondaryButton" Command="{Binding StopCommand}">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding StopCommand}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
                         <TextBlock Text="Stop" />
                     </StackPanel>
                 </Button>
-                <TextBlock Classes="hintText" Text="{Binding Status}" VerticalAlignment="Center" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
             </StackPanel>
 
             <Grid ColumnDefinitions="*,Auto" Margin="{DynamicResource Gap12B}" IsVisible="{Binding IsRunning}">
                 <TextBox Text="{Binding Url, Mode=OneWay}" IsReadOnly="True" FontFamily="{DynamicResource MonoFont}" />
-                <Button Grid.Column="1" Classes="iconButton" ToolTip.Tip="Copy URL" Margin="4,0,0,0" Command="{Binding CopyUrlCommand}">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Copy URL" Margin="4,0,0,0" Command="{Binding CopyUrlCommand}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                 </Button>
             </Grid>
 
-            <TextBlock Classes="hintText"
+            <TextBlock Theme="{StaticResource HintTextTheme}"
                        Text="Saved examples are what get served: requests are matched by method and path (:id and {{var}} segments match anything). Pick a specific example with the x-mock-response-name or x-mock-response-code header. Saving a request updates the mock right away." />
         </StackPanel>
-        <Border Classes="dialogFooter">
-            <Button Classes="secondaryButton" Content="Close" HorizontalAlignment="Right" Click="OnCloseClick" />
+        <Border Theme="{StaticResource DialogFooterTheme}">
+            <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" HorizontalAlignment="Right" Click="OnCloseClick" />
         </Border>
     </StackPanel>
 </views:ToolWindow>

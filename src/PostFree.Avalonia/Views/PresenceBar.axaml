@@ -29,13 +29,13 @@
                             Background="{Binding Color, Converter={x:Static views:PresenceAvatars.PeerBrushConverter}}"
                             BorderBrush="{DynamicResource SolidBackgroundFillColorBaseBrush}">
                         <!-- NOTE: white on the fixed peer palette, as PresenceAvatars. -->
-                        <TextBlock Text="{Binding Initials}" Classes="captionText" FontWeight="SemiBold" Foreground="White"
+                        <TextBlock Text="{Binding Initials}" Theme="{StaticResource CaptionTextTheme}" FontWeight="SemiBold" Foreground="White"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Text="{Binding OnlineMore}" ToolTip.Tip="{Binding OnlineMoreTip}" Classes="captionText" Margin="4,0,0,0" VerticalAlignment="Center"
+        <TextBlock Text="{Binding OnlineMore}" ToolTip.Tip="{Binding OnlineMoreTip}" Theme="{StaticResource CaptionTextTheme}" Margin="4,0,0,0" VerticalAlignment="Center"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         <Border Margin="8,0,0,0" Padding="8,2" CornerRadius="{StaticResource RadiusPill}" BorderThickness="1" ToolTip.Tip="{Binding StatusTip}"
                 Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
@@ -43,7 +43,7 @@
                 <Ellipse Width="8" Height="8" VerticalAlignment="Center" Classes="status"
                          Classes.live="{Binding Status, Converter={StaticResource EqualsToBool}, ConverterParameter=Live}"
                          Classes.reconnecting="{Binding Status, Converter={StaticResource EqualsToBool}, ConverterParameter=Reconnecting}" />
-                <TextBlock Text="{Binding StatusText}" Classes="captionText" Margin="6,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding StatusText}" Theme="{StaticResource CaptionTextTheme}" Margin="6,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
     </StackPanel>

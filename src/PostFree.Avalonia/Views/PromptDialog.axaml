@@ -11,18 +11,18 @@
         <ItemsControl ItemsSource="{Binding Fields}" Margin="{DynamicResource DialogPadding}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PromptFieldViewModel">
-                    <StackPanel Classes="form">
-                        <TextBlock Classes="fieldLabel" Text="{Binding Label}" />
-                        <TextBox Text="{Binding Value}" Classes.password="{Binding IsSecret}" Classes.revealPasswordButton="{Binding IsSecret}" />
-                        <CheckBox Content="Remember" IsChecked="{Binding Remember}" IsVisible="{Binding CanRemember}" />
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Label}" />
+                        <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Value}" Classes.password="{Binding IsSecret}" Classes.revealPasswordButton="{Binding IsSecret}" />
+                        <CheckBox Margin="{StaticResource Gap8B}" Content="Remember" IsChecked="{Binding Remember}" IsVisible="{Binding CanRemember}" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border Classes="dialogFooter">
-            <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
-                <Button Classes="accent primaryButton" Content="Send" IsDefault="True" Click="Send_Click" />
-                <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+        <Border Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Send" IsDefault="True" Click="Send_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
             </StackPanel>
         </Border>
     </StackPanel>

@@ -6,34 +6,42 @@
                   x:Class="PostFree.Desktop.Views.BlameWindow"
                   x:DataType="vm:BlameViewModel"
                   Title="{Binding Title}" Width="1200" Height="740" MinWidth="700" MinHeight="400">
+    <views:ToolWindow.Styles>
+        <!-- Dense rows for log-like lists (tests, console): a style, not an item theme, as it overrides the ListBoxItem density style. -->
+        <Style Selector="ListBox.compact > ListBoxItem">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+    </views:ToolWindow.Styles>
     <Grid RowDefinitions="Auto,*,Auto">
         <!-- What this window is: the saved file at the last commit, line by line, with who changed each part last. -->
         <Grid ColumnDefinitions="Auto,*" Margin="{DynamicResource DialogPadding}">
             <ic:SymbolIcon Symbol="PersonClock" FontSize="24" Margin="0,0,12,0" VerticalAlignment="Center"
                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
             <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Classes="bodyStrongText">
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}">
                     <Run Text="Who last changed each line of" /> <Run Text="{Binding Path}" FontFamily="{DynamicResource MonoFont}" />
                 </TextBlock>
-                <TextBlock Classes="hintText"
+                <TextBlock Theme="{StaticResource HintTextTheme}"
                            Text="The file as of the last commit. Lines changed together share a colour; the first line of each group names the commit. Click a commit or a field to see everything it changed." />
-                <TextBlock Classes="captionText" Text="{Binding Status}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,8,320" Margin="16,0,16,12">
-            <Border Classes="pane">
+            <Border Theme="{StaticResource PaneTheme}">
                 <DockPanel>
                     <!-- Column headings. -->
-                    <Border DockPanel.Dock="Top" Classes="paneHeader">
+                    <Border DockPanel.Dock="Top" Theme="{StaticResource PaneHeaderTheme}">
                         <Grid ColumnDefinitions="370,*" Margin="0,4">
                             <Grid ColumnDefinitions="70,100,70,*">
-                                <TextBlock Classes="columnHeader" Text="Commit" Margin="6,0,0,0" />
-                                <TextBlock Grid.Column="1" Classes="columnHeader" Text="Author" />
-                                <TextBlock Grid.Column="2" Classes="columnHeader" Text="When" />
-                                <TextBlock Grid.Column="3" Classes="columnHeader" Text="Message" />
+                                <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Commit" Margin="6,0,0,0" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Author" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="When" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Message" />
                             </Grid>
-                            <TextBlock Grid.Column="1" Classes="columnHeader" Text="Line" Margin="8,0,0,0" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Line" Margin="8,0,0,0" />
                         </Grid>
                     </Border>
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
@@ -49,12 +57,12 @@
                                     <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                                             BorderThickness="{Binding IsFirst, Converter={x:Static views:BlameWindow.GroupTop}}">
                                         <Grid ColumnDefinitions="370,*">
-                                            <Border Classes.blameTint1="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=1}"
+                                            <Border Theme="{StaticResource BlameRowTheme}" Classes.blameTint1="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=1}"
                                                     Classes.blameTint2="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=2}"
                                                     Classes.blameTint3="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=3}"
                                                     ToolTip.Tip="{Binding Details}">
                                                 <Grid ColumnDefinitions="70,100,70,*" Background="Transparent" Cursor="Hand" Tapped="Gutter_Tapped">
-                                                    <TextBlock Classes="monoText" Text="{Binding ShortSha}" Margin="6,0,0,0"
+                                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding ShortSha}" Margin="6,0,0,0"
                                                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Author}" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Grid.Column="2" Text="{Binding When}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -63,8 +71,8 @@
                                                 </Grid>
                                             </Border>
                                             <DockPanel Grid.Column="1">
-                                                <TextBlock Classes="lineNo" Text="{Binding No}" />
-                                                <TextBlock Classes="monoText" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Theme="{StaticResource LineNoTheme}" Text="{Binding No}" />
+                                                <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                         </Grid>
                                     </Border>
@@ -74,23 +82,23 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
-            <GridSplitter Grid.Column="1" Classes="paneSplitter columns" ResizeDirection="Columns" />
+            <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
             <!-- Field history: who changed each top-level field last. -->
             <DockPanel Grid.Column="2">
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Spacing="2">
-                    <TextBlock Classes="bodyStrongText" Text="Last change per field" />
-                    <TextBlock Classes="hintText" Text="Each field of the request (URL, headers, body…) and the commit that last changed it." />
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Last change per field" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Each field of the request (URL, headers, body…) and the commit that last changed it." />
                 </StackPanel>
-                <Border Classes="pane">
-                    <ListBox Classes="flat compact" ItemsSource="{Binding FieldHistory}">
+                <Border Theme="{StaticResource PaneTheme}">
+                    <ListBox Theme="{StaticResource FlatListTheme}" Classes="compact" ItemsSource="{Binding FieldHistory}">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:FieldBlame">
                                 <StackPanel ToolTip.Tip="{Binding Details}" Background="Transparent" Cursor="Hand" Tapped="Field_Tapped">
                                     <DockPanel>
-                                        <TextBlock DockPanel.Dock="Right" Classes="captionText" Text="{Binding When}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Classes="bodyStrongText" Text="{Binding Field}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock DockPanel.Dock="Right" Theme="{StaticResource CaptionTextTheme}" Text="{Binding When}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Field}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
-                                    <TextBlock Classes="captionText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                         <Run Text="{Binding ShortSha}" FontFamily="{DynamicResource MonoFont}" /><Run Text=" · " /><Run Text="{Binding Author}" /><Run Text=" · " /><Run Text="{Binding Summary}" />
                                     </TextBlock>
                                 </StackPanel>
@@ -100,10 +108,10 @@
                 </Border>
             </DockPanel>
         </Grid>
-        <Border Grid.Row="2" Classes="dialogFooter">
+        <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Classes="secondaryButton" Content="Close" Click="OnCloseClick" />
-                <TextBlock Classes="hintText" VerticalAlignment="Center" Text="Hover a commit for its full id, author and date." />
+                <Button DockPanel.Dock="Right" Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="Hover a commit for its full id, author and date." />
             </DockPanel>
         </Border>
     </Grid>

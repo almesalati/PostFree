@@ -12,6 +12,21 @@
              x:DataType="vm:RequestTabViewModel">
     <!-- DataContext: RequestTabViewModel. Body, headers and status bind Response.Shown (latest, or a history entry being viewed).
          Shortcuts (Shortcuts/Shortcuts.Response.cs) are bound in ResponseView.axaml.cs. -->
+    <UserControl.Styles>
+        <!-- Dense rows for log-like lists (tests, console): a style, not an item theme, as it overrides the ListBoxItem density style. -->
+        <Style Selector="ListBox.compact > ListBoxItem">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <!-- Tree rows (JSON tree): one fixed height, the density's tree row, and no item margin. -->
+        <Style Selector="ListBox.treeRows > ListBoxItem">
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Height" Value="{DynamicResource TreeViewItemMinHeight}" />
+        </Style>
+    </UserControl.Styles>
 
     <Panel>
         <!-- Empty state. -->
@@ -19,10 +34,10 @@
                     IsVisible="{Binding Response, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
             <ic:SymbolIcon Symbol="ArrowCircleDown" FontSize="{StaticResource IconSizeHero}" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-            <TextBlock Classes="hintText" Text="Send a request to see the response (Ctrl+Enter)." HorizontalAlignment="Center" />
-            <Button Classes="subtleButton" HorizontalAlignment="Center" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}, Label='Past responses of this request'}" Click="ShowHistory_Click">
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Send a request to see the response (Ctrl+Enter)." HorizontalAlignment="Center" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Center" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}, Label='Past responses of this request'}" Click="ShowHistory_Click">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ic:SymbolIcon Classes="inlineIcon" Symbol="History" />
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
                     <TextBlock Text="Response history" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
@@ -34,21 +49,21 @@
                     <!-- Header bar: status, time, size, history dropdown | actions. -->
                     <DockPanel Margin="4,0,0,4" LastChildFill="False">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Classes="rowIconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseFilter}, Label='JSONPath filter'}" Command="{Binding Response.ToggleFilterCommand}"
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseFilter}, Label='JSONPath filter'}" Command="{Binding Response.ToggleFilterCommand}"
                                     IsVisible="{Binding Response.Shown.IsJson}">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Filter" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" />
                             </Button>
-                            <Button Classes="rowIconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseCopyBody}, Label='Copy body'}" Command="{Binding Response.CopyBodyCommand}">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseCopyBody}, Label='Copy body'}" Command="{Binding Response.CopyBodyCommand}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                             </Button>
-                            <Button Classes="rowIconButton" ToolTip.Tip="Save to file…" Command="{Binding Response.SaveBodyCommand}">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Save to file…" Command="{Binding Response.SaveBodyCommand}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
                             </Button>
-                            <Button Classes="rowIconButton" ToolTip.Tip="Clear response" Click="Clear_Click">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Eraser" />
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Clear response" Click="Clear_Click">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
                             </Button>
-                            <Button Classes="rowIconButton" ToolTip.Tip="More actions" views:DropDown.OpensMenu="True">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="MoreHorizontal" />
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="More actions" views:DropDown.OpensMenu="True">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="MoreHorizontal" />
                                 <Button.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="Copy as JSON path" Click="CopyJsonPath_Click" />
@@ -67,11 +82,11 @@
                             <TextBlock x:Name="StatusText" Text="{Binding Response.Shown.StatusText}" Margin="8,2" FontWeight="SemiBold"
                                        conv:ThemeBrush.Foreground="{Binding Response.Shown.StatusCode, Converter={StaticResource StatusBrush}}" />
                         </Panel>
-                        <TextBlock Classes="metric" Text="{Binding Response.Shown.Time}" ToolTip.Tip="{Binding Response.Shown.TimeDetails}" />
-                        <TextBlock Classes="metric" Text="{Binding Response.Shown.Size}" ToolTip.Tip="{Binding Response.Shown.SizeDetails}" />
-                        <Button Classes="subtleButton" Margin="12,0,0,0" ToolTip.Tip="Past responses of this request" Click="HistoryButton_Click">
+                        <TextBlock Theme="{StaticResource MetricTextTheme}" Text="{Binding Response.Shown.Time}" ToolTip.Tip="{Binding Response.Shown.TimeDetails}" />
+                        <TextBlock Theme="{StaticResource MetricTextTheme}" Text="{Binding Response.Shown.Size}" ToolTip.Tip="{Binding Response.Shown.SizeDetails}" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Margin="12,0,0,0" ToolTip.Tip="Past responses of this request" Click="HistoryButton_Click">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="History" FontSize="{StaticResource IconSizeSmall}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" FontSize="{StaticResource IconSizeSmall}" />
                                 <TextBlock Text="{Binding Response.HistoryLabel}" VerticalAlignment="Center" />
                                 <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" VerticalAlignment="Center" />
                             </StackPanel>
@@ -87,17 +102,17 @@
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Command="{Binding Response.BackToLatestCommand}" ToolTip.Tip="Show the latest response again">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowHookUpLeft" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowHookUpLeft" />
                                     <TextBlock Text="Back to latest" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="History" Margin="{StaticResource Gap8R}" />
-                            <TextBlock Classes="bodyStrongText" Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" Margin="{StaticResource Gap8R}" />
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" />
                             <TextBlock Text=" (read-only)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </DockPanel>
                     </Border>
 
-                    <TextBlock Grid.Row="2" Classes="errorText" Text="{Binding Response.Shown.Error}" Margin="4,0,0,4"
+                    <TextBlock Grid.Row="2" Theme="{StaticResource ErrorTextTheme}" Text="{Binding Response.Shown.Error}" Margin="4,0,0,4"
                                IsVisible="{Binding Response.Shown.Error, Converter={StaticResource NullToBool}}" />
 
                     <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
@@ -111,11 +126,11 @@
                                                     <Grid RowDefinitions="Auto,Auto,*">
                                                         <!-- Huge bodies: raw, unhighlighted, no wrap; formatting is opt-in and runs off the UI thread. -->
                                                         <StackPanel Orientation="Horizontal" Margin="4,0,0,4" Spacing="8" IsVisible="{Binding Response.Shown.IsLarge}">
-                                                            <TextBlock Classes="hintText" VerticalAlignment="Center"
+                                                            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center"
                                                                        Text="{Binding Response.Shown.Size, StringFormat='Large response ({0}): shown raw.'}" />
                                                             <Button Command="{Binding Response.Shown.FormatAnywayCommand}" ToolTip.Tip="Pretty-print and highlight (may take a moment)">
                                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Braces" />
+                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Braces" />
                                                                     <TextBlock Text="Format anyway" VerticalAlignment="Center" />
                                                                 </StackPanel>
                                                             </Button>
@@ -130,31 +145,31 @@
                                                                              Text="{Binding Response.FilterText}" KeyDown="FilterBox_KeyDown" LostFocus="FilterBox_LostFocus"
                                                                              ToolTip.Tip="Enter keeps the query in Recent; Esc closes the filter">
                                                                         <TextBox.InnerLeftContent>
-                                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Filter" Margin="8,0,0,0"
+                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" Margin="8,0,0,0"
                                                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                                         </TextBox.InnerLeftContent>
                                                                     </TextBox>
                                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0" Spacing="4">
                                                                         <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}"
                                                                                            IsVisible="{Binding Response.IsFiltering}" />
-                                                                        <Button Classes="rowIconButton" ToolTip.Tip="Recent queries" Click="RecentButton_Click">
-                                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="History" />
+                                                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Recent queries" Click="RecentButton_Click">
+                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
                                                                             <Button.ContextMenu>
                                                                                 <ContextMenu />
                                                                             </Button.ContextMenu>
                                                                         </Button>
-                                                                        <Button Classes="subtleButton" Command="{Binding Response.CopyFilterResultCommand}" Click="CopyResult_Click"
+                                                                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.CopyFilterResultCommand}" Click="CopyResult_Click"
                                                                                 ToolTip.Tip="Copy the filter result">
                                                                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                                                                                 <TextBlock Text="Copy result" VerticalAlignment="Center" />
                                                                             </StackPanel>
                                                                         </Button>
-                                                                        <Button Classes="rowIconButton" ToolTip.Tip="Close filter (Esc)" Command="{Binding Response.ToggleFilterCommand}">
-                                                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" />
+                                                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Close filter (Esc)" Command="{Binding Response.ToggleFilterCommand}">
+                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
                                                                         </Button>
                                                                     </StackPanel>
-                                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="errorText captionText" Margin="4,4,0,0"
+                                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Theme="{StaticResource CaptionErrorTextTheme}" Margin="4,4,0,0"
                                                                                Text="{Binding Response.FilterError}"
                                                                                IsVisible="{Binding Response.FilterError, Converter={StaticResource NullToBool}}" />
                                                                 </Grid>
@@ -186,7 +201,7 @@
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Panel>
-                                                        <TextBlock Classes="hintText" Text="{Binding Response.Shown.TreeStatus}" Margin="{StaticResource Space8}"
+                                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.TreeStatus}" Margin="{StaticResource Space8}"
                                                                    IsVisible="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToBool}}" />
                                                         <!-- Flat, virtualized list of the visible rows (JsonTree.Rows); nodes are created as levels expand.
                                                              Right / Left expand and collapse, Enter or double-click toggles; the menu acts on the selected row. -->
@@ -207,7 +222,7 @@
                                                             <ListBox.ItemTemplate>
                                                                 <DataTemplate x:DataType="vm:JsonTreeNode">
                                                                     <StackPanel Orientation="Horizontal" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}">
-                                                                        <ToggleButton Classes="treeChevron" Classes.leaf="{Binding !HasChildren}" IsChecked="{Binding IsExpanded}"
+                                                                        <ToggleButton Theme="{StaticResource TreeChevronTheme}" Classes.leaf="{Binding !HasChildren}" IsChecked="{Binding IsExpanded}"
                                                                                       AutomationProperties.Name="Expand" />
                                                                         <TextBlock Text="{Binding Key}" Foreground="{DynamicResource JsonKeyBrush}" VerticalAlignment="Center" />
                                                                         <TextBlock Text=": " Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
@@ -225,7 +240,7 @@
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid RowDefinitions="Auto,*">
-                                                        <TextBlock Classes="hintText" Text="{Binding Response.Shown.PreviewMessage}" Margin="8,4" />
+                                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.PreviewMessage}" Margin="8,4" />
                                                         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                                                             <Image Source="{Binding Response.Shown.PreviewImage}" Stretch="None" HorizontalAlignment="Left"
                                                                    VerticalAlignment="Top" Margin="{StaticResource Space8}" />
@@ -244,21 +259,21 @@
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <Grid RowDefinitions="Auto,Auto,*">
                                         <DockPanel Margin="{StaticResource Gap4B}">
-                                            <Button DockPanel.Dock="Right" Classes="subtleButton" Margin="4,0,0,0" Command="{Binding Response.CopyHeadersCommand}"
+                                            <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Margin="4,0,0,0" Command="{Binding Response.CopyHeadersCommand}"
                                                     ToolTip.Tip="Copy the shown headers as Name: Value lines">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                                                     <TextBlock Text="Copy all" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
                                             <TextBox Classes="clearButton" PlaceholderText="Filter headers" Text="{Binding Response.HeaderFilter}">
                                                 <TextBox.InnerLeftContent>
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Search" Margin="8,0,0,0"
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Search" Margin="8,0,0,0"
                                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                 </TextBox.InnerLeftContent>
                                             </TextBox>
                                         </DockPanel>
-                                        <TextBlock Grid.Row="1" Classes="hintText" Margin="{StaticResource Space8}" Text="No headers to show."
+                                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}" Text="No headers to show."
                                                    IsVisible="{Binding Response.FilteredHeaders.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
                                         <!-- NOTE: reflection bindings for KeyValuePair<string, string> rows (no generic x:DataType); two columns, cheap. -->
                                         <DataGrid x:Name="HeadersGrid" Grid.Row="2" ItemsSource="{Binding Response.FilteredHeaders}" AutoGenerateColumns="False"
@@ -283,7 +298,7 @@
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <DockPanel>
-                                        <TextBlock DockPanel.Dock="Top" Classes="hintText" Text="This response set no cookies." Margin="{StaticResource Space8}"
+                                        <TextBlock DockPanel.Dock="Top" Theme="{StaticResource HintTextTheme}" Text="This response set no cookies." Margin="{StaticResource Space8}"
                                                    IsVisible="{Binding Response.Shown.Cookies.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
                                         <DataGrid ItemsSource="{Binding Response.Shown.Cookies}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                                                   ClipboardCopyMode="ExcludeHeader">
@@ -313,16 +328,16 @@
                                             <ComboBoxItem Content="Passed" />
                                             <ComboBoxItem Content="Failed" />
                                         </ComboBox>
-                                        <TextBlock Grid.Row="1" Classes="hintText" Margin="{StaticResource Space8}"
+                                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
                                                    Text="No tests ran. Add pm.test(…) calls to the request's test script."
                                                    IsVisible="{Binding Response.Tests.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
                                         <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.FilteredTests}" Background="Transparent">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate x:DataType="scripting:TestResult">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="CheckmarkCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CheckmarkCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
                                                                        Foreground="{DynamicResource SystemFillColorSuccessBrush}" IsVisible="{Binding Passed}" />
-                                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="DismissCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DismissCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
                                                                        Foreground="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding !Passed}" />
                                                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                                         <TextBlock Text="{Binding Error, StringFormat=' — {0}'}" VerticalAlignment="Center"
@@ -342,20 +357,20 @@
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <Grid RowDefinitions="Auto,*">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource Gap4B}" Spacing="4">
-                                            <Button Classes="subtleButton" Command="{Binding Response.CopyConsoleCommand}" ToolTip.Tip="Copy every console line">
+                                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.CopyConsoleCommand}" ToolTip.Tip="Copy every console line">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                                                     <TextBlock Text="Copy" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button Classes="subtleButton" Command="{Binding Response.ClearConsoleCommand}" ToolTip.Tip="Clear the console">
+                                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.ClearConsoleCommand}" ToolTip.Tip="Clear the console">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Eraser" />
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
                                                     <TextBlock Text="Clear" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
-                                        <TextBlock Grid.Row="1" Classes="hintText" Margin="{StaticResource Space8}"
+                                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
                                                    Text="No console output. console.log(…) in the request's scripts shows here."
                                                    IsVisible="{Binding Response.ConsoleLines.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
                                         <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.ConsoleLines}" Background="Transparent"
@@ -390,7 +405,7 @@
                 <ui:FAProgressRing IsIndeterminate="True" />
                 <Button Command="{Binding CancelCommand}" HorizontalAlignment="Center" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
                         <TextBlock Text="Cancel" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>

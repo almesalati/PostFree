@@ -10,58 +10,58 @@
         <StackPanel MaxWidth="860" Margin="32,40,32,32" HorizontalAlignment="Center">
             <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
                 <Image Source="{StaticResource LogoImage}" Width="40" Height="40" Margin="{StaticResource Gap8R}" />
-                <TextBlock Text="PostFree" Classes="titleText" VerticalAlignment="Center" />
+                <TextBlock Text="PostFree" Theme="{StaticResource TitleTextTheme}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock Text="Offline-first API client. A workspace is a folder (a git repository) of collections, environments and monitors."
-                       Classes="hintText" FontSize="{DynamicResource ControlContentThemeFontSize}" Margin="{StaticResource Gap16B}" />
+                       Theme="{StaticResource HintTextTheme}" FontSize="{DynamicResource ControlContentThemeFontSize}" Margin="{StaticResource Gap16B}" />
 
-            <TextBlock Text="Start" Classes="subtitleText" Margin="{StaticResource Gap8B}" />
+            <TextBlock Text="Start" Theme="{StaticResource SubtitleTextTheme}" Margin="{StaticResource Gap8B}" />
             <WrapPanel Margin="{StaticResource Gap16B}">
-                <Button Classes="actionCard" Command="{Binding NewWorkspaceCommand}" ToolTip.Tip="Create a workspace in a new or empty folder">
+                <Button Theme="{StaticResource ActionCardTheme}" Command="{Binding NewWorkspaceCommand}" ToolTip.Tip="Create a workspace in a new or empty folder">
                     <StackPanel>
-                        <ic:SymbolIcon Symbol="FolderAdd" />
-                        <TextBlock Text="Create workspace" Classes="bodyStrongText" Margin="0,8,0,2" />
-                        <TextBlock Text="In a new or empty folder" Classes="hintText" />
+                        <ic:SymbolIcon Theme="{StaticResource ActionCardIconTheme}" Symbol="FolderAdd" />
+                        <TextBlock Text="Create workspace" Theme="{StaticResource BodyStrongTextTheme}" Margin="0,8,0,2" />
+                        <TextBlock Text="In a new or empty folder" Theme="{StaticResource HintTextTheme}" />
                     </StackPanel>
                 </Button>
-                <Button Classes="actionCard" Command="{Binding OpenWorkspaceCommand}" ToolTip.Tip="Open an existing workspace folder">
+                <Button Theme="{StaticResource ActionCardTheme}" Command="{Binding OpenWorkspaceCommand}" ToolTip.Tip="Open an existing workspace folder">
                     <StackPanel>
-                        <ic:SymbolIcon Symbol="FolderOpen" />
-                        <TextBlock Text="Open folder" Classes="bodyStrongText" Margin="0,8,0,2" />
-                        <TextBlock Text="An existing PostFree workspace" Classes="hintText" />
+                        <ic:SymbolIcon Theme="{StaticResource ActionCardIconTheme}" Symbol="FolderOpen" />
+                        <TextBlock Text="Open folder" Theme="{StaticResource BodyStrongTextTheme}" Margin="0,8,0,2" />
+                        <TextBlock Text="An existing PostFree workspace" Theme="{StaticResource HintTextTheme}" />
                     </StackPanel>
                 </Button>
-                <Button Classes="actionCard" Command="{Binding ImportCommand}" ToolTip.Tip="Import Postman, Insomnia, OpenAPI or cURL files">
+                <Button Theme="{StaticResource ActionCardTheme}" Command="{Binding ImportCommand}" ToolTip.Tip="Import Postman, Insomnia, OpenAPI or cURL files">
                     <StackPanel>
-                        <ic:SymbolIcon Symbol="ArrowImport" />
-                        <TextBlock Text="Import" Classes="bodyStrongText" Margin="0,8,0,2" />
-                        <TextBlock Text="Postman, Insomnia, OpenAPI or cURL into a new workspace" Classes="hintText" />
+                        <ic:SymbolIcon Theme="{StaticResource ActionCardIconTheme}" Symbol="ArrowImport" />
+                        <TextBlock Text="Import" Theme="{StaticResource BodyStrongTextTheme}" Margin="0,8,0,2" />
+                        <TextBlock Text="Postman, Insomnia, OpenAPI or cURL into a new workspace" Theme="{StaticResource HintTextTheme}" />
                     </StackPanel>
                 </Button>
-                <Button Classes="actionCard" Command="{Binding OpenServerWorkspacesCommand}" ToolTip.Tip="Sign in to a PostFree server">
+                <Button Theme="{StaticResource ActionCardTheme}" Command="{Binding OpenServerWorkspacesCommand}" ToolTip.Tip="Sign in to a PostFree server">
                     <StackPanel>
-                        <ic:SymbolIcon Symbol="CloudSync" />
-                        <TextBlock Text="Sign in" Classes="bodyStrongText" Margin="0,8,0,2" />
-                        <TextBlock Text="Open a shared workspace from a PostFree server" Classes="hintText" />
+                        <ic:SymbolIcon Theme="{StaticResource ActionCardIconTheme}" Symbol="CloudSync" />
+                        <TextBlock Text="Sign in" Theme="{StaticResource BodyStrongTextTheme}" Margin="0,8,0,2" />
+                        <TextBlock Text="Open a shared workspace from a PostFree server" Theme="{StaticResource HintTextTheme}" />
                     </StackPanel>
                 </Button>
             </WrapPanel>
 
-            <TextBlock Text="Recent" Classes="subtitleText" Margin="{StaticResource Gap8B}" IsVisible="{Binding !!RecentWorkspaces.Count}" />
+            <TextBlock Text="Recent" Theme="{StaticResource SubtitleTextTheme}" Margin="{StaticResource Gap8B}" IsVisible="{Binding !!RecentWorkspaces.Count}" />
             <ItemsControl ItemsSource="{Binding RecentWorkspaces}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
-                        <Button Classes="recentCard" ToolTip.Tip="{Binding}" CommandParameter="{Binding}"
+                        <Button Theme="{StaticResource RecentCardTheme}" ToolTip.Tip="{Binding}" CommandParameter="{Binding}"
                                 Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).OpenRecentCommand}">
                             <Grid ColumnDefinitions="Auto,*">
                                 <ic:SymbolIcon Symbol="Folder" FontSize="20" Margin="0,0,10,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Converter={x:Static views:WelcomeView.FolderName}}" Classes="bodyStrongText" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding}" Classes="captionText" TextTrimming="CharacterEllipsis"
+                                    <TextBlock Text="{Binding Converter={x:Static views:WelcomeView.FolderName}}" Theme="{StaticResource BodyStrongTextTheme}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding}" Theme="{StaticResource CaptionTextTheme}" TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                             </Grid>
@@ -69,7 +69,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="Tip: F1 lists every keyboard shortcut; Ctrl+Shift+P runs any command." Classes="hintText" Margin="0,12,0,0" />
+            <TextBlock Text="Tip: F1 lists every keyboard shortcut; Ctrl+Shift+P runs any command." Theme="{StaticResource HintTextTheme}" Margin="0,12,0,0" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

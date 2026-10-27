@@ -26,21 +26,21 @@
             <!-- Monitor list -->
             <DockPanel>
                 <Button DockPanel.Dock="Top" Command="{Binding NewCommand}" Margin="{DynamicResource Gap8B}">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                         <TextBlock Text="New monitor" />
                     </StackPanel>
                 </Button>
-                <Border Classes="pane">
+                <Border Theme="{StaticResource PaneTheme}">
                     <Panel>
                         <ListBox x:Name="FirstField" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:MonitorItemViewModel">
-                                    <StackPanel Classes.muted="{Binding !Enabled}">
-                                        <TextBlock Classes="bodyStrongText" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Classes="captionText" Text="{Binding Target}" TextTrimming="CharacterEllipsis"
+                                    <StackPanel Theme="{StaticResource MutedPanelTheme}" Classes.muted="{Binding !Enabled}">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Target}" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Classes="captionText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                             <TextBlock.Text>
                                                 <MultiBinding StringFormat="{}{0} · {1}">
                                                     <Binding Path="EnvironmentName" />
@@ -48,14 +48,14 @@
                                                 </MultiBinding>
                                             </TextBlock.Text>
                                         </TextBlock>
-                                        <TextBlock Classes="captionText" Text="Disabled" IsVisible="{Binding !Enabled}"
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Disabled" IsVisible="{Binding !Enabled}"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Classes="captionText passFail" Classes.failed="{Binding LastFailed}" Text="{Binding LastStatus}" />
+                                        <TextBlock Theme="{StaticResource CaptionPassFailTextTheme}" Classes.failed="{Binding LastFailed}" Text="{Binding LastStatus}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Classes="emptyState" IsVisible="{Binding !Items.Count}"
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Items.Count}"
                                    Text="No monitors yet. Choose New monitor to run a collection on a schedule." />
                     </Panel>
                 </Border>
@@ -63,66 +63,66 @@
 
             <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
 
-            <TextBlock Grid.Column="2" Classes="emptyState" IsVisible="{Binding !HasEditor}"
+            <TextBlock Grid.Column="2" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasEditor}"
                        Text="Monitors run a collection (or one of its folders) on a schedule: on the server for linked workspaces, and on this machine while PostFree is open." />
 
             <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasEditor}">
                 <!-- Editor -->
                 <Grid ColumnDefinitions="*,16,*">
-                    <StackPanel Classes="form">
-                        <TextBlock Classes="fieldLabel" Text="Name" />
-                        <TextBox Text="{Binding EditName}" />
-                        <TextBlock Classes="fieldLabel" Text="Collection" />
-                        <ComboBox ItemsSource="{Binding Collections}" SelectedItem="{Binding EditCollection}" DisplayMemberBinding="{ReflectionBinding Name}" />
-                        <TextBlock Classes="fieldLabel" Text="Folder" />
-                        <ComboBox ItemsSource="{Binding FolderOptions}" SelectedItem="{Binding EditFolder}" DisplayMemberBinding="{ReflectionBinding Label}" />
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+                        <TextBox Margin="{StaticResource Gap8B}" Text="{Binding EditName}" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Collection" />
+                        <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Collections}" SelectedItem="{Binding EditCollection}" DisplayMemberBinding="{ReflectionBinding Name}" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Folder" />
+                        <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding FolderOptions}" SelectedItem="{Binding EditFolder}" DisplayMemberBinding="{ReflectionBinding Label}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Classes="form">
-                        <TextBlock Classes="fieldLabel" Text="Environment" />
-                        <ComboBox ItemsSource="{Binding Environments}" SelectedItem="{Binding EditEnvironment}" DisplayMemberBinding="{ReflectionBinding Name}" />
-                        <TextBlock Classes="fieldLabel" Text="Interval (minutes, at least 1)" />
-                        <TextBox Classes="numberField" Text="{Binding EditInterval}" />
-                        <CheckBox Content="Enabled" IsChecked="{Binding EditEnabled}" />
-                        <CheckBox Content="Run on server only (don't run on this machine)" IsChecked="{Binding ServerOnly}" IsVisible="{Binding IsLinked}"
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environment" />
+                        <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Environments}" SelectedItem="{Binding EditEnvironment}" DisplayMemberBinding="{ReflectionBinding Name}" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Interval (minutes, at least 1)" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource NumberFieldTheme}" Text="{Binding EditInterval}" />
+                        <CheckBox Margin="{StaticResource Gap8B}" Content="Enabled" IsChecked="{Binding EditEnabled}" />
+                        <CheckBox Margin="{StaticResource Gap8B}" Content="Run on server only (don't run on this machine)" IsChecked="{Binding ServerOnly}" IsVisible="{Binding IsLinked}"
                                   ToolTip.Tip="Local preference, not shared: this machine skips scheduled runs while the workspace is linked to a server." />
                     </StackPanel>
                 </Grid>
 
                 <StackPanel Grid.Row="1" Margin="{DynamicResource Gap8B}">
                     <WrapPanel>
-                        <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding SaveCommand}" Margin="0,0,8,8"
+                        <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding SaveCommand}" Margin="0,0,8,8"
                                 IsEnabled="{Binding #EditorHint.Text, Converter={x:Static StringConverters.IsNullOrEmpty}}">
-                            <StackPanel Classes="iconLabel">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Save" />
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
                                 <TextBlock Text="Save" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding DeleteCommand}" Margin="0,0,24,8">
-                            <StackPanel Classes="iconLabel">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                 <TextBlock Text="Delete" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding RunLocalCommand}" Margin="0,0,8,8" ToolTip.Tip="Run on this machine with local current values (secrets included)">
-                            <StackPanel Classes="iconLabel">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Play" />
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
                                 <TextBlock Text="Run now" />
                             </StackPanel>
                         </Button>
                         <Button Command="{Binding RunOnServerCommand}" Margin="0,0,8,8"
                                 ToolTip.Tip="Sync, then run on the server (needs sign-in and a linked workspace; secrets are not available there)">
-                            <StackPanel Classes="iconLabel">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="CloudArrowUp" />
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowUp" />
                                 <TextBlock Text="Run on server" />
                             </StackPanel>
                         </Button>
-                        <Button Classes="iconButton" Command="{Binding LoadHistoryCommand}" ToolTip.Tip="Refresh run history" Margin="0,0,8,8">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowClockwise" />
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding LoadHistoryCommand}" ToolTip.Tip="Refresh run history" Margin="0,0,8,8">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
                         </Button>
                         <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
                                            Margin="0,0,0,8" IsVisible="{Binding IsBusy}" />
                     </WrapPanel>
-                    <TextBlock x:Name="EditorHint" Classes="errorText" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock x:Name="EditorHint" Theme="{StaticResource ErrorTextTheme}" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <TextBlock.Text>
                             <MultiBinding Converter="{StaticResource MonitorHint}">
                                 <Binding Path="EditName" />
@@ -139,11 +139,11 @@
                         <ItemsControl ItemsSource="{Binding Runs}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:MonitorRunViewModel">
-                                    <Border Classes="runCard" Classes.failed="{Binding Failed}">
+                                    <Border Theme="{StaticResource RunCardTheme}" Classes.failed="{Binding Failed}">
                                         <Expander HorizontalAlignment="Stretch">
                                             <Expander.Header>
                                                 <Grid ColumnDefinitions="150,60,70,*">
-                                                    <TextBlock Classes="bodyStrongText" Text="{Binding Time}" />
+                                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Time}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Source}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Duration}" />
                                                     <TextBlock Grid.Column="3" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
@@ -171,11 +171,11 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <TextBlock Classes="emptyState" IsVisible="{Binding !Runs.Count}" Text="No runs yet. Run now, or wait for the schedule." />
+                    <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Runs.Count}" Text="No runs yet. Run now, or wait for the schedule." />
                 </Panel>
             </Grid>
         </Grid>
 
-        <TextBlock Grid.Row="2" Classes="hintText" Margin="16,8,16,16" Text="{Binding Status}" />
+        <TextBlock Grid.Row="2" Theme="{StaticResource HintTextTheme}" Margin="16,8,16,16" Text="{Binding Status}" />
     </Grid>
 </views:ToolWindow>

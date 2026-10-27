@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Styling;
 using PostFree.Core.Model;
 using PostFree.Desktop.ViewModels;
 
@@ -48,11 +50,17 @@ public sealed class ViewMap : IDataTemplate
         var fallback = new TextBlock
         {
             Text = $"{param?.GetType().Name} (view not ported yet)",
-            Classes = { "hintText" },
+            Theme = AppThemes.Get("HintTextTheme"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
         fallback.Bind(Layoutable.MarginProperty, fallback.GetResourceObservable("Space12"));
         return fallback;
     }
+}
+
+/// <summary>A control theme of Themes/Controls.axaml or Themes/Shell.axaml, for controls built in code.</summary>
+public static class AppThemes
+{
+    public static ControlTheme Get(string key) => (ControlTheme)Application.Current!.FindResource(key)!;
 }

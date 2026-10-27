@@ -4,65 +4,93 @@
         x:Class="PostFree.Desktop.Themes.ThemeGallery"
         Title="PostFree theme gallery" Width="1480" Height="1000"
         Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
-    <!-- Dev-only gallery (theme-gallery flag): every style class of Controls.axaml in light (left) and dark (right). Density switches live. -->
+    <!-- Dev-only gallery (theme-gallery flag): every control theme of Controls.axaml in light (left) and dark (right). Density switches live. -->
+    <!-- The view-scoped styles of KeyValueGrid (row hover, secret toggle), ResponseView (dense list rows) and SidebarView (14px
+         icons in sidebar buttons), for their samples here. -->
+    <Window.Styles>
+        <Style Selector="Grid.row:pointerover Border.rowHover, Grid.row:focus-within Border.rowHover">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.row:pointerover TextBlock.grip">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.rowDelete">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Grid.row:pointerover Button.rowDelete, Grid.row:focus-within Button.rowDelete">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="ToggleButton.secretToggle:checked ic|SymbolIcon">
+            <Setter Property="Symbol" Value="LockClosed" />
+            <Setter Property="IconVariant" Value="Filled" />
+        </Style>
+        <Style Selector="ListBox.compact > ListBoxItem">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.sidebarButton ic|SymbolIcon">
+            <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+        </Style>
+    </Window.Styles>
     <Window.Resources>
         <ControlTemplate x:Key="Samples">
             <StackPanel Spacing="12" Margin="16">
                 <!-- Typography -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <StackPanel Spacing="4">
-                        <TextBlock Classes="titleText" Text="titleText" />
-                        <TextBlock Classes="subtitleText" Text="subtitleText" />
-                        <TextBlock Classes="bodyText" Text="bodyText: the quick brown fox jumps over the lazy dog." />
-                        <TextBlock Classes="bodyStrongText" Text="bodyStrongText" />
-                        <TextBlock Classes="captionText" Text="captionText" />
-                        <TextBlock Classes="fieldLabel" Text="fieldLabel" />
-                        <TextBlock Classes="hintText" Text="hintText: secondary explanation that wraps when it gets long enough to need a second line." />
-                        <TextBlock Classes="errorText" Text="errorText: could not resolve host." />
-                        <TextBlock Classes="monoText" Text="monoText: {&quot;id&quot;: 42, &quot;ok&quot;: true} =&gt; != ==" />
+                        <TextBlock Theme="{StaticResource TitleTextTheme}" Text="titleText" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="subtitleText" />
+                        <TextBlock Theme="{StaticResource BodyTextTheme}" Text="bodyText: the quick brown fox jumps over the lazy dog." />
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="bodyStrongText" />
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="captionText" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="fieldLabel" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="hintText: secondary explanation that wraps when it gets long enough to need a second line." />
+                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="errorText: could not resolve host." />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="monoText: {&quot;id&quot;: 42, &quot;ok&quot;: true} =&gt; != ==" />
                     </StackPanel>
                 </Border>
 
                 <!-- Buttons -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <StackPanel Spacing="8">
                         <WrapPanel ItemSpacing="8" LineSpacing="8">
-                            <Button Classes="accent primaryButton" Content="Send" />
-                            <Button Classes="secondaryButton" Content="Cancel" />
+                            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Send" />
+                            <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" />
                             <Button Content="Default" />
-                            <Button Classes="danger" Content="Delete" />
-                            <Button Classes="accent primaryButton" Content="Disabled" IsEnabled="False" />
+                            <Button Theme="{StaticResource DangerButtonTheme}" Content="Delete" />
+                            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Disabled" IsEnabled="False" />
                             <ToggleButton Content="Toggle" IsChecked="True" />
                             <SplitButton Content="Split" />
                         </WrapPanel>
                         <StackPanel Orientation="Horizontal" Spacing="2">
-                            <Button Classes="subtleButton" ToolTip.Tip="Subtle button with a label">
+                            <Button Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Subtle button with a label">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowSync" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
                                     <TextBlock Text="subtleButton" />
                                 </StackPanel>
                             </Button>
-                            <Border Classes="toolbarSeparator" />
-                            <Button Classes="iconButton" ToolTip.Tip="iconButton (Ctrl+N)"><ic:SymbolIcon Classes="inlineIcon" Symbol="Add" /></Button>
-                            <Button Classes="iconButton" ToolTip.Tip="Copy"><ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" /></Button>
-                            <ToggleButton Classes="iconButton" IsChecked="True" ToolTip.Tip="ToggleButton.iconButton (checked)"><ic:SymbolIcon Classes="inlineIcon" Symbol="TextWrap" /></ToggleButton>
-                            <ToggleButton Classes="iconButton" ToolTip.Tip="ToggleButton.iconButton"><ic:SymbolIcon Classes="inlineIcon" Symbol="Filter" /></ToggleButton>
-                            <Border Classes="toolbarSeparator" />
-                            <Button Classes="rowIconButton" ToolTip.Tip="rowIconButton"><ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" /></Button>
-                            <Button Classes="rowIconButton" ToolTip.Tip="rowIconButton"><ic:SymbolIcon Classes="inlineIcon" Symbol="MoreHorizontal" /></Button>
-                            <Button Classes="iconButton" IsEnabled="False"><ic:SymbolIcon Classes="inlineIcon" Symbol="Settings" /></Button>
+                            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                            <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="iconButton (Ctrl+N)"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" /></Button>
+                            <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Copy"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" /></Button>
+                            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="True" ToolTip.Tip="ToggleButton.iconButton (checked)"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextWrap" /></ToggleButton>
+                            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" ToolTip.Tip="ToggleButton.iconButton"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" /></ToggleButton>
+                            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="rowIconButton"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" /></Button>
+                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="rowIconButton"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="MoreHorizontal" /></Button>
+                            <Button Theme="{StaticResource IconButtonTheme}" IsEnabled="False"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Settings" /></Button>
                         </StackPanel>
-                        <TextBlock Classes="hintText" Text="Send has keyboard focus (focus ring): light side in the compact shot, dark side in the comfortable one." />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="Send has keyboard focus (focus ring): light side in the compact shot, dark side in the comfortable one." />
                     </StackPanel>
                 </Border>
 
                 <!-- Inputs -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto,Auto,Auto">
                         <StackPanel Spacing="8">
                             <TextBox PlaceholderText="TextBox" />
-                            <TextBox Classes="search" PlaceholderText="TextBox.search" />
-                            <TextBox Classes="monoText" Text="TextBox.monoText {{baseUrl}}/users" />
+                            <TextBox Theme="{StaticResource SearchBoxTheme}" PlaceholderText="TextBox.search" />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="TextBox.monoText {{baseUrl}}/users" />
                             <TextBox PlaceholderText="Disabled" IsEnabled="False" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Spacing="8">
@@ -78,43 +106,43 @@
                 </Border>
 
                 <!-- Badges -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <StackPanel Spacing="8">
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
-                            <ContentControl Classes="methodBadge" Content="GET" />
-                            <ContentControl Classes="methodBadge" Content="POST" />
-                            <ContentControl Classes="methodBadge" Content="PUT" />
-                            <ContentControl Classes="methodBadge" Content="PATCH" />
-                            <ContentControl Classes="methodBadge" Content="DEL" />
-                            <ContentControl Classes="methodBadge" Content="HEAD" />
-                            <ContentControl Classes="methodBadge" Content="WS" />
-                            <ContentControl Classes="methodBadge" Content="GQL" />
-                            <ContentControl Classes="methodBadge" Content="gRPC" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="GET" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="POST" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="PUT" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="PATCH" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="DEL" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="HEAD" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="WS" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="GQL" />
+                            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="gRPC" />
                         </WrapPanel>
                         <WrapPanel ItemSpacing="6" LineSpacing="6">
-                            <ContentControl Classes="statusPill success" Content="200 OK" />
-                            <ContentControl Classes="statusPill info" Content="304 Not Modified" />
-                            <ContentControl Classes="statusPill warning" Content="404 Not Found" />
-                            <ContentControl Classes="statusPill error" Content="500 Error" />
-                            <ContentControl Classes="statusPill" Content="Pending" />
-                            <Border Classes="badge"><TextBlock Text="12" /></Border>
-                            <Border Classes="badge accent"><TextBlock Text="3" /></Border>
-                            <Border Classes="kbd"><TextBlock Text="Ctrl+Enter" /></Border>
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="200 OK" />
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="304 Not Modified" />
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="404 Not Found" />
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="error" Content="500 Error" />
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="Pending" />
+                            <Border Theme="{StaticResource BadgeTheme}"><TextBlock Theme="{StaticResource BadgeTextTheme}" Text="12" /></Border>
+                            <Border Theme="{StaticResource AccentBadgeTheme}"><TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="3" /></Border>
+                            <Border Theme="{StaticResource KbdTheme}"><TextBlock Theme="{StaticResource KbdTextTheme}" Text="Ctrl+Enter" /></Border>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- Lists and tabs -->
-                <Border Classes="card" Padding="0">
+                <Border Theme="{StaticResource CardTheme}" Padding="0">
                     <Grid ColumnDefinitions="*,*">
-                        <ListBox Classes="flat" SelectedIndex="1">
-                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="GET" /><TextBlock Text="List users" /></StackPanel></ListBoxItem>
-                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="POST" /><TextBlock Text="Create user (selected)" /></StackPanel></ListBoxItem>
-                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="DEL" /><TextBlock Text="Delete user" /></StackPanel></ListBoxItem>
-                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="WS" /><TextBlock Text="Live feed" /></StackPanel></ListBoxItem>
+                        <ListBox Theme="{StaticResource FlatListTheme}" SelectedIndex="1">
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="GET" /><TextBlock Text="List users" /></StackPanel></ListBoxItem>
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="POST" /><TextBlock Text="Create user (selected)" /></StackPanel></ListBoxItem>
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="DEL" /><TextBlock Text="Delete user" /></StackPanel></ListBoxItem>
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="WS" /><TextBlock Text="Live feed" /></StackPanel></ListBoxItem>
                         </ListBox>
                         <TabControl Grid.Column="1">
-                            <TabItem Header="Params"><TextBlock Classes="hintText" Margin="8" Text="TabControl content" /></TabItem>
+                            <TabItem Header="Params"><TextBlock Theme="{StaticResource HintTextTheme}" Margin="8" Text="TabControl content" /></TabItem>
                             <TabItem Header="Headers" />
                             <TabItem Header="Body" />
                         </TabControl>
@@ -122,143 +150,143 @@
                 </Border>
 
                 <!-- Surfaces -->
-                <Border Classes="card" Padding="0">
+                <Border Theme="{StaticResource CardTheme}" Padding="0">
                     <StackPanel>
-                        <Border Classes="paneHeader">
+                        <Border Theme="{StaticResource PaneHeaderTheme}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Classes="bodyStrongText" Text="paneHeader" VerticalAlignment="Center" />
-                                <Border Classes="badge"><TextBlock Text="4" /></Border>
+                                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="paneHeader" VerticalAlignment="Center" />
+                                <Border Theme="{StaticResource BadgeTheme}"><TextBlock Theme="{StaticResource BadgeTextTheme}" Text="4" /></Border>
                             </StackPanel>
                         </Border>
-                        <StackPanel Classes="emptyState" Margin="0,16">
-                            <ic:SymbolIcon Symbol="DocumentSearch" />
-                            <TextBlock Text="emptyState: no responses yet" />
-                            <TextBlock Classes="hintText" Text="Send a request to see the response here." />
-                            <Button Classes="accent primaryButton" Content="Send" />
+                        <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="0,16">
+                            <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DocumentSearch" />
+                            <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="emptyState: no responses yet" />
+                            <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="Send a request to see the response here." />
+                            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Send" />
                         </StackPanel>
-                        <Border Classes="dialogFooter">
+                        <Border Theme="{StaticResource DialogFooterTheme}">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                                <Button Classes="accent primaryButton" Content="Save" />
-                                <Button Classes="secondaryButton" Content="Cancel" />
+                                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" />
+                                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </Border>
 
                 <!-- View classes (lifted from the views) -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <StackPanel Spacing="{StaticResource Spacing12}">
-                        <StackPanel Classes="buttonRow">
-                            <Button Classes="danger"><StackPanel Classes="iconLabel"><ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" /><TextBlock Text="Cancel (danger + iconLabel)" /></StackPanel></Button>
-                            <ToggleButton Classes="bulkToggle" Content="bulkToggle" />
-                            <ToggleButton Classes="secretToggle" IsChecked="True"><ic:SymbolIcon Classes="inlineIcon" Symbol="LockOpen" /></ToggleButton>
-                            <ToggleButton Classes="treeChevron" IsChecked="True" />
-                            <ToggleButton Classes="treeChevron" />
-                            <TextBlock Classes="metric" Text="metric 123 ms" ToolTip.Tip="DNS 2 ms, connect 10 ms" />
-                            <TextBlock Classes="passFail" Text="passFail" />
-                            <TextBlock Classes="passFail failed" Text="passFail.failed" />
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                            <Button Theme="{StaticResource DangerButtonTheme}"><StackPanel Theme="{StaticResource IconLabelTheme}"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" /><TextBlock Text="Cancel (danger + iconLabel)" /></StackPanel></Button>
+                            <ToggleButton Theme="{StaticResource BulkToggleTheme}" Content="bulkToggle" />
+                            <ToggleButton Theme="{StaticResource SecretToggleTheme}" Classes="secretToggle" IsChecked="True"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="LockOpen" /></ToggleButton>
+                            <ToggleButton Theme="{StaticResource TreeChevronTheme}" IsChecked="True" />
+                            <ToggleButton Theme="{StaticResource TreeChevronTheme}" />
+                            <TextBlock Theme="{StaticResource MetricTextTheme}" Text="metric 123 ms" ToolTip.Tip="DNS 2 ms, connect 10 ms" />
+                            <TextBlock Theme="{StaticResource PassFailTextTheme}" Text="passFail" />
+                            <TextBlock Theme="{StaticResource PassFailTextTheme}" Classes="failed" Text="passFail.failed" />
                         </StackPanel>
-                        <Button Classes="errorBar"><TextBlock Text="errorBar: Unexpected character at line 3, column 7" /></Button>
+                        <Button Theme="{StaticResource ErrorBarTheme}"><TextBlock Text="errorBar: Unexpected character at line 3, column 7" /></Button>
                         <Grid ColumnDefinitions="*,12,*">
-                            <StackPanel Classes="form">
-                                <TextBlock Classes="fieldLabel" Text="form + fieldLabel" />
-                                <TextBox Text="https://api.example.com" />
-                                <TextBlock Classes="fieldLabel" Text="numberField" />
-                                <TextBox Classes="numberField" Text="8080" />
+                            <StackPanel Spacing="2">
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="form + fieldLabel" />
+                                <TextBox Margin="{StaticResource Gap8B}" Text="https://api.example.com" />
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="numberField" />
+                                <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource NumberFieldTheme}" Text="8080" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="{StaticResource Spacing8}">
                                 <Panel Width="108" HorizontalAlignment="Left">
                                     <Border Background="{DynamicResource MethodPostBrush}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
-                                    <ComboBox Classes="methodBox" SelectedIndex="0" Foreground="{DynamicResource MethodPostBrush}"><ComboBoxItem Content="POST" /></ComboBox>
+                                    <ComboBox Theme="{StaticResource MethodBoxTheme}" SelectedIndex="0" Foreground="{DynamicResource MethodPostBrush}"><ComboBoxItem Content="POST" /></ComboBox>
                                 </Panel>
-                                <Border Classes="runCard" Padding="8"><TextBlock Text="runCard" /></Border>
-                                <Border Classes="runCard failed" Padding="8"><TextBlock Text="runCard.failed" /></Border>
-                                <StackPanel Classes="muted"><TextBlock Text="muted (disabled monitor)" /></StackPanel>
+                                <Border Theme="{StaticResource RunCardTheme}" Padding="8"><TextBlock Text="runCard" /></Border>
+                                <Border Theme="{StaticResource RunCardTheme}" Classes="failed" Padding="8"><TextBlock Text="runCard.failed" /></Border>
+                                <StackPanel Theme="{StaticResource MutedPanelTheme}" Classes="muted"><TextBlock Text="muted (disabled monitor)" /></StackPanel>
                             </StackPanel>
                         </Grid>
-                        <Border Classes="pane">
+                        <Border Theme="{StaticResource PaneTheme}">
                             <StackPanel>
                                 <Grid Classes="row" ColumnDefinitions="18,28,*,Auto" Height="{DynamicResource RowHeight}" Background="Transparent">
-                                    <Border Grid.ColumnSpan="4" Classes="rowHover" />
-                                    <Border Grid.ColumnSpan="4" Classes="rowDivider" />
-                                    <TextBlock Classes="grip" />
-                                    <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="True" />
+                                    <Border Grid.ColumnSpan="4" Theme="{StaticResource RowHoverTheme}" Classes="rowHover" />
+                                    <Border Grid.ColumnSpan="4" Theme="{StaticResource RowDividerTheme}" />
+                                    <TextBlock Theme="{StaticResource GripTheme}" Classes="grip" />
+                                    <CheckBox Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsChecked="True" />
                                     <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="pane with a Grid.row (hover: rowHover, grip, rowDelete)" />
-                                    <Button Grid.Column="3" Classes="rowIconButton rowDelete"><ic:SymbolIcon Classes="inlineIcon" Symbol="Dismiss" /></Button>
+                                    <Button Grid.Column="3" Theme="{StaticResource RowIconButtonTheme}" Classes="rowDelete"><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" /></Button>
                                 </Grid>
-                                <TextBlock Classes="emptyState" Text="TextBlock.emptyState: no cookies for this domain." />
+                                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="TextBlock.emptyState: no cookies for this domain." />
                             </StackPanel>
                         </Border>
                         <Grid ColumnDefinitions="Auto,*">
-                            <TextBlock Classes="lineNo monoText" Text="12" />
-                            <Border Grid.Column="1" Classes="diffRemoved"><TextBlock Classes="monoText" Text="diffRemoved  &quot;id&quot;: 41," /></Border>
+                            <TextBlock Theme="{StaticResource LineNoTheme}" FontFamily="{DynamicResource MonoFont}" Text="12" />
+                            <Border Grid.Column="1" Theme="{StaticResource DiffCellTheme}" Classes="diffRemoved"><TextBlock Theme="{StaticResource MonoTextTheme}" Text="diffRemoved  &quot;id&quot;: 41," /></Border>
                         </Grid>
                         <Grid ColumnDefinitions="Auto,*">
-                            <TextBlock Classes="lineNo monoText" Text="12" />
-                            <Border Grid.Column="1" Classes="diffAdded"><TextBlock Classes="monoText" Text="diffAdded  &quot;id&quot;: 42," /></Border>
+                            <TextBlock Theme="{StaticResource LineNoTheme}" FontFamily="{DynamicResource MonoFont}" Text="12" />
+                            <Border Grid.Column="1" Theme="{StaticResource DiffCellTheme}" Classes="diffAdded"><TextBlock Theme="{StaticResource MonoTextTheme}" Text="diffAdded  &quot;id&quot;: 42," /></Border>
                         </Grid>
-                        <TextBlock Classes="historyCell" Text="historyCell: 200 · 123 ms · 2 KB" />
-                        <ListBox Classes="compact flat" SelectedIndex="0">
+                        <TextBlock Theme="{StaticResource HistoryCellTheme}" Text="historyCell: 200 · 123 ms · 2 KB" />
+                        <ListBox Theme="{StaticResource FlatListTheme}" Classes="compact" SelectedIndex="0">
                             <ListBoxItem Content="ListBox.compact: console line 1" />
                             <ListBoxItem Content="console line 2" />
                         </ListBox>
-                        <Border Classes="paletteCard" Padding="12" Margin="8">
+                        <Border Theme="{StaticResource PaletteCardTheme}" Padding="12" Margin="8">
                             <TextBlock>paletteCard with ShadowFlyout: <Run Classes="match" Text="mat" />ched characters</TextBlock>
                         </Border>
                     </StackPanel>
                 </Border>
 
                 <!-- Sidebar, start page, conflicts -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <StackPanel Spacing="{StaticResource Spacing8}">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
-                            <ToggleButton Classes="sectionToggle" Content="COLLECTIONS (sectionToggle)" IsChecked="True" />
-                            <Button Classes="sidebarButton"><ic:SymbolIcon Symbol="Add" /></Button>
-                            <Button Classes="sidebarButton filtered"><ic:SymbolIcon Symbol="Filter" /></Button>
-                            <Border Classes="conflictPill"><TextBlock Text="conflictPill" /></Border>
-                            <Border Classes="conflictPill deleted"><TextBlock Text="deleted" /></Border>
-                            <TextBlock Classes="countText" Text="countText 12" />
-                            <TextBlock Classes="disabledStep" Text="disabledStep" />
+                            <ToggleButton Theme="{StaticResource SectionToggleTheme}" Content="COLLECTIONS (sectionToggle)" IsChecked="True" />
+                            <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton"><ic:SymbolIcon Symbol="Add" /></Button>
+                            <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton filtered"><ic:SymbolIcon Symbol="Filter" /></Button>
+                            <Border Theme="{StaticResource ConflictPillTheme}"><TextBlock Theme="{StaticResource ConflictPillTextTheme}" Text="conflictPill" /></Border>
+                            <Border Theme="{StaticResource DeletedConflictPillTheme}"><TextBlock Theme="{StaticResource DeletedConflictPillTextTheme}" Text="deleted" /></Border>
+                            <TextBlock Theme="{StaticResource CountTextTheme}" Text="countText 12" />
+                            <TextBlock Theme="{StaticResource StateTextTheme}" Classes="disabledStep" Text="disabledStep" />
                         </StackPanel>
-                        <ListBox Classes="sidebarList" SelectedIndex="0">
-                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Classes="methodBadge" Content="GET" /><TextBlock Text="sidebarList row (selected)" /></StackPanel></ListBoxItem>
+                        <ListBox Theme="{StaticResource SidebarListTheme}" SelectedIndex="0">
+                            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="GET" /><TextBlock Text="sidebarList row (selected)" /></StackPanel></ListBoxItem>
                             <ListBoxItem Classes="dropInto"><TextBlock Text="dropInto" /></ListBoxItem>
                             <ListBoxItem Classes="dropBefore"><TextBlock Text="dropBefore" /></ListBoxItem>
                         </ListBox>
-                        <Border Classes="sectionDivider" />
-                        <Border Classes="pipelineRule" />
+                        <Border Theme="{StaticResource SectionDividerTheme}" />
+                        <Border Theme="{StaticResource PipelineRuleTheme}" />
                         <WrapPanel>
-                            <Button Classes="actionCard"><StackPanel Spacing="6"><ic:SymbolIcon Symbol="FolderOpen" /><TextBlock Text="actionCard" /></StackPanel></Button>
-                            <Button Classes="recentCard"><TextBlock Text="recentCard" /></Button>
+                            <Button Theme="{StaticResource ActionCardTheme}"><StackPanel Spacing="6"><ic:SymbolIcon Symbol="FolderOpen" /><TextBlock Text="actionCard" /></StackPanel></Button>
+                            <Button Theme="{StaticResource RecentCardTheme}"><TextBlock Text="recentCard" /></Button>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- Palette -->
-                <Border Classes="card">
+                <Border Theme="{StaticResource CardTheme}">
                     <WrapPanel ItemSpacing="12" LineSpacing="4">
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodGetBrush}" Text="MethodGet" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodPostBrush}" Text="MethodPost" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodPutBrush}" Text="MethodPut" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodPatchBrush}" Text="MethodPatch" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodDeleteBrush}" Text="MethodDelete" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodOtherBrush}" Text="MethodOther" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodWsBrush}" Text="MethodWs" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodGqlBrush}" Text="MethodGql" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource MethodGrpcBrush}" Text="MethodGrpc" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxCommentBrush}" Text="// comment" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxStringBrush}" Text="&quot;string&quot;" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxNumberBrush}" Text="42.5" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxKeywordBrush}" Text="true null" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxPropertyBrush}" Text="&quot;property&quot;" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxTagBrush}" Text="&lt;tag&gt;" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxAttributeBrush}" Text="attr=" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxEntityBrush}" Text="&amp;amp;" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxFunctionBrush}" Text="fn()" />
-                        <TextBlock Classes="monoText" Foreground="{DynamicResource SyntaxPunctuationBrush}" Text="{}{ } [ ] ," />
-                        <Border Background="{DynamicResource EditorSelectionBrush}"><TextBlock Classes="monoText" Text="EditorSelection" /></Border>
-                        <Border Background="{DynamicResource EditorCurrentLineBrush}"><TextBlock Classes="monoText" Text="EditorCurrentLine" /></Border>
-                        <Border Background="{DynamicResource EditorSearchMarkerBrush}"><TextBlock Classes="monoText" Text="EditorSearchMarker" /></Border>
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodGetBrush}" Text="MethodGet" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodPostBrush}" Text="MethodPost" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodPutBrush}" Text="MethodPut" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodPatchBrush}" Text="MethodPatch" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodDeleteBrush}" Text="MethodDelete" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodOtherBrush}" Text="MethodOther" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodWsBrush}" Text="MethodWs" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodGqlBrush}" Text="MethodGql" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource MethodGrpcBrush}" Text="MethodGrpc" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxCommentBrush}" Text="// comment" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxStringBrush}" Text="&quot;string&quot;" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxNumberBrush}" Text="42.5" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxKeywordBrush}" Text="true null" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxPropertyBrush}" Text="&quot;property&quot;" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxTagBrush}" Text="&lt;tag&gt;" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxAttributeBrush}" Text="attr=" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxEntityBrush}" Text="&amp;amp;" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxFunctionBrush}" Text="fn()" />
+                        <TextBlock Theme="{StaticResource MonoTextTheme}" Foreground="{DynamicResource SyntaxPunctuationBrush}" Text="{}{ } [ ] ," />
+                        <Border Background="{DynamicResource EditorSelectionBrush}"><TextBlock Theme="{StaticResource MonoTextTheme}" Text="EditorSelection" /></Border>
+                        <Border Background="{DynamicResource EditorCurrentLineBrush}"><TextBlock Theme="{StaticResource MonoTextTheme}" Text="EditorCurrentLine" /></Border>
+                        <Border Background="{DynamicResource EditorSearchMarkerBrush}"><TextBlock Theme="{StaticResource MonoTextTheme}" Text="EditorSearchMarker" /></Border>
                     </WrapPanel>
                 </Border>
             </StackPanel>
@@ -266,12 +294,12 @@
     </Window.Resources>
 
     <DockPanel>
-        <Border DockPanel.Dock="Top" Classes="paneHeader">
+        <Border DockPanel.Dock="Top" Theme="{StaticResource PaneHeaderTheme}">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Classes="bodyStrongText" Text="Theme gallery" VerticalAlignment="Center" />
-                <Border Classes="toolbarSeparator" />
-                <Button Classes="subtleButton" Content="Compact" Click="OnCompact" />
-                <Button Classes="subtleButton" Content="Comfortable" Click="OnComfortable" />
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Theme gallery" VerticalAlignment="Center" />
+                <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Content="Compact" Click="OnCompact" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Content="Comfortable" Click="OnComfortable" />
             </StackPanel>
         </Border>
         <Grid ColumnDefinitions="*,*">

@@ -28,19 +28,19 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid Classes="page" RowDefinitions="Auto,*" MaxWidth="960">
+    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,*" MaxWidth="960">
         <Grid ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap16B}">
             <ic:SymbolIcon Symbol="Home" FontSize="28" Margin="{StaticResource Gap8R}" VerticalAlignment="Center"
                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Classes="titleText" Text="{Binding Owner.Name}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="hintText" Text="{Binding Summary}" />
+                <TextBlock Theme="{StaticResource TitleTextTheme}" Text="{Binding Owner.Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" />
             </StackPanel>
             <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" AutomationProperties.Name="New collection"
                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewCollection}, Label='New collection'}"
                     Command="{Binding Owner.Sidebar.NewCollectionCommand}">
-                <StackPanel Classes="iconLabel">
-                    <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
                     <TextBlock Text="New collection" />
                 </StackPanel>
             </Button>
@@ -49,7 +49,7 @@
         <!-- The list's first layout is the page's main cost: its own dispatcher step, after the header has rendered. -->
         <views:LazyContent Grid.Row="1" IsVisible="{Binding !!Collections.Count}">
             <DataTemplate x:DataType="vm:WorkspaceHomeViewModel">
-                <ListBox x:Name="List" Classes="flat" AutomationProperties.Name="Collections"
+                <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Collections"
                          ItemsSource="{Binding Collections}" SelectedItem="{Binding Current}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          Tapped="List_Tapped" DoubleTapped="List_DoubleTapped">
@@ -60,15 +60,15 @@
                                 <ic:SymbolIcon Symbol="Box" Classes="cardIcon" Classes.active="{Binding IsActive}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
-                                        <TextBlock Classes="bodyStrongText" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <Border Classes="badge accent" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
-                                            <TextBlock Text="In sidebar" />
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <Border Theme="{StaticResource AccentBadgeTheme}" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
+                                            <TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="In sidebar" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Classes="hintText" Text="{Binding Description}" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" MaxLines="2" TextTrimming="CharacterEllipsis"
                                                IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Classes="countText" Text="{Binding Counts}" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" Text="{Binding Counts}" />
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -76,11 +76,11 @@
             </DataTemplate>
         </views:LazyContent>
 
-        <StackPanel Grid.Row="1" Classes="emptyState" IsVisible="{Binding !Collections.Count}">
+        <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !Collections.Count}">
             <ic:SymbolIcon Symbol="Box" />
             <TextBlock Text="No collections yet" />
-            <TextBlock Classes="hintText" Text="Collections hold your requests and folders." />
-            <Button Classes="accent primaryButton" Content="Create a collection"
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Collections hold your requests and folders." />
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Create a collection"
                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewCollection}, Label='New collection'}"
                     Command="{Binding Owner.Sidebar.NewCollectionCommand}" />
         </StackPanel>

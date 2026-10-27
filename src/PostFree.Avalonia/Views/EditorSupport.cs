@@ -115,7 +115,7 @@ public static class VariableMenu
             foreach (var v in group)
             {
                 // Avalonia's MenuItem has no free-text gesture column: the scope sits right-aligned in the header.
-                var scope = new TextBlock { Text = group.Key, Margin = new Thickness(24, 0, 0, 0), Classes = { "hintText" } };
+                var scope = new TextBlock { Text = group.Key, Margin = new Thickness(24, 0, 0, 0), Theme = AppThemes.Get("HintTextTheme") };
                 DockPanel.SetDock(scope, Avalonia.Controls.Dock.Right);
                 var item = new MenuItem { Header = new DockPanel { Children = { scope, new TextBlock { Text = v.Name } } } };
                 if (v.Value is not null) ToolTip.SetTip(item, Truncate(v.Value, 120));
@@ -150,8 +150,8 @@ public static class VariableMenu
     /// </summary>
     public static void ShowFakeData(Control owner, Action<string> insert)
     {
-        var search = new TextBox { PlaceholderText = "Search fake data", Classes = { "search" }, Margin = new Thickness(0, 0, 0, 8) };
-        var list = new ListBox { Classes = { "flat" }, Width = 480, Height = 380 };
+        var search = new TextBox { PlaceholderText = "Search fake data", Theme = AppThemes.Get("SearchBoxTheme"), Margin = new Thickness(0, 0, 0, 8) };
+        var list = new ListBox { Theme = AppThemes.Get("FlatListTheme"), Width = 480, Height = 380 };
         DockPanel.SetDock(search, Avalonia.Controls.Dock.Top);
         var flyout = new Flyout { Content = new DockPanel { Children = { search, list } }, Placement = PlacementMode.Pointer };
         var samples = new Dictionary<FakeGenerator, string>();
@@ -172,7 +172,7 @@ public static class VariableMenu
             var sample = samples.TryGetValue(g, out var cached) ? cached : samples[g] = Truncate(g.Sample().ReplaceLineEndings(" "), 60);
             var value = new TextBlock
             {
-                Text = sample, Classes = { "hintText", "monoText" }, MaxWidth = 200, TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
+                Text = sample, Theme = AppThemes.Get("MonoHintTextTheme"), MaxWidth = 200, TextWrapping = Avalonia.Media.TextWrapping.NoWrap,
                 TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
             };
             DockPanel.SetDock(value, Avalonia.Controls.Dock.Right);
@@ -180,8 +180,8 @@ public static class VariableMenu
             {
                 Children =
                 {
-                    new TextBlock { Text = g.Args.Length == 0 ? g.Name : g.Name + " " + g.Args, Classes = { "monoText" } },
-                    new TextBlock { Text = g.Description, Classes = { "hintText" } },
+                    new TextBlock { Text = g.Args.Length == 0 ? g.Name : g.Name + " " + g.Args, Theme = AppThemes.Get("MonoTextTheme") },
+                    new TextBlock { Text = g.Description, Theme = AppThemes.Get("HintTextTheme") },
                 },
             };
             var row = new ListBoxItem { Content = new DockPanel { Children = { value, text } }, Tag = g };
@@ -198,7 +198,7 @@ public static class VariableMenu
                          || g.Description.Contains(q, StringComparison.OrdinalIgnoreCase) || g.Category.Contains(q, StringComparison.OrdinalIgnoreCase))
                          .GroupBy(g => g.Category))
             {
-                items.Add(new ListBoxItem { IsEnabled = false, Content = new TextBlock { Text = group.Key, Classes = { "fieldLabel" } } });
+                items.Add(new ListBoxItem { IsEnabled = false, Content = new TextBlock { Text = group.Key, Theme = AppThemes.Get("FieldLabelTheme") } });
                 items.AddRange(group.Select(Row));
             }
             list.ItemsSource = items;

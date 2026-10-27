@@ -25,13 +25,13 @@
         <Border WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
             <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="12,0,0,0" Spacing="8">
                 <Image Source="{StaticResource LogoImage}" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Center" />
-                <TextBlock Text="Keyboard shortcuts" Classes="captionText" VerticalAlignment="Center" />
+                <TextBlock Text="Keyboard shortcuts" Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
 
         <TextBox x:Name="Filter" Grid.Row="1" Margin="16,0,16,8" PlaceholderText="Filter by action, key or area" AutomationProperties.Name="Filter">
             <TextBox.InnerLeftContent>
-                <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <ic:SymbolIcon Symbol="Search" Theme="{StaticResource InlineIconTheme}" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </TextBox.InnerLeftContent>
         </TextBox>
 
@@ -41,7 +41,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="views:ShortcutGroup">
                             <StackPanel>
-                                <TextBlock Text="{Binding Area}" Classes="bodyStrongText" Margin="0,12,0,4" />
+                                <TextBlock Text="{Binding Area}" Theme="{StaticResource BodyStrongTextTheme}" Margin="0,12,0,4" />
                                 <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="sc:Shortcut">
@@ -50,7 +50,7 @@
                                                 <!-- Keycap -->
                                                 <Border Grid.Column="1" Padding="8,2" Margin="12,0,0,0" CornerRadius="{StaticResource RadiusSmall}" BorderThickness="1"
                                                         BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource ControlFillColorDefaultBrush}">
-                                                    <TextBlock Text="{Binding Keys, Converter={x:Static views:ShortcutText.Converter}}" Classes="monoText captionText" />
+                                                    <TextBlock Text="{Binding Keys, Converter={x:Static views:ShortcutText.Converter}}" Theme="{StaticResource MonoCaptionTextTheme}" />
                                                 </Border>
                                             </Grid>
                                         </DataTemplate>
@@ -60,7 +60,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock x:Name="Empty" Classes="hintText" Margin="0,12,0,0" Text="No shortcuts match the filter." IsVisible="False" />
+                <TextBlock x:Name="Empty" Theme="{StaticResource HintTextTheme}" Margin="0,12,0,0" Text="No shortcuts match the filter." IsVisible="False" />
             </Panel>
         </ScrollViewer>
     </Grid>

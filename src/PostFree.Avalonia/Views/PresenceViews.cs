@@ -59,7 +59,7 @@ public sealed class PresenceAvatars : StackPanel
         IsVisible = viewers.Count > 0;
         foreach (var p in viewers.Take(3)) Children.Add(Avatar(p, 16, first: Children.Count == 0));
         if (viewers.Count > 3)
-            Children.Add(new TextBlock { Text = $"+{viewers.Count - 3}", Classes = { "captionText" }, Margin = new(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            Children.Add(new TextBlock { Text = $"+{viewers.Count - 3}", Theme = AppThemes.Get("CaptionTextTheme"), Margin = new(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
     }
 
     static readonly Dictionary<string, IBrush> PeerBrushes = [];

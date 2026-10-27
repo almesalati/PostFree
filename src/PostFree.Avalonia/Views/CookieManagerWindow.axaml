@@ -8,7 +8,7 @@
                   x:DataType="vm:CookieManagerViewModel"
                   Title="Cookies" Width="820" Height="480" MinWidth="520" MinHeight="300" CanMinimize="False">
     <Grid RowDefinitions="*,Auto">
-        <Border Classes="pane" Margin="{DynamicResource DialogPadding}">
+        <Border Theme="{StaticResource PaneTheme}" Margin="{DynamicResource DialogPadding}">
             <Panel>
                 <DataGrid x:Name="FirstField" ItemsSource="{Binding Cookies}" AutoGenerateColumns="False" IsReadOnly="True"
                           HeadersVisibility="Column" IsVisible="{Binding !!Cookies.Count}">
@@ -23,29 +23,29 @@
                         <DataGridTemplateColumn Width="44">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="net:Cookie">
-                                    <Button Classes="rowIconButton" ToolTip.Tip="Delete cookie" HorizontalAlignment="Center"
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete cookie" HorizontalAlignment="Center"
                                             Command="{Binding $parent[DataGrid].((vm:CookieManagerViewModel)DataContext).DeleteCommand}"
                                             CommandParameter="{Binding}">
-                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                     </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
-                <TextBlock Classes="emptyState" IsVisible="{Binding !Cookies.Count}"
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Cookies.Count}"
                            Text="No cookies stored for this workspace. Cookies that responses set show up here." />
             </Panel>
         </Border>
-        <Border Grid.Row="1" Classes="dialogFooter">
-            <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
-                <Button Classes="danger" Command="{Binding ClearCommand}" IsEnabled="{Binding !!Cookies.Count}">
-                    <StackPanel Classes="iconLabel">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+        <Border Grid.Row="1" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DangerButtonTheme}" Command="{Binding ClearCommand}" IsEnabled="{Binding !!Cookies.Count}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                         <TextBlock Text="Clear all" />
                     </StackPanel>
                 </Button>
-                <Button Classes="secondaryButton" Content="Close" Click="OnCloseClick" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
             </StackPanel>
         </Border>
     </Grid>

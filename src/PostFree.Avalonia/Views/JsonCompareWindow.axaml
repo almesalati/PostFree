@@ -6,12 +6,12 @@
                   x:DataType="vm:JsonCompare"
                   Title="{Binding Title}" Width="1100" Height="700" MinWidth="600" MinHeight="360">
     <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,*" Margin="{DynamicResource DialogPadding}">
-        <TextBlock Classes="fieldLabel bodyStrongText" Text="Mine (unsaved)" />
-        <Border Grid.Row="1" Classes="pane">
+        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Mine (unsaved)" />
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
             <views:CodeEditor Code="{Binding Mine, Mode=OneWay}" Syntax="Json" IsReadOnly="True" />
         </Border>
-        <TextBlock Grid.Column="2" Classes="fieldLabel bodyStrongText" Text="Theirs (saved)" />
-        <Border Grid.Column="2" Grid.Row="1" Classes="pane">
+        <TextBlock Grid.Column="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="Theirs (saved)" />
+        <Border Grid.Column="2" Grid.Row="1" Theme="{StaticResource PaneTheme}">
             <views:CodeEditor Code="{Binding Theirs, Mode=OneWay}" Syntax="Json" IsReadOnly="True" />
         </Border>
     </Grid>

@@ -8,19 +8,36 @@
         DataContext: a TrackedCollection of KeyValueViewModel or EnvVarViewModel. Always-editable compact rows; typing in the
         last (placeholder) row adds a row. Drag the grip to reorder, right-click (or Shift+F10) for copy/paste/duplicate/insert
         variable, "Bulk edit" swaps to key: value text (disabled rows prefixed with //). The header check box enables / disables
-        every row; Space on a row's check box toggles that row. Disabled rows are dimmed (Grid.row.off) and never sent.
+        every row; Space on a row's check box toggles that row. Disabled rows are dimmed (the off class) and never sent.
     -->
     <UserControl.Styles>
-        <!-- Keys and values are code ({{variables}}, header names): the editor font. -->
-        <Style Selector="TextBox.cellBox">
-            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+        <!-- Selectors end in a name where they can: a name never changes, so a control with another name costs nothing here, while
+             one ending in a class is attached to every control of that type in the grid (TextBox template parts too). -->
+        <!-- Rows: hover and keyboard focus reveal the hover fill, the drag grip and the delete button (shown on focus too, so the
+             keyboard reaches it); a disabled row (Classes.off) is dimmed. -->
+        <Style Selector="Grid.row:pointerover Border#RowHover, Grid.row:focus-within Border#RowHover">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.row:pointerover TextBlock#Grip">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button#RowDelete">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Grid.row:pointerover Button#RowDelete, Grid.row:focus-within Button#RowDelete">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <!-- A secret row's toggle shows the filled lock. -->
+        <Style Selector="ToggleButton:checked ic|SymbolIcon#SecretIcon">
+            <Setter Property="Symbol" Value="LockClosed" />
+            <Setter Property="IconVariant" Value="Filled" />
         </Style>
         <Style Selector="Grid.row.off TextBox.cell">
             <Setter Property="Opacity" Value="0.5" />
         </Style>
 
         <!-- Secret environment values: masked until the cell is focused. -->
-        <Style Selector="TextBlock.secretMask">
+        <Style Selector="TextBlock#ValueMask, TextBlock#ExtraMask">
             <Setter Property="Text" Value="••••••••" />
             <Setter Property="Margin" Value="7,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -34,12 +51,12 @@
         <Style Selector="Window.revealPasswords TextBox.cell.masked">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         </Style>
-        <Style Selector="Window.revealPasswords TextBlock.secretMask">
+        <Style Selector="Window.revealPasswords TextBlock#ValueMask, Window.revealPasswords TextBlock#ExtraMask">
             <Setter Property="Opacity" Value="0" />
         </Style>
 
         <!-- Column headers. -->
-        <Style Selector="Grid.headers > TextBlock">
+        <Style Selector="Grid#HeaderRow > TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -50,7 +67,7 @@
 
     <Grid x:Name="Root" Grid.IsSharedSizeScope="True" RowDefinitions="Auto,*">
         <!-- Column headers (same columns as the rows; the optional column shares its width) + bulk edit toggle. -->
-        <Grid Classes="headers" Margin="0,0,0,2">
+        <Grid x:Name="HeaderRow" Margin="0,0,0,2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="18" />
                 <ColumnDefinition Width="28" />
@@ -60,7 +77,7 @@
                 <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
                 <ColumnDefinition Width="30" />
             </Grid.ColumnDefinitions>
-            <CheckBox x:Name="AllCheck" Grid.Column="1" Classes="rowCheck" IsVisible="False" Click="AllCheck_Click"
+            <CheckBox x:Name="AllCheck" Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsVisible="False" Click="AllCheck_Click"
                       ToolTip.Tip="Enable / disable all rows" AutomationProperties.Name="Enable all rows" />
             <TextBlock x:Name="KeyHeader" Grid.Column="2" Text="Key" />
             <TextBlock x:Name="ValueHeader" Grid.Column="3" Text="Value" />
@@ -68,7 +85,7 @@
             <TextBlock x:Name="BulkHint" Grid.ColumnSpan="5" IsVisible="False" Margin="4,0" FontWeight="Normal"
                        Text="One key: value per line. Prefix a line with // to disable it." />
             <ToggleButton x:Name="BulkToggle" Grid.Column="4" Grid.ColumnSpan="3" HorizontalAlignment="Right" Margin="4,0,0,0"
-                          Classes="bulkToggle" Content="Bulk edit" ToolTip.Tip="Edit all rows as text" IsCheckedChanged="Bulk_Changed" />
+                          Theme="{StaticResource BulkToggleTheme}" Content="Bulk edit" ToolTip.Tip="Edit all rows as text" IsCheckedChanged="Bulk_Changed" />
         </Grid>
 
         <ScrollViewer Grid.Row="1" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -91,16 +108,16 @@
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
                                 <ColumnDefinition Width="30" />
                             </Grid.ColumnDefinitions>
-                            <Border Grid.ColumnSpan="7" Classes="rowHover" />
-                            <Border Grid.ColumnSpan="7" Classes="rowDivider" />
-                            <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
+                            <Border x:Name="RowHover" Grid.ColumnSpan="7" Theme="{StaticResource RowHoverTheme}" />
+                            <Border Grid.ColumnSpan="7" Theme="{StaticResource RowDividerTheme}" />
+                            <TextBlock x:Name="Grip" Theme="{StaticResource GripTheme}" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
                                        PointerCaptureLost="Grip_CaptureLost" />
-                            <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" Text="{Binding Key}" AutomationProperties.Name="Variable" />
+                            <CheckBox Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" Text="{Binding Key}" AutomationProperties.Name="Variable" />
                             <Panel Grid.Column="3">
-                                <TextBox x:Name="ValueBox" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
+                                <TextBox x:Name="ValueBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
                                          AutomationProperties.Name="Initial value" />
-                                <TextBlock x:Name="ValueMask" Classes="secretMask">
+                                <TextBlock x:Name="ValueMask">
                                     <TextBlock.IsVisible>
                                         <MultiBinding Converter="{x:Static BoolConverters.And}">
                                             <Binding Path="Secret" />
@@ -111,9 +128,9 @@
                                 </TextBlock>
                             </Panel>
                             <Panel Grid.Column="4">
-                                <TextBox x:Name="ExtraBox" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
+                                <TextBox x:Name="ExtraBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
                                          ToolTip.Tip="Current value: stays on this machine and overrides the initial value" AutomationProperties.Name="Current value" />
-                                <TextBlock x:Name="ExtraMask" Classes="secretMask">
+                                <TextBlock x:Name="ExtraMask">
                                     <TextBlock.IsVisible>
                                         <MultiBinding Converter="{x:Static BoolConverters.And}">
                                             <Binding Path="Secret" />
@@ -123,12 +140,12 @@
                                     </TextBlock.IsVisible>
                                 </TextBlock>
                             </Panel>
-                            <ToggleButton Grid.Column="5" Classes="secretToggle" IsChecked="{Binding Secret}" AutomationProperties.Name="Secret"
+                            <ToggleButton Grid.Column="5" Theme="{StaticResource SecretToggleTheme}" IsChecked="{Binding Secret}" AutomationProperties.Name="Secret"
                                           ToolTip.Tip="Secret: masked, and never written to the shared environment file">
-                                <ic:SymbolIcon Symbol="LockOpen" FontSize="{StaticResource IconSizeSmall}" />
+                                <ic:SymbolIcon x:Name="SecretIcon" Symbol="LockOpen" FontSize="{StaticResource IconSizeSmall}" />
                             </ToggleButton>
-                            <Button Grid.Column="6" Classes="rowIconButton rowDelete" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
-                                <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />
+                            <Button Grid.Column="6" x:Name="RowDelete" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
+                                <ic:SymbolIcon Symbol="Dismiss" Theme="{StaticResource InlineIconTheme}" />
                             </Button>
                         </Grid>
                     </DataTemplate>
@@ -145,34 +162,34 @@
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
                                 <ColumnDefinition Width="30" />
                             </Grid.ColumnDefinitions>
-                            <Border Grid.ColumnSpan="7" Classes="rowHover" />
-                            <Border Grid.ColumnSpan="7" Classes="rowDivider" />
-                            <TextBlock Classes="grip" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
+                            <Border x:Name="RowHover" Grid.ColumnSpan="7" Theme="{StaticResource RowHoverTheme}" />
+                            <Border Grid.ColumnSpan="7" Theme="{StaticResource RowDividerTheme}" />
+                            <TextBlock x:Name="Grip" Theme="{StaticResource GripTheme}" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
                                        PointerCaptureLost="Grip_CaptureLost" />
-                            <CheckBox Grid.Column="1" Classes="rowCheck" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Key"
+                            <CheckBox Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Key"
                                      views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
-                            <TextBox x:Name="ValueBox" Grid.Column="3" Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}" AutomationProperties.Name="Value"
+                            <TextBox x:Name="ValueBox" Grid.Column="3" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}" AutomationProperties.Name="Value"
                                      views:Suggest.Source="{Binding Key, Converter={x:Static views:HttpHeaders.ValuesConverter}}" />
-                            <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox cell" Text="{Binding Description}" AutomationProperties.Name="Description"
+                            <TextBox x:Name="ExtraBox" Grid.Column="4" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" Text="{Binding Description}" AutomationProperties.Name="Description"
                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <StackPanel Grid.Column="5" Orientation="Horizontal" IsVisible="{Binding $parent[views:KeyValueGrid].ShowFileColumn}">
-                                <TextBox Classes="cellBox cell" views:VariableHighlight.IsEnabled="True" Width="130" Text="{Binding ContentType}" PlaceholderText="Content-Type"
+                                <TextBox Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Width="130" Text="{Binding ContentType}" PlaceholderText="Content-Type"
                                          ToolTip.Tip="This part's Content-Type (empty: text/plain, or application/octet-stream for files)"
                                          AutomationProperties.Name="Content-Type" />
-                                <CheckBox Classes="rowCheck" Content="File" Margin="4,0" IsChecked="{Binding IsFile}" ToolTip.Tip="Value is a file path" />
-                                <Button Classes="rowIconButton" ToolTip.Tip="Choose files (several add one row each under this key)"
+                                <CheckBox Theme="{StaticResource RowCheckTheme}" Content="File" Margin="4,0" IsChecked="{Binding IsFile}" ToolTip.Tip="Value is a file path" />
+                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Choose files (several add one row each under this key)"
                                         AutomationProperties.Name="Choose file" Click="Browse_Click" IsVisible="{Binding IsFile}">
-                                    <ic:SymbolIcon Symbol="FolderOpen" Classes="inlineIcon" />
+                                    <ic:SymbolIcon Symbol="FolderOpen" Theme="{StaticResource InlineIconTheme}" />
                                 </Button>
-                                <ic:SymbolIcon Symbol="Warning" Classes="inlineIcon caution" IsVisible="{Binding FileMissing}" Margin="2,0"
+                                <ic:SymbolIcon Symbol="Warning" Theme="{StaticResource CautionIconTheme}" IsVisible="{Binding FileMissing}" Margin="2,0"
                                                ToolTip.Tip="File not found" AutomationProperties.Name="File not found" />
-                                <ic:SymbolIcon Symbol="Info" Classes="inlineIcon" IsVisible="{Binding FileHasVariables}" Margin="2,0"
+                                <ic:SymbolIcon Symbol="Info" Theme="{StaticResource InlineIconTheme}" IsVisible="{Binding FileHasVariables}" Margin="2,0"
                                                ToolTip.Tip="The path contains variables that don't resolve here; it's checked when the request is sent"
                                                AutomationProperties.Name="Path contains variables" />
                             </StackPanel>
-                            <Button Grid.Column="6" Classes="rowIconButton rowDelete" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
-                                <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />
+                            <Button Grid.Column="6" x:Name="RowDelete" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
+                                <ic:SymbolIcon Symbol="Dismiss" Theme="{StaticResource InlineIconTheme}" />
                             </Button>
                         </Grid>
                     </DataTemplate>
@@ -189,12 +206,12 @@
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
                                 <ColumnDefinition Width="30" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Classes="cellBox" TextChanged="NewCell_TextChanged"
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" TextChanged="NewCell_TextChanged"
                                      PlaceholderText="{Binding $parent[views:KeyValueGrid].KeyLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].KeyLabel}"
                                      views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
-                            <TextBox x:Name="ValueBox" Grid.Column="3" Classes="cellBox" TextChanged="NewCell_TextChanged"
+                            <TextBox x:Name="ValueBox" Grid.Column="3" Theme="{StaticResource KeyValueCellTheme}" TextChanged="NewCell_TextChanged"
                                      PlaceholderText="{Binding $parent[views:KeyValueGrid].ValueLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].ValueLabel}" />
-                            <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox" TextChanged="NewCell_TextChanged"
+                            <TextBox x:Name="ExtraBox" Grid.Column="4" Theme="{StaticResource KeyValueCellTheme}" TextChanged="NewCell_TextChanged"
                                      PlaceholderText="{Binding $parent[views:KeyValueGrid].ExtraLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].ExtraLabel}" />
                         </Grid>
                     </DataTemplate>

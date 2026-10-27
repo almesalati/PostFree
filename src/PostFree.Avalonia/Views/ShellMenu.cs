@@ -32,7 +32,7 @@ public static class ShellMenu
     public static Symbol? Icon(string? name) =>
         name is { Length: > 0 } && Enum.TryParse<Symbol>(name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'), out var symbol) ? symbol : null;
 
-    public static SymbolIcon? IconControl(string? name) => Icon(name) is { } symbol ? new SymbolIcon { Symbol = symbol, Classes = { "inlineIcon" } } : null;
+    public static SymbolIcon? IconControl(string? name) => Icon(name) is { } symbol ? new SymbolIcon { Symbol = symbol, Theme = AppThemes.Get("InlineIconTheme") } : null;
 
     // ---- In-window menu (Windows, Linux) and dropdowns ----
 

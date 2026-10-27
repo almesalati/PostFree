@@ -23,13 +23,13 @@
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="{DynamicResource Gap8B}">
                     <Button DockPanel.Dock="Right" Classes="accent" Command="{Binding NewCommand}" Margin="8,0,0,0">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                             <TextBlock Text="New pull request" />
                         </StackPanel>
                     </Button>
-                    <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="Refresh" Command="{Binding RefreshCommand}">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowClockwise" />
+                    <Button DockPanel.Dock="Right" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Refresh" Command="{Binding RefreshCommand}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
                     </Button>
                     <ComboBox x:Name="FirstField" ItemsSource="{x:Static vm:PullRequestsViewModel.Scopes}" SelectedIndex="{Binding ScopeIndex}"
                               HorizontalAlignment="Stretch" ToolTip.Tip="Whose pull requests" />
@@ -39,37 +39,37 @@
                     <TabStripItem Content="{Binding MergedLabel}" />
                     <TabStripItem Content="{Binding ClosedLabel}" />
                 </TabStrip>
-                <Border Classes="pane">
+                <Border Theme="{StaticResource PaneTheme}">
                     <Panel>
-                        <ListBox Classes="flat" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:PullRequestRow">
                                     <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,4">
-                                        <Border Classes="avatar" Margin="{DynamicResource Gap8R}" VerticalAlignment="Top" ToolTip.Tip="{Binding Pr.AuthorName}"
+                                        <Border Theme="{StaticResource AvatarTheme}" Margin="{DynamicResource Gap8R}" VerticalAlignment="Top" ToolTip.Tip="{Binding Pr.AuthorName}"
                                                 Background="{Binding Color, Converter={x:Static views:PresenceAvatars.PeerBrushConverter}}">
-                                            <TextBlock Text="{Binding Initials}" />
+                                            <TextBlock Theme="{StaticResource AvatarTextTheme}" Text="{Binding Initials}" />
                                         </Border>
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Classes="bodyStrongText" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
-                                            <TextBlock Classes="captionText monoText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                        Text="{Binding Branches}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                        Text="{Binding Meta}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Margin="8,0,0,0" Spacing="{StaticResource Spacing4}" HorizontalAlignment="Right">
-                                            <ContentControl Classes="statusPill" Classes.success="{Binding IsOpen}" Classes.info="{Binding IsMerged}"
+                                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes.success="{Binding IsOpen}" Classes.info="{Binding IsMerged}"
                                                             Classes.error="{Binding IsClosed}" Content="{Binding StateText}" HorizontalAlignment="Right" />
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" IsVisible="{Binding HasComments}"
                                                         ToolTip.Tip="Comments">
-                                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Comment" Margin="{DynamicResource Gap4R}" />
-                                                <TextBlock Classes="captionText" Text="{Binding Pr.CommentCount}" VerticalAlignment="Center" />
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Comment" Margin="{DynamicResource Gap4R}" />
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Pr.CommentCount}" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Classes="emptyState" IsVisible="{Binding !Items.Count}" Text="{Binding EmptyText}" />
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Items.Count}" Text="{Binding EmptyText}" />
                         <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSizeHero}" Height="{DynamicResource IconSizeHero}"
                                            IsVisible="{Binding IsBusy}" />
                     </Panel>
@@ -78,10 +78,10 @@
 
             <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
 
-            <StackPanel Grid.Column="2" Classes="emptyState" IsVisible="{Binding !HasDetail}">
+            <StackPanel Grid.Column="2" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !HasDetail}">
                 <ic:SymbolIcon Symbol="BranchCompare" />
                 <TextBlock Text="No pull request selected" />
-                <TextBlock Classes="hintText" Text="A pull request proposes merging a branch into another. Its target branch's owner reviews and merges it." />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="A pull request proposes merging a branch into another. Its target branch's owner reviews and merges it." />
             </StackPanel>
 
             <Panel Grid.Column="2" IsVisible="{Binding HasDetail}">

@@ -16,7 +16,7 @@ public sealed class SplitPane : Grid
 
     static SplitPane() => IsHorizontalProperty.Changed.AddClassHandler<SplitPane>((p, _) => p.Place());
 
-    readonly GridSplitter _splitter = new() { Focusable = false, Classes = { "paneSplitter" } };
+    readonly GridSplitter _splitter = new() { Focusable = false, Theme = AppThemes.Get("PaneSplitterTheme") };
 
     public SplitPane()
     {

@@ -19,11 +19,11 @@
             <!-- My workspaces -->
             <DockPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <TextBlock Classes="fieldLabel bodyStrongText" Text="New server workspace" />
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="New server workspace" />
                     <DockPanel Margin="{DynamicResource Gap8B}">
                         <Button DockPanel.Dock="Right" Command="{Binding CreateCommand}" Margin="8,0,0,0">
-                            <StackPanel Classes="iconLabel">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                                 <TextBlock Text="Create" />
                             </StackPanel>
                         </Button>
@@ -35,16 +35,16 @@
                     </DockPanel>
                     <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding PublishCurrentCommand}" Margin="{DynamicResource Gap8B}"
                             ToolTip.Tip="Create a server workspace from the open local workspace and push it">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="CloudArrowUp" />
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowUp" />
                             <TextBlock Text="{Binding CurrentWorkspaceName, StringFormat='Publish current workspace: {0}'}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Classes="fieldLabel bodyStrongText" Text="Invite code" />
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Invite code" />
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Command="{Binding RedeemCommand}" Margin="8,0,0,0">
-                            <StackPanel Classes="iconLabel">
-                                <ic:SymbolIcon Classes="inlineIcon" Symbol="TicketDiagonal" />
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TicketDiagonal" />
                                 <TextBlock Text="Redeem" />
                             </StackPanel>
                         </Button>
@@ -55,25 +55,25 @@
                         </TextBox>
                     </DockPanel>
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Classes="buttonRow" Margin="0,8,0,0">
-                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding OpenCommand}" ToolTip.Tip="Clone into your PostFree folder and open">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="FolderOpen" />
+                <StackPanel DockPanel.Dock="Bottom" Theme="{StaticResource ButtonRowTheme}" Margin="0,8,0,0">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding OpenCommand}" ToolTip.Tip="Clone into your PostFree folder and open">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderOpen" />
                             <TextBlock Text="Open" />
                         </StackPanel>
                     </Button>
                     <Button Content="Open in…" Command="{Binding OpenInFolderCommand}" ToolTip.Tip="Clone into a folder you choose" />
                     <Button Command="{Binding LeaveCommand}">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="PersonDelete" />
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PersonDelete" />
                             <TextBlock Text="Leave" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="iconButton" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowClockwise" />
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
                     </Button>
                 </StackPanel>
-                <Border Classes="pane">
+                <Border Theme="{StaticResource PaneTheme}">
                     <Panel>
                         <ListBox x:Name="FirstField" ItemsSource="{Binding Workspaces}" SelectedItem="{Binding Selected}" Background="Transparent">
                             <ListBox.ItemTemplate>
@@ -85,23 +85,23 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Classes="emptyState" IsVisible="{Binding !Workspaces.Count}"
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Workspaces.Count}"
                                    Text="No server workspaces yet. Create one, publish the open workspace, or redeem an invite code below." />
                     </Panel>
                 </Border>
             </DockPanel>
 
             <!-- Owner tools -->
-            <TextBlock Grid.Column="2" Classes="emptyState" IsVisible="{Binding !IsOwner}"
+            <TextBlock Grid.Column="2" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !IsOwner}"
                        Text="Select a workspace you own to manage its members and invites. Other workspaces are managed by their owners." />
             <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto,*" IsVisible="{Binding IsOwner}">
                 <DockPanel>
                     <ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding RequirePullRequests}"
                                   OnContent="Require pull requests for main" OffContent="Require pull requests for main"
                                   ToolTip.Tip="On: Editors change main only through pull requests, merged by the workspace owners" />
-                    <TextBlock Classes="fieldLabel bodyStrongText" Text="Members" VerticalAlignment="Bottom" />
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Members" VerticalAlignment="Bottom" />
                 </DockPanel>
-                <Border Grid.Row="1" Classes="pane">
+                <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
                     <DataGrid ItemsSource="{Binding Members}" AutoGenerateColumns="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn x:DataType="vm:MemberRow" Header="Email" Binding="{Binding Email}" IsReadOnly="True" Width="*" />
@@ -117,10 +117,10 @@
                             <DataGridTemplateColumn Width="44">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="vm:MemberRow">
-                                        <Button Classes="rowIconButton" ToolTip.Tip="Remove member" HorizontalAlignment="Center"
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove member" HorizontalAlignment="Center"
                                                 Command="{Binding $parent[DataGrid].((vm:ServerWorkspacesViewModel)DataContext).RemoveMemberCommand}"
                                                 CommandParameter="{Binding}">
-                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                         </Button>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -129,24 +129,24 @@
                     </DataGrid>
                 </Border>
 
-                <TextBlock Grid.Row="2" Classes="fieldLabel bodyStrongText" Text="Invites" Margin="0,16,0,4" />
-                <StackPanel Grid.Row="3" Classes="buttonRow" Margin="{DynamicResource Gap8B}">
+                <TextBlock Grid.Row="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="Invites" Margin="0,16,0,4" />
+                <StackPanel Grid.Row="3" Theme="{StaticResource ButtonRowTheme}" Margin="{DynamicResource Gap8B}">
                     <ComboBox Width="120" ItemsSource="{x:Static vm:ServerWorkspacesViewModel.Roles}" SelectedItem="{Binding NewInviteRole}"
                               ToolTip.Tip="Role the invite grants" />
                     <Button Command="{Binding CreateInviteCommand}">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="Add" />
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                             <TextBlock Text="Create invite" />
                         </StackPanel>
                     </Button>
                     <TextBox Width="200" Margin="8,0,0,0" IsReadOnly="True" Text="{Binding LastInviteCode, Mode=OneWay}"
                              IsVisible="{Binding LastInviteCode, Converter={StaticResource NullToBool}}" />
-                    <Button Classes="iconButton" ToolTip.Tip="Copy code" Command="{Binding CopyCommand}" CommandParameter="{Binding LastInviteCode}"
+                    <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Copy code" Command="{Binding CopyCommand}" CommandParameter="{Binding LastInviteCode}"
                             IsVisible="{Binding LastInviteCode, Converter={StaticResource NullToBool}}">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                     </Button>
                 </StackPanel>
-                <Border Grid.Row="4" Classes="pane">
+                <Border Grid.Row="4" Theme="{StaticResource PaneTheme}">
                     <Panel>
                         <DataGrid ItemsSource="{Binding Invites}" AutoGenerateColumns="False" HeadersVisibility="Column" IsReadOnly="True"
                                   IsVisible="{Binding !!Invites.Count}">
@@ -158,15 +158,15 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="srv:InviteDto">
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <Button Classes="rowIconButton" ToolTip.Tip="Copy code"
+                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Copy code"
                                                         Command="{Binding $parent[DataGrid].((vm:ServerWorkspacesViewModel)DataContext).CopyCommand}"
                                                         CommandParameter="{Binding Code}">
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
                                                 </Button>
-                                                <Button Classes="rowIconButton" ToolTip.Tip="Revoke invite"
+                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Revoke invite"
                                                         Command="{Binding $parent[DataGrid].((vm:ServerWorkspacesViewModel)DataContext).RevokeInviteCommand}"
                                                         CommandParameter="{Binding}">
-                                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Delete" />
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                                 </Button>
                                             </StackPanel>
                                         </DataTemplate>
@@ -174,7 +174,7 @@
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Classes="emptyState" IsVisible="{Binding !Invites.Count}" Text="No open invites. Create one to share this workspace." />
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Invites.Count}" Text="No open invites. Create one to share this workspace." />
                     </Panel>
                 </Border>
             </Grid>

@@ -5,7 +5,7 @@
              x:Class="PostFree.Desktop.Views.PullRequestChangesView"
              x:DataType="vm:PullRequestDetailViewModel">
     <!-- Files changed: the shared changes browser (file list + field/text diff) over the pull request's range. -->
-    <Border Classes="pane">
+    <Border Theme="{StaticResource PaneTheme}">
         <ContentControl Content="{Binding Changes}">
             <ContentControl.ContentTemplate>
                 <DataTemplate x:DataType="vm:ChangesViewModel">

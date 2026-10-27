@@ -9,18 +9,18 @@
     <!-- Close / workspace-switch prompt: Enter = Save selected and close, Esc = Cancel. -->
     <Grid RowDefinitions="Auto,*,Auto">
         <StackPanel Margin="{DynamicResource DialogPadding}">
-            <TextBlock Classes="subtitleText" Text="{Binding Summary}" />
-            <TextBlock Classes="hintText" Margin="0,4,0,0"
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Summary}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="0,4,0,0"
                        Text="Save the checked items before closing. Requests and folders you don't save stay as local drafts and come back when you reopen this workspace." />
         </StackPanel>
-        <Border Grid.Row="1" Classes="card" Margin="16,0,16,16" Padding="4,0">
+        <Border Grid.Row="1" Theme="{StaticResource CardTheme}" Margin="16,0,16,16" Padding="4,0">
             <views:UnsavedChangesView />
         </Border>
-        <Border Grid.Row="2" Classes="dialogFooter">
-            <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
-                <Button x:Name="FirstField" Classes="accent primaryButton" Content="Save selected and close" IsDefault="True" Click="Save_Click" />
-                <Button Classes="secondaryButton" Content="Don't save" Click="DontSave_Click" />
-                <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+        <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button x:Name="FirstField" Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save selected and close" IsDefault="True" Click="Save_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Don't save" Click="DontSave_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
             </StackPanel>
         </Border>
     </Grid>

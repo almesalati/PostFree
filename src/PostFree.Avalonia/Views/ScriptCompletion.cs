@@ -136,8 +136,8 @@ public static class ScriptCompletion
         {
             var panel = new StackPanel();
             if (item.Signature is { } signature)
-                panel.Children.Add(new TextBlock { Text = signature, TextWrapping = TextWrapping.Wrap, Classes = { "monoText", "fieldLabel" } });
-            if (item.Doc is { } doc) panel.Children.Add(new TextBlock { Text = doc, Classes = { "hintText" } });
+                panel.Children.Add(new TextBlock { Text = signature, TextWrapping = TextWrapping.Wrap, Theme = AppThemes.Get("MonoFieldLabelTheme") });
+            if (item.Doc is { } doc) panel.Children.Add(new TextBlock { Text = doc, Theme = AppThemes.Get("HintTextTheme") });
             return panel;
         }
 

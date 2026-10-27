@@ -9,7 +9,7 @@
                   Title="{Binding Title}" Width="1280" Height="760" MinWidth="700" MinHeight="400">
     <Grid RowDefinitions="*,Auto">
         <Grid ColumnDefinitions="420,8,*" Margin="{DynamicResource DialogPadding}">
-            <Border Classes="pane">
+            <Border Theme="{StaticResource PaneTheme}">
                 <Panel>
                     <DataGrid x:Name="FirstField" ItemsSource="{Binding Commits}" SelectedItem="{Binding SelectedCommit}" AutoGenerateColumns="False"
                               HeadersVisibility="Column" IsReadOnly="True" SelectionMode="Single" IsVisible="{Binding !!Commits.Count}">
@@ -19,37 +19,37 @@
                             <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Message" Binding="{Binding Message}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Classes="emptyState" IsVisible="{Binding !Commits.Count}" Text="No commits to show yet." />
+                    <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Commits.Count}" Text="No commits to show yet." />
                 </Panel>
             </Border>
             <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
             <!-- Workspace: the commit's changed files and their diffs. File: that version against the previous one or the current file. -->
             <Panel Grid.Column="2">
                 <views:ChangesView DataContext="{Binding Changes}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
-                <Border Classes="pane" IsVisible="{Binding IsFileHistory}">
+                <Border Theme="{StaticResource PaneTheme}" IsVisible="{Binding IsFileHistory}">
                     <Panel>
                         <views:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
-                        <TextBlock Classes="emptyState" Text="Select a commit to see what changed."
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="Select a commit to see what changed."
                                    IsVisible="{Binding Diff, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
                     </Panel>
                 </Border>
             </Panel>
         </Grid>
-        <Border Grid.Row="1" Classes="dialogFooter">
+        <Border Grid.Row="1" Theme="{StaticResource DialogFooterTheme}">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
-                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding RestoreCommand}" IsVisible="{Binding IsFileHistory}"
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="16,0,0,0">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding RestoreCommand}" IsVisible="{Binding IsFileHistory}"
                             ToolTip.Tip="Replace the current file with the selected version">
-                        <StackPanel Classes="iconLabel">
-                            <ic:SymbolIcon Classes="inlineIcon" Symbol="History" />
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
                             <TextBlock Text="Restore this version" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="secondaryButton" Content="Close" Click="OnCloseClick" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
                 </StackPanel>
                 <CheckBox Content="Compare with the current file" IsChecked="{Binding AgainstCurrent}" IsVisible="{Binding IsFileHistory}"
                           ToolTip.Tip="Off: each version against the one before it" Margin="{StaticResource Gap8R}" />
-                <TextBlock Classes="hintText" Text="{Binding Status}" VerticalAlignment="Center" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
     </Grid>

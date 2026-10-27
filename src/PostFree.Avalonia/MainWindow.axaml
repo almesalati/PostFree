@@ -26,8 +26,8 @@
     <Grid RowDefinitions="34,*">
         <!-- Title bar: drag area with the app icon and menu bar; caption buttons are drawn by Avalonia (native traffic lights on macOS). -->
         <Border x:Name="TitleBar" WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
-            <StackPanel x:Name="TitleBarContent" Classes="titleBarContent" Orientation="Horizontal">
-                <Image Source="{StaticResource LogoImage}" Classes="titleLogo" />
+            <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="8,0,0,0" Spacing="4">
+                <Image Source="{StaticResource LogoImage}" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Center" />
                 <!-- Hidden on macOS: the same commands go to NativeMenu there. -->
                 <Menu x:Name="MenuBar" WindowDecorationProperties.ElementRole="User" />
             </StackPanel>
@@ -43,7 +43,7 @@
 
                 <!-- Holds the DockShell, built after the first frame (BuildOutAsync). Without a workspace it is transparent and
                      hit-test invisible rather than collapsed, so the dock keeps its layout. -->
-                <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" Classes.inactive="{Binding !HasWorkspace}" />
+                <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" Theme="{StaticResource DockHostTheme}" Classes.inactive="{Binding !HasWorkspace}" />
 
                 <!-- No workspace: start actions and recent workspaces. -->
                 <views:WelcomeView Grid.Row="1" IsVisible="{Binding !HasWorkspace}" />
@@ -51,10 +51,11 @@
                 <views:ShellStatusBar x:Name="StatusBar" Grid.Row="2" />
 
                 <!-- Opening a workspace: files load off the UI thread. -->
-                <Panel x:Name="LoadingOverlay" Grid.Row="1" Classes="loadingOverlay" IsVisible="{Binding LoadingText, Converter={StaticResource NullToBool}}">
-                    <StackPanel>
+                <Panel x:Name="LoadingOverlay" Grid.Row="1" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                       IsVisible="{Binding LoadingText, Converter={StaticResource NullToBool}}">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
                         <ui:FAProgressRing IsIndeterminate="True" />
-                        <TextBlock Classes="hintText" Text="{Binding LoadingText}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding LoadingText}" />
                     </StackPanel>
                 </Panel>
 

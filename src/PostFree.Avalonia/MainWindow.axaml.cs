@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         if (OperatingSystem.IsMacOS())
         {
-            TitleBarContent.Classes.Add("macOS"); // keeps the traffic lights' inset free
+            if (this.TryFindResource("TitleBarMacInset", out var inset) && inset is Thickness t) TitleBarContent.Margin = t; // keeps the traffic lights' inset free
             MenuBar.IsVisible = false;
         }
         ShellMenu.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);

@@ -14,16 +14,16 @@
     <UserControl.DataTemplates>
         <!-- The merge editor's hunk bar, a control row among the drawn lines. -->
         <DataTemplate DataType="vm:DiffHunkRow">
-            <Border Classes="diffHunk">
+            <Border Theme="{StaticResource DiffHunkTheme}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsEnabled="{Binding Hunk.CanChoose}">
-                        <Button Classes="subtleButton" Command="{Binding Hunk.AcceptMineCommand}" ToolTip.Tip="Use my lines for this change" Content="Accept mine" />
-                        <Button Classes="subtleButton" Command="{Binding Hunk.AcceptBothCommand}" ToolTip.Tip="Keep my lines, then theirs" Content="Accept both" />
-                        <Button Classes="subtleButton" Command="{Binding Hunk.AcceptTheirsCommand}" ToolTip.Tip="Use their lines for this change" Content="Accept theirs" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Hunk.AcceptMineCommand}" ToolTip.Tip="Use my lines for this change" Content="Accept mine" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Hunk.AcceptBothCommand}" ToolTip.Tip="Keep my lines, then theirs" Content="Accept both" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Hunk.AcceptTheirsCommand}" ToolTip.Tip="Use their lines for this change" Content="Accept theirs" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <TextBlock Classes="bodyStrongText" Text="{Binding Hunk.Label}" />
-                        <TextBlock Classes="hintText" Text="{Binding Hunk.ChoiceText}" />
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Hunk.Label}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Hunk.ChoiceText}" />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -31,51 +31,51 @@
     </UserControl.DataTemplates>
 
     <DockPanel>
-        <Border DockPanel.Dock="Top" Classes="paneHeader">
+        <Border DockPanel.Dock="Top" Theme="{StaticResource PaneHeaderTheme}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
-                    <ToggleButton Classes="iconButton" IsChecked="{Binding ShowFields}" IsVisible="{Binding CanShowFields}"
+                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowFields}" IsVisible="{Binding CanShowFields}"
                                   ToolTip.Tip="Fields: changes by field (off: the file's text)" AutomationProperties.Name="Fields">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="TextBulletListSquare" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletListSquare" />
                     </ToggleButton>
-                    <ToggleButton Classes="iconButton" IsChecked="{Binding Inline}" IsVisible="{Binding !ShowFields}"
+                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Inline}" IsVisible="{Binding !ShowFields}"
                                   ToolTip.Tip="Inline (off: side by side)" AutomationProperties.Name="Inline">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="TextAlignLeft" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextAlignLeft" />
                     </ToggleButton>
-                    <Button Classes="iconButton" Command="{Binding PreviousChangeCommand}" AutomationProperties.Name="Previous change"
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding PreviousChangeCommand}" AutomationProperties.Name="Previous change"
                             ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffPreviousChange}, Label='Previous change'}">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowUp" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
                     </Button>
-                    <Button Classes="iconButton" Command="{Binding NextChangeCommand}" AutomationProperties.Name="Next change"
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding NextChangeCommand}" AutomationProperties.Name="Next change"
                             ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffNextChange}, Label='Next change'}">
-                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowDown" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
                     </Button>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <TextBlock Classes="captionText" Text="{Binding Summary}" VerticalAlignment="Center" />
-                    <TextBlock Classes="hintText" Text="{Binding Notice}" VerticalAlignment="Center" />
+                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Notice}" VerticalAlignment="Center" />
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <Panel>
             <!-- Fields: grouped field changes, old above new. -->
-            <ListBox Classes="flat" ItemsSource="{Binding Fields}" IsVisible="{Binding ShowFields}">
+            <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Fields}" IsVisible="{Binding ShowFields}">
                 <ListBox.DataTemplates>
                     <DataTemplate DataType="vm:FieldGroup">
-                        <TextBlock Classes="bodyStrongText" Text="{Binding Name}" Margin="0,8,0,0" />
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" Margin="0,8,0,0" />
                     </DataTemplate>
                     <DataTemplate DataType="vm:FieldRow">
                         <Grid ColumnDefinitions="200,*" Margin="12,0,0,0">
-                            <TextBlock Classes="captionText" Text="{Binding Field}" TextWrapping="Wrap" Margin="{StaticResource Gap8R}" />
+                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Field}" TextWrapping="Wrap" Margin="{StaticResource Gap8R}" />
                             <StackPanel Grid.Column="1" Spacing="2">
-                                <Border Classes="diffRemoved" IsVisible="{Binding HasOld}" Padding="4,1">
-                                    <SelectableTextBlock Classes="monoText" Text="{Binding Old}" TextWrapping="Wrap" MaxLines="12" />
+                                <Border Theme="{StaticResource DiffCellTheme}" Classes="diffRemoved" IsVisible="{Binding HasOld}" Padding="4,1">
+                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Old}" TextWrapping="Wrap" MaxLines="12" />
                                 </Border>
-                                <Border Classes="diffAdded" IsVisible="{Binding HasNew}" Padding="4,1">
-                                    <SelectableTextBlock Classes="monoText" Text="{Binding New}" TextWrapping="Wrap" MaxLines="12" />
+                                <Border Theme="{StaticResource DiffCellTheme}" Classes="diffAdded" IsVisible="{Binding HasNew}" Padding="4,1">
+                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding New}" TextWrapping="Wrap" MaxLines="12" />
                                 </Border>
-                                <TextBlock Classes="hintText" Text="{Binding KindText}" IsVisible="{Binding KindText, Converter={StaticResource NullToBool}}" />
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding KindText}" IsVisible="{Binding KindText, Converter={StaticResource NullToBool}}" />
                             </StackPanel>
                         </Grid>
                     </DataTemplate>

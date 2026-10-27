@@ -74,13 +74,13 @@ internal static class Ui
             Content = message,
             PrimaryButtonText = primary,
             CloseButtonText = close,
-            // Destructive: Enter picks Cancel, and the primary button is red (Button.danger in ToolWindow.axaml).
+            // Destructive: Enter picks Cancel, and the primary button is red (DangerButtonTheme).
             DefaultButton = danger ? FAContentDialogButton.Close : FAContentDialogButton.Primary,
         };
         if (danger)
         {
             dialog.Styles.Add(ToolWindow.CreateStyles());
-            dialog.TemplateApplied += (_, e) => e.NameScope.Find<Button>("PrimaryButton")?.Classes.Add("danger");
+            dialog.TemplateApplied += (_, e) => e.NameScope.Find<Button>("PrimaryButton")?.SetValue(StyledElement.ThemeProperty, AppThemes.Get("DangerButtonTheme"));
         }
         return await ShowAsync(dialog) == FAContentDialogResult.Primary;
     }

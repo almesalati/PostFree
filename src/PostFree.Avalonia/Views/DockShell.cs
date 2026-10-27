@@ -13,6 +13,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
@@ -69,7 +70,7 @@ public sealed partial class DockShell : UserControl
     public DockShell()
     {
         _dock.Factory = _factory;
-        var notice = new FAInfoBar { Title = "Workspace", Severity = FAInfoBarSeverity.Warning, IsClosable = true, Classes = { "shellNotice" } };
+        var notice = new FAInfoBar { Title = "Workspace", Severity = FAInfoBarSeverity.Warning, IsClosable = true, Margin = new Thickness(8, 4) };
         notice.Bind(FAInfoBar.MessageProperty, new ReflectionBinding("Workspace.Notice") { FallbackValue = "" });
         notice.Bind(FAInfoBar.IsOpenProperty, new ReflectionBinding("Workspace.HasNotice") { Mode = BindingMode.TwoWay, FallbackValue = false });
         DockPanel.SetDock(notice, Avalonia.Controls.Dock.Top);
@@ -296,7 +297,7 @@ public sealed partial class DockShell : UserControl
     /// <summary>A pane: its content bound to <paramref name="path"/> on the shell's view-model.</summary>
     ContentControl Host(string path, IDataTemplate? template)
     {
-        var host = new ContentControl { ContentTemplate = template, Classes = { "paneHost" } };
+        var host = new ContentControl { ContentTemplate = template };
         host.Bind(DataContextProperty, this.GetObservable(DataContextProperty));
         host.Bind(ContentControl.ContentProperty, new ReflectionBinding(path) { FallbackValue = null });
         return Card(host);
@@ -313,25 +314,25 @@ public sealed partial class DockShell : UserControl
     /// <summary>The console pane: the selected request's script console (its response), or a hint.</summary>
     static readonly IDataTemplate ConsoleTemplate = new FuncDataTemplate<ResponseViewModel?>((response, _) =>
     {
-        var list = new ListBox { Classes = { "consoleList" } };
+        var list = new ListBox { Theme = AppThemes.Get("ConsoleListTheme") };
         list.Bind(ItemsControl.ItemsSourceProperty, new ReflectionBinding(nameof(ResponseViewModel.ConsoleLines)));
-        list.ItemTemplate = new FuncDataTemplate<ConsoleLine>((line, _) => new TextBlock { Text = line?.Text, Classes = { "monoText", "consoleLine", line?.Level ?? "" } });
-        var hint = new TextBlock { Text = "Script console output of the active request shows here after a send.", Classes = { "hintText", "paneHint" } };
+        list.ItemTemplate = new FuncDataTemplate<ConsoleLine>((line, _) => new TextBlock { Text = line?.Text, Theme = AppThemes.Get("ConsoleLineTheme"), Classes = { line?.Level ?? "" } });
+        var hint = new TextBlock { Text = "Script console output of the active request shows here after a send.", Theme = AppThemes.Get("PaneHintTheme") };
         hint.Bind(IsVisibleProperty, new ReflectionBinding("ConsoleLines.Count") { Converter = new FuncValueConverter<int, bool>(n => n == 0), FallbackValue = true });
         return new Panel { Children = { list, hint } };
     }, supportsRecycling: true);
 
     static Control EmptyHintsView(IReadOnlyList<Shortcut> shortcuts)
     {
-        var rows = new StackPanel { Classes = { "emptyHints" }, IsHitTestVisible = false };
-        rows.Children.Add(new SymbolIcon { Symbol = Symbol.Send, Classes = { "heroIcon" } });
+        var rows = new StackPanel { Theme = AppThemes.Get("EmptyHintsTheme"), IsHitTestVisible = false };
+        rows.Children.Add(new SymbolIcon { Symbol = Symbol.Send, Theme = AppThemes.Get("HeroIconTheme") });
         foreach (var s in shortcuts)
         {
-            var row = new Grid { ColumnDefinitions = new("*,*"), Classes = { "emptyHintRow" } };
-            row.Children.Add(new TextBlock { Text = s.Action, Classes = { "emptyHintAction" } });
-            var text = new TextBlock();
+            var row = new Grid { ColumnDefinitions = new("*,*"), Theme = AppThemes.Get("EmptyHintRowTheme") };
+            row.Children.Add(new TextBlock { Text = s.Action, Theme = AppThemes.Get("EmptyHintActionTheme") });
+            var text = new TextBlock { Theme = AppThemes.Get("KeyCapTextTheme") };
             text.Bind(TextBlock.TextProperty, ShortcutKeys.TextBinding(s, ""));
-            var keys = new Border { Classes = { "keyCap" }, Child = text };
+            var keys = new Border { Theme = AppThemes.Get("KeyCapTheme"), Child = text };
             Grid.SetColumn(keys, 1);
             row.Children.Add(keys);
             rows.Children.Add(row);
@@ -339,32 +340,33 @@ public sealed partial class DockShell : UserControl
         return rows;
     }
 
-    /// <summary>Tab header. Classes carry the state (dirty, pinned); Themes/Shell.axaml picks dot, close or pin from them and :selected.</summary>
+    /// <summary>Tab header: badge or icon, title, then one of dirty dot / close / pin, from the tab's state and its strip item's hover and selection.</summary>
     Control Header(IDockable? doc)
     {
         if (doc is null || !_tabs.TryGetValue(doc, out var tab)) return new TextBlock { Text = doc?.Title };
-        var root = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), Classes = { "docTab" }, Background = Brushes.Transparent };
+        var root = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), Background = Brushes.Transparent };
         Control? badge = tab switch
         {
             RequestTabViewModel r => MethodBadge(r),
-            FolderTabViewModel => new SymbolIcon { Symbol = Symbol.Folder, Classes = { "tabIcon" } },
-            EnvironmentsTabViewModel => new SymbolIcon { Symbol = Symbol.Globe, Classes = { "tabIcon" } },
-            WorkspaceHomeViewModel => new SymbolIcon { Symbol = Symbol.Home, Classes = { "tabIcon" } },
+            FolderTabViewModel => new SymbolIcon { Symbol = Symbol.Folder, Theme = AppThemes.Get("TabIconTheme") },
+            EnvironmentsTabViewModel => new SymbolIcon { Symbol = Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
+            WorkspaceHomeViewModel => new SymbolIcon { Symbol = Symbol.Home, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);
-        var title = new TextBlock { Classes = { "tabTitle" } };
+        var title = new TextBlock { Theme = AppThemes.Get("TabTitleTheme") };
         title.Bind(TextBlock.TextProperty, new ReflectionBinding(nameof(TabViewModel.Title)) { Source = tab });
         Grid.SetColumn(title, 1);
         root.Children.Add(title);
-        var avatars = new PresenceAvatars { ItemId = (tab.Item as TreeItem)?.Id, Classes = { "tabPresence" } };
+        var avatars = new PresenceAvatars { ItemId = (tab.Item as TreeItem)?.Id, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(avatars, 2);
         root.Children.Add(avatars);
-        var close = new Button { Classes = { "tabButton", "tabClose" }, Content = new SymbolIcon { Symbol = Symbol.Dismiss }, Command = tab.CloseCommand };
+        var close = new Button { Theme = AppThemes.Get("TabButtonTheme"), Content = new SymbolIcon { Symbol = Symbol.Dismiss, FontSize = 12 }, Command = tab.CloseCommand };
         close.Bind(ToolTip.TipProperty, ShortcutKeys.TextBinding(AppShortcuts.CloseTab, "Close"));
-        var pin = new Button { Classes = { "tabButton", "tabPin" }, Content = new SymbolIcon { Symbol = Symbol.Pin }, Command = _main?.TogglePinCommand, CommandParameter = tab };
+        var pin = new Button { Theme = AppThemes.Get("TabButtonTheme"), Content = new SymbolIcon { Symbol = Symbol.Pin, FontSize = 12 }, Command = _main?.TogglePinCommand, CommandParameter = tab };
         ToolTip.SetTip(pin, "Pinned: click to unpin");
-        var state = new Panel { Classes = { "tabState" }, Children = { new Ellipse { Classes = { "dirtyDot" } }, close, pin } };
+        var dot = new Ellipse { Theme = AppThemes.Get("DirtyDotTheme") };
+        var state = new Panel { Theme = AppThemes.Get("TabStateTheme"), Children = { dot, close, pin } };
         Grid.SetColumn(state, 3);
         root.Children.Add(state);
         ToolTip.SetTip(root, tab switch
@@ -374,15 +376,38 @@ public sealed partial class DockShell : UserControl
             _ => tab.Title,
         });
 
+        ListBoxItem? item = null; // the strip item: its hover and selection pick the state too
+        // Pinned: the pin. Otherwise close while hovered, or while selected unless dirty; else the dirty dot (hidden on hover).
+        void ShowState()
+        {
+            bool hover = item?.IsPointerOver == true, selected = item?.IsSelected == true;
+            pin.IsVisible = tab.IsPinned;
+            close.IsVisible = !tab.IsPinned && (hover || selected && !tab.IsDirty);
+            dot.IsVisible = !tab.IsPinned && !hover && tab.IsDirty;
+        }
         void Sync(object? s, PropertyChangedEventArgs? e)
         {
-            root.Classes.Set("dirty", tab.IsDirty);
-            root.Classes.Set("pinned", tab.IsPinned);
+            ShowState();
             if (e?.PropertyName == nameof(TabViewModel.Title)) doc.Title = tab.Title; // floating window titles, selector
         }
+        void ItemChanged(object? s, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == InputElement.IsPointerOverProperty || e.Property == ListBoxItem.IsSelectedProperty) ShowState();
+        }
         Sync(null, null);
-        root.AttachedToVisualTree += (_, _) => { tab.PropertyChanged += Sync; Sync(null, null); };
-        root.DetachedFromVisualTree += (_, _) => tab.PropertyChanged -= Sync;
+        root.AttachedToVisualTree += (_, _) =>
+        {
+            tab.PropertyChanged += Sync;
+            item = root.FindAncestorOfType<ListBoxItem>();
+            if (item is not null) item.PropertyChanged += ItemChanged;
+            Sync(null, null);
+        };
+        root.DetachedFromVisualTree += (_, _) =>
+        {
+            tab.PropertyChanged -= Sync;
+            if (item is not null) item.PropertyChanged -= ItemChanged;
+            item = null;
+        };
         // Middle-click closes, as in WPF and browsers.
         root.PointerReleased += (_, e) =>
         {
@@ -398,7 +423,7 @@ public sealed partial class DockShell : UserControl
 
     static ContentControl MethodBadge(RequestTabViewModel r)
     {
-        var badge = new ContentControl { Classes = { "methodBadge", "tabBadge" } };
+        var badge = new ContentControl { Theme = AppThemes.Get("MethodBadgeTheme"), MinWidth = 0, Margin = new Thickness(0, 0, 6, 0) };
         var text = new ReflectionBinding(nameof(RequestTabViewModel.Method)) { Source = r, Converter = new FuncValueConverter<string?, string>(m => CommandPaletteViewModel.Badge(r.Kind, m ?? "")) };
         badge.Bind(ContentControl.ContentProperty, text);
         badge.Bind(Converters.ThemeBrush.ForegroundProperty, new ReflectionBinding(nameof(RequestTabViewModel.Method))

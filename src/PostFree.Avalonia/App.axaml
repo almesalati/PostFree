@@ -60,13 +60,12 @@
         <!-- Replaces the built-in FluentTheme: WinUI 3 control styles and resource keys, as WPF-UI. Fonts are pinned per OS in App.axaml.cs. -->
         <fa:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" UseSystemFontOnWindows="False" />
         <dock:DockFluentTheme CacheDocumentTabContent="True" />
-        <!-- Design system: tokens, Dock brushes, density bindings, focus ring, typography, button/badge/surface classes.
-             Before the editor and view styles, so their more specific styles win over its control-wide ones. -->
+        <!-- Design system: tokens, Dock brushes, density, focus ring, and the control themes (typography, buttons, badges, surfaces).
+             Its default themes (Button, ToggleButton, TextBox, CheckBox) shadow FluentAvalonia's, which they are based on. -->
         <StyleInclude Source="avares://PostFree/Themes/Controls.axaml" />
         <!-- Shell chrome: title bar, toolbar, status bar, tab headers, panes, start page. -->
         <StyleInclude Source="avares://PostFree/Themes/Shell.axaml" />
-        <!-- Code editor (TextEditor template, search panel) and the request editor styles. -->
+        <!-- Code editor (TextEditor template, search panel). -->
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-        <StyleInclude Source="avares://PostFree/Views/EditorStyles.axaml" />
     </Application.Styles>
 </Application>

@@ -14,12 +14,12 @@
                   IsVisible="{Binding BranchChoices, Converter={StaticResource NullToBool}}">
                 <ComboBox ItemsSource="{Binding BranchChoices}" SelectedItem="{Binding SourceBranch}" HorizontalAlignment="Stretch"
                           ToolTip.Tip="Branch with the changes" />
-                <ic:SymbolIcon Grid.Column="1" Classes="inlineIcon" Symbol="ArrowRight" Margin="6,0" />
+                <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" Symbol="ArrowRight" Margin="6,0" />
                 <ComboBox Grid.Column="2" ItemsSource="{Binding BranchChoices}" SelectedItem="{Binding TargetBranch}" HorizontalAlignment="Stretch"
                           ToolTip.Tip="Branch they would merge into" />
             </Grid>
-            <TextBlock DockPanel.Dock="Bottom" Classes="hintText" Text="{Binding Status}" Margin="0,6,0,0" />
-            <Border Classes="pane">
+            <TextBlock DockPanel.Dock="Bottom" Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" Margin="0,6,0,0" />
+            <Border Theme="{StaticResource PaneTheme}">
                 <!-- Drawn rows (ChangedFileList): hundreds of files show in one paint, no item containers. -->
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <views:ChangedFileList Items="{Binding Files}" SelectedItem="{Binding SelectedFile}" AutomationProperties.Name="Changed files" />
@@ -27,10 +27,10 @@
             </Border>
         </DockPanel>
         <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
-        <Border Grid.Column="2" Classes="pane">
+        <Border Grid.Column="2" Theme="{StaticResource PaneTheme}">
             <Panel>
                 <views:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
-                <TextBlock Classes="emptyState" Text="Select a file to see its changes."
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="Select a file to see its changes."
                            IsVisible="{Binding Diff, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
             </Panel>
         </Border>
