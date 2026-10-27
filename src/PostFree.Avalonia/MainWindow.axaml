@@ -1,6 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        xmlns:vm="using:PostFree.Desktop.ViewModels"
+        xmlns:views="using:PostFree.Desktop.Views"
         x:Class="PostFree.Desktop.MainWindow"
+        x:DataType="vm:MainViewModel"
         Title="PostFree (Avalonia)"
         Icon="avares://PostFree.Avalonia/Assets/PostFree.ico"
         Width="1400" Height="860" MinWidth="720" MinHeight="480"
@@ -18,49 +23,45 @@
             </Style>
         </ControlTheme>
     </Window.WindowDecorationsTheme>
-    <Window.Styles>
-        <!-- Compact top-level menu headers, as the WPF title-bar menu (FluentAvalonia's default is taller than the 34px row). -->
-        <Style Selector="Menu#MenuBar > MenuItem">
-            <Setter Property="Padding" Value="8,0" />
-            <Setter Property="Margin" Value="1,3" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-        </Style>
-        <Style Selector="Button.iconButton.tool">
-            <Setter Property="Height" Value="30" />
-            <Setter Property="MinWidth" Value="30" />
-            <Setter Property="Padding" Value="7,0" />
-            <Setter Property="Margin" Value="1,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-    </Window.Styles>
 
     <Grid RowDefinitions="34,*">
         <!-- Title bar: drag area with the app icon and menu bar; caption buttons are drawn by Avalonia (native traffic lights on macOS). -->
         <Border x:Name="TitleBar" WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
-            <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="8,0,0,0" Spacing="4">
-                <Image Source="{StaticResource LogoImage}" Width="16" Height="16" VerticalAlignment="Center" />
+            <StackPanel x:Name="TitleBarContent" Classes="titleBarContent" Orientation="Horizontal">
+                <Image Source="{StaticResource LogoImage}" Classes="titleLogo" />
                 <!-- Hidden on macOS: the same commands go to NativeMenu there. -->
-                <Menu x:Name="MenuBar" Height="28" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="User" />
+                <Menu x:Name="MenuBar" WindowDecorationProperties.ElementRole="User" />
             </StackPanel>
         </Border>
 
-        <!-- Panes keep their own solid layer brushes over the backdrop. -->
-        <Grid Grid.Row="1" RowDefinitions="40,*,24">
-            <!-- Toolbar -->
-            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-                <StackPanel x:Name="ToolbarItems" Orientation="Horizontal" Margin="6,0" VerticalAlignment="Center" />
-            </Border>
+        <!-- Everything below the title bar scales with View > Zoom. Panes keep their own solid layer brushes over the backdrop. -->
+        <LayoutTransformControl Grid.Row="1">
+            <LayoutTransformControl.LayoutTransform>
+                <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+            </LayoutTransformControl.LayoutTransform>
+            <Grid RowDefinitions="Auto,*,Auto">
+                <views:ShellToolbar />
 
-            <!-- The DockShell, built after the first frame (MainWindow.BuildOutAsync). -->
-            <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" />
+                <!-- Holds the DockShell, built after the first frame (BuildOutAsync). Without a workspace it is transparent and
+                     hit-test invisible rather than collapsed, so the dock keeps its layout. -->
+                <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" Classes.inactive="{Binding !HasWorkspace}" />
 
-            <!-- Status bar -->
-            <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                    Background="{DynamicResource LayerFillColorAltBrush}" TextElement.FontSize="11"
-                    TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                <TextBlock x:Name="StatusText" Margin="10,0" Text="No workspace open" VerticalAlignment="Center" />
-            </Border>
-        </Grid>
+                <!-- No workspace: start actions and recent workspaces. -->
+                <views:WelcomeView Grid.Row="1" IsVisible="{Binding !HasWorkspace}" />
+
+                <views:ShellStatusBar Grid.Row="2" />
+
+                <!-- Opening a workspace: files load off the UI thread. -->
+                <Panel x:Name="LoadingOverlay" Grid.Row="1" Classes="loadingOverlay" IsVisible="{Binding LoadingText, Converter={StaticResource NullToBool}}">
+                    <StackPanel>
+                        <ui:FAProgressRing IsIndeterminate="True" />
+                        <TextBlock Classes="hintText" Text="{Binding LoadingText}" />
+                    </StackPanel>
+                </Panel>
+
+                <!-- Command palette / quick open over everything; it shows and hides itself from Palette.IsOpen. -->
+                <ContentControl x:Name="PaletteHost" Grid.RowSpan="3" ZIndex="1" />
+            </Grid>
+        </LayoutTransformControl>
     </Grid>
 </Window>
