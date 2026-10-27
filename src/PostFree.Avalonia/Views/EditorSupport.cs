@@ -1,0 +1,265 @@
+using System.Collections;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data.Converters;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using PostFree.Core.Http;
+
+namespace PostFree.Desktop.Views;
+
+/// <summary>A variable visible to a tab, with the scope it resolves from (narrowest wins).</summary>
+public sealed record VariableEntry(string Name, string? Value, string Scope);
+
+/// <summary>Variables in scope for the tab hosting an element; "Insert variable ▸" menus.</summary>
+public static class VariableMenu
+{
+    public static readonly string[] DynamicNames = ["$guid", "$randomUUID", "$timestamp", "$isoTimestamp", "$randomInt"];
+
+    // NOTE: hook until the view-models are linked. Then FindTab / Context / All come over from the WPF EditorSupport.cs
+    // (they walk the DataContext chain to the TabViewModel), Build calls them, and this goes. Unset: dynamic variables only.
+    /// <summary>The variables in scope for the tab hosting a control, or null outside a tab.</summary>
+    public static Func<Control, IReadOnlyList<VariableEntry>?>? Variables { get; set; }
+
+    /// <summary>Scope label and value of <paramref name="name"/>, or null when it doesn't resolve.</summary>
+    public static VariableEntry? Lookup(VariableContext ctx, string name, string? environmentName)
+    {
+        if (DynamicNames.Contains(name)) return new(name, null, "Dynamic");
+        if (ctx.Local.TryGetValue(name, out var v)) return new(name, v, "Local");
+        if (ctx.Data.TryGetValue(name, out v)) return new(name, v, "Data");
+        if (ctx.Environment.TryGetValue(name, out v)) return new(name, v, environmentName is null ? "Environment" : $"Environment · {environmentName}");
+        if (ctx.Collection.TryGetValue(name, out v)) return new(name, v, "Collection");
+        return ctx.Globals.TryGetValue(name, out v) ? new(name, v, "Globals") : null;
+    }
+
+    /// <summary>"Insert variable ▸" with one item per variable (name, scope on the right); <paramref name="insert"/> gets "{{name}}".</summary>
+    public static MenuItem Build(Control owner, Action<string> insert)
+    {
+        var root = new MenuItem { Header = "Insert variable" };
+        var vars = Variables?.Invoke(owner) ?? [.. DynamicNames.Select(n => new VariableEntry(n, null, "Dynamic"))];
+        foreach (var group in vars.GroupBy(v => v.Scope))
+        {
+            if (root.Items.Count > 0) root.Items.Add(new Separator());
+            foreach (var v in group)
+            {
+                // Avalonia's MenuItem has no free-text gesture column: the scope sits right-aligned in the header.
+                var scope = new TextBlock { Text = group.Key, Margin = new Thickness(24, 0, 0, 0), Classes = { "hintText" } };
+                DockPanel.SetDock(scope, Avalonia.Controls.Dock.Right);
+                var item = new MenuItem { Header = new DockPanel { Children = { scope, new TextBlock { Text = v.Name } } } };
+                if (v.Value is not null) ToolTip.SetTip(item, Truncate(v.Value, 120));
+                item.Click += (_, _) => insert("{{" + v.Name + "}}");
+                root.Items.Add(item);
+            }
+        }
+        return root;
+    }
+
+    public static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "…";
+
+    /// <summary>Replaces the selection in <paramref name="box"/> with <paramref name="text"/> and puts the caret after it.</summary>
+    public static void InsertInto(TextBox box, string text)
+    {
+        var at = Math.Min(box.SelectionStart, box.SelectionEnd);
+        box.SelectedText = text;
+        box.CaretIndex = at + text.Length;
+        box.ClearSelection();
+        box.Focus();
+    }
+}
+
+/// <summary>Common HTTP header names and values for autocomplete.</summary>
+public static class HttpHeaders
+{
+    public static string[] Names { get; } =
+    [
+        "Accept", "Accept-Charset", "Accept-Encoding", "Accept-Language", "Authorization", "Cache-Control", "Connection",
+        "Content-Disposition", "Content-Encoding", "Content-Language", "Content-Length", "Content-Type", "Cookie", "Date", "DNT",
+        "Expect", "Forwarded", "From", "Host", "If-Match", "If-Modified-Since", "If-None-Match", "If-Range", "If-Unmodified-Since",
+        "Origin", "Pragma", "Prefer", "Range", "Referer", "TE", "Upgrade", "User-Agent", "Via", "X-API-Key", "X-Correlation-ID",
+        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Request-ID", "X-Requested-With",
+    ];
+
+    static readonly string[] MediaTypes =
+    [
+        "application/json", "application/xml", "application/x-www-form-urlencoded", "multipart/form-data", "text/plain", "text/html",
+        "text/xml", "text/csv", "application/octet-stream", "application/graphql", "application/problem+json", "application/ld+json",
+        "application/javascript", "application/pdf",
+    ];
+
+    public static IReadOnlyList<string>? ValuesFor(string? header) => header?.Trim().ToLowerInvariant() switch
+    {
+        "content-type" => MediaTypes,
+        "accept" => ["*/*", .. MediaTypes],
+        "accept-encoding" => ["gzip, deflate, br", "gzip", "deflate", "br", "identity"],
+        "cache-control" => ["no-cache", "no-store", "max-age=0", "must-revalidate"],
+        "connection" => ["keep-alive", "close"],
+        "accept-language" => ["en-US,en;q=0.9", "*"],
+        _ => null,
+    };
+
+    /// <summary>Binding converter: header name → value suggestions.</summary>
+    public static IValueConverter ValuesConverter { get; } = new FuncValueConverter<string?, IReadOnlyList<string>?>(ValuesFor);
+}
+
+/// <summary>
+/// <c>views:Suggest.Source="{...}"</c> on a TextBox: a lightweight autocomplete flyout (prefix matches first, then substring).
+/// Up/Down choose, Enter/Tab accept, Esc closes, Ctrl+Space shows all. One shared flyout serves every text box.
+/// </summary>
+public static class Suggest
+{
+    public static readonly AttachedProperty<IEnumerable?> SourceProperty =
+        AvaloniaProperty.RegisterAttached<TextBox, IEnumerable?>("Source", typeof(Suggest));
+
+    public static IEnumerable? GetSource(TextBox box) => box.GetValue(SourceProperty);
+    public static void SetSource(TextBox box, IEnumerable? value) => box.SetValue(SourceProperty, value);
+
+    static Flyout? _flyout;
+    static ListBox? _list;
+    static TextBox? _target;
+    static bool _accepting;
+
+    static Suggest() => SourceProperty.Changed.AddClassHandler<TextBox>((box, e) =>
+    {
+        if ((e.OldValue is null) == (e.NewValue is null)) return;
+        if (e.NewValue is null)
+        {
+            box.TextChanged -= OnTextChanged;
+            box.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
+            box.LostFocus -= OnLostFocus;
+            return;
+        }
+        box.TextChanged += OnTextChanged;
+        box.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel); // before the TextBox moves the caret
+        box.LostFocus += OnLostFocus;
+    });
+
+    static void EnsureFlyout()
+    {
+        if (_flyout is not null) return;
+        _list = new ListBox { Focusable = false, MaxHeight = 240, MinWidth = 220 };
+        _list.AddHandler(InputElement.PointerReleasedEvent, (_, e) =>
+        {
+            if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { Content: string s }) Accept(s);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Transient: stays open while typing, light-dismisses on clicks elsewhere; the text box keeps focus.
+        _flyout = new Flyout { Content = _list, Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Transient };
+        _flyout.Closed += (_, _) => _target = null;
+    }
+
+    static void OnTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        var box = (TextBox)sender!;
+        if (_accepting || !box.IsFocused) return;
+        var text = (box.Text ?? "").Trim();
+        var source = GetSource(box)?.Cast<string>() ?? [];
+        var matches = text.Length == 0 ? [] : source.Where(s => s.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+            .Concat(source.Where(s => !s.StartsWith(text, StringComparison.OrdinalIgnoreCase) && s.Contains(text, StringComparison.OrdinalIgnoreCase)))
+            .Where(s => !s.Equals(text, StringComparison.OrdinalIgnoreCase)).Take(10).ToList();
+        if (matches.Count == 0) Close();
+        else Show(box, matches);
+    }
+
+    /// <summary>Shows every suggestion for <paramref name="box"/> (e.g. on Ctrl+Space).</summary>
+    public static void ShowAll(TextBox box)
+    {
+        if (GetSource(box)?.Cast<string>().ToList() is { Count: > 0 } all) Show(box, all);
+    }
+
+    static void Show(TextBox box, List<string> items)
+    {
+        EnsureFlyout();
+        _list!.ItemsSource = items;
+        _list.SelectedIndex = 0;
+        if (_target != box || !_flyout!.IsOpen)
+        {
+            _flyout!.Hide();
+            _flyout.OverlayInputPassThroughElement = box; // clicks in the box don't dismiss
+            _flyout.ShowAt(box);
+        }
+        _target = box;
+    }
+
+    static void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
+        {
+            ShowAll((TextBox)sender!);
+            e.Handled = true;
+            return;
+        }
+        if (_flyout is not { IsOpen: true } || _target != sender) return;
+        switch (e.Key)
+        {
+            case Key.Down: _list!.SelectedIndex = Math.Min(_list.SelectedIndex + 1, _list.ItemCount - 1); _list.ScrollIntoView(_list.SelectedIndex); break;
+            case Key.Up: _list!.SelectedIndex = Math.Max(_list.SelectedIndex - 1, 0); _list.ScrollIntoView(_list.SelectedIndex); break;
+            case Key.Enter or Key.Tab when _list!.SelectedItem is string s: Accept(s); if (e.Key == Key.Tab) return; break;
+            case Key.Escape: Close(); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    static void OnLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_target == sender) Close();
+    }
+
+    static void Accept(string value)
+    {
+        if (_target is not { } box) return;
+        _accepting = true;
+        box.Text = value;
+        box.CaretIndex = value.Length;
+        _accepting = false;
+        Close();
+    }
+
+    static void Close()
+    {
+        _flyout?.Hide();
+        _target = null;
+    }
+}
+
+/// <summary>Small converters used by the request editor views (referenced with x:Static).</summary>
+public static class EditorConverters
+{
+    /// <summary>CodeTarget → "C# HttpClient" etc.</summary>
+    public static IValueConverter CodeTargetName { get; } =
+        new FuncValueConverter<object?, object?>(v => v is Core.CodeGen.CodeTarget t ? Core.CodeGen.CodeGenerator.DisplayName(t) : v);
+
+    /// <summary>Multi-line text → its first line, truncated (history menus).</summary>
+    public static IValueConverter OneLine { get; } =
+        new FuncValueConverter<object?, object?>(v => v is string s ? VariableMenu.Truncate(s.Split('\n')[0].Trim(), 80) : v);
+
+    /// <summary>true → 2* column/row, false → 0 (collapses a star-sized pane next to a 3* one).</summary>
+    public static IValueConverter StarWhenTrue { get; } =
+        new FuncValueConverter<object?, GridLength>(v => v is true ? new GridLength(2, GridUnitType.Star) : new GridLength(0));
+}
+
+/// <summary>
+/// <c>views:DropDown.OpensMenu="True"</c>: a left click opens the button's ContextMenu below it.
+/// New views can use <c>Button.Flyout</c> with a <c>MenuFlyout</c> instead, which does this natively.
+/// </summary>
+public static class DropDown
+{
+    public static readonly AttachedProperty<bool> OpensMenuProperty =
+        AvaloniaProperty.RegisterAttached<Button, bool>("OpensMenu", typeof(DropDown));
+
+    static DropDown() => OpensMenuProperty.Changed.AddClassHandler<Button>((b, e) =>
+    {
+        if (e.NewValue is true) b.Click += (_, _) => Open(b);
+    });
+
+    public static bool GetOpensMenu(Button b) => b.GetValue(OpensMenuProperty);
+    public static void SetOpensMenu(Button b, bool value) => b.SetValue(OpensMenuProperty, value);
+
+    public static void Open(Control owner)
+    {
+        if (owner.ContextMenu is not { } menu) return;
+        menu.Placement = PlacementMode.Bottom;
+        menu.Open(owner);
+    }
+}
