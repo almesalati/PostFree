@@ -1,7 +1,16 @@
 namespace PostFree.Desktop.Shortcuts;
 
-/// <summary>One keyboard shortcut, shown in the cheat sheet (F1) and in tooltips/menus.</summary>
-public sealed record Shortcut(string Keys, string Action, string Area);
+/// <summary>
+/// One keyboard shortcut, shown in the cheat sheet (F1) and in tooltips/menus. <see cref="Keys"/> is the effective text: the user's
+/// override from Preferences → Keyboard, else <see cref="DefaultKeys"/> (Shortcuts.Keys.cs).
+/// </summary>
+public sealed record Shortcut(string DefaultKeys, string Action, string Area)
+{
+    public string Keys => AppShortcuts.KeysOf(this);
+
+    /// <summary>Handled by a control or a key pattern (Ctrl+1…9, A-Z, completion, Alt+Up / Alt+Down) rather than the gesture lookup: listed, not rebindable.</summary>
+    public bool Fixed { get; init; }
+}
 
 /// <summary>
 /// Every shortcut in the app, grouped by area. Each area lives in its own partial file

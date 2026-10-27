@@ -3,6 +3,7 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              xmlns:grpc="using:PostFree.Core.Grpc"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="PostFree.Desktop.Views.GrpcView"
@@ -12,12 +13,12 @@
          Shortcuts (Shortcuts/Shortcuts.Grpc.cs): Ctrl+Enter invokes / sends on the open stream, Ctrl+Shift+Enter ends the stream,
          Esc cancels, Ctrl+Shift+G copies as grpcurl. Ctrl becomes Cmd on macOS (ShortcutText.Adapt in the code-behind). -->
     <UserControl.KeyBindings>
-        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ExecutePrimaryCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+Enter" Command="{Binding CompleteGrpcCommand}" />
-        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
-        <KeyBinding Gesture="Escape" Command="{Binding CancelGrpcCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+G" Command="{Binding CopyAsGrpcurlCommand}" />
-        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.GrpcInvoke}}" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.GrpcEndStream}}" Command="{Binding CompleteGrpcCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.GrpcCancel}}" Command="{Binding CancelGrpcCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.GrpcCopyAsGrpcurl}}" Command="{Binding CopyAsGrpcurlCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}}" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
     </UserControl.KeyBindings>
 
     <UserControl.Styles>
@@ -39,7 +40,7 @@
             <views:UrlBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
                 <Button Classes="accent primaryButton" Command="{Binding InvokeGrpcCommand}" IsVisible="{Binding !IsInvoking}"
-                        ToolTip.Tip="Invoke (Ctrl+Enter). Client / bidi streaming opens the stream; send from the composer.">
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcInvoke}, Label='Invoke; client / bidi streaming opens the stream, send from the composer'}">
                     <Panel>
                         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsClientStreamingMethod}">
                             <ic:SymbolIcon Symbol="Send" />
@@ -51,7 +52,7 @@
                         </StackPanel>
                     </Panel>
                 </Button>
-                <Button Classes="danger primaryButton" Command="{Binding CancelGrpcCommand}" ToolTip.Tip="Cancel the call (Esc)" IsVisible="{Binding IsInvoking}">
+                <Button Classes="danger primaryButton" Command="{Binding CancelGrpcCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcCancel}, Label='Cancel the call'}" IsVisible="{Binding IsInvoking}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" />
                         <TextBlock Text="Cancel" />
@@ -59,18 +60,18 @@
                 </Button>
             </StackPanel>
             <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
-                <Button ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+                <Button ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}, Label='Save'}" Command="{Binding SaveCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ic:SymbolIcon Symbol="Save" />
                         <TextBlock Text="Save" />
                     </StackPanel>
                 </Button>
                 <Button Classes="iconButton" Margin="4,0,0,0" Command="{Binding CopyAsGrpcurlCommand}"
-                        ToolTip.Tip="Copy as grpcurl (Ctrl+Shift+G)" AutomationProperties.Name="Copy as grpcurl">
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcCopyAsGrpcurl}, Label='Copy as grpcurl'}" AutomationProperties.Name="Copy as grpcurl">
                     <ic:SymbolIcon Symbol="WindowConsole" />
                 </Button>
                 <Button Classes="iconButton" Command="{x:Static vm:RequestLayout.ToggleCommand}"
-                        ToolTip.Tip="Result below / beside (Ctrl+Alt+L)" AutomationProperties.Name="Result below / beside">
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Result below / beside'}" AutomationProperties.Name="Result below / beside">
                     <ic:SymbolIcon Symbol="SplitVertical" />
                 </Button>
             </StackPanel>
@@ -372,13 +373,13 @@
                             <Grid Grid.Row="1" RowDefinitions="Auto,Auto" Margin="0,6,0,0" IsVisible="{Binding IsStreamOpen}">
                                 <views:CodeEditor Height="120" Code="{Binding GrpcComposer, Mode=TwoWay}" Syntax="Json" views:GrpcCompletion.IsEnabled="True" />
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
-                                    <Button Classes="accent" Command="{Binding SendGrpcCommand}" ToolTip.Tip="Send this message on the stream (Ctrl+Enter)">
+                                    <Button Classes="accent" Command="{Binding SendGrpcCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcInvoke}, Label='Send this message on the stream'}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <ic:SymbolIcon Symbol="ArrowUp" />
                                             <TextBlock Text="Send" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Command="{Binding CompleteGrpcCommand}" ToolTip.Tip="End the request stream (Ctrl+Shift+Enter)">
+                                    <Button Command="{Binding CompleteGrpcCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.GrpcEndStream}, Label='End the request stream'}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <ic:SymbolIcon Symbol="Checkmark" />
                                             <TextBlock Text="End stream" />

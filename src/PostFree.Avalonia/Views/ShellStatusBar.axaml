@@ -3,6 +3,7 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.ShellStatusBar"
              x:DataType="vm:MainViewModel">
     <!-- Every item is a flat button: sync, server and environment open what they describe. -->
@@ -10,19 +11,19 @@
         <DockPanel>
             <!-- Right: unsaved drafts, zoom, environment. -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Classes="statusItem caution" ToolTip.Tip="Unsaved changes (Ctrl+Alt+U)" Command="{Binding ShowUnsavedChangesCommand}"
+                <Button Classes="statusItem caution" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ShowUnsaved}, Label='Unsaved changes'}" Command="{Binding ShowUnsavedChangesCommand}"
                         IsVisible="{Binding Workspace.DirtyCount, Converter={x:Static views:ShellStatusBar.NonZero}, FallbackValue=False}">
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="DocumentEdit" Classes="statusIcon" />
                         <TextBlock Text="{Binding Workspace.DirtyCount, StringFormat='{}{0} unsaved', FallbackValue=''}" />
                     </StackPanel>
                 </Button>
-                <Button Classes="statusItem" ToolTip.Tip="Zoom (click or Ctrl+0 resets)" Command="{Binding ZoomStepCommand}"
+                <Button Classes="statusItem" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ZoomReset}, Label='Zoom; click to reset'}" Command="{Binding ZoomStepCommand}"
                         IsVisible="{Binding Zoom, Converter={x:Static views:ShellStatusBar.NotOne}}">
                     <Button.CommandParameter><x:Int32>0</x:Int32></Button.CommandParameter>
                     <TextBlock Text="{Binding Zoom, StringFormat='{}{0:P0}'}" />
                 </Button>
-                <Button Classes="statusItem" ToolTip.Tip="Active environment (Ctrl+E to switch)" Command="{Binding OpenPaletteCommand}"
+                <Button Classes="statusItem" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SwitchEnvironment}, Label='Active environment; switch'}" Command="{Binding OpenPaletteCommand}"
                         CommandParameter="{x:Static vm:PaletteMode.Environments}" IsVisible="{Binding HasWorkspace}">
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="Globe" Classes="statusIcon" />

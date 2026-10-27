@@ -21,6 +21,9 @@ public partial class ShellCheatSheetWindow : Window
         InitializeComponent();
         if (OperatingSystem.IsMacOS()) TitleBarContent.Margin = new(78, 0, 0, 0); // keep the traffic lights' inset free
         Filter.TextChanged += (_, _) => ApplyFilter(Filter.Text);
+        void Rebound() => ApplyFilter(Filter.Text); // rebuilt rows read the new keys
+        AppShortcuts.KeysChanged += Rebound;
+        Closed += (_, _) => AppShortcuts.KeysChanged -= Rebound;
         AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } }, RoutingStrategies.Tunnel);
         Opened += (_, _) => Filter.Focus();
         Closing += (_, _) => Owner?.Activate();

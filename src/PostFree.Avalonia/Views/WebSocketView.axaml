@@ -3,16 +3,17 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.WebSocketView"
              x:DataType="vm:RequestTabViewModel"
              x:Name="Root">
     <!-- WebSocket editor. DataContext: RequestTabViewModel with Kind = WebSocket. Ctrl+Enter connects / sends the composer.
          Ctrl becomes Cmd on macOS (ShortcutText.Adapt in the code-behind). -->
     <UserControl.KeyBindings>
-        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ExecutePrimaryCommand}" />
-        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
-        <KeyBinding Gesture="Escape" Command="{Binding ConnectCancelCommand}" />
-        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}}" Command="{Binding ConnectCancelCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}}" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
     </UserControl.KeyBindings>
 
     <UserControl.Styles>
@@ -28,14 +29,14 @@
             <ContentControl Classes="methodBadge" Content="WS" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
             <views:UrlBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                <Button Classes="accent primaryButton" Command="{Binding ConnectCommand}" ToolTip.Tip="Connect (Ctrl+Enter)"
+                <Button Classes="accent primaryButton" Command="{Binding ConnectCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Connect'}"
                         IsVisible="{Binding !IsConnected}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ic:SymbolIcon Symbol="PlugConnected" />
                         <TextBlock Text="Connect" />
                     </StackPanel>
                 </Button>
-                <Button Margin="6,0,0,0" Command="{Binding ConnectCancelCommand}" ToolTip.Tip="Cancel (Esc)"
+                <Button Margin="6,0,0,0" Command="{Binding ConnectCancelCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}"
                         IsVisible="{Binding ConnectCommand.IsRunning}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ic:SymbolIcon Symbol="Dismiss" />
@@ -50,14 +51,14 @@
                 </Button>
             </StackPanel>
             <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
-                <Button ToolTip.Tip="Save (Ctrl+S)" Command="{Binding SaveCommand}">
+                <Button ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}, Label='Save'}" Command="{Binding SaveCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ic:SymbolIcon Symbol="Save" />
                         <TextBlock Text="Save" />
                     </StackPanel>
                 </Button>
                 <Button Classes="iconButton" Margin="4,0,0,0" Command="{x:Static vm:RequestLayout.ToggleCommand}"
-                        ToolTip.Tip="Messages below / beside (Ctrl+Alt+L)" AutomationProperties.Name="Messages below / beside">
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Messages below / beside'}" AutomationProperties.Name="Messages below / beside">
                     <ic:SymbolIcon Symbol="SplitVertical" />
                 </Button>
             </StackPanel>
@@ -69,7 +70,7 @@
                     <Grid ColumnDefinitions="*,240" RowDefinitions="*,Auto">
                         <views:CodeEditor Code="{Binding Composer, Mode=TwoWay}" Syntax="Json" />
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
-                            <Button Classes="accent" Command="{Binding SendWsCommand}" ToolTip.Tip="Send (Ctrl+Enter). {{variables}} are resolved.">
+                            <Button Classes="accent" Command="{Binding SendWsCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Send; {{variables}} are resolved'}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <ic:SymbolIcon Symbol="Send" />
                                     <TextBlock Text="Send" />

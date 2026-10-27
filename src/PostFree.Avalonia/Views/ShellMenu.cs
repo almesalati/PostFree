@@ -65,7 +65,7 @@ public static class ShellMenu
             CommandParameter = c.Parameter,
             Icon = IconControl(c.Icon),
         };
-        if (c.Shortcut is { } shortcut && Gestures(shortcut).FirstOrDefault() is { } gesture) item.InputGesture = gesture;
+        if (c.Shortcut is { Fixed: false } shortcut) item.Bind(MenuItem.InputGestureProperty, ShortcutKeys.GestureBinding(shortcut));
         if (c.IsChecked is not null) item.ToggleType = MenuItemToggleType.CheckBox;
         if (c.IsChecked is not null || c.IsVisible is not null)
         {
@@ -150,7 +150,6 @@ public static class ShellMenu
                 {
                     Command = c.Command is null ? null : CommandPaletteViewModel.Tracked(c),
                     CommandParameter = c.Parameter,
-                    Gesture = c.Shortcut is { } s ? Gestures(s).FirstOrDefault() : null,
                     ToggleType = c.IsChecked is null ? MenuItemToggleType.None : MenuItemToggleType.CheckBox,
                 };
                 // NOTE: a dynamic submenu (recent workspaces) is filled once, at build time; refresh it on Opening if it goes stale.
@@ -160,6 +159,7 @@ public static class ShellMenu
                     item.Menu = new NativeMenu();
                     foreach (var child in children()) item.Menu.Items.Add(new NativeMenuItem(child.Title) { Command = child.Command is null ? null : CommandPaletteViewModel.Tracked(child), CommandParameter = child.Parameter });
                 }
+                if (c.Shortcut is { Fixed: false } s) item.Bind(NativeMenuItem.GestureProperty, ShortcutKeys.GestureBinding(s));
                 if (c.IsChecked is not null || c.IsVisible is not null) dynamic.Add((item, c));
                 menu.Items.Add(item);
             }
@@ -177,42 +177,27 @@ public static class ShellMenu
 
     // ---- Key bindings ----
 
-    /// <summary>Window key bindings: every (shortcut, command) pair, plus Ctrl+1…9 → <paramref name="goToTab"/>. Ctrl+Tab is the window's own.</summary>
+    /// <summary>
+    /// Window key bindings: every (shortcut, command) pair at its effective keys, re-added when a shortcut is rebound, plus
+    /// Ctrl+1…9 → <paramref name="goToTab"/>. Ctrl+Tab is the window's own.
+    /// </summary>
     public static void Bind(Window window, IEnumerable<(Shortcut Shortcut, ICommand Command, object? Parameter)> commands, ICommand goToTab)
     {
-        foreach (var (shortcut, command, parameter) in commands)
-            foreach (var gesture in Gestures(shortcut))
-                window.KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = command, CommandParameter = parameter! });
-        for (var i = 1; i <= 9; i++)
-            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D0 + i, CommandModifier), Command = goToTab, CommandParameter = i });
-    }
-
-    /// <summary>Ctrl, or Cmd on macOS.</summary>
-    static KeyModifiers CommandModifier => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-
-    /// <summary>Key gestures for a shortcut's display text ("Ctrl+=", "F1, Ctrl+/"); none for ones handled elsewhere (Ctrl+Tab, Ctrl+1…9).</summary>
-    public static IEnumerable<KeyGesture> Gestures(Shortcut shortcut)
-    {
-        foreach (var part in shortcut.Keys.Split(", "))
+        var pairs = commands.Where(c => !c.Shortcut.Fixed).ToList();
+        List<KeyBinding> bound = [];
+        void Apply()
         {
-            var plus = part.Length > 1 ? part.LastIndexOf('+', part.Length - 2) : -1;
-            var (mods, key) = plus < 0 ? ("", part) : (part[..plus], part[(plus + 1)..]);
-            Key? parsed = key switch
-            {
-                "=" => Key.OemPlus,
-                "-" => Key.OemMinus,
-                "," => Key.OemComma,
-                "/" => Key.OemQuestion,
-                "`" => Key.OemTilde,
-                [var d] when char.IsAsciiDigit(d) => Key.D0 + (d - '0'),
-                "Tab" or "1…9" => null,
-                _ => Enum.TryParse<Key>(key, out var k) && !char.IsAsciiDigit(key[0]) ? k : null,
-            };
-            if (parsed is not { } valid) continue;
-            var modifiers = KeyModifiers.None;
-            foreach (var m in mods.Split('+', StringSplitOptions.RemoveEmptyEntries))
-                modifiers |= m switch { "Ctrl" => CommandModifier, "Shift" => KeyModifiers.Shift, "Alt" => KeyModifiers.Alt, _ => KeyModifiers.None };
-            yield return new KeyGesture(valid, modifiers);
+            foreach (var b in bound) window.KeyBindings.Remove(b);
+            bound.Clear();
+            foreach (var (shortcut, command, parameter) in pairs)
+                foreach (var gesture in ShortcutKeys.Gestures(shortcut))
+                    bound.Add(new KeyBinding { Gesture = gesture, Command = command, CommandParameter = parameter! });
+            window.KeyBindings.AddRange(bound);
         }
+        Apply();
+        AppShortcuts.KeysChanged += Apply;
+        window.Closed += (_, _) => AppShortcuts.KeysChanged -= Apply;
+        for (var i = 1; i <= 9; i++)
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D0 + i, ShortcutKeys.CommandModifier), Command = goToTab, CommandParameter = i });
     }
 }

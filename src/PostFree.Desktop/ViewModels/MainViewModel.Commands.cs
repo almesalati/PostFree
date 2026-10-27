@@ -84,8 +84,8 @@ public sealed partial class MainViewModel
             new("File/Import… (Postman, Insomnia, OpenAPI, cURL)", ImportCommand, null, null, "ArrowImport24"),
             Sep("File"),
             new("File/Save", SaveCommand, AppShortcuts.Save, null, "Save24"),
-            new("File/Save all", SaveAllCommand, AppShortcuts.Drafts[0], null, "SaveMultiple24"),
-            new("File/Unsaved changes…", ShowUnsavedChangesCommand, AppShortcuts.Drafts[1], null, "DocumentEdit24"),
+            new("File/Save all", SaveAllCommand, AppShortcuts.SaveAll, null, "SaveMultiple24"),
+            new("File/Unsaved changes…", ShowUnsavedChangesCommand, AppShortcuts.ShowUnsaved, null, "DocumentEdit24"),
             Sep("File"),
             new("File/Close tab", CloseTabCommand, AppShortcuts.CloseTab, null, "Dismiss24"),
             new("File/Close all tabs", CloseAllTabsCommand),
@@ -117,7 +117,7 @@ public sealed partial class MainViewModel
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
             new("View/Density/Compact", SetDensityCommand, null, Density.Compact) { IsChecked = () => settings.Density == Density.Compact },
             new("View/Density/Comfortable", SetDensityCommand, null, Density.Comfortable) { IsChecked = () => settings.Density == Density.Comfortable },
-            new("View/Request beside response", RequestLayout.ToggleCommand, AppShortcuts.Request.FirstOrDefault(k => k.Keys == "Ctrl+Alt+L"), null, "SplitVertical24")
+            new("View/Request beside response", RequestLayout.ToggleCommand, AppShortcuts.ToggleResponseLayout, null, "SplitVertical24")
                 { IsChecked = () => RequestLayout.Current.IsSideBySide },
             Sep("View"),
             new("View/Zoom in", ZoomStepCommand, AppShortcuts.ZoomIn, 1, "ZoomIn24"),

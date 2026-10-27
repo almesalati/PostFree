@@ -4,6 +4,7 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
              xmlns:conv="using:PostFree.Desktop.Converters"
              xmlns:http="using:PostFree.Core.Http"
              xmlns:scripting="using:PostFree.Core.Scripting"
@@ -19,7 +20,7 @@
             <ic:SymbolIcon Symbol="ArrowCircleDown" FontSize="{StaticResource IconSizeHero}" HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
             <TextBlock Classes="hintText" Text="Send a request to see the response (Ctrl+Enter)." HorizontalAlignment="Center" />
-            <Button Classes="subtleButton" HorizontalAlignment="Center" ToolTip.Tip="Past responses of this request (Ctrl+Shift+H)" Click="ShowHistory_Click">
+            <Button Classes="subtleButton" HorizontalAlignment="Center" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}, Label='Past responses of this request'}" Click="ShowHistory_Click">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <ic:SymbolIcon Classes="inlineIcon" Symbol="History" />
                     <TextBlock Text="Response history" VerticalAlignment="Center" />
@@ -33,11 +34,11 @@
                     <!-- Header bar: status, time, size, history dropdown | actions. -->
                     <DockPanel Margin="4,0,0,4" LastChildFill="False">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Classes="rowIconButton" ToolTip.Tip="JSONPath filter (Ctrl+Shift+F)" Command="{Binding Response.ToggleFilterCommand}"
+                            <Button Classes="rowIconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseFilter}, Label='JSONPath filter'}" Command="{Binding Response.ToggleFilterCommand}"
                                     IsVisible="{Binding Response.Shown.IsJson}">
                                 <ic:SymbolIcon Classes="inlineIcon" Symbol="Filter" />
                             </Button>
-                            <Button Classes="rowIconButton" ToolTip.Tip="Copy body (Ctrl+Shift+Y)" Command="{Binding Response.CopyBodyCommand}">
+                            <Button Classes="rowIconButton" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseCopyBody}, Label='Copy body'}" Command="{Binding Response.CopyBodyCommand}">
                                 <ic:SymbolIcon Classes="inlineIcon" Symbol="Copy" />
                             </Button>
                             <Button Classes="rowIconButton" ToolTip.Tip="Save to file…" Command="{Binding Response.SaveBodyCommand}">
@@ -54,7 +55,7 @@
                                         <MenuItem Header="Open in external editor" Command="{Binding Response.OpenExternalCommand}" />
                                         <MenuItem Header="Save as example" Command="{Binding SaveResponseAsExampleCommand}" />
                                         <Separator />
-                                        <MenuItem Header="Response history" InputGesture="Ctrl+Shift+H" Click="ShowHistory_Click" />
+                                        <MenuItem Header="Response history" InputGesture="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}}" Click="ShowHistory_Click" />
                                     </ContextMenu>
                                 </Button.ContextMenu>
                             </Button>
@@ -104,7 +105,7 @@
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top">
-                                        <TabItem views:TabIcon.Symbol="Braces" Header="Pretty" ToolTip.Tip="Formatted body (Ctrl+Alt+1)">
+                                        <TabItem views:TabIcon.Symbol="Braces" Header="Pretty" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponsePretty}, Label='Formatted body'}">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid RowDefinitions="Auto,Auto,*">
@@ -174,14 +175,14 @@
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <TabItem views:TabIcon.Symbol="SlideText" Header="Raw" ToolTip.Tip="Body as received (Ctrl+Alt+2)">
+                                        <TabItem views:TabIcon.Symbol="SlideText" Header="Raw" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseRaw}, Label='Body as received'}">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <TabItem views:TabIcon.Symbol="DataTreemap" Header="Tree" ToolTip.Tip="JSON tree (Ctrl+Alt+3)">
+                                        <TabItem views:TabIcon.Symbol="DataTreemap" Header="Tree" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseTree}, Label='JSON tree'}">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Panel>
@@ -220,7 +221,7 @@
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <TabItem views:TabIcon.Symbol="Eye" Header="Preview" ToolTip.Tip="Image preview (Ctrl+Alt+4)">
+                                        <TabItem views:TabIcon.Symbol="Eye" Header="Preview" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponsePreview}, Label='Image preview'}">
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid RowDefinitions="Auto,*">
@@ -371,7 +372,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <TabItem views:TabIcon.Symbol="History" Header="History" ToolTip.Tip="Recorded responses of this request (Ctrl+Shift+H)">
+                        <TabItem views:TabIcon.Symbol="History" Header="History" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}, Label='Recorded responses of this request'}">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <views:ResponseHistoryView DataContext="{Binding Response}" />
@@ -387,7 +388,7 @@
         <Border Background="{DynamicResource LayerFillColorDefaultBrush}" IsVisible="{Binding IsSending}">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
                 <ui:FAProgressRing IsIndeterminate="True" />
-                <Button Command="{Binding CancelCommand}" HorizontalAlignment="Center" ToolTip.Tip="Cancel (Esc)">
+                <Button Command="{Binding CancelCommand}" HorizontalAlignment="Center" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <ic:SymbolIcon Classes="inlineIcon" Symbol="Stop" />
                         <TextBlock Text="Cancel" VerticalAlignment="Center" />

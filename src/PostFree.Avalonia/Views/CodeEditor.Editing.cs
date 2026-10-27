@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -50,7 +51,7 @@ public sealed partial class CodeEditor
         if (editable && LooksLikeJson)
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(Action("Beautify", () => Reformat(RequestTabViewModel.PrettyJson), new KeyGesture(Key.F, Shortcut | KeyModifiers.Alt)));
+            menu.Items.Add(Action("Beautify", () => Reformat(RequestTabViewModel.PrettyJson), ShortcutKeys.Gesture(AppShortcuts.Beautify)));
             menu.Items.Add(Action("Minify", () => Reformat(RequestTabViewModel.MinifyJson)));
         }
         menu.Items.Add(new Separator());
@@ -66,9 +67,6 @@ public sealed partial class CodeEditor
             menu.Items.Add(VariableMenu.Build(this, Insert));
         }
     }
-
-    /// <summary>Ctrl on Windows/Linux, Cmd on macOS.</summary>
-    static KeyModifiers Shortcut => Avalonia.Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
 
     /// <summary>Formats on the pool (multi-MB bodies take a while); skipped if the text changed meanwhile.</summary>
     async void Reformat(Func<string, string?> format)

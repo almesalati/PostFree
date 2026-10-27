@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
+using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -29,18 +30,23 @@ public partial class ResponseView : UserControl
         Unloaded += (_, _) => Watch(null); // the tab outlives evicted views: don't keep them alive through its event
 
         // Scoped to this view: they fire only while focus is inside the response (the sidebar has its own Ctrl+Shift+F).
-        Shortcut("Ctrl+F", Find);
-        Shortcut("Ctrl+Shift+F", OpenFilter);
-        Shortcut("Ctrl+Alt+D1", () => ShowBody(ResponseViewModel.PrettyView));
-        Shortcut("Ctrl+Alt+D2", () => ShowBody(ResponseViewModel.RawView));
-        Shortcut("Ctrl+Alt+D3", () => ShowBody(ResponseViewModel.TreeView));
-        Shortcut("Ctrl+Alt+D4", () => ShowBody(ResponseViewModel.PreviewView));
-        Shortcut("Ctrl+Shift+H", ShowHistory);
-        Shortcut("Ctrl+Shift+Y", () => Vm?.CopyBodyCommand.Execute(null));
+        Shortcut(AppShortcuts.ResponseFind, Find);
+        Shortcut(AppShortcuts.ResponseFilter, OpenFilter);
+        Shortcut(AppShortcuts.ResponsePretty, () => ShowBody(ResponseViewModel.PrettyView));
+        Shortcut(AppShortcuts.ResponseRaw, () => ShowBody(ResponseViewModel.RawView));
+        Shortcut(AppShortcuts.ResponseTree, () => ShowBody(ResponseViewModel.TreeView));
+        Shortcut(AppShortcuts.ResponsePreview, () => ShowBody(ResponseViewModel.PreviewView));
+        Shortcut(AppShortcuts.ResponseHistory, ShowHistory);
+        Shortcut(AppShortcuts.ResponseCopyBody, () => Vm?.CopyBodyCommand.Execute(null));
         ShortcutText.Adapt(this);
     }
 
-    void Shortcut(string gesture, Action action) => KeyBindings.Add(new KeyBinding { Gesture = KeyGesture.Parse(gesture), Command = new RelayCommand(action) });
+    void Shortcut(Shortcut shortcut, Action action)
+    {
+        var binding = new KeyBinding { Command = new RelayCommand(action) };
+        ShortcutKeys.Bind(binding, shortcut);
+        KeyBindings.Add(binding);
+    }
 
     ResponseViewModel? Vm => _tab?.Response ?? (DataContext as RequestTabViewModel)?.Response;
 
@@ -127,7 +133,7 @@ public partial class ResponseView : UserControl
             menu.Items.Add(Item(entry.Summary, vm.ViewEntryCommand, entry, vm.Shown.HistoryAt == entry.Entry.At.LocalDateTime));
         if (vm.History.Count == 0) menu.Items.Add(new MenuItem { Header = "No recorded responses yet", IsEnabled = false });
         menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = "Response history…", Command = vm.ShowHistoryCommand, InputGesture = KeyGesture.Parse("Ctrl+Shift+H") });
+        menu.Items.Add(new MenuItem { Header = "Response history…", Command = vm.ShowHistoryCommand, InputGesture = ShortcutKeys.Gesture(AppShortcuts.ResponseHistory) });
         DropDown.Open(button);
 
         static MenuItem Item(string header, ICommand command, object? parameter, bool isChecked) =>
