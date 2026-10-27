@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
 
@@ -10,11 +11,6 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public sealed partial class CodeEditor
 {
-    // NOTE: hooks until the view-models are linked: then Beautify / Minify call RequestTabViewModel.PrettyJson / MinifyJson
-    // directly, as in the WPF app, and these go. Unset, the menu items are hidden.
-    public static Func<string, string?>? PrettyJson { get; set; }
-    public static Func<string, string?>? MinifyJson { get; set; }
-
     ContextMenu? _menu;
 
     static readonly Dictionary<char, char> Pairs = new() { ['{'] = '}', ['['] = ']', ['('] = ')', ['"'] = '"' };
@@ -51,11 +47,11 @@ public sealed partial class CodeEditor
         menu.Items.Add(Action("Copy", Copy, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy));
         menu.Items.Add(Action("Paste", Paste, AvaloniaEdit.ApplicationCommands.Paste.Gesture, editable));
         menu.Items.Add(Action("Select all", SelectAll, AvaloniaEdit.ApplicationCommands.SelectAll.Gesture));
-        if (editable && LooksLikeJson && PrettyJson is { } pretty && MinifyJson is { } minify)
+        if (editable && LooksLikeJson)
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(Action("Beautify", () => Reformat(pretty), new KeyGesture(Key.F, Shortcut | KeyModifiers.Alt)));
-            menu.Items.Add(Action("Minify", () => Reformat(minify)));
+            menu.Items.Add(Action("Beautify", () => Reformat(RequestTabViewModel.PrettyJson), new KeyGesture(Key.F, Shortcut | KeyModifiers.Alt)));
+            menu.Items.Add(Action("Minify", () => Reformat(RequestTabViewModel.MinifyJson)));
         }
         menu.Items.Add(new Separator());
         menu.Items.Add(Action("Find", () => AvaloniaEdit.ApplicationCommands.Find.Execute(null, TextArea), AvaloniaEdit.ApplicationCommands.Find.Gesture));
