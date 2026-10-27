@@ -23,8 +23,7 @@
                 <views:AuthEditor DataContext="{Binding Auth}" />
             </TabItem>
             <TabItem views:TabIcon.Symbol="Code" Header="Scripts">
-                <!-- PORT: ScriptsView (DataContext: this FolderTabViewModel; PreRequestScript / TestScript) -->
-                <ContentControl />
+                <views:ScriptStagesView DataContext="{Binding Scripts}" />
             </TabItem>
             <TabItem views:TabIcon.Symbol="BracesVariable" Header="Variables" IsVisible="{Binding IsCollection}">
                 <views:KeyValueGrid DataContext="{Binding Variables}" />

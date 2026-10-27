@@ -291,9 +291,7 @@
                                 </TabItem.Header>
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <!-- PORT: ScriptStagesView <views:ScriptStagesView /> (replaces the WPF ScriptsView: Pre-request / Tests editors
-                                             bound to PreRequestScript / TestScript) -->
-                                        <ContentControl />
+                                        <views:ScriptStagesView DataContext="{Binding Scripts}" />
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
