@@ -1,0 +1,28 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.UnsavedChangesDialog"
+                  x:DataType="vm:UnsavedChangesViewModel"
+                  Title="Unsaved changes" Width="520" Height="500" MinWidth="400" MinHeight="300"
+                  CanMinimize="False" CanMaximize="False">
+    <!-- Close / workspace-switch prompt: Enter = Save selected and close, Esc = Cancel. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Margin="{DynamicResource DialogPadding}">
+            <TextBlock Classes="subtitleText" Text="{Binding Summary}" />
+            <TextBlock Classes="hintText" Margin="0,4,0,0"
+                       Text="Save the checked items before closing. Requests and folders you don't save stay as local drafts and come back when you reopen this workspace." />
+        </StackPanel>
+        <Border Grid.Row="1" Classes="card" Margin="16,0,16,16" Padding="4,0">
+            <!-- PORT: views:UnsavedChangesView (Phase 4 group 3, ported by another worker) goes here; it shows Rows with their checkboxes. -->
+            <TextBlock Classes="emptyState" Text="{Binding Summary}" />
+        </Border>
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <StackPanel Classes="buttonRow" HorizontalAlignment="Right">
+                <Button x:Name="FirstField" Classes="accent primaryButton" Content="Save selected and close" IsDefault="True" Click="Save_Click" />
+                <Button Classes="secondaryButton" Content="Don't save" Click="DontSave_Click" />
+                <Button Classes="secondaryButton" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>
