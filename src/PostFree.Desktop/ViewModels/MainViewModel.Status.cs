@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PostFree.Core.Model;
 
@@ -15,7 +14,7 @@ public sealed partial class MainViewModel
 {
     static readonly TimeSpan AgoInterval = TimeSpan.FromSeconds(30);
 
-    DispatcherTimer? _agoTimer;
+    IDisposable? _agoTimer;
     MockServerViewModel? _mocks;
 
     void ShellWorkspaceChanged(WorkspaceViewModel? oldValue, WorkspaceViewModel? newValue)
@@ -89,12 +88,7 @@ public sealed partial class MainViewModel
         if (SyncState == SyncState.Synced && (was == SyncState.Syncing || LastSynced is null))
         {
             LastSynced = DateTime.Now;
-            if (_agoTimer is null)
-            {
-                _agoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = AgoInterval };
-                _agoTimer.Tick += (_, _) => { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(SyncTip)); };
-                _agoTimer.Start();
-            }
+            _agoTimer ??= Ui.StartTimer(AgoInterval, () => { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(SyncTip)); }, UiPriority.Background);
         }
         OnPropertyChanged(nameof(SyncText));
         OnPropertyChanged(nameof(SyncTip));

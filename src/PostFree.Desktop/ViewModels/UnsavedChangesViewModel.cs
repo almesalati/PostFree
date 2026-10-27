@@ -18,7 +18,7 @@ public sealed partial class UnsavedChangesViewModel : ObservableObject
         Owner = owner;
         IsCheckable = checkable;
         foreach (var tab in owner.DirtyTabs) Rows.Add(new DraftItemViewModel(tab));
-        if (!checkable) CollectionChangedEventManager.AddHandler(owner.DirtyTabs, OnDirtyTabsChanged);
+        if (!checkable) ListenWeakly(owner.DirtyTabs, new WeakReference<UnsavedChangesViewModel>(this));
         Rows.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasRows));
@@ -31,6 +31,18 @@ public sealed partial class UnsavedChangesViewModel : ObservableObject
     public ObservableCollection<DraftItemViewModel> Rows { get; } = [];
     public bool HasRows => Rows.Count > 0;
     public string Summary => Rows.Count == 1 ? "1 unsaved item" : $"{Rows.Count} unsaved items";
+
+    /// <summary>The workspace's list outlives every panel: a panel nobody shows any more is collected, then unsubscribed.</summary>
+    static void ListenWeakly(INotifyCollectionChanged tabs, WeakReference<UnsavedChangesViewModel> panel)
+    {
+        NotifyCollectionChangedEventHandler? handler = null;
+        handler = (s, e) =>
+        {
+            if (panel.TryGetTarget(out var vm)) vm.OnDirtyTabsChanged(s, e);
+            else tabs.CollectionChanged -= handler;
+        };
+        tabs.CollectionChanged += handler;
+    }
 
     void OnDirtyTabsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {

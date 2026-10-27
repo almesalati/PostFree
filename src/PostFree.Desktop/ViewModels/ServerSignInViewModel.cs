@@ -4,8 +4,14 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace PostFree.Desktop.ViewModels;
 
+/// <summary>A dialog view-model that asks its window to close (<see cref="Ui.ShowDialogAsync"/> wires it).</summary>
+public interface ICloseable
+{
+    event Action? CloseRequested;
+}
+
 /// <summary>Sign-in / register dialog.</summary>
-public sealed partial class ServerSignInViewModel(ServerSession session) : ObservableObject
+public sealed partial class ServerSignInViewModel(ServerSession session) : ObservableObject, ICloseable
 {
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]

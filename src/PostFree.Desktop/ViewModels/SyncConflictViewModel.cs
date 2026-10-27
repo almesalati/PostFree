@@ -8,7 +8,7 @@ using LibGit2SharpException = LibGit2Sharp.LibGit2SharpException;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>Mid-merge conflict resolution: pick a side per file, then complete (commit + push) or abort the merge.</summary>
-public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, ServerSession session, IReadOnlyList<string> conflicts) : ObservableObject
+public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, ServerSession session, IReadOnlyList<string> conflicts) : ObservableObject, ICloseable
 {
     const string Missing = "(deleted on this side)";
 

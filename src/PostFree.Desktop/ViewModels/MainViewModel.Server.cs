@@ -1,7 +1,4 @@
-using System.Windows;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -10,7 +7,7 @@ public sealed partial class MainViewModel
 {
     static readonly TimeSpan AutoSyncInterval = TimeSpan.FromSeconds(60);
 
-    DispatcherTimer? _autoSync;
+    IDisposable? _autoSync;
 
     public ServerSession Session => session;
 
@@ -18,9 +15,7 @@ public sealed partial class MainViewModel
     public async Task StartServerAsync()
     {
         HookSession();
-        _autoSync = new DispatcherTimer { Interval = AutoSyncInterval };
-        _autoSync.Tick += async (_, _) => await AutoSyncAsync();
-        _autoSync.Start();
+        _autoSync = Ui.StartTimer(AutoSyncInterval, () => _ = AutoSyncAsync());
         await session.StartAsync();
     }
 
@@ -35,10 +30,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     async Task SignIn()
     {
-        var vm = new ServerSignInViewModel(session);
-        var window = new ServerSignInWindow { DataContext = vm, Owner = Application.Current.MainWindow };
-        vm.CloseRequested += window.Close;
-        window.ShowDialog();
+        await Ui.ShowDialogAsync(new ServerSignInViewModel(session));
         if (session.IsSignedIn && Workspace is { HasRemote: true } ws) await ws.SyncCoreAsync(quiet: true);
     }
 
@@ -51,12 +43,10 @@ public sealed partial class MainViewModel
         if (!session.IsSignedIn) await SignIn();
         if (!session.IsSignedIn) return;
         var vm = new ServerWorkspacesViewModel(this, session, settings);
-        var window = new ServerWorkspacesWindow { DataContext = vm, Owner = Application.Current.MainWindow };
-        vm.CloseRequested += window.Close;
         _ = vm.RefreshCommand.ExecuteAsync(null);
-        window.ShowDialog();
+        await Ui.ShowDialogAsync(vm);
     }
 
     [RelayCommand]
-    void ShowWorkspaceHistory() => Workspace?.ShowHistory(null);
+    Task ShowWorkspaceHistory() => Workspace?.ShowHistoryAsync(null) ?? Task.CompletedTask;
 }

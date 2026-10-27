@@ -7,7 +7,6 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Channels;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -22,7 +21,7 @@ public enum RealtimeStatus { Offline, Reconnecting, Live }
 /// <summary>A teammate's connection in the open workspace.</summary>
 public sealed record Peer(string ConnectionId, string UserId, string DisplayName, Guid? ItemId, string Viewing, bool Online = true)
 {
-    static readonly Brush[] Palette = [.. new[] { 0x2F7FD8, 0xD93F3F, 0x2EA043, 0x9B59B6, 0xE08A00, 0x009E9E, 0xE10098, 0x6B7A8F }.Select(MakeBrush)];
+    static readonly string[] Palette = ["#2F7FD8", "#D93F3F", "#2EA043", "#9B59B6", "#E08A00", "#009E9E", "#E10098", "#6B7A8F"];
 
     public string Initials
     {
@@ -35,17 +34,10 @@ public sealed record Peer(string ConnectionId, string UserId, string DisplayName
         }
     }
 
-    /// <summary>Same color for the same user on every client (string.GetHashCode is per-process).</summary>
-    public Brush Brush => Palette[UserId.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u) % (uint)Palette.Length];
+    /// <summary>Avatar color as "#RRGGBB": the same for the same user on every client (string.GetHashCode is per-process).</summary>
+    public string Color => Palette[UserId.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u) % (uint)Palette.Length];
 
     public string Tooltip => $"{DisplayName}\n{Viewing}";
-
-    static Brush MakeBrush(int rgb)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        brush.Freeze();
-        return brush;
-    }
 }
 
 /// <summary>

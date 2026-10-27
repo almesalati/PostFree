@@ -2,12 +2,10 @@ using System.IO;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Win32;
 using PostFree.Core.Http;
 using PostFree.Core.Import;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -108,21 +106,19 @@ public sealed partial class WorkspaceViewModel
         var flushed = FlushOnExit();
         foreach (var tab in Tabs) tab.OnClosed();
         Mocks?.Stop();
-        return flushed;
+        // After the final commit, so a reopen (this or another window) never races it.
+        return OpenLock is { } held ? flushed.ContinueWith(_ => held.Dispose(), TaskScheduler.Default) : flushed;
     }
+
+    /// <summary>The workspace's <see cref="WorkspaceLock"/> while it is open here; released by <see cref="CloseAsync"/>.</summary>
+    public IDisposable? OpenLock { get; init; }
 
     // ---- Postman import ----
 
     public async Task ImportAsync()
     {
-        var dlg = new OpenFileDialog
-        {
-            Title = "Import Postman collection or environment",
-            Filter = "Postman JSON (*.json)|*.json|All files|*.*",
-            Multiselect = true,
-        };
-        if (dlg.ShowDialog() != true) return;
-        await ImportFilesAsync(dlg.FileNames);
+        var files = await Ui.PickOpenFilesAsync("Import Postman collection or environment", "Postman JSON (*.json)|*.json|All files|*.*");
+        if (files.Count > 0) await ImportFilesAsync(files);
     }
 
     internal async Task ImportFilesAsync(IEnumerable<string> files)
@@ -171,7 +167,7 @@ public sealed partial class WorkspaceViewModel
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
             {
-                await Dialogs.ErrorAsync($"Could not import \"{Path.GetFileName(file)}\": {ex.Message}");
+                await Ui.AlertAsync("PostFree", $"Could not import \"{Path.GetFileName(file)}\": {ex.Message}");
             }
         }
         if (reveal is not null) Reveal(reveal);

@@ -2,7 +2,6 @@ using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
 using PostFree.Core.Server;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -14,7 +13,7 @@ public sealed partial class MainViewModel
         SwitchRealtime(oldValue, newValue);
         if (oldValue is not null)
         {
-            MonitorsWindow.CloseFor(oldValue);
+            MonitorsViewModel.CloseFor(oldValue);
             MonitorScheduler.For(oldValue)?.Dispose();
         }
         if (newValue is not null)
@@ -30,12 +29,12 @@ public sealed partial class MainViewModel
     static void OnMonitorRun(MonitorModel monitor, MonitorRunDto run)
     {
         if (run.FailedTests > 0 || run.Errors > 0)
-            MonitorsWindow.NotifyFailure($"Monitor \"{monitor.Name}\" failed", $"{run.FailedTests} failed test(s), {run.Errors} error(s)");
+            Ui.NotifyError($"Monitor \"{monitor.Name}\" failed", $"{run.FailedTests} failed test(s), {run.Errors} error(s)");
     }
 
     [RelayCommand]
     void OpenMonitors()
     {
-        if (Workspace is not null) MonitorsWindow.Open(Workspace, null);
+        if (Workspace is not null) MonitorsViewModel.Open(Workspace, null);
     }
 }

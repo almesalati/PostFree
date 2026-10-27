@@ -1,14 +1,9 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
-using Wpf.Ui.Appearance;
-using Wpf.Ui.Controls;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -16,6 +11,7 @@ namespace PostFree.Desktop.ViewModels;
 public sealed partial class MainViewModel(AppSettings settings, ServerSession session) : ObservableObject
 {
     bool _switching;
+    (string Root, Task Done)? _closing; // the last workspace closed: its exit commit and lock release
 
     public ObservableCollection<string> RecentWorkspaces { get; } = [.. settings.RecentWorkspaces];
 
@@ -43,47 +39,67 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     [RelayCommand]
     async Task NewWorkspace()
     {
-        var dlg = new OpenFolderDialog { Title = "Choose a folder for the new workspace" };
-        if (dlg.ShowDialog() != true) return;
+        if (await Ui.PickFolderAsync("Choose a folder for the new workspace") is not { } folder) return;
         try
         {
-            WorkspaceStore.Create(dlg.FolderName, Path.GetFileName(dlg.FolderName.TrimEnd(Path.DirectorySeparatorChar)));
+            WorkspaceStore.Create(folder, Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await Dialogs.ErrorAsync(ex.Message);
+            await Ui.AlertAsync("PostFree", ex.Message);
             return;
         }
-        await LoadAsync(dlg.FolderName);
+        await LoadAsync(folder);
     }
 
     [RelayCommand]
     async Task OpenWorkspace()
     {
-        var dlg = new OpenFolderDialog { Title = "Open a PostFree workspace folder" };
-        if (dlg.ShowDialog() != true) return;
-        if (!File.Exists(Path.Combine(dlg.FolderName, WorkspaceStore.WorkspaceFile)))
+        if (await Ui.PickFolderAsync("Open a PostFree workspace folder") is not { } folder) return;
+        if (!File.Exists(Path.Combine(folder, WorkspaceStore.WorkspaceFile)))
         {
-            await Dialogs.ErrorAsync($"\"{dlg.FolderName}\" is not a PostFree workspace (no {WorkspaceStore.WorkspaceFile}). Use \"New workspace\" to create one there.");
+            await Ui.AlertAsync("PostFree", $"\"{folder}\" is not a PostFree workspace (no {WorkspaceStore.WorkspaceFile}). Use \"New workspace\" to create one there.");
             return;
         }
-        await LoadAsync(dlg.FolderName);
+        await LoadAsync(folder);
     }
 
     /// <summary>"Opening workspace…" overlay while files are read off the UI thread.</summary>
     [ObservableProperty] public partial string? LoadingText { get; private set; }
 
-    /// <summary>Opens a workspace: files are read on the pool, the view-models built here. Unsaved tabs of the previous one stay as session drafts.</summary>
+    static bool SameRoot(string a, string b) =>
+        string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Opens a workspace: files are read and the workspace lock taken on the pool, the view-models built here. Unsaved tabs of the
+    /// previous one stay as session drafts. A workspace open in this or another window (or the other app) is not opened again.
+    /// </summary>
     async Task LoadAsync(string root)
     {
-        LoadingText = $"Opening {Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar))}…";
+        var name = Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar));
+        if (Workspace is { } current && SameRoot(current.Workspace.Root, root))
+        {
+            await Ui.AlertAsync("PostFree", $"\"{name}\" is already open.");
+            return;
+        }
+        LoadingText = $"Opening {name}…";
+        IDisposable? openLock = null;
         try
         {
-            var loaded = await Task.Run(() => WorkspaceViewModel.Load(root));
+            // Switching back right away: the previous close may still be committing and holding the lock.
+            if (_closing is { } closing && SameRoot(closing.Root, root)) await closing.Done;
+            (var loaded, openLock) = await Task.Run(() => (WorkspaceViewModel.Load(root), WorkspaceLock.TryAcquire(root)));
+            if (openLock is null)
+            {
+                LoadingText = null;
+                await Ui.AlertAsync("PostFree", $"\"{name}\" is open in another window.");
+                return;
+            }
             var t = Perf.Now;
-            var next = new WorkspaceViewModel(loaded);
+            var next = new WorkspaceViewModel(loaded) { OpenLock = openLock };
+            openLock = null;
             Perf.Log("workspace view-models built", t);
-            Workspace?.Close();
+            if (Workspace is { } previous) _closing = (previous.Workspace.Root, previous.CloseAsync());
             Workspace = next;
             _ = Workspace.AttachGitAsync(session);
             settings.AddRecent(Workspace.Workspace.Root);
@@ -91,10 +107,11 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
-            await Dialogs.ErrorAsync($"Could not open workspace: {ex.Message}");
+            await Ui.AlertAsync("PostFree", $"Could not open workspace: {ex.Message}");
         }
         finally
         {
+            openLock?.Dispose();
             LoadingText = null;
         }
         RecentWorkspaces.Clear();
@@ -125,10 +142,10 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     }
 
     [RelayCommand]
-    void OpenCookies()
+    async Task OpenCookies()
     {
         if (Workspace is null) return;
-        new CookieManagerWindow { DataContext = new CookieManagerViewModel(Workspace.Engine.Cookies, Workspace.SaveCookies), Owner = Application.Current.MainWindow }.ShowDialog();
+        await Ui.ShowDialogAsync(new CookieManagerViewModel(Workspace.Engine.Cookies, Workspace.SaveCookies));
     }
 
     /// <summary>Without a workspace (welcome screen) this creates one first.</summary>
@@ -139,12 +156,12 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
         if (Workspace is not null) await Workspace.ImportAsync();
     }
     [RelayCommand]
-    void OpenMocks()
+    async Task OpenMocks()
     {
         if (Workspace is null) return;
         var mocks = Workspace.GetMocks();
         HookMocks(mocks);
-        MockServerWindow.ShowFor(mocks);
+        await mocks.ShowAsync();
     }
 
     // ---- Theme ----
@@ -153,52 +170,12 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
 
     static string NextTheme(string theme) => theme switch { "System" => "Light", "Light" => "Dark", _ => "System" };
 
-    /// <summary>
-    /// Before the first window exists, so nothing has to re-style: switches WPF-UI's theme dictionary only if App.xaml merged
-    /// another one (applying always replaces it), and takes the system accent color.
-    /// </summary>
-    public static void ApplyStartupTheme(string theme)
-    {
-        var target = Explicit(theme) ?? ApplicationThemeManager.GetSystemTheme() switch
-        {
-            SystemTheme.Dark or SystemTheme.CapturedMotion or SystemTheme.Glow => ApplicationTheme.Dark,
-            SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack or SystemTheme.HCWhite => ApplicationTheme.HighContrast,
-            _ => ApplicationTheme.Light,
-        };
-        if (ApplicationThemeManager.GetAppTheme() == target)
-            ApplicationAccentColorManager.Apply(ApplicationAccentColorManager.GetColorizationColor(), target);
-        else ApplicationThemeManager.Apply(target, WindowBackdropType.Mica);
-    }
-
-    /// <summary>Once the window is loaded: follow system theme changes (the theme itself is already applied).</summary>
-    public void WatchSystemTheme(Window window)
-    {
-        if (Explicit(settings.Theme) is null) SystemThemeWatcher.Watch(window, WindowBackdropType.Mica);
-    }
-
-    static ApplicationTheme? Explicit(string theme) =>
-        Enum.TryParse<ApplicationTheme>(theme, out var t) && t is ApplicationTheme.Light or ApplicationTheme.Dark ? t : null;
-
-    static void ApplyTheme(Window window, string theme)
-    {
-        if (Explicit(theme) is { } t)
-        {
-            SystemThemeWatcher.UnWatch(window);
-            ApplicationThemeManager.Apply(t, WindowBackdropType.Mica);
-        }
-        else
-        {
-            ApplicationThemeManager.ApplySystemTheme();
-            SystemThemeWatcher.Watch(window, WindowBackdropType.Mica);
-        }
-    }
-
     /// <summary>Cycles System → Light → Dark → System.</summary>
     [RelayCommand]
     void ToggleTheme()
     {
         settings.Theme = NextTheme(settings.Theme);
-        if (Application.Current.MainWindow is { } w) ApplyTheme(w, settings.Theme);
+        Ui.ApplyTheme(settings.Theme);
         settings.Save();
         OnPropertyChanged(nameof(ThemeLabel));
     }

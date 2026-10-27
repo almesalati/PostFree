@@ -2,7 +2,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Windows.Threading;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
@@ -67,7 +66,7 @@ public sealed partial class WorkspaceViewModel
 {
     static readonly TimeSpan SessionDelay = TimeSpan.FromSeconds(2);
 
-    DispatcherTimer? _sessionTimer;
+    IDisposable? _sessionTimer;
     bool _restoring;
     readonly Lock _sessionWrite = new();
     int _sessionCaptured, _sessionWritten;
@@ -76,13 +75,14 @@ public sealed partial class WorkspaceViewModel
     public void SessionChanged()
     {
         if (_restoring) return;
-        if (_sessionTimer is null)
-        {
-            _sessionTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = SessionDelay };
-            _sessionTimer.Tick += (_, _) => _ = SaveSessionAsync();
-        }
-        _sessionTimer.Stop();
-        _sessionTimer.Start();
+        StopSessionTimer();
+        _sessionTimer = Ui.StartTimer(SessionDelay, () => _ = SaveSessionAsync(), UiPriority.Background);
+    }
+
+    void StopSessionTimer()
+    {
+        _sessionTimer?.Dispose();
+        _sessionTimer = null;
     }
 
     public SessionFile CaptureSession()
@@ -114,7 +114,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Writes .postfree/session.json now (atomically), on this thread: exit and workspace switch. Failures only set a notice.</summary>
     public void SaveSessionNow()
     {
-        _sessionTimer?.Stop();
+        StopSessionTimer();
         var t = Perf.Now;
         try { WriteSession(CaptureSession(), ++_sessionCaptured); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -127,7 +127,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Debounced save: captured here (it reads the tabs), serialized and written on the pool.</summary>
     internal async Task SaveSessionAsync()
     {
-        _sessionTimer?.Stop();
+        StopSessionTimer();
         var (session, version) = (CaptureSession(), ++_sessionCaptured);
         try { await Task.Run(() => WriteSession(session, version)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

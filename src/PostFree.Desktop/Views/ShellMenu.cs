@@ -55,7 +55,7 @@ public static class ShellMenu
         // A TextBlock header keeps underscores in paths literal (no access keys).
         var item = new MenuItem { Header = new TextBlock { Text = c.Title }, Command = c.Command, CommandParameter = c.Parameter };
         if (c.Gesture.Length > 0) item.InputGestureText = c.Gesture;
-        if (c.Icon != SymbolRegular.Empty) item.Icon = new SymbolIcon { Symbol = c.Icon, FontSize = 16 };
+        if (c.Icon is { } icon) item.Icon = new SymbolIcon { Symbol = Enum.Parse<SymbolRegular>(icon), FontSize = 16 };
         if (c.IsChecked is { } check) item.Tag = check;
         if (c.Items is { } items)
         {

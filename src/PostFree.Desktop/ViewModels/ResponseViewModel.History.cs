@@ -170,7 +170,7 @@ public sealed partial class ResponseViewModel
     async Task ClearHistory()
     {
         if (_root is null || History.Count == 0) return;
-        if (!await Views.Dialogs.ConfirmAsync("Clear response history", $"Delete all {History.Count} recorded responses of this request?", "Clear")) return;
+        if (!await Ui.ConfirmAsync("Clear response history", $"Delete all {History.Count} recorded responses of this request?", "Clear", danger: true)) return;
         var (root, id) = (_root, _requestId);
         try { await Task.Run(() => new ResponseHistory(root).Clear(id)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { HistoryStatus = ex.Message; return; }

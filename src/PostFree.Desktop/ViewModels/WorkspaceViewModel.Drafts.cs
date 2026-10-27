@@ -4,15 +4,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Shortcuts;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -133,7 +128,7 @@ public sealed partial class WorkspaceViewModel
             {
                 if (slice.ElapsedMilliseconds > SliceMs)
                 {
-                    await Dispatcher.Yield(DispatcherPriority.Background);
+                    await Ui.YieldAsync();
                     slice.Restart();
                 }
                 if (!tab.IsDirty || !Tabs.Contains(tab)) continue; // saved or closed meanwhile
@@ -156,7 +151,7 @@ public sealed partial class WorkspaceViewModel
             IsSavingAll = false;
             Perf.Log($"save all ({saved})", t);
         }
-        if (errors.Count > 0) await Dialogs.ErrorAsync($"Some items could not be saved:\n{string.Join('\n', errors)}");
+        if (errors.Count > 0) await Ui.AlertAsync("PostFree", $"Some items could not be saved:\n{string.Join('\n', errors)}");
         return saved;
     }
 
@@ -222,8 +217,8 @@ public sealed partial class WorkspaceViewModel
     {
         var n = DirtyCount;
         if (n == 0) return;
-        if (await Dialogs.ConfirmAsync("Discard all changes",
-                $"Discard unsaved changes in {n} tab{(n == 1 ? "" : "s")}? This cannot be undone.", "Discard all"))
+        if (await Ui.ConfirmAsync("Discard all changes",
+                $"Discard unsaved changes in {n} tab{(n == 1 ? "" : "s")}? This cannot be undone.", "Discard all", danger: true))
             DiscardAll();
     }
 
@@ -237,11 +232,11 @@ public sealed partial class WorkspaceViewModel
     {
         if (DirtyCount == 0) return true;
         var vm = new UnsavedChangesViewModel(this, checkable: true);
-        switch (UnsavedChangesDialog.Ask(vm))
+        switch (await Ui.ShowDialogAsync(vm)) // true = Save, false = Don't save, null = Cancel
         {
-            case CloseChoice.DontSave:
+            case false:
                 return true;
-            case CloseChoice.Save:
+            case true:
                 var selected = vm.Rows.Where(r => r.IsChecked).Select(r => r.Tab).ToList();
                 await SaveAllAsync(selected);
                 return selected.All(t => !t.IsDirty);
@@ -255,20 +250,19 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Raised by Ctrl+Alt+U. With no handler (shell not docking the panel), the panel opens in its own window.</summary>
     public event Action<WorkspaceViewModel>? UnsavedChangesRequested;
 
+    static UnsavedChangesViewModel? _panelWindow;
+
     [RelayCommand]
     void ShowUnsavedChanges()
     {
         if (UnsavedChangesRequested is { } handler) handler(this);
-        else UnsavedChangesView.ShowWindow(this);
-    }
-
-    /// <summary>
-    /// Adds the drafts shortcuts (<see cref="AppShortcuts.Drafts"/>) to <paramref name="window"/>; they act on whatever
-    /// <paramref name="current"/> returns, so they follow workspace switches. Shell: <c>WorkspaceViewModel.AttachDraftShortcuts(this, () => vm.Workspace);</c>
-    /// </summary>
-    public static void AttachDraftShortcuts(Window window, Func<WorkspaceViewModel?> current)
-    {
-        window.InputBindings.Add(new KeyBinding(new RelayCommand(() => current()?.SaveAllCommand.Execute(null)), Key.S, ModifierKeys.Control | ModifierKeys.Alt));
-        window.InputBindings.Add(new KeyBinding(new RelayCommand(() => current()?.ShowUnsavedChangesCommand.Execute(null)), Key.U, ModifierKeys.Control | ModifierKeys.Alt));
+        else if (_panelWindow is { } open && open.Owner == this) Ui.Show(open); // brings it forward
+        else
+        {
+            // One tool window: it follows the workspace that asked last.
+            if (_panelWindow is { } old) Ui.Close(old);
+            var vm = _panelWindow = new UnsavedChangesViewModel(this);
+            Ui.Show(vm, () => { if (_panelWindow == vm) _panelWindow = null; });
+        }
     }
 }

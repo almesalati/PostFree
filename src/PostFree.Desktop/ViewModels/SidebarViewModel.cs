@@ -3,14 +3,12 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Model;
 using PostFree.Core.Server;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -24,7 +22,6 @@ public enum SidebarSort { Manual, Name, Method }
 public sealed partial class SidebarViewModel : ObservableObject, IRecipient<WorkspaceChanged>
 {
     readonly WorkspaceViewModel _ws;
-    readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     CancellationTokenSource? _rebuild;
     bool _rowsPending, _applying;
     TreeItem? _clipboard;
@@ -40,7 +37,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         RefreshEnvironments();
         _ = SeedHistoryAsync();
         // The monitor scheduler starts right after the workspace is shown.
-        _dispatcher.BeginInvoke(DispatcherPriority.Background, RefreshMonitors);
+        Ui.Post(RefreshMonitors, UiPriority.Background);
         RowsChanged();
     }
 
@@ -93,7 +90,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     {
         if (_applying || _rowsPending) return;
         _rowsPending = true;
-        _dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        Ui.Post(() =>
         {
             _rowsPending = false;
             _ = RebuildAsync(debounce: false);
@@ -375,7 +372,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     [RelayCommand]
     void OpenMonitor(SidebarMonitor? monitor) =>
-        MonitorsWindow.Open(_ws, monitor is null ? null : _ws.FindItem(monitor.Model.CollectionId) as Folder);
+        MonitorsViewModel.Open(_ws, monitor is null ? null : _ws.FindItem(monitor.Model.CollectionId) as Folder);
 }
 
 /// <summary>One checkable entry of the Filter menu.</summary>
@@ -516,7 +513,7 @@ public sealed partial class SidebarSection : ObservableObject
     public SidebarSection(string key, bool expanded, double height)
     {
         _key = key;
-        var saved = Splits.Settings?.SidebarSections.GetValueOrDefault(key);
+        var saved = AppSettings.Current?.SidebarSections.GetValueOrDefault(key);
         IsExpanded = saved?.Expanded ?? expanded;
         Height = saved?.Height ?? height;
     }
@@ -528,7 +525,7 @@ public sealed partial class SidebarSection : ObservableObject
 
     public void Save()
     {
-        if (Splits.Settings is not { } settings) return;
+        if (AppSettings.Current is not { } settings) return;
         settings.SidebarSections[_key] = new(IsExpanded, Height);
         settings.Save();
     }

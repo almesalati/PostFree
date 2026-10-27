@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ICSharpCode.AvalonEdit.Document;
 using PostFree.Core.Http;
 using PostFree.Core.Scripting;
 
@@ -154,10 +152,9 @@ public sealed partial class ResponseViewModel : ObservableObject
     async Task SaveBody()
     {
         if (Shown.Data is not { } data) return;
-        var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Save response", FileName = "response" + Extension(data.ContentType), Filter = "All files|*.*" };
-        if (dlg.ShowDialog() != true) return;
-        try { await File.WriteAllBytesAsync(dlg.FileName, data.Body); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Views.Dialogs.ErrorAsync(ex.Message); }
+        if (await Ui.PickSaveFileAsync("Save response", "response" + Extension(data.ContentType), "All files|*.*") is not { } path) return;
+        try { await File.WriteAllBytesAsync(path, data.Body); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Ui.AlertAsync("PostFree", ex.Message); }
     }
 
     [RelayCommand]
@@ -176,7 +173,7 @@ public sealed partial class ResponseViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            await Views.Dialogs.ErrorAsync(ex.Message);
+            await Ui.AlertAsync("PostFree", ex.Message);
         }
     }
 
@@ -195,12 +192,7 @@ public sealed partial class ResponseViewModel : ObservableObject
         _ => ".bin",
     };
 
-    /// <summary>Clipboard writes fail when another process holds the clipboard; retrying is the user's call.</summary>
-    internal static void Copy(string text)
-    {
-        try { Clipboard.SetText(text); }
-        catch (System.Runtime.InteropServices.COMException) { }
-    }
+    internal static void Copy(string text) => _ = Ui.CopyTextAsync(text);
 
     // NOTE: showing the formatted document still costs one UI-thread step that grows with its line count (AvalonEdit indexes every
     // line when a document is attached): ~150 ms for a 10 MB body. It's opt-in; Tree and the JSON filter stay smooth at that size.

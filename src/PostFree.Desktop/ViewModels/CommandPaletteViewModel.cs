@@ -1,19 +1,15 @@
-using System.Windows;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PostFree.Core.Model;
 using PostFree.Core.Text;
-using PostFree.Desktop.ViewModels;
-using Wpf.Ui.Controls;
 
-namespace PostFree.Desktop.Views;
+namespace PostFree.Desktop.ViewModels;
 
 public enum PaletteMode { Requests, Commands, Environments }
 
 /// <param name="Badge">Method badge (requests), else empty.</param>
 /// <param name="Detail">Folder path (requests) or menu (commands).</param>
 /// <param name="Hint">Right-aligned: URL (requests), shortcut (commands), "active" (environments).</param>
-public sealed record PaletteItem(string Title, string Detail, string Badge, string Hint, SymbolRegular Icon, object Payload);
+public sealed record PaletteItem(string Title, string Detail, string Badge, string Hint, string? Icon, object Payload);
 
 /// <summary>
 /// Quick open (Ctrl+P, fuzzy over request name / method / URL), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
@@ -78,14 +74,14 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         }
         return Rank(requests.Select(r =>
         {
-            var badge = TabBadgeConverter.Badge(r.Kind, r.Method);
+            var badge = Badge(r.Kind, r.Method);
             var score = Math.Max(Math.Max(Bonus(Score(query, r.Name)), Score(query, $"{badge} {r.Name}")), Score(query, r.Url));
             return (ToItem(r), score);
         }));
     }
 
     static PaletteItem ToItem(RequestItem r) => new(r.Name, string.Join(" / ", r.Chain().SkipLast(1).Select(i => i.Name)),
-        TabBadgeConverter.Badge(r.Kind, r.Method), r.Url, SymbolRegular.Empty, r);
+        Badge(r.Kind, r.Method), r.Url, null, r);
 
     List<PaletteItem> Commands(string query)
     {
@@ -103,9 +99,18 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     {
         if (main.Workspace is not { } ws) return [];
         return Rank(ws.EnvironmentOptions.Select(e => (
-            new PaletteItem(e.Name, $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", SymbolRegular.Globe24, e),
+            new PaletteItem(e.Name, $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", "Globe24", e),
             Score(query, e.Name))));
     }
+
+    /// <summary>Method badge text: "WS", "GQL", "gRPC", else the HTTP method ("DEL" for DELETE).</summary>
+    public static string Badge(RequestKind kind, string method) => kind switch
+    {
+        RequestKind.WebSocket => "WS",
+        RequestKind.GraphQL => "GQL",
+        RequestKind.Grpc => "gRPC",
+        _ => method.Equals("DELETE", StringComparison.OrdinalIgnoreCase) ? "DEL" : method.ToUpperInvariant(),
+    };
 
     static int Score(string query, string text) => FuzzyMatch.Score(query, text);
 
@@ -118,7 +123,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         if (Selected is not { } item) return;
         IsOpen = false;
         // After the overlay closed and focus went back, so dialogs and editors take focus normally.
-        Application.Current.Dispatcher.BeginInvoke(() =>
+        Ui.Post(() =>
         {
             switch (item.Payload)
             {
@@ -133,7 +138,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     ws.SelectedEnvironment = env;
                     break;
             }
-        }, DispatcherPriority.Input);
+        }, UiPriority.Input);
     }
 
     public void Move(int delta)

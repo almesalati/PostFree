@@ -6,12 +6,11 @@ using Wpf.Ui.Controls;
 
 namespace PostFree.Desktop.Views;
 
-/// <summary>Unsaved changes list. Host it docked (DataContext = new UnsavedChangesViewModel(workspace)) or via <see cref="ShowWindow"/>.</summary>
+/// <summary>Unsaved changes list. Host it docked (DataContext = new UnsavedChangesViewModel(workspace)) or in <see cref="CreateWindow"/>.</summary>
 public partial class UnsavedChangesView : UserControl
 {
     static readonly TimeSpan TimesInterval = TimeSpan.FromSeconds(30);
     readonly DispatcherTimer _times;
-    static FluentWindow? _window;
 
     public UnsavedChangesView()
     {
@@ -22,28 +21,19 @@ public partial class UnsavedChangesView : UserControl
         Unloaded += (_, _) => _times.Stop();
     }
 
-    /// <summary>Opens (or brings forward) a tool window with the panel for <paramref name="workspace"/>.</summary>
-    public static void ShowWindow(WorkspaceViewModel workspace)
+    /// <summary>A tool window hosting the panel; <see cref="Ui.Show"/> sets its DataContext and owner.</summary>
+    public static FluentWindow CreateWindow()
     {
-        if (_window is { DataContext: UnsavedChangesViewModel open } && open.Owner == workspace)
-        {
-            _window.Activate();
-            return;
-        }
-        _window?.Close();
         var root = new DockPanel();
         var bar = new TitleBar { Title = "Unsaved changes", ShowMinimize = false };
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
         root.Children.Add(new UnsavedChangesView());
-        var window = _window = new FluentWindow
+        return new FluentWindow
         {
             Title = "Unsaved changes", Width = 460, Height = 560, Content = root,
-            DataContext = new UnsavedChangesViewModel(workspace),
             ExtendsContentIntoTitleBar = true, WindowBackdropType = WindowBackdropType.Mica,
-            Owner = Application.Current?.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
-        window.Closed += (_, _) => { if (_window == window) _window = null; };
-        window.Show();
     }
 }

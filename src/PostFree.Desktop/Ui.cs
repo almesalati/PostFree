@@ -248,7 +248,7 @@ internal static class Ui
 
     // ---- Images ----
 
-    /// <summary>Decodes an image (any thread); throws <see cref="NotSupportedException"/>, <see cref="FormatException"/> or <see cref="IOException"/> on bad data.</summary>
+    /// <summary>Decodes an image (any thread); throws <see cref="NotSupportedException"/>, <see cref="FormatException"/>, <see cref="IOException"/> or <see cref="ArgumentException"/> on bad data.</summary>
     public static (object Image, int Width, int Height) DecodeImage(byte[] data)
     {
         var image = new BitmapImage();

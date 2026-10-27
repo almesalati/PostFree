@@ -3,9 +3,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Model;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
+
+/// <summary>Side-by-side read-only JSON for <see cref="Ui.Show"/>: the tab's unsaved edits vs. the saved (remote) version.</summary>
+public sealed record JsonCompare(string Title, string Mine, string Theirs);
 
 /// <summary>What a sync or teammate did to the item behind a dirty tab.</summary>
 public enum RemoteState { None, Changed, Deleted }
@@ -162,7 +164,7 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
     void Compare()
     {
         if (Item is null) return;
-        Dialogs.ShowCompare($"Compare: {Title}", WorkspaceViewModel.ToJson(SnapshotModel()), WorkspaceViewModel.ToJson(Item));
+        Ui.Show(new JsonCompare($"Compare: {Title}", WorkspaceViewModel.ToJson(SnapshotModel()), WorkspaceViewModel.ToJson(Item)));
     }
 
     [RelayCommand]

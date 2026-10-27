@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 
@@ -318,10 +317,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
     }
 
     [RelayCommand]
-    void BrowseBinary()
+    async Task BrowseBinary()
     {
-        var dlg = new OpenFileDialog { Title = "Choose body file" };
-        if (dlg.ShowDialog() == true) FilePath = dlg.FileName;
+        if (await Ui.PickOpenFileAsync("Choose body file") is { } file) FilePath = file;
     }
 
     // ---- Examples ----
@@ -371,11 +369,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
     // ---- gRPC ----
 
     [RelayCommand]
-    void AddProtoFile()
+    async Task AddProtoFile()
     {
-        var dlg = new OpenFileDialog { Title = "Add .proto files", Filter = "Protocol Buffers (*.proto)|*.proto|All files|*.*", Multiselect = true };
-        if (dlg.ShowDialog() != true) return;
-        foreach (var f in dlg.FileNames)
+        foreach (var f in await Ui.PickOpenFilesAsync("Add .proto files", "Protocol Buffers (*.proto)|*.proto|All files|*.*"))
         {
             // Keep paths inside the workspace relative so the workspace stays portable.
             var rel = System.IO.Path.GetRelativePath(Owner.Workspace.Root, f);
