@@ -22,6 +22,9 @@ public sealed class AppSettings
     /// <summary>GridSplitter positions by <c>Splits.Key</c> (":c" columns, ":r" rows).</summary>
     public Dictionary<string, double[]> Splits { get; set; } = [];
 
+    /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
+    public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
+
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
     /// <summary>Commit author when signed out.</summary>

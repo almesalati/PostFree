@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using PostFree.Core.Http;
 using PostFree.Core.Model;
 
 namespace PostFree.Desktop.ViewModels;
@@ -37,6 +38,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         WsMessages.Changed += MarkDirty;
         ProtoFiles.Changed += MarkDirty;
         Auth.PropertyChanged += MarkDirty;
+        InitEditor();
     }
 
     protected override bool IsModelProperty(string? name) => name is not null && ModelProperties.Contains(name);
@@ -85,7 +87,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     protected override void RecreateItem() => _item = Owner.Recreate(_item);
 
-    public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+    public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"];
     public static BodyMode[] BodyModes { get; } = Enum.GetValues<BodyMode>();
 
     public RequestKind Kind { get; }
@@ -111,7 +113,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public TrackedCollection<ExampleViewModel> Examples { get; } = [];
     [ObservableProperty] public partial ExampleViewModel? SelectedExample { get; set; }
 
-    [ObservableProperty] public partial bool IsSending { get; set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    public partial bool IsSending { get; set; }
     [ObservableProperty] public partial ResponseViewModel? Response { get; set; }
 
     // WebSocket
@@ -211,29 +215,23 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     protected override void SaveCore()
     {
-        var r = BuildRequest();
-        _item.Method = r.Method;
-        _item.Url = r.Url;
-        _item.Description = r.Description;
-        _item.Headers = r.Headers;
-        _item.Body = r.Body;
-        _item.Auth = r.Auth;
-        _item.Scripts = r.Scripts;
-        _item.Examples = r.Examples;
-        _item.WebSocket = r.WebSocket;
-        _item.Grpc = r.Grpc;
+        CopyInto(BuildRequest(), _item);
         Owner.Store.Save(_item);
     }
 
     // ---- Send ----
 
     [RelayCommand]
-    async Task Send()
+    Task Send() => SendCoreAsync(null);
+
+    /// <summary>Sends with the active environment, or with <paramref name="env"/> when given. Returns whether a response arrived.</summary>
+    async Task<bool> SendCoreAsync(EnvironmentModel? env)
     {
         // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
-        if (!IsHttpLike || IsSending) return;
+        if (!IsHttpLike || IsSending) return false;
         var request = BuildRequest();
-        var vars = Owner.CreateVariableContext(request);
+        var vars = env is null ? Owner.CreateVariableContext(request)
+            : VariableContext.For(Owner.Workspace, request, env, Owner.State.CurrentValues(env.Id));
         var before = new Dictionary<string, string>(vars.Environment);
         using var cts = _cts = new CancellationTokenSource();
         IsSending = true;
@@ -241,14 +239,17 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             // Run and shape the response (pretty-print, editor documents) on the pool; only the swap happens here.
             var ui = Thread.CurrentThread;
-            var (response, t) = await Task.Run(async () =>
+            var (response, result, t) = await Task.Run(async () =>
             {
                 var result = await Owner.Runner.RunAsync(request, vars, cts.Token);
                 var received = Perf.Now;
-                return (new ResponseViewModel(result, ui), received);
+                return (new ResponseViewModel(result, ui), result, received);
             }, cts.Token);
             Response = response;
+            var resolvedUrl = vars.Resolve(request.Url);
+            Response.OnSent(request, resolvedUrl, result);
             _ = Perf.Rendered("response received → rendered", t);
+            return result.Response is not null;
         }
         catch (OperationCanceledException)
         {
@@ -262,13 +263,15 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             IsSending = false;
             _cts = null;
-            Owner.PersistEnvironmentChanges(vars, before);
+            // NOTE: "Send with environment" uses a non-active environment; script changes to it are not persisted.
+            if (env is null) Owner.PersistEnvironmentChanges(vars, before);
             Owner.SaveCookies();
             Owner.SessionChanged();
         }
+        return false;
     }
 
-    [RelayCommand] void Cancel() => _cts?.Cancel();
+    [RelayCommand(CanExecute = nameof(IsSending))] void Cancel() => _cts?.Cancel();
 
     // ---- Body ----
 
@@ -279,14 +282,28 @@ public sealed partial class RequestTabViewModel : TabViewModel
         else BodyRaw = PrettyJson(BodyRaw) ?? BodyRaw;
     }
 
+    [RelayCommand]
+    void Minify()
+    {
+        if (BodyMode == BodyMode.GraphQL) GraphQLVariables = MinifyJson(GraphQLVariables) ?? GraphQLVariables;
+        else BodyRaw = MinifyJson(BodyRaw) ?? BodyRaw;
+    }
+
     static readonly JsonWriterOptions Indented = new()
     {
         Indented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    static readonly JsonWriterOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>Indented JSON, or null if <paramref name="text"/> isn't valid JSON (e.g. contains unquoted {{vars}}).</summary>
-    public static string? PrettyJson(string text)
+    public static string? PrettyJson(string text) => Rewrite(text, Indented);
+
+    /// <summary>JSON without whitespace, or null if <paramref name="text"/> isn't valid JSON.</summary>
+    public static string? MinifyJson(string text) => Rewrite(text, Compact);
+
+    static string? Rewrite(string text, JsonWriterOptions options)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         try
@@ -294,7 +311,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             // JsonDocument (pooled, no DOM of nodes) is several times cheaper than JsonNode on multi-MB bodies.
             using var doc = JsonDocument.Parse(text);
             var buffer = new System.Buffers.ArrayBufferWriter<byte>(text.Length * 2);
-            using (var writer = new Utf8JsonWriter(buffer, Indented)) doc.WriteTo(writer);
+            using (var writer = new Utf8JsonWriter(buffer, options)) doc.WriteTo(writer);
             return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
         catch (JsonException) { return null; }

@@ -1,0 +1,37 @@
+<UserControl x:Class="PostFree.Desktop.Views.RequestBreadcrumb"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
+    <!-- Collection › Folder › [name] [description]: segments reveal in the sidebar; name and description edit inline. -->
+    <UserControl.Resources>
+        <ResourceDictionary Source="EditorStyles.xaml" />
+    </UserControl.Resources>
+    <DockPanel Margin="0,0,0,4">
+        <ItemsControl ItemsSource="{Binding Crumbs}" DockPanel.Dock="Left" VerticalAlignment="Center" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource CrumbLink}" Content="{Binding Name}" ToolTip="Reveal in sidebar" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                        <TextBlock Text="›" Margin="2,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBox x:Name="NameBox" DockPanel.Dock="Left" Style="{StaticResource CellBox}" MinWidth="60" MaxWidth="420" FontWeight="SemiBold" FontSize="14"
+                 Text="{Binding Title, Mode=OneWay}" Tag="Request name" ToolTip="Rename (Enter to apply, Esc to cancel)"
+                 KeyDown="Name_KeyDown" LostKeyboardFocus="Name_LostFocus" />
+        <TextBox Style="{StaticResource CellBox}" Margin="8,2,0,2" MaxHeight="26" HorizontalAlignment="Stretch" Tag="Add a description"
+                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                 ToolTip="Description (full editor under Settings)" />
+    </DockPanel>
+</UserControl>

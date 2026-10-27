@@ -5,6 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
+             xmlns:views="clr-namespace:PostFree.Desktop.Views"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:EnvironmentsTabViewModel}">
     <!-- Environment manager. DataContext: EnvironmentsTabViewModel. -->
@@ -35,38 +36,7 @@
             </Grid.RowDefinitions>
             <ui:TextBox PlaceholderText="Environment name" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="320"
                         HorizontalAlignment="Left" Margin="0,0,0,6" />
-            <DataGrid Grid.Row="1" ItemsSource="{Binding Variables}" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
-                      HeadersVisibility="Column" Background="Transparent">
-                <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="44" />
-                    <DataGridTextColumn Header="Variable" Binding="{Binding Key, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-                    <DataGridTemplateColumn Header="Initial value (shared)" Width="2*">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding DisplayValue}" VerticalAlignment="Center" Margin="6,0" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                        <DataGridTemplateColumn.CellEditingTemplate>
-                            <DataTemplate>
-                                <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellEditingTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Current value (local)" Width="2*">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding DisplayCurrent}" VerticalAlignment="Center" Margin="6,0" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                        <DataGridTemplateColumn.CellEditingTemplate>
-                            <DataTemplate>
-                                <TextBox Text="{Binding Current, UpdateSourceTrigger=PropertyChanged}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellEditingTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridCheckBoxColumn Header="Secret" Binding="{Binding Secret, UpdateSourceTrigger=PropertyChanged}" Width="70" />
-                </DataGrid.Columns>
-            </DataGrid>
+            <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Variables}" />
             <TextBlock Grid.Row="2" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                        Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
         </Grid>

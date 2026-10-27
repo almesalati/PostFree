@@ -8,56 +8,67 @@
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
-    <!-- gRPC editor (layout + model binding). DataContext: RequestTabViewModel with Kind = Grpc. -->
-    <Grid Margin="8" views:Splits.Key="grpc">
+    <!-- gRPC editor. DataContext: RequestTabViewModel with Kind = Grpc. Ctrl+Enter invokes / sends on the open stream. -->
+    <UserControl.InputBindings>
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding CancelGrpcCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+    </UserControl.InputBindings>
+
+    <Grid Margin="8,4,8,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="120" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="120" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="gRPC" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,8,0" Foreground="{Binding Converter={StaticResource MethodBrush}, Source=gRPC}" />
-            <ui:TextBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
-                        FontFamily="Cascadia Mono, Consolas" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                <ui:Button Content="Invoke" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" Command="{Binding InvokeGrpcCommand}"
-                           ToolTip="Unary / server streaming: runs the call. Client / bidi streaming: opens the stream." />
-                <ui:Button Content="Send" Icon="{ui:SymbolIcon ArrowUp24}" Margin="6,0,0,0" Command="{Binding SendGrpcCommand}"
-                           ToolTip="Send the Message editor's content on the open stream"
-                           Visibility="{Binding IsStreamOpen, Converter={StaticResource BoolToVis}}" />
-                <ui:Button Content="Complete" Icon="{ui:SymbolIcon Checkmark24}" Margin="6,0,0,0" Command="{Binding CompleteGrpcCommand}"
-                           ToolTip="End the request stream" Visibility="{Binding IsStreamOpen, Converter={StaticResource BoolToVis}}" />
-                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Stop24}" Margin="6,0,0,0" Command="{Binding CancelGrpcCommand}"
-                           Visibility="{Binding IsInvoking, Converter={StaticResource BoolToVis}}" />
-            </StackPanel>
-            <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
-        </Grid>
+        <views:RequestBreadcrumb />
 
         <Grid Grid.Row="1" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ContentControl Style="{StaticResource MethodBadge}" Content="gRPC" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
+            <views:UrlBox Grid.Column="1" PlaceholderText="https://localhost:5001" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                <ui:Button Content="Invoke" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" MinWidth="88" Command="{Binding InvokeGrpcCommand}"
+                           ToolTip="Invoke (Ctrl+Enter). Client / bidi streaming opens the stream."
+                           Visibility="{Binding IsInvoking, Converter={StaticResource InverseBoolToVis}}" />
+                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Stop24}" Appearance="Danger" MinWidth="88" Command="{Binding CancelGrpcCommand}"
+                           ToolTip="Cancel (Esc)" Visibility="{Binding IsInvoking, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Content="Send" Icon="{ui:SymbolIcon ArrowUp24}" Margin="6,0,0,0" Command="{Binding SendGrpcCommand}"
+                           ToolTip="Send the message on the open stream (Ctrl+Enter)" Visibility="{Binding IsStreamOpen, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Content="Complete" Icon="{ui:SymbolIcon Checkmark24}" Margin="6,0,0,0" Command="{Binding CompleteGrpcCommand}"
+                           ToolTip="End the request stream" Visibility="{Binding IsStreamOpen, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
+                <ui:Button Content="Save" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}" />
+                <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon SplitVertical24}" Margin="4,0,0,0"
+                           Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip="Result below / beside (Ctrl+Alt+L)" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ui:Button Content="Load schema" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,6,0" Command="{Binding LoadSchemaCommand}"
-                       ToolTip="Fill the service and method lists from server reflection or the .proto files" />
+            <ui:Button Style="{StaticResource SubtleButton}" Content="Load schema" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,6,0"
+                       Command="{Binding LoadSchemaCommand}" ToolTip="Fill the service and method lists from server reflection or the .proto files" />
             <!-- Filled by Load schema; free text works too. -->
             <ComboBox Grid.Column="1" IsEditable="True" ItemsSource="{Binding GrpcServices}" Text="{Binding GrpcService, UpdateSourceTrigger=PropertyChanged}"
                       ToolTip="Service, e.g. greet.Greeter" />
             <ComboBox Grid.Column="2" IsEditable="True" ItemsSource="{Binding GrpcMethods}" Text="{Binding GrpcMethod, UpdateSourceTrigger=PropertyChanged}"
                       ToolTip="Method, e.g. SayHello" Margin="6,0,0,0" />
             <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="12,0,0,0">
-                <ui:ToggleSwitch Content="Server reflection" IsChecked="{Binding UseReflection}" />
+                <ui:ToggleSwitch Content="Reflection" IsChecked="{Binding UseReflection}" ToolTip="Discover services via server reflection" />
                 <ui:ToggleSwitch Content="Plaintext" IsChecked="{Binding Plaintext}" Margin="12,0,0,0" />
                 <TextBlock Text="Timeout (s)" VerticalAlignment="Center" Margin="12,0,6,0" />
                 <ui:TextBox Width="64" Text="{Binding GrpcTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
@@ -65,75 +76,101 @@
             </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="2" SelectedIndex="{Binding SubTab}">
-            <TabItem Header="Message">
-                <views:CodeEditor Code="{Binding GrpcMessage}" Syntax="Json" />
-            </TabItem>
-            <TabItem Header="Metadata">
-                <views:KeyValueGrid DataContext="{Binding Headers}" />
-            </TabItem>
-            <TabItem Header="Proto files">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <ui:Button Content="Add .proto" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddProtoFileCommand}" />
-                        <TextBlock Text="Used when server reflection is off." VerticalAlignment="Center" Margin="12,0,0,0"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <views:SplitPane Grid.Row="3" Key="grpc" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+            <TabControl SelectedIndex="{Binding SubTab}">
+                <TabItem Header="Message">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <views:CodeEditor Code="{Binding GrpcMessage}" Syntax="Json" />
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
+                            <ui:Button Style="{StaticResource SubtleButton}" Content="History" Icon="{ui:SymbolIcon History24}" ToolTip="Recently sent messages"
+                                       views:DropDown.OpensMenu="True">
+                                <ui:Button.ContextMenu>
+                                    <ContextMenu ItemsSource="{Binding MessageHistory}">
+                                        <ContextMenu.ItemContainerStyle>
+                                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                <Setter Property="Header" Value="{Binding Converter={x:Static views:EditorConverters.OneLine}}" />
+                                                <Setter Property="Command" Value="{Binding PlacementTarget.DataContext.UseHistoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <Setter Property="CommandParameter" Value="{Binding}" />
+                                            </Style>
+                                        </ContextMenu.ItemContainerStyle>
+                                    </ContextMenu>
+                                </ui:Button.ContextMenu>
+                            </ui:Button>
+                            <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                       Text="Streaming: one JSON message per line." />
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Metadata">
+                    <views:KeyValueGrid DataContext="{Binding Headers}" />
+                </TabItem>
+                <TabItem Header="Proto files">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <ui:Button Content="Add .proto" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddProtoFileCommand}" />
+                            <TextBlock Style="{StaticResource HintText}" Text="Used when server reflection is off." VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </StackPanel>
+                        <ListBox x:Name="Protos" Grid.Row="1" ItemsSource="{Binding ProtoFiles}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:Button Style="{StaticResource RowIconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Remove"
+                                                   Command="{Binding DataContext.RemoveProtoFileCommand, ElementName=Protos}" CommandParameter="{Binding}" />
+                                        <TextBlock Text="{Binding Text}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Settings">
+                    <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Description" />
+                        <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
+                                    VerticalContentAlignment="Top" PlaceholderText="Describe this call" />
                     </StackPanel>
-                    <ListBox x:Name="Protos" Grid.Row="1" ItemsSource="{Binding ProtoFiles}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:Button Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="4" ToolTip="Remove"
-                                               Command="{Binding DataContext.RemoveProtoFileCommand, ElementName=Protos}" CommandParameter="{Binding}" />
-                                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-            </TabItem>
-            <TabItem Header="Docs">
-                <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                            VerticalContentAlignment="Top" PlaceholderText="Describe this call" />
-            </TabItem>
-        </TabControl>
-
-        <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
-
-        <Grid Grid.Row="4">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="4,0,0,6">
-                <TextBlock Text="{Binding GrpcMethodKind}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,16,0" />
-                <TextBlock Text="{Binding GrpcStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            </StackPanel>
-            <TabControl Grid.Row="1">
-                <TabItem Header="Messages">
-                    <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="Cascadia Mono, Consolas" />
-                </TabItem>
-                <TabItem Header="Headers">
-                    <DataGrid ItemsSource="{Binding LastGrpcResult.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
-                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </TabItem>
-                <TabItem Header="Trailers">
-                    <DataGrid ItemsSource="{Binding LastGrpcResult.Trailers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
-                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
                 </TabItem>
             </TabControl>
-        </Grid>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="4,0,0,6">
+                    <TextBlock Text="{Binding GrpcMethodKind}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,16,0" />
+                    <TextBlock Text="{Binding GrpcStatus}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </StackPanel>
+                <TabControl Grid.Row="1">
+                    <TabItem Header="Messages">
+                        <ListBox ItemsSource="{Binding GrpcLog}" FontFamily="{StaticResource MonoFont}" />
+                    </TabItem>
+                    <TabItem Header="Headers">
+                        <DataGrid ItemsSource="{Binding LastGrpcResult.Headers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+                    <TabItem Header="Trailers">
+                        <DataGrid ItemsSource="{Binding LastGrpcResult.Trailers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" />
+                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </views:SplitPane>
     </Grid>
 </UserControl>

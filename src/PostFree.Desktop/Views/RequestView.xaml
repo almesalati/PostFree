@@ -7,148 +7,339 @@
              xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
-    <!-- Http / GraphQL request editor + response. DataContext: RequestTabViewModel. -->
-    <Grid Margin="8" views:Splits.Key="request">
+             d:DataContext="{d:DesignInstance vm:RequestTabViewModel}"
+             Loaded="OnLoaded">
+    <!-- Http / GraphQL request editor + response. DataContext: RequestTabViewModel. Shortcuts: Shortcuts/Shortcuts.Request.cs. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="EditorStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- Method color (live with the theme): text of the method box and its tinted pill. -->
+            <Style x:Key="MethodTint" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource MethodOtherBrush}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Method}" Value="GET"><Setter Property="Background" Value="{DynamicResource MethodGetBrush}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding Method}" Value="POST"><Setter Property="Background" Value="{DynamicResource MethodPostBrush}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding Method}" Value="PUT"><Setter Property="Background" Value="{DynamicResource MethodPutBrush}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding Method}" Value="PATCH"><Setter Property="Background" Value="{DynamicResource MethodPatchBrush}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding Method}" Value="DELETE"><Setter Property="Background" Value="{DynamicResource MethodDeleteBrush}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="GraphQL"><Setter Property="Background" Value="{DynamicResource MethodGqlBrush}" /></DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="Toolbar" TargetType="StackPanel">
+                <Setter Property="Orientation" Value="Horizontal" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <UserControl.InputBindings>
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding SendCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding CancelCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+F" Command="{Binding BeautifyCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+C" Command="{Binding ToggleCodeCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+C" Command="{Binding CopyAsCurlCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+D1" Command="{Binding SelectSubTabCommand}" CommandParameter="0" />
+        <KeyBinding Gesture="Ctrl+Alt+D2" Command="{Binding SelectSubTabCommand}" CommandParameter="1" />
+        <KeyBinding Gesture="Ctrl+Alt+D3" Command="{Binding SelectSubTabCommand}" CommandParameter="2" />
+        <KeyBinding Gesture="Ctrl+Alt+D4" Command="{Binding SelectSubTabCommand}" CommandParameter="3" />
+        <KeyBinding Gesture="Ctrl+Alt+D5" Command="{Binding SelectSubTabCommand}" CommandParameter="4" />
+        <KeyBinding Gesture="Ctrl+Alt+D6" Command="{Binding SelectSubTabCommand}" CommandParameter="5" />
+        <KeyBinding Gesture="Ctrl+Alt+D7" Command="{Binding SelectSubTabCommand}" CommandParameter="6" />
+    </UserControl.InputBindings>
+
+    <Grid Margin="8,4,8,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="120" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="120" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Method + URL + Send -->
-        <Grid Margin="0,0,0,8">
+        <views:RequestBreadcrumb />
+
+        <!-- Method · URL · Send ▾ · Save ▾ · Code · Layout -->
+        <Grid Grid.Row="1" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True"
-                      Text="{Binding Method, UpdateSourceTrigger=PropertyChanged}" FontWeight="SemiBold"
-                      Foreground="{Binding Method, Converter={StaticResource MethodBrush}}" />
-            <ui:TextBox Grid.Column="1" Margin="6,0" PlaceholderText="Enter URL, e.g. {{baseUrl}}/users"
-                        Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" FontFamily="Cascadia Mono, Consolas" />
-            <ui:Button Grid.Column="2" Content="Send" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" ToolTip="Send (Ctrl+Enter)"
-                       Command="{Binding SendCommand}" />
-            <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
+
+            <Grid Width="108" Margin="0,0,6,0">
+                <Border x:Name="MethodPill" Style="{StaticResource MethodTint}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
+                <ComboBox x:Name="MethodBox" ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True" FontWeight="Bold"
+                          Background="Transparent" BorderThickness="0" Foreground="{Binding Background, ElementName=MethodPill}"
+                          Text="{Binding Method, UpdateSourceTrigger=PropertyChanged}" ToolTip="Method (type any custom method)"
+                          IsEnabled="{Binding IsHttpLike}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <ContentControl Style="{StaticResource MethodBadge}" Content="{Binding}" FontSize="11" MinWidth="56" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </Grid>
+
+            <views:UrlBox x:Name="Url" Grid.Column="1" PlaceholderText="Enter URL or paste a cURL command, e.g. {{baseUrl}}/users"
+                          Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" CurlCommand="{Binding ImportCurlCommand}" />
+
+            <!-- Send ▾ (Cancel while running) -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                <Grid>
+                    <ui:Button Content="Send" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" MinWidth="88" ToolTip="Send (Ctrl+Enter)"
+                               Command="{Binding SendCommand}" Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVis}}" />
+                    <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Stop24}" Appearance="Danger" MinWidth="88" ToolTip="Cancel (Esc)"
+                               Command="{Binding CancelCommand}" Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+                <ui:Button x:Name="SendMore" Appearance="Primary" Icon="{ui:SymbolIcon ChevronDown16}" Padding="6,0" Margin="1,0,0,0"
+                           ToolTip="More send options" views:DropDown.OpensMenu="True" VerticalAlignment="Stretch">
+                    <ui:Button.ContextMenu>
+                        <ContextMenu Opened="SendMenu_Opened">
+                            <MenuItem Header="Send" InputGestureText="Ctrl+Enter" Command="{Binding SendCommand}" />
+                            <MenuItem Header="Send and download" Command="{Binding SendAndDownloadCommand}" />
+                            <MenuItem x:Name="SendWithEnvironment" Header="Send with environment" />
+                            <Separator />
+                            <MenuItem Header="Copy as cURL" InputGestureText="Ctrl+Shift+C" Command="{Binding CopyAsCurlCommand}" />
+                            <MenuItem Header="Generate code" InputGestureText="Ctrl+Alt+C" Command="{Binding ToggleCodeCommand}" />
+                        </ContextMenu>
+                    </ui:Button.ContextMenu>
+                </ui:Button>
+            </StackPanel>
+
+            <!-- Save ▾ -->
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
+                <ui:Button Content="Save" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}" />
+                <ui:Button x:Name="SaveMore" Icon="{ui:SymbolIcon ChevronDown16}" Padding="6,0" Margin="1,0,0,0" ToolTip="Save as…"
+                           views:DropDown.OpensMenu="True" VerticalAlignment="Stretch">
+                    <ui:Button.ContextMenu>
+                        <ContextMenu Opened="SaveMenu_Opened">
+                            <MenuItem Header="Save" InputGestureText="Ctrl+S" Command="{Binding SaveCommand}" />
+                            <MenuItem x:Name="SaveAs" Header="Save as" />
+                        </ContextMenu>
+                    </ui:Button.ContextMenu>
+                </ui:Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="4,0,0,0">
+                <ToggleButton Style="{StaticResource {x:Type ToggleButton}}" IsChecked="{Binding IsCodeOpen}" Width="34" Padding="0" Margin="2,0,0,0"
+                              ToolTip="Code snippet (Ctrl+Alt+C)" AutomationProperties.Name="Code snippet">
+                    <ui:SymbolIcon Symbol="Code24" FontSize="16" />
+                </ToggleButton>
+                <ui:Button Style="{StaticResource IconButton}" Command="{x:Static vm:RequestLayout.ToggleCommand}" Margin="2,0,0,0"
+                           ToolTip="Response below / beside (Ctrl+Alt+L)">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon>
+                            <ui:SymbolIcon.Style>
+                                <Style TargetType="ui:SymbolIcon">
+                                    <Setter Property="Symbol" Value="SplitVertical24" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" Value="True">
+                                            <Setter Property="Symbol" Value="SplitHorizontal24" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:SymbolIcon.Style>
+                        </ui:SymbolIcon>
+                    </ui:Button.Icon>
+                </ui:Button>
+            </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
-            <TabItem Header="Params">
-                <views:KeyValueGrid DataContext="{Binding Params}" />
-            </TabItem>
-            <TabItem Header="Headers">
-                <views:KeyValueGrid DataContext="{Binding Headers}" />
-            </TabItem>
-            <TabItem Header="Body">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="160" />
-                        <ui:TextBox PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0"
-                                    Text="{Binding ContentType, UpdateSourceTrigger=PropertyChanged}"
-                                    Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Raw|Json|Binary}" />
-                        <ui:Button Content="Beautify" Icon="{ui:SymbolIcon Braces24}" Margin="6,0,0,0" Command="{Binding BeautifyCommand}"
-                                   Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Json|GraphQL}" />
-                    </StackPanel>
+        <views:SplitPane Grid.Row="2" Key="request" MinFirst="160" MinSecond="120"
+                         IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+            <!-- Request editor (+ code panel) -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" MinWidth="200" />
+                    <ColumnDefinition Width="{Binding IsCodeOpen, Converter={x:Static views:EditorConverters.StarWhenTrue}}" />
+                </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Row="1" Text="This request has no body." Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=None}" />
-                    <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}" Syntax="Json"
-                                      Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Json}" />
-                    <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}"
-                                      Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Raw}" />
-                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Form}"
-                                        Visibility="{Binding DataContext.BodyMode, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource EqualsToVis}, ConverterParameter=FormUrlEncoded}" />
-                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Form}" ShowFileColumn="True"
-                                        Visibility="{Binding DataContext.BodyMode, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource EqualsToVis}, ConverterParameter=FormData}" />
-                    <Grid Grid.Row="1" VerticalAlignment="Top"
-                          Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Binary}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <ui:TextBox PlaceholderText="File path" Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" />
-                        <ui:Button Grid.Column="1" Content="Browse" Icon="{ui:SymbolIcon FolderOpen24}" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" />
-                    </Grid>
-                    <Grid Grid.Row="1" views:Splits.Key="graphql" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=GraphQL}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="3*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="2*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="Query" Margin="4,0,0,4" />
-                        <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}" Syntax="JavaScript" />
-                        <GridSplitter Grid.Column="1" Grid.RowSpan="2" Width="4" HorizontalAlignment="Stretch" Background="Transparent" />
-                        <TextBlock Grid.Column="2" Text="Variables (JSON)" Margin="4,0,0,4" />
-                        <views:CodeEditor Grid.Column="2" Grid.Row="1" Code="{Binding GraphQLVariables}" Syntax="Json" />
-                    </Grid>
-                </Grid>
-            </TabItem>
-            <TabItem Header="Auth">
-                <views:AuthEditor DataContext="{Binding Auth}" />
-            </TabItem>
-            <TabItem Header="Scripts">
-                <views:ScriptsView />
-            </TabItem>
-            <TabItem Header="Examples">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="220" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <TabControl x:Name="SubTabs" SelectedIndex="{Binding SubTab}">
+                    <TabItem Header="{Binding ParamsHeader}">
+                        <views:KeyValueGrid DataContext="{Binding Params}" />
+                    </TabItem>
+                    <TabItem Header="{Binding HeadersHeader}">
+                        <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                    </TabItem>
+                    <TabItem>
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Body" />
+                                <Ellipse Style="{StaticResource SetDot}" Visibility="{Binding HasBody, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </TabItem.Header>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,6" LastChildFill="False">
+                                <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="150" />
+                                <ui:TextBox PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0"
+                                            Text="{Binding ContentType, UpdateSourceTrigger=PropertyChanged}"
+                                            Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Raw|Json|Binary}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                            Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Json|GraphQL}">
+                                    <ui:Button Style="{StaticResource SubtleButton}" Content="Beautify" Icon="{ui:SymbolIcon Braces24}"
+                                               ToolTip="Beautify JSON (Ctrl+Alt+F)" Command="{Binding BeautifyCommand}" />
+                                    <ui:Button Style="{StaticResource SubtleButton}" Content="Minify" ToolTip="Minify JSON" Command="{Binding MinifyCommand}" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <TextBlock Grid.Row="1" Style="{StaticResource HintText}" Text="This request has no body."
+                                       Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=None}" />
+                            <views:CodeEditor x:Name="JsonBody" Grid.Row="1" Code="{Binding BodyRaw}" Syntax="Json"
+                                              Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Json}" />
+                            <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}"
+                                              Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Raw}" />
+                            <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Form}"
+                                                Visibility="{Binding DataContext.BodyMode, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource EqualsToVis}, ConverterParameter=FormUrlEncoded}" />
+                            <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Form}" ShowFileColumn="True"
+                                                Visibility="{Binding DataContext.BodyMode, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource EqualsToVis}, ConverterParameter=FormData}" />
+                            <Grid Grid.Row="1" VerticalAlignment="Top"
+                                  Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=Binary}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox PlaceholderText="File path" Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" />
+                                <ui:Button Grid.Column="1" Content="Browse" Icon="{ui:SymbolIcon FolderOpen24}" Margin="6,0,0,0" Command="{Binding BrowseBinaryCommand}" />
+                            </Grid>
+                            <Grid Grid.Row="1" views:Splits.Key="graphql" Visibility="{Binding BodyMode, Converter={StaticResource EqualsToVis}, ConverterParameter=GraphQL}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="3*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="2*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Style="{StaticResource CaptionText}" Text="Query" Margin="4,0,0,4" />
+                                <views:CodeEditor Grid.Row="1" Code="{Binding BodyRaw}" Syntax="JavaScript" />
+                                <GridSplitter Grid.Column="1" Grid.RowSpan="2" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource CaptionText}" Text="Variables (JSON)" Margin="4,0,0,4" />
+                                <views:CodeEditor x:Name="GraphQLVars" Grid.Column="2" Grid.Row="1" Code="{Binding GraphQLVariables}" Syntax="Json" />
+                            </Grid>
+
+                            <!-- JSON error bar: click jumps to the error. -->
+                            <Border Grid.Row="2" Margin="0,6,0,0" Padding="8,5" CornerRadius="{StaticResource RadiusSmall}" Cursor="Hand"
+                                    Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}" MouseLeftButtonUp="JsonError_Click"
+                                    ToolTip="Go to the error" Visibility="{Binding JsonError, Converter={StaticResource NullToVis}}">
+                                <DockPanel>
+                                    <ui:SymbolIcon Symbol="ErrorCircle16" Filled="True" FontSize="14" Margin="0,0,6,0"
+                                                   Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                                    <TextBlock Text="{Binding JsonError}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+                    <TabItem>
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Auth" />
+                                <Ellipse Style="{StaticResource SetDot}" Visibility="{Binding HasAuth, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </TabItem.Header>
+                        <views:AuthEditor DataContext="{Binding Auth}" />
+                    </TabItem>
+                    <TabItem>
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Scripts" />
+                                <Ellipse Style="{StaticResource SetDot}" Visibility="{Binding HasScripts, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </TabItem.Header>
+                        <views:ScriptsView />
+                    </TabItem>
+                    <TabItem Header="Settings">
+                        <Grid MaxWidth="720" HorizontalAlignment="Left">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="Description" />
+                            <ui:TextBox Grid.Row="1" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                        TextWrapping="Wrap" VerticalContentAlignment="Top" MinHeight="120" PlaceholderText="Describe this request" />
+                        </Grid>
+                    </TabItem>
+                    <TabItem Header="Examples">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Style="{StaticResource Toolbar}">
+                                    <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Add24}" ToolTip="New example" Command="{Binding AddExampleCommand}" />
+                                    <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete example"
+                                               Command="{Binding RemoveExampleCommand}" CommandParameter="{Binding SelectedExample}" />
+                                    <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Save24}" ToolTip="Save current response as example"
+                                               Command="{Binding SaveResponseAsExampleCommand}" />
+                                </StackPanel>
+                                <ListBox Grid.Row="1" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}" DisplayMemberPath="Name" />
+                            </Grid>
+                            <Grid Grid.Column="1" Margin="8,0,0,0" DataContext="{Binding SelectedExample}"
+                                  Visibility="{Binding Converter={StaticResource NullToVis}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Style="{StaticResource Toolbar}">
+                                    <ui:TextBox PlaceholderText="Name" Width="260" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                                    <ui:TextBox PlaceholderText="Status" Width="90" Margin="6,0,0,0" Text="{Binding Status, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <TabControl Grid.Row="1">
+                                    <TabItem Header="Body">
+                                        <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
+                                    </TabItem>
+                                    <TabItem Header="Headers">
+                                        <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                                    </TabItem>
+                                </TabControl>
+                            </Grid>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+
+                <!-- Code snippet panel (Ctrl+Alt+C) -->
+                <Border Grid.Column="1" Margin="8,0,0,0" Padding="8" Style="{StaticResource Card}"
+                        Visibility="{Binding IsCodeOpen, Converter={StaticResource BoolToVis}}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <ui:Button Icon="{ui:SymbolIcon Add24}" ToolTip="New example" Command="{Binding AddExampleCommand}" />
-                            <ui:Button Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete example" Margin="6,0,0,0"
-                                       Command="{Binding RemoveExampleCommand}" CommandParameter="{Binding SelectedExample}" />
-                            <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save current response as example" Margin="6,0,0,0"
-                                       Command="{Binding SaveResponseAsExampleCommand}" />
-                        </StackPanel>
-                        <ListBox Grid.Row="1" ItemsSource="{Binding Examples}" SelectedItem="{Binding SelectedExample}" DisplayMemberPath="Name" />
+                        <DockPanel Margin="0,0,0,6">
+                            <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Dismiss16}" ToolTip="Close (Ctrl+Alt+C)"
+                                       Command="{Binding ToggleCodeCommand}" />
+                            <ui:Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Content="Copy" Icon="{ui:SymbolIcon Copy24}"
+                                       ToolTip="Copy snippet" Command="{Binding CopyCodeCommand}" />
+                            <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.CodeTargets}" SelectedItem="{Binding CodeTarget}" MinWidth="170"
+                                      HorizontalAlignment="Left" ToolTip="Language">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={x:Static views:EditorConverters.CodeTargetName}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </DockPanel>
+                        <views:CodeEditor Grid.Row="1" IsReadOnly="True" ShowLineNumbers="False" WordWrap="False"
+                                          Code="{Binding GeneratedCode, Mode=OneWay}" Syntax="{Binding CodeSyntax}" />
                     </Grid>
-                    <Grid Grid.Column="1" Margin="8,0,0,0" DataContext="{Binding SelectedExample}"
-                          Visibility="{Binding Converter={StaticResource NullToVis}}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <ui:TextBox PlaceholderText="Name" Width="260" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
-                            <ui:TextBox PlaceholderText="Status" Width="90" Margin="6,0,0,0" Text="{Binding Status, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
-                        <TabControl Grid.Row="1">
-                            <TabItem Header="Body">
-                                <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
-                            </TabItem>
-                            <TabItem Header="Headers">
-                                <views:KeyValueGrid DataContext="{Binding Headers}" />
-                            </TabItem>
-                        </TabControl>
-                    </Grid>
-                </Grid>
-            </TabItem>
-            <TabItem Header="Docs">
-                <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                            VerticalContentAlignment="Top" PlaceholderText="Describe this request" />
-            </TabItem>
-        </TabControl>
+                </Border>
+            </Grid>
 
-        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
-
-        <views:ResponseView Grid.Row="3" />
+            <views:ResponseView />
+        </views:SplitPane>
     </Grid>
 </UserControl>
