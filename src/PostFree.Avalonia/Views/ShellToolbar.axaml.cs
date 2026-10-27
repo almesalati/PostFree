@@ -32,26 +32,55 @@ public partial class ShellToolbar : UserControl
 
     /// <summary>
     /// Picks the layout from the groups' real widths (names, density, zoom and teammate avatars all change them), so the left group
-    /// never runs under the right one. A class change re-measures every descendant: Avalonia keeps a stale size for elements whose
-    /// style changed while hidden (the workspace groups before a workspace opens).
+    /// never runs under the right one. Hysteresis: starts from the current level, steps narrower while the groups don't fit, and
+    /// steps wider only when the current width plus what the wider level needed over it (recorded when it was left) fits. A wrong
+    /// estimate costs one trial and is corrected, so a pass changes the classes at most once per level and never oscillates.
+    /// Fits are strict (<c>&lt;</c>): a fitting left group stays narrower than its column, so any growth changes its desired size and
+    /// re-measures this control (an exactly full column would clamp the growth away).
     /// </summary>
     static readonly string[] Levels = ["tight", "noLabels", "narrow"];
+
+    int _level;
+    readonly double[] _extra = new double[Levels.Length]; // _extra[i]: width level i needs over level i + 1
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var room = availableSize.Width - Row.Margin.Left - Row.Margin.Right;
-        for (var level = 0; level <= Levels.Length; level++)
+        var need = Need();
+        while (need >= room && _level < Levels.Length)
         {
-            if (Levels.Where((c, i) => Classes.Contains(c) != i < level).Any())
-            {
-                for (var i = 0; i < Levels.Length; i++) Classes.Set(Levels[i], i < level);
-                foreach (var c in this.GetVisualDescendants().OfType<Layoutable>()) c.InvalidateMeasure();
-            }
-            LeftGroup.Measure(Size.Infinity);
-            RightGroup.Measure(Size.Infinity);
-            if (LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width <= room) break;
+            var wider = need;
+            SetLevel(_level + 1);
+            need = Need();
+            _extra[_level - 1] = wider - need;
+        }
+        while (_level > 0 && need + _extra[_level - 1] < room)
+        {
+            var narrower = need;
+            SetLevel(_level - 1);
+            need = Need();
+            _extra[_level] = need - narrower;
+            if (need < room) continue;
+            SetLevel(_level + 1);
+            break;
         }
         return base.MeasureOverride(availableSize);
+    }
+
+    double Need()
+    {
+        LeftGroup.Measure(Size.Infinity);
+        RightGroup.Measure(Size.Infinity);
+        return LeftGroup.DesiredSize.Width + RightGroup.DesiredSize.Width;
+    }
+
+    /// <summary>A class change re-measures every descendant: Avalonia keeps a stale size for elements whose style changed while
+    /// hidden (the workspace groups before a workspace opens).</summary>
+    void SetLevel(int level)
+    {
+        _level = level;
+        for (var i = 0; i < Levels.Length; i++) Classes.Set(Levels[i], i < level);
+        foreach (var c in this.GetVisualDescendants().OfType<Layoutable>()) c.InvalidateMeasure();
     }
 
     void OnViewAction(ShellViewAction action, object? arg)
