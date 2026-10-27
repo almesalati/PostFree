@@ -40,7 +40,7 @@
                 <TextBlock Classes="fieldLabel" Text="Environment" />
                 <TextBlock Classes="bodyStrongText" Text="{Binding EnvironmentName}" Margin="0,6,0,0" />
             </StackPanel>
-            <CheckBox Content="Stop on error" IsChecked="{Binding StopOnError}" VerticalAlignment="Center" Margin="16,0,0,16" />
+            <CheckBox Content="Stop on error" IsChecked="{Binding StopOnError}" VerticalAlignment="Bottom" Margin="16,0,0,16" />
         </WrapPanel>
 
         <Border Grid.Row="1" Classes="pane" Margin="16,0">

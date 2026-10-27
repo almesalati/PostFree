@@ -135,13 +135,16 @@
                     <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
                 </TabItem>
                 <TabItem views:TabIcon.Symbol="Settings" Header="Settings">
-                    <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="520" /></Grid.ColumnDefinitions>
+                        <StackPanel>
                         <TextBlock Classes="fieldLabel" Text="Subprotocols (comma-separated)" />
                         <TextBox views:VariableHighlight.IsEnabled="True" Text="{Binding Subprotocols, Mode=TwoWay}" PlaceholderText="graphql-ws, chat" Margin="{StaticResource Gap12B}" />
                         <TextBlock Classes="fieldLabel" Text="Description" />
                         <TextBox Text="{Binding Description, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
                                  VerticalContentAlignment="Top" PlaceholderText="Describe this connection" />
                     </StackPanel>
+                    </Grid>
                 </TabItem>
             </TabControl>
 

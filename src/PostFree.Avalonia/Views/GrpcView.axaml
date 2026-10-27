@@ -156,7 +156,7 @@
                               ToolTip.Tip="On: HTTP/2 without TLS (h2c). Off: TLS." />
                 <CheckBox Content="Skip TLS verify" IsChecked="{Binding SkipTlsVerify, Mode=TwoWay}" IsVisible="{Binding !Plaintext}"
                           ToolTip.Tip="Accept any server certificate (self-signed development servers only)" />
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <TextBlock Text="Deadline (s)" VerticalAlignment="Center" />
                     <TextBox Classes="numberField" Text="{Binding GrpcTimeoutSeconds, Mode=TwoWay}"
                              ToolTip.Tip="Deadline for unary and server-streaming calls, in seconds; 0 = none" />
@@ -170,7 +170,7 @@
             <TabControl SelectedIndex="{Binding SubTab, Mode=TwoWay}">
                 <TabItem views:TabIcon.Symbol="Braces" Header="Message">
                     <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
-                        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                        <DockPanel Grid.ColumnSpan="2" HorizontalSpacing="6" Margin="0,0,0,6">
                             <!-- Recently sent: a left click opens the menu below the button. -->
                             <Button Classes="subtleButton" ToolTip.Tip="Recently sent messages">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -203,7 +203,7 @@
                             </ToggleButton>
                             <TextBlock Classes="hintText" VerticalAlignment="Center" Margin="4,0,0,0"
                                        Text="Ctrl+Space suggests fields. Client / bidi streams: this message seeds the composer." />
-                        </StackPanel>
+                        </DockPanel>
 
                         <views:CodeEditor x:Name="MessageEditor" Grid.Row="1" Code="{Binding GrpcMessage, Mode=TwoWay}" Syntax="Json"
                                           views:GrpcCompletion.IsEnabled="True" />
@@ -325,11 +325,14 @@
                     </Grid>
                 </TabItem>
                 <TabItem views:TabIcon.Symbol="Settings" Header="Settings">
-                    <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="720" /></Grid.ColumnDefinitions>
+                        <StackPanel>
                         <TextBlock Classes="fieldLabel" Text="Description" />
                         <TextBox Text="{Binding Description, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
                                  VerticalContentAlignment="Top" PlaceholderText="Describe this call" />
                     </StackPanel>
+                    </Grid>
                 </TabItem>
             </TabControl>
 
