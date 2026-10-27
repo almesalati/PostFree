@@ -51,9 +51,10 @@ public sealed class JsonToolsTests : IDisposable
         Assert.Equal(ResponseHistory.MaxEntries, list.Count);
         Assert.Equal("http://x/bin", list[0].Url);
         Assert.True(list[0].BodyIsBase64);
-        Assert.Equal([0xFF, 0x00, 0xFE], list[0].ToResponse().Body);
-        Assert.Equal(TimeSpan.FromMilliseconds(5), list[0].ToResponse().TimeToFirstByte);
-        Assert.Equal("{\"i\":27}", list[1].ToResponse().BodyText);
+        Assert.Equal("", list[1].Body); // metadata only
+        Assert.Equal([0xFF, 0x00, 0xFE], history.Load(id, list[0])!.ToResponse().Body);
+        Assert.Equal(TimeSpan.FromMilliseconds(5), history.Load(id, list[0])!.ToResponse().TimeToFirstByte);
+        Assert.Equal("{\"i\":27}", history.Load(id, list[1])!.ToResponse().BodyText);
 
         history.Delete(id, binary);
         Assert.Equal("http://x/27", history.List(id)[0].Url);

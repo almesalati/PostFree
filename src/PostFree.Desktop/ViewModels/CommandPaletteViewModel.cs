@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PostFree.Core.Model;
 using PostFree.Core.Text;
@@ -11,6 +12,12 @@ public enum PaletteMode { Requests, Commands, Environments, Collections }
 /// <param name="Hint">Right-aligned: URL (requests), shortcut (commands), "active" (environments).</param>
 public sealed record PaletteItem(string Title, string Detail, string Badge, string Hint, string? Icon, object Payload);
 
+/// <summary>A palette list slot; <see cref="Item"/> changes as the query changes.</summary>
+public sealed partial class PaletteRow : ObservableObject
+{
+    [ObservableProperty] public partial PaletteItem Item { get; set; } = null!;
+}
+
 /// <summary>
 /// Quick open (Ctrl+P, fuzzy over request name / method / URL), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
 /// from the shell's command registry), the environment switcher (Ctrl+E) and the sidebar's collection switcher.
@@ -23,7 +30,22 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     [ObservableProperty] public partial PaletteMode Mode { get; private set; }
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial IReadOnlyList<PaletteItem> Items { get; private set; } = [];
+    /// <summary>
+    /// What the list shows: one slot per result, refilled in place on every query, so the list keeps its containers and only the
+    /// row texts rebind (replacing the list or moving items would re-create every visible row).
+    /// </summary>
+    public ObservableCollection<PaletteRow> Rows { get; } = [];
+    /// <summary>The list's selection: the row showing <see cref="Selected"/>.</summary>
+    [ObservableProperty] public partial PaletteRow? SelectedRow { get; set; }
     [ObservableProperty] public partial PaletteItem? Selected { get; set; }
+    /// <summary>A request query is being ranked on the pool; <see cref="Items"/> still shows the previous query's results.</summary>
+    public bool IsFiltering => _filter is not null;
+
+    CancellationTokenSource? _filter;
+    /// <summary>Every request as a row with its search texts, built once per <see cref="Open"/>.</summary>
+    RequestEntry[]? _requests;
+
+    readonly record struct RequestEntry(PaletteItem Item, string Name, string Badged, string Url);
     /// <summary>Footer key hints for the effective mode (Ctrl+Enter only where it does something: request quick open).</summary>
     [ObservableProperty] public partial string Footer { get; private set; } = "";
 
@@ -38,6 +60,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     public void Open(PaletteMode mode)
     {
         Mode = mode;
+        _requests = null;
         OnPropertyChanged(nameof(Placeholder));
         Query = "";
         Refresh();
@@ -52,14 +75,18 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         var query = Query.Trim();
         var mode = Mode;
         if (mode == PaletteMode.Requests && query.StartsWith('>')) (mode, query) = (PaletteMode.Commands, query[1..].TrimStart());
-        Items = mode switch
-        {
-            PaletteMode.Commands => Commands(query),
-            PaletteMode.Environments => Environments(query),
-            PaletteMode.Collections => Collections(query),
-            _ => Requests(query),
-        };
-        Selected = Items.FirstOrDefault();
+        _filter?.Cancel();
+        _filter = null;
+        if (mode == PaletteMode.Requests && query.Length > 0 && main.Workspace is { } ws)
+            _ = FilterRequestsAsync(RequestIndex(ws), query);
+        else
+            Show(mode switch
+            {
+                PaletteMode.Commands => Commands(query),
+                PaletteMode.Environments => Environments(query),
+                PaletteMode.Collections => Collections(query),
+                _ => Requests(),
+            });
         // NOTE: Ctrl+Enter (Cmd on macOS) is the palette's own fixed modifier+Enter, not a registry shortcut, so it isn't rebindable here.
         Footer = mode switch
         {
@@ -70,25 +97,83 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         Perf.Log("palette filter", t);
     }
 
+    /// <summary>
+    /// Ranks the requests on the pool (2,000 requests: several ms), so typing never waits for it; a newer keystroke cancels it and
+    /// a stale result is dropped.
+    /// </summary>
+    async Task FilterRequestsAsync(RequestEntry[] all, string query)
+    {
+        var cts = _filter = new CancellationTokenSource();
+        OnPropertyChanged(nameof(IsFiltering));
+        List<PaletteItem> ranked;
+        try { ranked = await Task.Run(() => RankRequests(all, query, cts.Token), cts.Token); }
+        catch (OperationCanceledException) { return; }
+        finally { cts.Dispose(); }
+        if (_filter != cts) return; // a newer query (or mode) took over
+        _filter = null;
+        var t = Perf.Now;
+        Show(ranked);
+        OnPropertyChanged(nameof(IsFiltering));
+        Perf.Log("palette apply", t);
+    }
+
+    static List<PaletteItem> RankRequests(RequestEntry[] all, string query, CancellationToken ct)
+    {
+        var scored = new List<(PaletteItem Item, int Score)>();
+        for (var i = 0; i < all.Length; i++)
+        {
+            if ((i & 255) == 0) ct.ThrowIfCancellationRequested();
+            var e = all[i];
+            var score = Math.Max(Math.Max(Bonus(Score(query, e.Name)), Score(query, e.Badged)), Score(query, e.Url));
+            if (score >= 0) scored.Add((e.Item, score));
+        }
+        return Rank(scored);
+    }
+
+    void Show(List<PaletteItem> items)
+    {
+        Items = items;
+        SelectedRow = null; // re-selecting the first row below scrolls the list back to the top
+        if (items.Count == 0) Rows.Clear();
+        while (Rows.Count > items.Count) Rows.RemoveAt(Rows.Count - 1);
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (i == Rows.Count) Rows.Add(new PaletteRow { Item = items[i] });
+            else Rows[i].Item = items[i];
+        }
+        Selected = items.Count > 0 ? items[0] : null;
+        SelectedRow = Rows.Count > 0 ? Rows[0] : null;
+    }
+
+    partial void OnSelectedChanged(PaletteItem? value)
+    {
+        var index = value is null ? -1 : IndexOf(value);
+        SelectedRow = index >= 0 && index < Rows.Count ? Rows[index] : null;
+    }
+
+    partial void OnSelectedRowChanged(PaletteRow? value)
+    {
+        if (value is not null && !ReferenceEquals(value.Item, Selected)) Selected = value.Item;
+    }
+
+    RequestEntry[] RequestIndex(WorkspaceViewModel ws) => _requests ??= [.. ws.Workspace.AllItems().OfType<RequestItem>().Select(r =>
+    {
+        var item = ToItem(r);
+        return new RequestEntry(item, r.Name, $"{item.Badge} {r.Name}", r.Url);
+    })];
+
     static List<PaletteItem> Rank(IEnumerable<(PaletteItem Item, int Score)> scored) =>
         [.. scored.Where(s => s.Score >= 0).OrderByDescending(s => s.Score).Take(MaxResults).Select(s => s.Item)];
 
-    List<PaletteItem> Requests(string query)
+    /// <summary>Empty query: open tabs first (most recent first), then everything in tree order.</summary>
+    List<PaletteItem> Requests()
     {
         if (main.Workspace is not { } ws) return [];
-        var requests = ws.Workspace.AllItems().OfType<RequestItem>();
-        if (query.Length == 0)
-        {
-            // Open tabs first (most recent first), then everything in tree order.
-            var open = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().ToList();
-            return [.. open.Concat(requests.Except(open)).Take(MaxResults).Select(ToItem)];
-        }
-        return Rank(requests.Select(r =>
-        {
-            var badge = Badge(r.Kind, r.Method);
-            var score = Math.Max(Math.Max(Bonus(Score(query, r.Name)), Score(query, $"{badge} {r.Name}")), Score(query, r.Url));
-            return (ToItem(r), score);
-        }));
+        var all = RequestIndex(ws);
+        var open = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().ToHashSet();
+        var first = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().Distinct()
+            .Select(r => Array.FindIndex(all, e => e.Item.Payload == r)).Where(i => i >= 0).Select(i => all[i].Item);
+        return [.. first.Concat(all.Where(e => !open.Contains((RequestItem)e.Item.Payload)).Select(e => e.Item)).Take(MaxResults)];
     }
 
     static PaletteItem ToItem(RequestItem r) => new(r.Name, string.Join(" / ", r.Chain().SkipLast(1).Select(i => i.Name)),

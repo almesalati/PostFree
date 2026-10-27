@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -96,30 +97,30 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     async Task Run()
     {
         Results.Clear();
+        (_passed, _failed, _errors) = (0, 0, 0);
         var vars = owner.CreateVariableContext(folder);
         var before = new Dictionary<string, string>(vars.Environment);
         var options = new CollectionRunOptions(Math.Max(0, Iterations), _data, Math.Max(0, DelayMs), StopOnError);
-        // Progress<T> captures the UI context here, so rows are added on the UI thread.
-        var progress = new Progress<RunResult>(r =>
-        {
-            Results.Add(RunRow.From(r));
-            UpdateSummary(null);
-        });
+        // Rows are made on the runner's thread and queued; the UI takes them in batches at most once per frame, so a fast run
+        // (hundreds of requests a second) costs one small layout per frame instead of one dispatcher job and layout per result.
+        var pending = new ConcurrentQueue<RunRow>();
         var sw = Stopwatch.StartNew();
         using var cts = _cts = new CancellationTokenSource();
         IsRunning = true;
         Summary = "Running…";
+        var flush = Ui.StartTimer(TimeSpan.FromMilliseconds(16), () => Flush(pending, null));
         try
         {
-            var summary = await Task.Run(() => new CollectionRunner(owner.Runner).RunAsync(folder, vars, options, progress, cts.Token), cts.Token);
-            UpdateSummary($"Finished in {Ms(summary.Duration)}");
+            var summary = await Task.Run(() => new CollectionRunner(owner.Runner).RunAsync(folder, vars, options, new QueueProgress(pending), cts.Token), cts.Token);
+            Flush(pending, $"Finished in {Ms(summary.Duration)}");
         }
         catch (OperationCanceledException)
         {
-            UpdateSummary($"Cancelled after {Ms(sw.Elapsed)}");
+            Flush(pending, $"Cancelled after {Ms(sw.Elapsed)}");
         }
         finally
         {
+            flush.Dispose();
             _cts = null;
             IsRunning = false;
             owner.PersistEnvironmentChanges(vars, before);
@@ -130,12 +131,23 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Cancel() => _cts?.Cancel();
 
-    void UpdateSummary(string? state)
+    int _passed, _failed, _errors;
+
+    /// <summary>Moves the queued rows into <see cref="Results"/> and updates the running totals; <paramref name="state"/> ends the run.</summary>
+    void Flush(ConcurrentQueue<RunRow> pending, string? state)
     {
-        var passed = Results.Sum(r => r.Passed);
-        var failed = Results.Sum(r => r.Failed);
-        var errors = Results.Count(r => r.Error is not null);
-        Summary = $"{state ?? "Running…"} · {Results.Count} request{S(Results.Count)} · {passed} passed · {failed} failed · {errors} error{S(errors)}";
+        if (pending.IsEmpty && state is null) return;
+        while (pending.TryDequeue(out var row))
+        {
+            Results.Add(row);
+            (_passed, _failed, _errors) = (_passed + row.Passed, _failed + row.Failed, _errors + (row.Error is null ? 0 : 1));
+        }
+        Summary = $"{state ?? "Running…"} · {Results.Count} request{S(Results.Count)} · {_passed} passed · {_failed} failed · {_errors} error{S(_errors)}";
+    }
+
+    sealed class QueueProgress(ConcurrentQueue<RunRow> queue) : IProgress<RunResult>
+    {
+        public void Report(RunResult value) => queue.Enqueue(RunRow.From(value));
     }
 
     static string S(int n) => n == 1 ? "" : "s";

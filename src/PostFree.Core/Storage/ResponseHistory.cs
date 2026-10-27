@@ -64,7 +64,10 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
         return entry;
     }
 
-    /// <summary>Newest first. Unreadable entries are skipped.</summary>
+    /// <summary>
+    /// Newest first, metadata only: <see cref="ResponseHistoryEntry.Body"/> is empty (up to 1 MB each is skipped, not read into a
+    /// string); <see cref="Load"/> reads one entry in full. Unreadable entries are skipped.
+    /// </summary>
     public IReadOnlyList<ResponseHistoryEntry> List(Guid requestId)
     {
         var dir = Dir(requestId);
@@ -72,11 +75,28 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
         var list = new List<ResponseHistoryEntry>();
         foreach (var file in Files(dir))
         {
-            try { if (JsonSerializer.Deserialize<ResponseHistoryEntry>(File.ReadAllBytes(file)) is { } e) list.Add(e); }
+            try
+            {
+                using var stream = File.OpenRead(file);
+                if (JsonSerializer.Deserialize<Metadata>(stream) is { } m)
+                    list.Add(new(m.At, m.Method, m.Url, m.Status, m.Reason, m.ElapsedMs, m.TtfbMs, m.Size, m.Headers, m.ContentType, "", m.BodyIsBase64, m.BodyTruncated));
+            }
             catch (Exception ex) when (ex is JsonException or IOException) { } // NOTE: a corrupt entry just drops out of the list
         }
         return list;
     }
+
+    /// <summary><paramref name="entry"/> (from <see cref="List"/>) with its body; null when it is gone or unreadable.</summary>
+    public ResponseHistoryEntry? Load(Guid requestId, ResponseHistoryEntry entry)
+    {
+        try { return JsonSerializer.Deserialize<ResponseHistoryEntry>(File.ReadAllBytes(Path.Combine(Dir(requestId), $"{entry.At.UtcTicks:D19}.json"))); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>An entry file without its body: the serializer skips the Body value instead of materializing it.</summary>
+    sealed record Metadata(
+        DateTimeOffset At, string Method, string Url, int Status, string Reason, double ElapsedMs, double? TtfbMs, long Size,
+        List<KeyValuePair<string, string>> Headers, string? ContentType, bool BodyIsBase64, bool BodyTruncated);
 
     public void Delete(Guid requestId, ResponseHistoryEntry entry) =>
         File.Delete(Path.Combine(Dir(requestId), $"{entry.At.UtcTicks:D19}.json"));

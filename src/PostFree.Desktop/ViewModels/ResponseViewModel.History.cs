@@ -113,9 +113,14 @@ public sealed partial class ResponseViewModel
             return;
         }
         var (root, id, ui) = (tab.Owner.Workspace.Root, tab.ItemModel.Id, Thread.CurrentThread);
-        var entries = await Task.Run(() => new ResponseHistory(root).List(id));
-        if (entries.Count == 0) return; // NOTE: nothing recorded yet; the empty response pane says where history appears
-        var vm = await Task.Run(() => new ResponseViewModel(entries[0].ToResponse(), null, [], [], ui));
+        var (entries, newest) = await Task.Run(() =>
+        {
+            var history = new ResponseHistory(root);
+            var list = history.List(id);
+            return (list, list.Count == 0 ? null : history.Load(id, list[0]));
+        });
+        if (newest is null) return; // NOTE: nothing recorded yet; the empty response pane says where history appears
+        var vm = await Task.Run(() => new ResponseViewModel(newest.ToResponse(), null, [], [], ui));
         vm.Attach(root, id);
         vm._latestEntry = entries.FirstOrDefault();
         vm.SetHistory(entries);
@@ -133,7 +138,7 @@ public sealed partial class ResponseViewModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { HistoryStatus = ex.Message; }
     }
 
-    // NOTE: List() reads every entry with its body (25 × up to 1 MB); a metadata index would avoid that if histories get heavy.
+    // Entries are metadata only (List skips the bodies); a body is read when an entry is viewed or compared.
     void SetHistory(IReadOnlyList<ResponseHistoryEntry> entries)
     {
         _historyLoaded = true;
@@ -146,12 +151,13 @@ public sealed partial class ResponseViewModel
     [RelayCommand]
     async Task ViewEntry(HistoryEntryViewModel? entry)
     {
-        if (entry is null || entry.IsLatest) { Viewing = null; return; }
-        var ui = Thread.CurrentThread;
-        Viewing = await Task.Run(() => new ResponseViewModel(entry.Entry.ToResponse(), null, [], [], ui)
-        {
-            HistoryAt = entry.Entry.At.LocalDateTime,
-        });
+        if (entry is null || entry.IsLatest || _root is null) { Viewing = null; return; }
+        var (ui, root, id) = (Thread.CurrentThread, _root, _requestId);
+        var viewing = await Task.Run(() => new ResponseHistory(root).Load(id, entry.Entry) is { } full
+            ? new ResponseViewModel(full.ToResponse(), null, [], [], ui) { HistoryAt = entry.Entry.At.LocalDateTime }
+            : null);
+        if (viewing is null) HistoryStatus = "This response is no longer in the history.";
+        else Viewing = viewing;
     }
 
     [RelayCommand] void BackToLatest() => Viewing = null;
@@ -194,9 +200,11 @@ public sealed partial class ResponseViewModel
         CompareSummary = "Comparing…";
         CompareRows = [];
         IsComparing = true;
+        var (root, id) = (_root, _requestId);
         var (rows, summary) = await Task.Run(() =>
         {
-            var diff = LineDiff.Compute(Body(a.Entry), Body(b.Entry));
+            var history = root is null ? null : new ResponseHistory(root);
+            var diff = LineDiff.Compute(Body(history?.Load(id, a.Entry) ?? a.Entry), Body(history?.Load(id, b.Entry) ?? b.Entry));
             var changed = diff.Count(r => r.Kind == DiffKind.Changed);
             var added = diff.Count(r => r.Kind == DiffKind.Added);
             var removed = diff.Count(r => r.Kind == DiffKind.Removed);

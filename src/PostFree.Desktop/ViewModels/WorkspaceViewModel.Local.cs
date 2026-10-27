@@ -122,6 +122,39 @@ public sealed partial class WorkspaceViewModel
         if (files.Count > 0) await ImportFilesAsync(files);
     }
 
+    /// <summary>A node and its subtree for an item not yet in the workspace; pure, so it runs off the UI thread.</summary>
+    TreeNodeViewModel BuildNode(TreeItem item)
+    {
+        var node = new TreeNodeViewModel(item, this);
+        if (item is Folder f)
+            foreach (var c in f.Folders.Concat<TreeItem>(f.Requests)) node.Children.Add(BuildNode(c));
+        return node;
+    }
+
+    /// <summary>
+    /// <see cref="Committed"/> for a new collection (its prebuilt <paramref name="node"/>) appended at the end, without the full-tree
+    /// <see cref="SyncTree"/>: only the new items and nodes are indexed (a 7,000-request import: a few ms, not a whole re-sync).
+    /// </summary>
+    void AdoptCollection(TreeNodeViewModel node, string commitMessage)
+    {
+        var collection = (Folder)node.Item;
+        Workspace.Collections.Add(collection);
+        _mutations++;
+        Index(node);
+        Roots.Add(node);
+        if (SearchText.Length > 0) ScheduleFilter(SearchText, immediate: true); // filtered lists are snapshots
+        Publish(collection, ChangeKind.Created, remote: false);
+        Changed(commitMessage);
+        SessionChanged();
+
+        void Index(TreeNodeViewModel n)
+        {
+            _items.TryAdd(n.Item.Id, n.Item);
+            _nodes[n.Item.Id] = n;
+            foreach (var c in n.Children) Index(c);
+        }
+    }
+
     /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
     internal async Task ImportFilesAsync(IEnumerable<string> files)
     {
@@ -138,13 +171,18 @@ public sealed partial class WorkspaceViewModel
             scratch.Environments.AddRange(Workspace.Environments);
             try
             {
-                var result = await Task.Run(async () => ImportDetector.Import(Store, scratch, await File.ReadAllTextAsync(file), fileName));
-                foreach (var collection in result.Collections)
+                var (result, nodes) = await Task.Run(async () =>
                 {
-                    Workspace.Collections.Add(collection);
-                    Committed(collection, ChangeKind.Created, $"Import {fileName}");
-                    reveal ??= collection;
+                    var imported = ImportDetector.Import(Store, scratch, await File.ReadAllTextAsync(file), fileName);
+                    return (imported, imported.Collections.Select(BuildNode).ToList()); // thousands of row view-models: built here too
+                });
+                var t = Perf.Now;
+                foreach (var node in nodes)
+                {
+                    AdoptCollection(node, $"Import {fileName}");
+                    reveal ??= node.Item;
                 }
+                Perf.Log("import adopt (UI thread)", t);
                 foreach (var env in result.Environments)
                 {
                     Workspace.Environments.Add(env);
