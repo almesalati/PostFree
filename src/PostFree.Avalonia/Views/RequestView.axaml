@@ -314,7 +314,7 @@
                                                         <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
                                                             <views:LazyContent>
                                                                 <DataTemplate x:DataType="vm:ExampleViewModel">
-                                                                    <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
+                                                                    <views:CodeEditor Code="{Binding Body}" Syntax="Json" views:VariableHighlight.IsEnabled="False" />
                                                                 </DataTemplate>
                                                             </views:LazyContent>
                                                         </TabItem>

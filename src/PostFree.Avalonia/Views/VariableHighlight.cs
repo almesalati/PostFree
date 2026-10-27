@@ -11,6 +11,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Desktop.ViewModels;
@@ -36,10 +37,14 @@ public sealed partial class VariableResolver(TabViewModel tab)
         foreach (Match m in Pattern().Matches(text)) into.Add(Classify(offset + m.Index, m.Length, m.Groups[1].Value));
     }
 
+    // Mirrors VariableContext.Resolve: known $fake data generates, any other name (an unknown $name too) is looked up,
+    // and a plain name with whitespace inside never resolves.
     VariableToken Classify(int start, int length, string name)
     {
-        if (name.StartsWith('$')) return new(start, length, name, FakeData.Find(name) is null ? VariableState.Undefined : VariableState.Dynamic, null);
-        var info = VariableMenu.Lookup(_ctx, name, _env?.Name);
+        if (name.StartsWith('$') && FakeData.Find(name) is not null) return new(start, length, name, VariableState.Dynamic, null);
+        var info = name.Any(char.IsWhiteSpace) ? null : VariableMenu.Lookup(_ctx, name, _env?.Name);
+        if (info?.Value is { } raw && raw.Contains("{{", StringComparison.Ordinal)) // nested: show what it sends
+            info = info with { Value = $"{raw}  →  {_ctx.Resolve(raw)}" };
         var state = info is null ? VariableState.Undefined
             : info.Scope.StartsWith("Environment", StringComparison.Ordinal) && _env?.Variables.Any(v => v.Secret && v.Key == name) == true
                 ? VariableState.Secret : VariableState.Defined;
@@ -74,15 +79,20 @@ public static class VariableHighlight
     /// <summary>Raised when the variables in scope may have changed (active environment switched): highlights recompute.</summary>
     internal static event Action? Refresh;
 
-    static VariableHighlight() => IsEnabledProperty.Changed.AddClassHandler<TextBox>((box, e) =>
+    static VariableHighlight()
     {
-        if (Boxes.TryGetValue(box, out var old))
+        IsEnabledProperty.Changed.AddClassHandler<TextBox>((box, e) =>
         {
-            old.Unhook();
-            Boxes.Remove(box);
-        }
-        if (e.NewValue is true) Boxes.Add(box, new Marks(box));
-    });
+            if (Boxes.TryGetValue(box, out var old))
+            {
+                old.Unhook();
+                Boxes.Remove(box);
+            }
+            if (e.NewValue is true) Boxes.Add(box, new Marks(box));
+        });
+        // Saved folder/collection variables, script-set environment values, remote changes.
+        WeakReferenceMessenger.Default.Register<WorkspaceChanged>(Recipient, (_, _) => RequestRefresh());
+    }
 
     /// <summary>The resolver for the tab hosting <paramref name="c"/> (shared through <paramref name="cache"/> within a pass).</summary>
     internal static VariableResolver? ResolverFor(Control c, Dictionary<TabViewModel, VariableResolver>? cache = null)
@@ -90,7 +100,11 @@ public static class VariableHighlight
         if (VariableMenu.FindTab(c) is not { } tab) return null;
         if (cache?.TryGetValue(tab, out var r) == true) return r;
         if (Watched.TryAdd(tab.Owner, Watched))
-            tab.Owner.PropertyChanged += OnOwnerChanged; // static handler: the workspace holds nothing of ours
+        {
+            // Static handlers: the workspace holds nothing of ours. Environment edits rebuild EnvironmentOptions on save.
+            tab.Owner.PropertyChanged += OnOwnerChanged;
+            tab.Owner.EnvironmentOptions.CollectionChanged += (_, _) => RequestRefresh();
+        }
         r = new VariableResolver(tab);
         cache?.Add(tab, r);
         return r;
@@ -98,7 +112,21 @@ public static class VariableHighlight
 
     static void OnOwnerChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) Refresh?.Invoke();
+        if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RequestRefresh();
+    }
+
+    static readonly object Recipient = new();
+    static int _refreshQueued;
+
+    /// <summary>One <see cref="Refresh"/> per burst (environment list rebuilt, saves, script or remote changes), on the UI thread.</summary>
+    static void RequestRefresh()
+    {
+        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _refreshQueued = 0;
+            Refresh?.Invoke();
+        }, DispatcherPriority.Background);
     }
 
     internal static string Tip(VariableToken t) => t.State switch
@@ -165,6 +193,7 @@ public static class VariableHighlight
             box.AddHandler(PointerMovedEvent, OnPointerMoved, handledEventsToo: true);
             box.AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel); // before the TextBox moves the caret
             box.Classes.CollectionChanged += OnClasses;
+            box.DataContextChanged += OnDataContextChanged;
             if (TopLevel.GetTopLevel(box) is not null) OnAttached(null, null);
         }
 
@@ -178,6 +207,7 @@ public static class VariableHighlight
             _box.RemoveHandler(PointerMovedEvent, OnPointerMoved);
             _box.RemoveHandler(PointerPressedEvent, OnPointerPressed);
             _box.Classes.CollectionChanged -= OnClasses;
+            _box.DataContextChanged -= OnDataContextChanged;
             OnDetached(null, null);
             SetTip(null);
             (Parent as Panel)?.Children.Remove(this);
@@ -197,6 +227,12 @@ public static class VariableHighlight
         }
 
         void OnRefresh() => Schedule(this);
+
+        // A recycled row or reused view with the same text may now resolve against another tab's variables.
+        void OnDataContextChanged(object? sender, EventArgs e)
+        {
+            if (TopLevel.GetTopLevel(_box) is not null) Schedule(this);
+        }
 
         void OnTemplateApplied(object? sender, TemplateAppliedEventArgs e)
         {

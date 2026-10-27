@@ -38,6 +38,7 @@ sealed class VariableColorizer : DocumentColorizingTransformer
         };
         editor.DetachedFromVisualTree += (_, _) => VariableHighlight.Refresh -= Reset;
         editor.ActualThemeVariantChanged += (_, _) => Reset();
+        editor.DataContextChanged += (_, _) => Reset(); // the cached resolver belongs to the previous tab
         // Variables may have changed elsewhere: re-resolve, and redraw only if the visible lines showed any.
         editor.PointerEntered += (_, _) =>
         {
