@@ -8,15 +8,55 @@ using PostFree.Desktop.ViewModels;
 namespace PostFree.Desktop.Views;
 
 /// <summary>
+/// Built tab views: at most <see cref="MaxBuiltTabs"/> are kept, the selected tab and the most recently used ones. A tab that falls
+/// out of that window loses its view (its document card is emptied, so the view is detached and freed as when the tab closes); its
+/// view-model and drafts stay, and the view is built again when the tab is shown.
 /// Tabs opened without being shown (restored session tabs, tabs opened in a row, tabs opened in the background) get their view
-/// built, styled and laid out while hidden, at idle priority and one tab per frame, so their first show only flips visibility.
-/// Dock keeps each document's content in a hidden host (CacheDocumentTabContent in App.axaml), and a hidden control is never
-/// measured, so without this the whole view was built in the frame the tab was first shown.
+/// built, styled and laid out while hidden, at idle priority and one tab per frame, so their first show only flips visibility; only
+/// while the window has room. Dock keeps each document's content in a hidden host (CacheDocumentTabContent in App.axaml), and a
+/// hidden control is never measured, so without this the whole view was built in the frame the tab was first shown.
 /// </summary>
 public sealed partial class DockShell
 {
+    /// <summary>A request view is ~2 MB managed; eight cover a working set of tabs without growing with every tab opened.</summary>
+    const int MaxBuiltTabs = 8;
+
     readonly Queue<TabViewModel> _prebuild = new();
     bool _prebuilding;
+    /// <summary>Tabs whose view is (or is about to be) built, most recently used first.</summary>
+    readonly List<TabViewModel> _recent = [];
+    /// <summary>Tab → the card Dock hosts its view in (the latest one built), so an evicted view can be put back.</summary>
+    readonly Dictionary<TabViewModel, ContentControl> _cards = [];
+
+    ContentControl DocumentCard(TabViewModel tab) => _cards[tab] = Card(new ContentControl { Content = View(tab) });
+
+    /// <summary>The tab is shown: first in the window (its view back in its card if it was evicted); views past the window go, at idle.</summary>
+    void Touch(TabViewModel? tab)
+    {
+        if (tab is null || _recent.Count > 0 && _recent[0] == tab) return;
+        _recent.Remove(tab);
+        _recent.Insert(0, tab);
+        if (_cards.TryGetValue(tab, out var card) && card.Content is null) card.Content = View(tab);
+        if (_recent.Count > MaxBuiltTabs) Dispatcher.UIThread.Post(Evict, DispatcherPriority.ApplicationIdle);
+    }
+
+    void Evict()
+    {
+        while (_recent.Count > MaxBuiltTabs)
+        {
+            var tab = _recent[^1];
+            _recent.RemoveAt(_recent.Count - 1);
+            if (_views.Remove(tab, out var view) && view.Parent is ContentControl card) card.Content = null;
+        }
+    }
+
+    /// <summary>A closed tab (or one of a closed workspace): its view, card and place in the window go.</summary>
+    void Forget(TabViewModel tab)
+    {
+        _views.Remove(tab);
+        _cards.Remove(tab);
+        _recent.Remove(tab);
+    }
 
     void QueuePrebuild(TabViewModel tab)
     {
@@ -37,7 +77,9 @@ public sealed partial class DockShell
     {
         while (_prebuild.TryDequeue(out var tab))
         {
-            if (tab == _workspace?.SelectedTab || DocumentOf(tab) is not { } doc || _views.TryGetValue(tab, out var built) && built.Parent is not null)
+            var at = _recent.IndexOf(tab);
+            if (tab == _workspace?.SelectedTab || DocumentOf(tab) is not { } doc || _views.TryGetValue(tab, out var built) && built.Parent is not null
+                || at >= MaxBuiltTabs || at < 0 && _recent.Count >= MaxBuiltTabs)
                 continue;
             if (ShownSlot() is not var (host, constraint, rect))
             {
@@ -52,6 +94,7 @@ public sealed partial class DockShell
             // window is built when first shown, as before.
             var hidden = host.ContainerFromItem(doc)?.GetVisualDescendants().OfType<ContentControl>().FirstOrDefault(c => c.Name == CachedPresenter);
             if (hidden is null || hidden.Presenter?.Child is not null) continue;
+            if (at < 0) _recent.Add(tab);
             // Two dispatcher steps: build and style, then lay out.
             hidden.ApplyTemplate();
             hidden.Presenter?.UpdateChild();

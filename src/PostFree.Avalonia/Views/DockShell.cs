@@ -146,7 +146,7 @@ public sealed partial class DockShell : UserControl
         try
         {
             foreach (var doc in _tabs.Keys.ToList()) RemoveDocument(doc);
-            foreach (var tab in _views.Keys.Where(t => _workspace?.Tabs.Contains(t) != true).ToList()) _views.Remove(tab);
+            foreach (var tab in _views.Keys.Concat(_cards.Keys).Where(t => _workspace?.Tabs.Contains(t) != true).ToList()) Forget(tab);
             foreach (var tab in _workspace?.Tabs ?? []) AddDocument(tab, -1);
         }
         finally { _syncing = false; }
@@ -165,7 +165,7 @@ public sealed partial class DockShell : UserControl
         {
             foreach (TabViewModel tab in e.OldItems ?? Array.Empty<TabViewModel>())
             {
-                _views.Remove(tab);
+                Forget(tab);
                 if (DocumentOf(tab) is { } doc) RemoveDocument(doc);
             }
             var index = e.NewStartingIndex;
@@ -201,6 +201,7 @@ public sealed partial class DockShell : UserControl
 
     void Select(TabViewModel? tab)
     {
+        Touch(tab);
         if (_syncing || DocumentOf(tab) is not { } doc) return;
         _syncing = true;
         try
@@ -260,7 +261,7 @@ public sealed partial class DockShell : UserControl
             _ => null,
         }));
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
-            doc is not null && _tabs.TryGetValue(doc, out var tab) ? Card(new ContentControl { Content = View(tab) }) : null));
+            doc is not null && _tabs.TryGetValue(doc, out var tab) ? DocumentCard(tab) : null));
         // Tab headers: badge, title, dirty dot, close / pin (Themes/Shell.axaml shows one of them per state).
         app.Styles.Add(new Style(x => x.OfType<DocumentControl>())
         {

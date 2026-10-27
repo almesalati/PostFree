@@ -20,14 +20,10 @@
             </Grid>
             <TextBlock DockPanel.Dock="Bottom" Classes="hintText" Text="{Binding Status}" Margin="0,6,0,0" />
             <Border Classes="pane">
-                <ListBox x:Name="FileList" Classes="flat compact" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ChangedFile">
-                            <!-- One drawn element per row (a list of hundreds of files realizes fast). -->
-                            <views:ChangedFileRow File="{Binding}" ToolTip.Tip="{Binding Tip}" />
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <!-- Drawn rows (ChangedFileList): hundreds of files show in one paint, no item containers. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <views:ChangedFileList Items="{Binding Files}" SelectedItem="{Binding SelectedFile}" />
+                </ScrollViewer>
             </Border>
         </DockPanel>
         <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
