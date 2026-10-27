@@ -7,31 +7,295 @@
              xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              xmlns:model="clr-namespace:PostFree.Core.Model;assembly=PostFree.Core"
-             mc:Ignorable="d"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="700"
              d:DataContext="{d:DesignInstance vm:MainViewModel}">
     <UserControl.Resources>
-        <ContextMenu x:Key="NodeMenu" x:Shared="False" d:DataContext="{d:DesignInstance vm:TreeNodeViewModel}">
-            <MenuItem Header="Open" Command="{Binding OpenCommand}" />
-            <MenuItem Header="New request">
-                <MenuItem Header="HTTP" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
-                <MenuItem Header="GraphQL" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
-                <MenuItem Header="WebSocket" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
-                <MenuItem Header="gRPC" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+        <!-- ===== Chrome ===== -->
+        <Style x:Key="SidebarButton" TargetType="ui:Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+
+        <!-- Section header: chevron + caption; the whole strip toggles the section. -->
+        <Style x:Key="SectionToggle" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="True" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Padding="2,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:SymbolIcon x:Name="Chevron" Symbol="ChevronRight16" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chevron" Property="Symbol" Value="ChevronDown16" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Drag handle on top of a section: drag up/down to resize it. -->
+        <Style x:Key="SectionGrip" TargetType="Thumb">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="Cursor" Value="SizeNS" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionDivider" TargetType="Border">
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="Height" Value="26" />
+        </Style>
+
+        <!-- Compact list row without WPF-UI's 12px item padding: hover/selected fill and an accent pill. -->
+        <Style x:Key="SidebarItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid Height="{DynamicResource RowHeight}" Background="Transparent">
+                            <Border x:Name="Fill" CornerRadius="4" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                            <Rectangle x:Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                                       Fill="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                            <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
+                            <ContentPresenter Margin="6,0,12,0" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource SidebarItem}" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <ScrollViewer Focusable="False" CanContentScroll="True" Padding="{TemplateBinding Padding}">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RenameBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="CountText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+
+        <!-- ===== Context menus (DataContext: the row) ===== -->
+        <ContextMenu x:Key="CollectionMenu" x:Shared="False" d:DataContext="{d:DesignInstance vm:TreeNodeViewModel}">
+            <MenuItem Header="Open settings" Icon="{ui:SymbolIcon Settings16}" InputGestureText="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New" Icon="{ui:SymbolIcon Add16}">
+                <MenuItem Header="HTTP request" Icon="{ui:SymbolIcon Globe16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL request" Icon="{ui:SymbolIcon BranchFork16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket request" Icon="{ui:SymbolIcon PlugConnected20}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC request" Icon="{ui:SymbolIcon Server16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <Separator />
+                <MenuItem Header="Folder" Icon="{ui:SymbolIcon FolderAdd16}" Command="{Binding NewFolderCommand}" />
             </MenuItem>
-            <MenuItem Header="New folder" Command="{Binding NewFolderCommand}" />
-            <MenuItem Header="Run…" Command="{Binding RunCommand}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
-            <MenuItem Header="Export…" Command="{Binding ExportCommand}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
-            <MenuItem Header="Monitor…" Command="{Binding MonitorCommand}" Visibility="{Binding IsCollection, Converter={StaticResource BoolToVis}}" />
+            <MenuItem Header="Run collection…" Icon="{ui:SymbolIcon Play16}" Command="{Binding RunCommand}" />
+            <MenuItem Header="Monitor…" Icon="{ui:SymbolIcon Pulse20}" Command="{Binding MonitorCommand}" />
+            <MenuItem Header="Mock server…" Icon="{ui:SymbolIcon ServerSurface16}" Command="{Binding MockServerCommand}" />
             <Separator />
-            <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
-            <MenuItem Header="Duplicate" Command="{Binding DuplicateCommand}" />
-            <MenuItem Header="Delete" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+            <MenuItem Header="Export" Icon="{ui:SymbolIcon Share16}">
+                <MenuItem Header="Postman v2.1…" Command="{Binding ExportCommand}" />
+            </MenuItem>
+            <MenuItem Header="Copy" Icon="{ui:SymbolIcon Copy16}">
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
+            </MenuItem>
             <Separator />
-            <MenuItem Header="History…" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Rename" Icon="{ui:SymbolIcon Rename16}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{ui:SymbolIcon DocumentCopy16}" InputGestureText="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{ui:SymbolIcon Delete16}" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{ui:SymbolIcon History16}" Command="{Binding HistoryCommand}" />
         </ContextMenu>
+
+        <ContextMenu x:Key="FolderMenu" x:Shared="False" d:DataContext="{d:DesignInstance vm:TreeNodeViewModel}">
+            <MenuItem Header="Open settings" Icon="{ui:SymbolIcon Settings16}" InputGestureText="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New" Icon="{ui:SymbolIcon Add16}">
+                <MenuItem Header="HTTP request" Icon="{ui:SymbolIcon Globe16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL request" Icon="{ui:SymbolIcon BranchFork16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket request" Icon="{ui:SymbolIcon PlugConnected20}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC request" Icon="{ui:SymbolIcon Server16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <Separator />
+                <MenuItem Header="Folder" Icon="{ui:SymbolIcon FolderAdd16}" Command="{Binding NewFolderCommand}" />
+            </MenuItem>
+            <MenuItem Header="Run folder…" Icon="{ui:SymbolIcon Play16}" Command="{Binding RunCommand}" />
+            <MenuItem Header="Mock server…" Icon="{ui:SymbolIcon ServerSurface16}" Command="{Binding MockServerCommand}" />
+            <Separator />
+            <MenuItem Header="Export" Icon="{ui:SymbolIcon Share16}">
+                <MenuItem Header="Postman v2.1…" Command="{Binding ExportCommand}" />
+            </MenuItem>
+            <MenuItem Header="Copy" Icon="{ui:SymbolIcon Copy16}">
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
+            </MenuItem>
+            <MenuItem Header="Move to" Icon="{ui:SymbolIcon FolderArrowRight16}" ItemsSource="{Binding MoveTargets}">
+                <MenuItem.ItemContainerStyle>
+                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                        <Setter Property="Header" Value="{Binding Label}" />
+                        <Setter Property="Command" Value="{Binding Command}" />
+                    </Style>
+                </MenuItem.ItemContainerStyle>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Rename" Icon="{ui:SymbolIcon Rename16}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{ui:SymbolIcon DocumentCopy16}" InputGestureText="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{ui:SymbolIcon Delete16}" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{ui:SymbolIcon History16}" Command="{Binding HistoryCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="RequestMenu" x:Shared="False" d:DataContext="{d:DesignInstance vm:TreeNodeViewModel}">
+            <MenuItem Header="Open" Icon="{ui:SymbolIcon Open16}" InputGestureText="Enter" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open in new tab" Icon="{ui:SymbolIcon WindowNew16}" Command="{Binding OpenInNewTabCommand}" />
+            <MenuItem Header="Send" Icon="{ui:SymbolIcon Send16}" InputGestureText="Ctrl+Enter" Command="{Binding SendCommand}" />
+            <Separator />
+            <MenuItem Header="Duplicate" Icon="{ui:SymbolIcon DocumentCopy16}" InputGestureText="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Copy" Icon="{ui:SymbolIcon Copy16}">
+                <MenuItem Header="URL" Command="{Binding CopyUrlCommand}" />
+                <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
+            </MenuItem>
+            <MenuItem Header="Move to" Icon="{ui:SymbolIcon FolderArrowRight16}" ItemsSource="{Binding MoveTargets}">
+                <MenuItem.ItemContainerStyle>
+                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                        <Setter Property="Header" Value="{Binding Label}" />
+                        <Setter Property="Command" Value="{Binding Command}" />
+                    </Style>
+                </MenuItem.ItemContainerStyle>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Rename" Icon="{ui:SymbolIcon Rename16}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Delete" Icon="{ui:SymbolIcon Delete16}" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{ui:SymbolIcon History16}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Response history…" Icon="{ui:SymbolIcon DocumentBulletListClock20}" Command="{Binding ResponseHistoryCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="EnvironmentMenu" x:Shared="False" d:DataContext="{d:DesignInstance vm:SidebarEnvironment}">
+            <MenuItem Header="Set active" Icon="{ui:SymbolIcon CheckmarkCircle16}" Command="{Binding SetActiveCommand}" />
+            <MenuItem Header="Edit" Icon="{ui:SymbolIcon Edit16}" InputGestureText="Enter" Command="{Binding EditCommand}" />
+            <MenuItem Header="Duplicate" Icon="{ui:SymbolIcon DocumentCopy16}" InputGestureText="Ctrl+D" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Rename" Icon="{ui:SymbolIcon Rename16}" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Delete" Icon="{ui:SymbolIcon Delete16}" InputGestureText="Del" Command="{Binding DeleteCommand}" />
+        </ContextMenu>
+
+        <Style x:Key="TreeItem" TargetType="ListBoxItem" BasedOn="{StaticResource SidebarItem}" d:DataContext="{d:DesignInstance vm:TreeNodeViewModel}">
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Setter Property="ContextMenu" Value="{StaticResource RequestMenu}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="collection">
+                    <Setter Property="ContextMenu" Value="{StaticResource CollectionMenu}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="folder">
+                    <Setter Property="ContextMenu" Value="{StaticResource FolderMenu}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="TreeRow" DataType="{x:Type vm:TreeNodeViewModel}">
+            <Grid Background="Transparent" Margin="{Binding Indent}" MouseLeftButtonUp="Node_MouseLeftButtonUp">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon x:Name="Chevron" Symbol="ChevronRight16" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Left"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
+                <ui:SymbolIcon x:Name="FolderIcon" Grid.Column="1" Symbol="Folder16" FontSize="16" Margin="0,0,6,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
+                <ContentControl Grid.Column="1" Style="{StaticResource MethodBadge}" Content="{Binding Badge}" Margin="0,0,6,0"
+                                Visibility="{Binding IsRequest, Converter={StaticResource BoolToVis}}" />
+                <TextBlock x:Name="Name" Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding ToolTip}"
+                           Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}" />
+                <TextBox Grid.Column="2" Style="{StaticResource RenameBox}" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
+                         Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}"
+                         IsVisibleChanged="RenameBox_IsVisibleChanged" LostFocus="RenameBox_LostFocus">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                        <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                    </TextBox.InputBindings>
+                </TextBox>
+                <Ellipse Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="Unsaved changes"
+                         Fill="{DynamicResource AccentFillColorDefaultBrush}" Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Grid.Column="4" Style="{StaticResource CountText}" Text="{Binding ItemCount}" Margin="6,0,2,0" ToolTip="Requests"
+                           Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
+                <views:PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter TargetName="Chevron" Property="Symbol" Value="ChevronDown16" />
+                    <Setter TargetName="FolderIcon" Property="Symbol" Value="FolderOpen16" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsCollection}" Value="True">
+                    <Setter TargetName="FolderIcon" Property="Symbol" Value="Box16" />
+                    <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </UserControl.Resources>
 
-    <Grid Margin="8,0,4,8">
+    <Grid Margin="6,0,2,6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -39,7 +303,7 @@
         </Grid.RowDefinitions>
 
         <!-- Workspace switcher -->
-        <Grid Margin="0,0,0,8">
+        <Grid Margin="0,0,0,6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -52,67 +316,290 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="New workspace" Command="{Binding NewWorkspaceCommand}" Margin="4,0,0,0" />
-            <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Open workspace folder" Command="{Binding OpenWorkspaceCommand}" Margin="4,0,0,0" />
+            <ui:Button Grid.Column="1" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderAdd20}" ToolTip="New workspace" Command="{Binding NewWorkspaceCommand}" Margin="2,0,0,0" />
+            <ui:Button Grid.Column="2" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen20}" ToolTip="Open workspace folder" Command="{Binding OpenWorkspaceCommand}" />
         </Grid>
 
-        <Grid Grid.Row="1" Margin="0,0,0,6" IsEnabled="{Binding HasWorkspace}">
+        <!-- Search + New -->
+        <Grid Grid.Row="1" Margin="0,0,0,4" IsEnabled="{Binding HasWorkspace}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ui:TextBox PlaceholderText="Search" Icon="{ui:SymbolIcon Search24}"
-                        Text="{Binding Workspace.SearchText, UpdateSourceTrigger=PropertyChanged}" />
-            <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Add24}" ToolTip="New collection" Command="{Binding NewCollectionCommand}" Margin="4,0,0,0" />
+            <ui:TextBox x:Name="SearchBox" PlaceholderText="Filter (Ctrl+Shift+F)" Icon="{ui:SymbolIcon Search16}" ClearButtonEnabled="False" Padding="8,5,26,4"
+                        Text="{Binding Workspace.SearchText, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="SearchBox_PreviewKeyDown"
+                        AutomationProperties.Name="Filter the sidebar" />
+            <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon Dismiss16}" ToolTip="Clear filter (Esc)" HorizontalAlignment="Right" Margin="0,0,2,0"
+                       Command="{Binding Workspace.Sidebar.ClearSearchCommand}"
+                       Visibility="{Binding Workspace.SearchText, Converter={StaticResource NullToVis}, FallbackValue=Collapsed}" />
+            <ui:Button Grid.Column="1" Style="{StaticResource IconButton}" Margin="2,0,0,0" ToolTip="New…" Click="OpenMenu_Click"
+                       DataContext="{Binding Workspace.Sidebar}" AutomationProperties.Name="New">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="Add20" />
+                </ui:Button.Icon>
+                <ui:Button.ContextMenu>
+                    <ContextMenu d:DataContext="{d:DesignInstance vm:SidebarViewModel}">
+                        <MenuItem Header="HTTP request" Icon="{ui:SymbolIcon Globe16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                        <MenuItem Header="GraphQL request" Icon="{ui:SymbolIcon BranchFork16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                        <MenuItem Header="WebSocket request" Icon="{ui:SymbolIcon PlugConnected20}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                        <MenuItem Header="gRPC request" Icon="{ui:SymbolIcon Server16}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                        <Separator />
+                        <MenuItem Header="Folder" Icon="{ui:SymbolIcon FolderAdd16}" Command="{Binding NewFolderCommand}" />
+                        <MenuItem Header="Collection" Icon="{ui:SymbolIcon Box16}" Command="{Binding NewCollectionCommand}" />
+                        <MenuItem Header="Environment" Icon="{ui:SymbolIcon Globe16}" Command="{Binding NewEnvironmentCommand}" />
+                        <Separator />
+                        <MenuItem Header="Import…" Icon="{ui:SymbolIcon ArrowImport20}" Command="{Binding ImportCommand}" />
+                    </ContextMenu>
+                </ui:Button.ContextMenu>
+            </ui:Button>
         </Grid>
 
-        <!-- UI virtualization: only visible rows get containers (5,000+ items stay cheap). -->
-        <TreeView x:Name="Tree" Grid.Row="2" ItemsSource="{Binding Workspace.VisibleRoots}" AllowDrop="True"
-                  Background="Transparent" BorderThickness="0"
-                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                  VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
-                  PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
-                  PreviewMouseMove="Tree_PreviewMouseMove"
-                  DragOver="Tree_DragOver" Drop="Tree_Drop" KeyDown="Tree_KeyDown">
-            <TreeView.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="New collection" Command="{Binding NewCollectionCommand}" />
-                    <MenuItem Header="Workspace history…" Command="{Binding ShowWorkspaceHistoryCommand}" />
-                </ContextMenu>
-            </TreeView.ContextMenu>
-            <TreeView.ItemContainerStyle>
-                <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
-                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
-                    <Setter Property="ContextMenu" Value="{StaticResource NodeMenu}" />
-                </Style>
-            </TreeView.ItemContainerStyle>
-            <TreeView.ItemTemplate>
-                <HierarchicalDataTemplate DataType="{x:Type vm:TreeNodeViewModel}" ItemsSource="{Binding Items}">
-                    <Grid Background="Transparent" MouseLeftButtonUp="Node_MouseLeftButtonUp">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Margin="0,0,6,0"
-                                       Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Text="{Binding Badge}" Width="38" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"
-                                   Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}"
-                                   Visibility="{Binding IsFolder, Converter={StaticResource InverseBoolToVis}}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}" />
-                        <TextBox Grid.Column="1" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MinWidth="140" Padding="4,2"
-                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}"
-                                 IsVisibleChanged="RenameBox_IsVisibleChanged" LostFocus="RenameBox_LostFocus">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
-                                <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <views:PresenceAvatars Grid.Column="1" HorizontalAlignment="Right" ItemId="{Binding Item.Id}" />
+        <!-- Sections: Collections fills, the others keep their (draggable) heights. -->
+        <Grid Grid.Row="2" IsEnabled="{Binding HasWorkspace}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- ===== Collections ===== -->
+            <Grid Height="26">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ToggleButton Style="{StaticResource SectionToggle}" Content="COLLECTIONS" HorizontalAlignment="Left"
+                              IsChecked="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Collections}}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" DataContext="{Binding Workspace.Sidebar}">
+                    <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon Target16}" ToolTip="Reveal the active tab" Command="{Binding RevealActiveCommand}" />
+                    <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon ChevronDoubleDown16}" ToolTip="Expand all" Command="{Binding ExpandAllCommand}" />
+                    <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon ChevronDoubleUp16}" ToolTip="Collapse all" Command="{Binding CollapseAllCommand}" />
+                    <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon ArrowSort16}" ToolTip="Sort" Click="OpenMenu_Click">
+                        <ui:Button.ContextMenu>
+                            <ContextMenu d:DataContext="{d:DesignInstance vm:SidebarViewModel}">
+                                <MenuItem Header="Manual order" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SidebarSort.Manual}"
+                                          IsChecked="{Binding Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Manual}" />
+                                <MenuItem Header="Name" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SidebarSort.Name}"
+                                          IsChecked="{Binding Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Name}" />
+                                <MenuItem Header="Method" Command="{Binding SetSortCommand}" CommandParameter="{x:Static vm:SidebarSort.Method}"
+                                          IsChecked="{Binding Sort, Mode=OneWay, Converter={StaticResource EqualsToBool}, ConverterParameter=Method}" />
+                            </ContextMenu>
+                        </ui:Button.ContextMenu>
+                    </ui:Button>
+                    <ui:Button Icon="{ui:SymbolIcon Filter16}" ToolTip="Filter" Click="OpenMenu_Click">
+                        <ui:Button.Style>
+                            <Style TargetType="ui:Button" BasedOn="{StaticResource SidebarButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsFiltered}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                        <ui:Button.ContextMenu>
+                            <ContextMenu d:DataContext="{d:DesignInstance vm:SidebarViewModel}">
+                                <ContextMenu.Resources>
+                                    <Style x:Key="FilterOption" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding Label}" />
+                                        <Setter Property="IsCheckable" Value="True" />
+                                        <Setter Property="StaysOpenOnClick" Value="True" />
+                                        <Setter Property="IsChecked" Value="{Binding IsChecked}" />
+                                    </Style>
+                                </ContextMenu.Resources>
+                                <MenuItem Header="Method" Icon="{ui:SymbolIcon Code16}" ItemsSource="{Binding MethodFilters}" ItemContainerStyle="{StaticResource FilterOption}" />
+                                <MenuItem Header="Kind" Icon="{ui:SymbolIcon Tabs16}" ItemsSource="{Binding KindFilters}" ItemContainerStyle="{StaticResource FilterOption}" />
+                                <MenuItem Header="Has unsaved changes" IsCheckable="True" IsChecked="{Binding UnsavedOnly}" />
+                                <!-- NOTE: no "modified since last sync" filter: it needs a git diff per item, which is not cheap enough for every keystroke. -->
+                                <Separator />
+                                <MenuItem Header="Clear filters" Icon="{ui:SymbolIcon FilterDismiss16}" Command="{Binding ClearFiltersCommand}" />
+                            </ContextMenu>
+                        </ui:Button.ContextMenu>
+                    </ui:Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Collections}, Converter={StaticResource BoolToVis}}">
+                <ListBox x:Name="Tree" ItemsSource="{Binding Workspace.Sidebar.Rows}" Style="{StaticResource SidebarList}"
+                         ItemContainerStyle="{StaticResource TreeItem}" ItemTemplate="{StaticResource TreeRow}"
+                         SelectionMode="Single" AllowDrop="True" IsTextSearchEnabled="True" TextSearch.TextPath="Name"
+                         AutomationProperties.Name="Collections"
+                         PreviewKeyDown="Tree_PreviewKeyDown" PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
+                         PreviewMouseMove="Tree_PreviewMouseMove" DragOver="Tree_DragOver" Drop="Tree_Drop">
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="New collection" Icon="{ui:SymbolIcon Add16}" Command="{Binding Workspace.Sidebar.NewCollectionCommand}" />
+                            <MenuItem Header="Import…" Icon="{ui:SymbolIcon ArrowImport20}" Command="{Binding ImportCommand}" />
+                            <Separator />
+                            <MenuItem Header="Expand all" Icon="{ui:SymbolIcon ChevronDoubleDown16}" Command="{Binding Workspace.Sidebar.ExpandAllCommand}" />
+                            <MenuItem Header="Collapse all" Icon="{ui:SymbolIcon ChevronDoubleUp16}" Command="{Binding Workspace.Sidebar.CollapseAllCommand}" />
+                            <Separator />
+                            <MenuItem Header="Workspace history…" Icon="{ui:SymbolIcon History16}" Command="{Binding ShowWorkspaceHistoryCommand}" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
+                            Visibility="{Binding Workspace.Sidebar.IsEmpty, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                    <TextBlock Text="Nothing matches the filter." Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                    <ui:Button Content="Clear filter" Appearance="Transparent" HorizontalAlignment="Center" Margin="0,4,0,0" Click="ClearAll_Click" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== Environments ===== -->
+            <Grid Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource SectionDivider}">
+                    <Grid DataContext="{Binding Workspace.Sidebar}">
+                        <ToggleButton Style="{StaticResource SectionToggle}" Content="ENVIRONMENTS" HorizontalAlignment="Left"
+                                      IsChecked="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Environments}}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon Add16}" ToolTip="New environment" Command="{Binding NewEnvironmentCommand}" />
+                            <ui:Button Style="{StaticResource SidebarButton}" Icon="{ui:SymbolIcon Settings16}" ToolTip="Manage environments" Command="{Binding ManageEnvironmentsCommand}" />
+                        </StackPanel>
                     </Grid>
-                </HierarchicalDataTemplate>
-            </TreeView.ItemTemplate>
-        </TreeView>
+                </Border>
+                <ListBox x:Name="EnvironmentList" Grid.Row="1" Style="{StaticResource SidebarList}" ItemsSource="{Binding Workspace.Sidebar.Environments}"
+                         Height="{Binding Height, Source={x:Static vm:SidebarLayout.Environments}}" AutomationProperties.Name="Environments"
+                         IsTextSearchEnabled="True" TextSearch.TextPath="Name" PreviewKeyDown="EnvironmentList_PreviewKeyDown"
+                         Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Environments}, Converter={StaticResource BoolToVis}}">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarItem}">
+                            <Setter Property="ContextMenu" Value="{StaticResource EnvironmentMenu}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SidebarEnvironment}">
+                            <Grid Background="Transparent" MouseLeftButtonUp="Environment_MouseLeftButtonUp">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:Button x:Name="Active" Style="{StaticResource SidebarButton}" Width="20" Height="20" Icon="{ui:SymbolIcon Circle16}"
+                                           ToolTip="Set active" Command="{Binding SetActiveCommand}" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="Name" Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
+                                           Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}" />
+                                <TextBox Grid.Column="1" Style="{StaticResource RenameBox}" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}"
+                                         Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}"
+                                         IsVisibleChanged="RenameBox_IsVisibleChanged" LostFocus="EnvironmentRename_LostFocus">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                                        <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                    <Setter TargetName="Active" Property="Icon" Value="{ui:SymbolIcon CheckmarkCircle16, Filled=True}" />
+                                    <Setter TargetName="Active" Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    <Setter TargetName="Active" Property="ToolTip" Value="Active (click to deactivate)" />
+                                    <Setter TargetName="Active" Property="Command" Value="{Binding DeactivateCommand}" />
+                                    <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Thumb Grid.RowSpan="2" Style="{StaticResource SectionGrip}" Tag="{x:Static vm:SidebarLayout.Environments}"
+                       DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted" ToolTip="Drag to resize"
+                       Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Environments}, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+
+            <!-- ===== History ===== -->
+            <Grid Grid.Row="3">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource SectionDivider}">
+                    <Grid DataContext="{Binding Workspace.Sidebar}">
+                        <ToggleButton Style="{StaticResource SectionToggle}" Content="HISTORY" HorizontalAlignment="Left"
+                                      IsChecked="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.History}}" />
+                        <ui:Button Style="{StaticResource SidebarButton}" HorizontalAlignment="Right" Icon="{ui:SymbolIcon Delete16}" ToolTip="Clear history" Command="{Binding ClearHistoryCommand}" />
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1" Height="{Binding Height, Source={x:Static vm:SidebarLayout.History}}"
+                      Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.History}, Converter={StaticResource BoolToVis}}">
+                <ListBox Style="{StaticResource SidebarList}" ItemsSource="{Binding Workspace.Sidebar.History}" AutomationProperties.Name="History">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SidebarHistoryEntry}">
+                            <Grid Background="Transparent" ToolTip="{Binding ToolTip}" MouseLeftButtonUp="History_MouseLeftButtonUp">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentControl Style="{StaticResource MethodBadge}" Content="{Binding Badge}" Margin="0,0,6,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
+                                <TextBlock Grid.Column="3" Style="{StaticResource CountText}" Text="{Binding Time}" Margin="6,0,2,0" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="Requests you send show up here." Margin="20,6,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           Visibility="{Binding Workspace.Sidebar.History.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0, FallbackValue=Collapsed}"
+                           IsHitTestVisible="False" />
+                </Grid>
+                <Thumb Grid.RowSpan="2" Style="{StaticResource SectionGrip}" Tag="{x:Static vm:SidebarLayout.History}"
+                       DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted" ToolTip="Drag to resize"
+                       Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.History}, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+
+            <!-- ===== Monitors ===== -->
+            <Grid Grid.Row="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource SectionDivider}">
+                    <Grid DataContext="{Binding Workspace.Sidebar}">
+                        <ToggleButton Style="{StaticResource SectionToggle}" Content="MONITORS" HorizontalAlignment="Left"
+                                      IsChecked="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Monitors}}" />
+                        <ui:Button Style="{StaticResource SidebarButton}" HorizontalAlignment="Right" Icon="{ui:SymbolIcon Open16}" ToolTip="Open monitors" Command="{Binding OpenMonitorCommand}" />
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1" Height="{Binding Height, Source={x:Static vm:SidebarLayout.Monitors}}"
+                      Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Monitors}, Converter={StaticResource BoolToVis}}">
+                <ListBox Style="{StaticResource SidebarList}" ItemsSource="{Binding Workspace.Sidebar.Monitors}" AutomationProperties.Name="Monitors">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SidebarMonitor}">
+                            <Grid Background="Transparent" ToolTip="{Binding Detail}" MouseLeftButtonUp="Monitor_MouseLeftButtonUp">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Ellipse x:Name="Dot" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource TextFillColorTertiaryBrush}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding State}" Value="passed">
+                                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="failed">
+                                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="off">
+                                    <Setter TargetName="Dot" Property="Fill" Value="Transparent" />
+                                    <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Text="No monitors yet." Margin="20,6,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           Visibility="{Binding Workspace.Sidebar.Monitors.Count, Converter={StaticResource EqualsToVis}, ConverterParameter=0, FallbackValue=Collapsed}"
+                           IsHitTestVisible="False" />
+                </Grid>
+                <Thumb Grid.RowSpan="2" Style="{StaticResource SectionGrip}" Tag="{x:Static vm:SidebarLayout.Monitors}"
+                       DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted" ToolTip="Drag to resize"
+                       Visibility="{Binding IsExpanded, Source={x:Static vm:SidebarLayout.Monitors}, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>
