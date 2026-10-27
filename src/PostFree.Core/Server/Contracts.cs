@@ -52,7 +52,7 @@ public static class WorkspaceHubContract
     public const string ItemChanged = nameof(ItemChanged), ItemDeleted = nameof(ItemDeleted), ItemMoved = nameof(ItemMoved);
 
     // Server -> client
-    public const string PresenceChanged = nameof(PresenceChanged);
+    public const string PresenceChanged = nameof(PresenceChanged), Pushed = nameof(Pushed);
 }
 
 /// <summary>Who is in a workspace and what they're looking at. <c>Online</c> false: that connection left.</summary>
@@ -62,6 +62,9 @@ public sealed record PresenceDto(Guid WorkspaceId, string UserId, string Display
 public sealed record ItemChangedDto(Guid WorkspaceId, string RelativePath, string Json, string UserId);
 public sealed record ItemDeletedDto(Guid WorkspaceId, string RelativePath, string UserId);
 public sealed record ItemMovedDto(Guid WorkspaceId, string OldPath, string NewPath, string UserId);
+
+/// <summary>Someone pushed: <c>main</c> is now at <paramref name="Sha"/>. Sent to the whole workspace group, pusher included.</summary>
+public sealed record PushedDto(Guid WorkspaceId, string Sha, string UserId);
 
 // Server administration (role "Admin"; the first admin is provisioned from the Admin__Email / Admin__Password settings).
 

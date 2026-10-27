@@ -64,13 +64,7 @@ public sealed class WorkspaceMirrors(IOptions<StorageOptions> storage)
         }
     }
 
-    string BareTip(Guid id)
-    {
-        var bare = storage.Value.RepoPath(id);
-        if (!Directory.Exists(bare)) return NoCommits;
-        using var repo = new Repository(bare);
-        return repo.Branches[Repos.DefaultBranch]?.Tip?.Sha ?? NoCommits;
-    }
+    string BareTip(Guid id) => Repos.Tip(storage.Value.RepoPath(id)) ?? NoCommits;
 
     (Model.Workspace?, string Sha) Refresh(Guid id)
     {
