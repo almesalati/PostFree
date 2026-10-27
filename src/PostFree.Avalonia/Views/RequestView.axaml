@@ -268,7 +268,9 @@
                             <TabItem views:TabIcon.Symbol="Settings" Header="Settings" ToolTip.Tip="Description (Ctrl+Alt+6)">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <Grid MaxWidth="720" HorizontalAlignment="Left" RowDefinitions="Auto,*">
+                                        <Grid RowDefinitions="Auto,*">
+                                            <!-- A readable line length, filled up to it (not shrunk to the placeholder). -->
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="720" /></Grid.ColumnDefinitions>
                                             <TextBlock Classes="fieldLabel" Text="Description" />
                                             <TextBox Grid.Row="1" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
                                                      VerticalContentAlignment="Top" MinHeight="120" PlaceholderText="Describe this request" />

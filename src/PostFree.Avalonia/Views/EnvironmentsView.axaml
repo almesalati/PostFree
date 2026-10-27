@@ -8,7 +8,9 @@
     <!-- Environment manager and globals. DataContext: EnvironmentsTabViewModel. -->
     <TabControl Margin="{StaticResource Space8}" SelectedIndex="{Binding Section}">
         <TabItem views:TabIcon.Symbol="Globe" Header="Environments">
-            <Grid Margin="0,8,0,0" ColumnDefinitions="240,*">
+            <Grid Margin="0,8,0,0">
+                <!-- The list gives way on narrow windows so the variable grid keeps its columns. -->
+                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="140" MaxWidth="240" /><ColumnDefinition Width="5*" /></Grid.ColumnDefinitions>
                 <Grid RowDefinitions="Auto,*">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <Button Command="{Binding CreateCommand}" ToolTip.Tip="New environment">

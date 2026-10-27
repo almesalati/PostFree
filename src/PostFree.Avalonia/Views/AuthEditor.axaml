@@ -12,7 +12,9 @@
         </Style>
     </UserControl.Styles>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="520" HorizontalAlignment="Left" Margin="{StaticResource Space4}">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="520" /></Grid.ColumnDefinitions>
+            <StackPanel Margin="{StaticResource Space4}">
             <TextBlock Text="Type" Classes="fieldLabel" />
             <ComboBox ItemsSource="{x:Static vm:AuthViewModel.Types}" SelectedItem="{Binding Type}" Width="240" HorizontalAlignment="Left"
                       AutomationProperties.Name="Auth type" />
@@ -67,5 +69,6 @@
                 </StackPanel>
             </StackPanel>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>

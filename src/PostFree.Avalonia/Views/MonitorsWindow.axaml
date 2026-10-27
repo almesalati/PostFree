@@ -42,13 +42,14 @@
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         <TextBlock Classes="captionText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                                             <TextBlock.Text>
-                                                <MultiBinding StringFormat="{}{0} · {1} · enabled: {2}">
+                                                <MultiBinding StringFormat="{}{0} · {1}">
                                                     <Binding Path="EnvironmentName" />
                                                     <Binding Path="Interval" />
-                                                    <Binding Path="Enabled" />
                                                 </MultiBinding>
                                             </TextBlock.Text>
                                         </TextBlock>
+                                        <TextBlock Classes="captionText" Text="Disabled" IsVisible="{Binding !Enabled}"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                         <TextBlock Classes="captionText passFail" Classes.failed="{Binding LastFailed}" Text="{Binding LastStatus}" />
                                     </StackPanel>
                                 </DataTemplate>

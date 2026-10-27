@@ -1,7 +1,9 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop;
@@ -10,6 +12,15 @@ public partial class App : Application
 {
     // Read on the pool while App.axaml's resources load.
     readonly Task<AppSettings> _settings = Task.Run(AppSettings.Load);
+
+    // Avalonia copies TransparencyBackgroundFallback into the window template only when the transparency level changes, so a
+    // theme switch at runtime kept the old theme's base colour behind every window without Mica (Linux, Windows 10, headless).
+    static App() => TopLevel.TransparencyBackgroundFallbackProperty.Changed.AddClassHandler<TopLevel>((top, _) =>
+    {
+        if (top.ActualTransparencyLevel == WindowTransparencyLevel.None
+            && top.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "PART_TransparencyFallback") is { } fallback)
+            fallback.Background = top.TransparencyBackgroundFallback;
+    });
 
     public override void Initialize()
     {
