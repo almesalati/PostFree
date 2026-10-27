@@ -15,6 +15,17 @@
     <PackageVersion Include="Dirkster.AvalonDock" Version="5.0.1" />
     <PackageVersion Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <!-- Avalonia desktop -->
+    <PackageVersion Include="Avalonia" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.4" />
+    <PackageVersion Include="FluentAvaloniaUI" Version="3.1.0" />
+    <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.344" />
+    <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageVersion Include="Dock.Avalonia" Version="12.1.0.12" />
+    <PackageVersion Include="Dock.Model.Mvvm" Version="12.1.0.12" />
+    <PackageVersion Include="Dock.Avalonia.Themes.Fluent" Version="12.1.0.12" />
+    <PackageVersion Include="Dock.Serializer.SystemTextJson" Version="12.1.0.12" />
     <!-- Server -->
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.14" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />

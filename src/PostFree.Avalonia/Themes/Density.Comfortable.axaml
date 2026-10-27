@@ -1,0 +1,12 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        Comfortable density: FluentAvalonia's own sizes (32-36px controls, 14px text). Only the app tokens live here;
+        everything Density.Compact.axaml overrides falls back to FluentAvalonia when this dictionary is active.
+    -->
+    <sys:Double x:Key="ControlHeight">32</sys:Double>
+    <sys:Double x:Key="RowHeight">32</sys:Double>
+    <!-- Avalonia's Fluent ListBoxItem default. -->
+    <Thickness x:Key="ListBoxItemPadding">12,9,12,12</Thickness>
+</ResourceDictionary>
