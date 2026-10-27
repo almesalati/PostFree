@@ -395,6 +395,10 @@
     <Style Selector="Grid.docTab.pinned Button.tabPin">
         <Setter Property="IsVisible" Value="True" />
     </Style>
+    <!-- The auto-hidden console's flyout overlays the sidebar and documents: opaque, as the dock surfaces are transparent. -->
+    <Style Selector="dock|ToolChromeControl:pinned">
+        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+    </Style>
 
     <!-- ===== Shell hosts ===== -->
     <!-- No workspace: the dock keeps its layout, but is neither seen nor hit. -->

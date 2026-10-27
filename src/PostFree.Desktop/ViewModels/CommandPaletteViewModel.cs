@@ -24,6 +24,8 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial IReadOnlyList<PaletteItem> Items { get; private set; } = [];
     [ObservableProperty] public partial PaletteItem? Selected { get; set; }
+    /// <summary>Footer key hints for the effective mode (Ctrl+Enter only where it does something: request quick open).</summary>
+    [ObservableProperty] public partial string Footer { get; private set; } = "";
 
     public string Placeholder => Mode switch
     {
@@ -58,6 +60,13 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
             _ => Requests(query),
         };
         Selected = Items.FirstOrDefault();
+        // NOTE: Ctrl+Enter (Cmd on macOS) is the palette's own fixed modifier+Enter, not a registry shortcut, so it isn't rebindable here.
+        Footer = mode switch
+        {
+            PaletteMode.Requests => "↑↓ navigate   Enter open   Ctrl+Enter open and send   Esc close",
+            PaletteMode.Commands => "↑↓ navigate   Enter run   Esc close",
+            _ => "↑↓ navigate   Enter switch   Esc close",
+        };
         Perf.Log("palette filter", t);
     }
 

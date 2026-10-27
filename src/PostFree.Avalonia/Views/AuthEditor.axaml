@@ -23,19 +23,26 @@
                        IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Inherit}" />
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Basic|Digest|Ntlm}">
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Username" Text="{Binding [username]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" PlaceholderText="Password" Text="{Binding [password]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Domain" Text="{Binding [domain]}"
-                         IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Ntlm}" />
+                <TextBlock Text="Username" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Username" Text="{Binding [username]}" />
+                <TextBlock Text="Password" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" AutomationProperties.Name="Password" Text="{Binding [password]}" />
+                <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Ntlm}">
+                    <TextBlock Text="Domain" Classes="fieldLabel" />
+                    <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Domain" Text="{Binding [domain]}" />
+                </StackPanel>
             </StackPanel>
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Bearer}">
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Token" Text="{Binding [token]}" />
+                <TextBlock Text="Token" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Token" Text="{Binding [token]}" />
             </StackPanel>
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=ApiKey}">
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Key" Text="{Binding [key]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Value" Text="{Binding [value]}" />
+                <TextBlock Text="Key" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Key" Text="{Binding [key]}" />
+                <TextBlock Text="Value" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Value" Text="{Binding [value]}" />
                 <TextBlock Text="Add to" Classes="fieldLabel" />
                 <ComboBox ItemsSource="{x:Static vm:AuthViewModel.ApiKeyLocations}" SelectedItem="{Binding [in]}" Width="160" HorizontalAlignment="Left"
                           AutomationProperties.Name="Add API key to" />
@@ -45,13 +52,20 @@
                 <TextBlock Text="Grant type" Classes="fieldLabel" />
                 <ComboBox ItemsSource="{x:Static vm:AuthViewModel.GrantTypes}" SelectedItem="{Binding [grantType]}" Width="240" HorizontalAlignment="Left"
                           AutomationProperties.Name="Grant type" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Auth URL" Text="{Binding [authUrl]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Access token URL" Text="{Binding [tokenUrl]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Client ID" Text="{Binding [clientId]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" PlaceholderText="Client secret" Text="{Binding [clientSecret]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Scope" Text="{Binding [scope]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Callback URL" Text="{Binding [redirectUri]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Access token" Text="{Binding [accessToken]}" />
+                <TextBlock Text="Auth URL" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Auth URL" Text="{Binding [authUrl]}" />
+                <TextBlock Text="Access token URL" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Access token URL" Text="{Binding [tokenUrl]}" />
+                <TextBlock Text="Client ID" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Client ID" Text="{Binding [clientId]}" />
+                <TextBlock Text="Client secret" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" AutomationProperties.Name="Client secret" Text="{Binding [clientSecret]}" />
+                <TextBlock Text="Scope" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Scope" Text="{Binding [scope]}" />
+                <TextBlock Text="Callback URL" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Callback URL" Text="{Binding [redirectUri]}" />
+                <TextBlock Text="Access token" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Access token" Text="{Binding [accessToken]}" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button Command="{Binding GetAccessTokenCommand}"
                             ToolTip.Tip="Requests a token from the access token URL (authorization code opens the browser)">
