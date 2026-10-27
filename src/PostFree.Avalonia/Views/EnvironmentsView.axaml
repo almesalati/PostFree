@@ -2,12 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.EnvironmentsView"
              x:DataType="vm:EnvironmentsTabViewModel">
     <!-- Environment manager and globals. DataContext: EnvironmentsTabViewModel. -->
     <TabControl Margin="{StaticResource Space8}" SelectedIndex="{Binding Section}">
-        <!-- PORT: TabIcon views:TabIcon.Symbol="Globe24" -->
-        <TabItem Header="Environments">
+        <TabItem views:TabIcon.Symbol="Globe" Header="Environments">
             <Grid Margin="0,8,0,0" ColumnDefinitions="240,*">
                 <Grid RowDefinitions="Auto,*">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -45,18 +45,15 @@
                       IsVisible="{Binding Selected, Converter={StaticResource NullToBool}}">
                     <TextBox PlaceholderText="Environment name" Text="{Binding Selected.Name, FallbackValue=''}" Width="320"
                              HorizontalAlignment="Left" Margin="0,0,0,6" AutomationProperties.Name="Environment name" />
-                    <!-- PORT: KeyValueGrid Grid.Row="1" DataContext="{Binding Variables}" (DataContext of the enclosing grid is Selected) -->
-                    <ContentControl Grid.Row="1" />
+                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Selected.Variables}" />
                     <TextBlock Grid.Row="2" Margin="0,6,0,0" Classes="hintText"
                                Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
                 </Grid>
             </Grid>
         </TabItem>
-        <!-- PORT: TabIcon views:TabIcon.Symbol="Earth24" -->
-        <TabItem Header="Globals">
+        <TabItem views:TabIcon.Symbol="Earth" Header="Globals">
             <Grid Margin="0,8,0,0" RowDefinitions="*,Auto">
-                <!-- PORT: KeyValueGrid DataContext="{Binding Globals}" -->
-                <ContentControl />
+                <views:KeyValueGrid DataContext="{Binding Globals}" />
                 <TextBlock Grid.Row="1" Margin="0,6,0,0" Classes="hintText"
                            Text="Globals apply to every request in the workspace, below environment and collection variables. They are shared through workspace.json, so keep secrets in an environment instead. Save with Ctrl+S." />
             </Grid>

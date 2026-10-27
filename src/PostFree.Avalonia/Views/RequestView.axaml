@@ -61,8 +61,7 @@
     </UserControl.Styles>
 
     <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
-        <!-- PORT: RequestBreadcrumb <views:RequestBreadcrumb /> -->
-        <ContentControl x:Name="Breadcrumb" />
+        <views:RequestBreadcrumb />
 
         <!-- Method · URL · Send ▾ · Save ▾ · Code · Layout -->
         <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
@@ -84,9 +83,7 @@
                 </ComboBox>
             </Panel>
 
-            <!-- PORT: UrlBox <views:UrlBox x:Name="Url" Grid.Column="1" PlaceholderText="Enter URL or paste a cURL command, e.g. {{baseUrl}}/users"
-                 Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" CurlCommand="{Binding ImportCurlCommand}" /> -->
-            <ContentControl x:Name="Url" Grid.Column="1" />
+            <views:UrlBox x:Name="Url" Grid.Column="1" PlaceholderText="Enter URL or paste a cURL command, e.g. {{baseUrl}}/users" Text="{Binding Url}" CurlCommand="{Binding ImportCurlCommand}" />
 
             <!-- Send ▾ (Cancel while running) -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
@@ -167,21 +164,17 @@
                         </Grid.ColumnDefinitions>
 
                         <TabControl x:Name="SubTabs" SelectedIndex="{Binding SubTab}">
-                            <!-- PORT: TabIcon views:TabIcon.Symbol="Options24" -->
-                            <TabItem Header="{Binding ParamsHeader}" ToolTip.Tip="Query parameters (Ctrl+Alt+1)">
+                            <TabItem views:TabIcon.Symbol="Options" Header="{Binding ParamsHeader}" ToolTip.Tip="Query parameters (Ctrl+Alt+1)">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Params}" /> -->
-                                        <ContentControl DataContext="{Binding Params}" />
+                                        <views:KeyValueGrid DataContext="{Binding Params}" />
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
-                            <TabItem Header="{Binding HeadersHeader}" ToolTip.Tip="Request headers (Ctrl+Alt+2)">
+                            <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="{Binding HeadersHeader}" ToolTip.Tip="Request headers (Ctrl+Alt+2)">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" /> -->
-                                        <ContentControl DataContext="{Binding Headers}" />
+                                        <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
@@ -227,14 +220,12 @@
                                             </views:LazyContent>
                                             <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=FormUrlEncoded}">
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Form}" /> -->
-                                                    <ContentControl DataContext="{Binding Form}" />
+                                                    <views:KeyValueGrid DataContext="{Binding Form}" />
                                                 </DataTemplate>
                                             </views:LazyContent>
                                             <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=FormData}">
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Form}" ShowFileColumn="True" /> -->
-                                                    <ContentControl DataContext="{Binding Form}" />
+                                                    <views:KeyValueGrid DataContext="{Binding Form}" ShowFileColumn="True" />
                                                 </DataTemplate>
                                             </views:LazyContent>
                                             <views:LazyContent Grid.Row="1" IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Binary}">
@@ -286,8 +277,7 @@
                                 </TabItem.Header>
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <!-- PORT: AuthEditor <views:AuthEditor DataContext="{Binding Auth}" /> -->
-                                        <ContentControl DataContext="{Binding Auth}" />
+                                        <views:AuthEditor DataContext="{Binding Auth}" />
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
@@ -307,8 +297,7 @@
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <!-- PORT: TabIcon views:TabIcon.Symbol="Settings24" -->
-                            <TabItem Header="Settings" ToolTip.Tip="Description (Ctrl+Alt+6)">
+                            <TabItem views:TabIcon.Symbol="Settings" Header="Settings" ToolTip.Tip="Description (Ctrl+Alt+6)">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
                                         <Grid MaxWidth="720" HorizontalAlignment="Left" RowDefinitions="Auto,*">
@@ -319,8 +308,7 @@
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <!-- PORT: TabIcon views:TabIcon.Symbol="Lightbulb24" -->
-                            <TabItem Header="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)">
+                            <TabItem views:TabIcon.Symbol="Lightbulb" Header="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
                                         <Grid ColumnDefinitions="220,*">
@@ -355,20 +343,17 @@
                                                         <TextBox PlaceholderText="Status" Width="90" Text="{Binding Status}" ToolTip.Tip="HTTP status code" />
                                                     </StackPanel>
                                                     <TabControl Grid.Row="1">
-                                                        <!-- PORT: TabIcon views:TabIcon.Symbol="DocumentText24" -->
-                                                        <TabItem Header="Body">
+                                                        <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
                                                             <views:LazyContent>
                                                                 <DataTemplate x:DataType="vm:ExampleViewModel">
                                                                     <views:CodeEditor Code="{Binding Body}" Syntax="Json" />
                                                                 </DataTemplate>
                                                             </views:LazyContent>
                                                         </TabItem>
-                                                        <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
-                                                        <TabItem Header="Headers">
+                                                        <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Headers">
                                                             <views:LazyContent>
                                                                 <DataTemplate x:DataType="vm:ExampleViewModel">
-                                                                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" /> -->
-                                                                    <ContentControl DataContext="{Binding Headers}" />
+                                                                    <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
                                                                 </DataTemplate>
                                                             </views:LazyContent>
                                                         </TabItem>
