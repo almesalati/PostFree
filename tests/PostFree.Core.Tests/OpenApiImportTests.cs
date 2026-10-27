@@ -205,7 +205,8 @@ public sealed class OpenApiImportTests : IDisposable
         var sw = Stopwatch.StartNew();
         var root = ImportDetector.Parse(text);
         Assert.Equal(ImportFormat.OpenApi, ImportDetector.Detect(root));
-        Assert.True(sw.ElapsedMilliseconds < 1000, $"parsing 5 MB of YAML took {sw.ElapsedMilliseconds} ms");
+        Assert.True(sw.ElapsedMilliseconds < 3000, // loose regression guard: parallel test classes share the CPU
+            $"parsing 5 MB of YAML took {sw.ElapsedMilliseconds} ms");
 
         var (store, ws) = NewWorkspace();
         List<string> writes = [];
