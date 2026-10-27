@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:conv="clr-namespace:PostFree.Desktop.Converters"
              xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              xmlns:model="clr-namespace:PostFree.Core.Model;assembly=PostFree.Core"
@@ -518,7 +519,7 @@
                                 <ContentControl Style="{StaticResource MethodBadge}" Content="{Binding Badge}" Margin="0,0,6,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Column="2" Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center"
-                                           Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
+                                           conv:ThemeBrush.Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
                                 <TextBlock Grid.Column="3" Style="{StaticResource CountText}" Text="{Binding Time}" Margin="6,0,2,0" />
                             </Grid>
                         </DataTemplate>

@@ -3,6 +3,17 @@
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
     <!-- Dark palette. Same keys as Colors.Light.xaml; ThemeResources swaps the two on theme change. -->
 
+    <!--
+        System text colors: WPF's own theme styles (any control WPF-UI doesn't style, or whose Style isn't BasedOn a WPF-UI
+        one, e.g. a ListBox with its own template) read Foreground from these keys, which are black whatever the app theme.
+        Values are WPF-UI's TextFillColorPrimary / TextFillColorDisabled.
+    -->
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.InfoTextBrushKey}" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#5DFFFFFF" po:Freeze="True" />
+
     <!-- HTTP method / request kind badges: light tints that stay readable on dark surfaces. -->
     <SolidColorBrush x:Key="MethodGetBrush" Color="#6CCB7F" po:Freeze="True" />
     <SolidColorBrush x:Key="MethodPostBrush" Color="#F2B84B" po:Freeze="True" />

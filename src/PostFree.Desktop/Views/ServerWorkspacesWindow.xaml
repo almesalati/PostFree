@@ -54,16 +54,16 @@
                     <ui:Button Content="Leave" Icon="{ui:SymbolIcon PersonDelete24}" Command="{Binding LeaveCommand}" Margin="6,0,0,0" />
                     <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding RefreshCommand}" Margin="6,0,0,0" ToolTip="Refresh" />
                 </StackPanel>
-                <ListView ItemsSource="{Binding Workspaces}" SelectedItem="{Binding Selected}">
-                    <ListView.ItemTemplate>
+                <ui:ListView ItemsSource="{Binding Workspaces}" SelectedItem="{Binding Selected}">
+                    <ui:ListView.ItemTemplate>
                         <DataTemplate>
                             <DockPanel Margin="4">
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Role}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                    </ui:ListView.ItemTemplate>
+                </ui:ListView>
             </DockPanel>
 
             <!-- Owner tools -->

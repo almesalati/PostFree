@@ -4,6 +4,7 @@
                  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:conv="clr-namespace:PostFree.Desktop.Converters"
                  xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance vm:CollectionRunnerViewModel}"
@@ -52,7 +53,7 @@
                 <DataGridTemplateColumn Header="Status" Width="*">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Status}" Foreground="{Binding StatusCode, Converter={StaticResource StatusBrush}}" />
+                            <TextBlock Text="{Binding Status}" conv:ThemeBrush.Foreground="{Binding StatusCode, Converter={StaticResource StatusBrush}}" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
