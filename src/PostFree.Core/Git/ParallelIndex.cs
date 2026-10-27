@@ -15,12 +15,14 @@ static class ParallelIndex
 
     /// <summary>
     /// Splits <paramref name="paths"/> (workdir-relative, '/') over up to 16 handles; each runs <paramref name="work"/> on its share.
-    /// With <paramref name="objects"/>, new objects go to that shared memory store instead of loose files.
+    /// With <paramref name="objects"/>, new objects go to that shared memory store instead of loose files. With
+    /// <paramref name="keep"/>, the repository's current index entries stay too (those whose path it accepts), else they're replaced.
     /// </summary>
-    public static void Run(string root, IReadOnlyList<string> paths, MemoryObjects? objects, Action<Repository, IEnumerable<string>> work)
+    public static void Run(string root, IReadOnlyList<string> paths, MemoryObjects? objects, Action<Repository, IEnumerable<string>> work,
+        Func<string, bool>? keep = null)
     {
         var gitDir = Path.Combine(root, ".git");
-        var n = Math.Clamp(paths.Count / 64, 1, Math.Min(Environment.ProcessorCount, 16));
+        var n = Math.Clamp(paths.Count / 16, 1, Math.Min(Environment.ProcessorCount, 16));
         var parts = Enumerable.Range(0, n).Select(k => Path.Combine(gitDir, $"index.part{k}")).ToArray();
         try
         {
@@ -31,7 +33,11 @@ static class ParallelIndex
                 work(repo, paths.Where((_, i) => i % n == k));
                 repo.Index.Write();
             });
-            File.WriteAllBytes(Path.Combine(gitDir, "index"), Merge(parts.Where(File.Exists).Select(File.ReadAllBytes)));
+            var index = Path.Combine(gitDir, "index");
+            var current = keep is not null && File.Exists(index) ? File.ReadAllBytes(index) : null;
+            var merged = Merge(parts.Where(File.Exists).Select(File.ReadAllBytes), current, keep);
+            File.WriteAllBytes(index + ".tmp", merged);
+            File.Move(index + ".tmp", index, overwrite: true);
         }
         finally
         {
@@ -41,14 +47,16 @@ static class ParallelIndex
 
     /// <summary>
     /// Index files (version 2 or 3, as libgit2 writes them) with disjoint paths → one index: the entries copied byte for byte, sorted
-    /// by path, under a new header and checksum. Extensions (the tree cache) are dropped; the next commit rebuilds them.
+    /// by path, under a new header and checksum, plus the entries of <paramref name="baseIndex"/> that <paramref name="keep"/> accepts.
+    /// Extensions (the tree cache) are dropped; the next commit rebuilds them.
     /// </summary>
-    internal static byte[] Merge(IEnumerable<byte[]> indexes)
+    internal static byte[] Merge(IEnumerable<byte[]> indexes, byte[]? baseIndex = null, Func<string, bool>? keep = null)
     {
         List<(byte[] Index, int Start, int Length, int PathStart, int PathLength)> entries = [];
         var version = 2u;
-        foreach (var index in indexes)
+        foreach (var index in baseIndex is null ? indexes : indexes.Prepend(baseIndex))
         {
+            var filter = ReferenceEquals(index, baseIndex) ? keep : null;
             if (index.Length < 32 || BinaryPrimitives.ReadUInt32BigEndian(index) != Signature) throw new InvalidDataException("Not a git index.");
             var v = BinaryPrimitives.ReadUInt32BigEndian(index.AsSpan(4));
             if (v is not (2 or 3)) throw new InvalidDataException($"Unsupported git index version {v}.");
@@ -61,7 +69,8 @@ static class ParallelIndex
                 var pathStart = offset + 62 + ((flags & 0x4000) != 0 ? 2 : 0); // extended flags (version 3)
                 var pathLength = index.AsSpan(pathStart).IndexOf((byte)0);
                 var length = (pathStart - offset + pathLength + 8) & ~7; // 1-8 NULs pad to a multiple of 8
-                entries.Add((index, offset, length, pathStart, pathLength));
+                if (filter is null || filter(System.Text.Encoding.UTF8.GetString(index, pathStart, pathLength)))
+                    entries.Add((index, offset, length, pathStart, pathLength));
                 offset += length;
             }
         }

@@ -204,6 +204,39 @@ public sealed class PerfTests : IDisposable
         Assert.Equal(File.ReadAllBytes(one.Path), File.ReadAllBytes(Path.Combine(clone, Path.GetRelativePath(ws, one.Path))));
     }
 
+    /// <summary>Switching between branches that differ in 340 of 2,000 requests (300 changed, 20 deleted, 20 added).</summary>
+    [Fact(Explicit = true)]
+    public void Git_branch_switch_2000()
+    {
+        var ws = Path.Combine(_root, "ws");
+        Generate(ws, 25, 20, rename: false);
+        var author = new GitAuthor("Perf", "perf@example.com");
+        var git = GitSync.Init(ws, author);
+        git.CreateBranch("feature");
+        var store = new WorkspaceStore(ws);
+        var requests = store.Load().AllItems().OfType<RequestItem>().ToList();
+        foreach (var r in requests.Take(300)) { r.Url += "&feature=1"; store.Save(r); }
+        foreach (var r in requests.Skip(300).Take(20)) File.Delete(r.Path);
+        var folder = requests[0].Parent!;
+        for (var i = 0; i < 20; i++) store.CreateRequest(folder, "Feature " + i);
+        Assert.NotNull(git.CommitAll("feature work", author));
+        var featureBytes = File.ReadAllBytes(requests[0].Path);
+
+        Report("GitSync.Checkout main (first)", Time(() => git.Checkout("main")));
+        Assert.False(File.Exists(Path.Combine(folder.Path, "Feature 0" + WorkspaceStore.RequestExt)));
+        Report("GitSync.Checkout feature", Time(() => git.Checkout("feature")));
+        Report("GitSync.Checkout main / feature (best of 3)", Enumerable.Range(0, 6).Min(i => Time(() => git.Checkout(i % 2 == 0 ? "main" : "feature"))));
+        Assert.Equal("feature", git.CurrentBranch);
+        Assert.Equal(featureBytes, File.ReadAllBytes(requests[0].Path));
+        Assert.True(File.Exists(Path.Combine(folder.Path, "Feature 0" + WorkspaceStore.RequestExt)));
+        Assert.False(File.Exists(requests[300].Path));
+        requests[5].Url += "&after=1";
+        store.Save(requests[5]);
+        Report("GitSync.CommitAll after the switch (one change)", Time(() => Assert.NotNull(git.CommitAll("after", author))));
+        using var repo = new LibGit2Sharp.Repository(ws);
+        Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+    }
+
     sealed class FakeHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>

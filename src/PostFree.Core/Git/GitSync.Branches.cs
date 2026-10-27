@@ -70,7 +70,62 @@ public sealed partial class GitSync
             branch = repo.CreateBranch(name, remote.Tip);
             branch = repo.Branches.Update(branch, b => b.Remote = Origin, b => b.UpstreamBranch = "refs/heads/" + name);
         }
-        Commands.Checkout(repo, branch);
+        var from = repo.Head.FriendlyName;
+        if (repo.Head.Tip is { } tip && branch.Tip is { } target && WriteChanges(repo, tip.Tree, target.Tree))
+        {
+            repo.Refs.UpdateTarget(repo.Refs.Head, repo.Refs[branch.CanonicalName], $"checkout: moving from {from} to {name}");
+            // Whatever the direct write missed (it shouldn't): libgit2 brings the tree in line, touching only what differs.
+            if (repo.RetrieveStatus(new StatusOptions()).IsDirty) Commands.Checkout(repo, branch, new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+        }
+        else Commands.Checkout(repo, branch);
+    }
+
+    /// <summary>
+    /// Brings a clean working tree at <paramref name="from"/> to <paramref name="to"/> directly: deletes the removed files and writes
+    /// and indexes the added and changed ones on parallel handles (<see cref="ParallelIndex"/>; one at a time, each written file costs
+    /// ~1.5-2 ms under real-time antivirus). False, with nothing touched, when a change isn't a plain file (renames, executables,
+    /// links, .gitattributes): libgit2's checkout handles those.
+    /// </summary>
+    static bool WriteChanges(Repository repo, Tree from, Tree to)
+    {
+        var changes = repo.Diff.Compare<TreeChanges>(from, to);
+        List<string> write = [], delete = [];
+        foreach (var c in changes)
+        {
+            var path = Rel(c.Path);
+            if (Path.GetFileName(path) == ".gitattributes") return false;
+            switch (c.Status)
+            {
+                case ChangeKind.Added or ChangeKind.Modified when c.Mode == Mode.NonExecutableFile && c.OldMode is Mode.NonExecutableFile or Mode.Nonexistent:
+                    write.Add(path);
+                    break;
+                case ChangeKind.Deleted when c.OldMode == Mode.NonExecutableFile:
+                    delete.Add(path);
+                    break;
+                default:
+                    return false;
+            }
+        }
+        var root = repo.Info.WorkingDirectory;
+        foreach (var path in delete)
+        {
+            var full = Path.Combine(root, path);
+            File.Delete(full);
+            // As checkout does: folders left empty go too.
+            for (var dir = Path.GetDirectoryName(full); dir is not null && dir.Length > root.Length && !Directory.EnumerateFileSystemEntries(dir).Any();
+                 dir = Path.GetDirectoryName(dir))
+                Directory.Delete(dir);
+        }
+        HashSet<string> replaced = [.. write, .. delete];
+        ParallelIndex.Run(root.TrimEnd(Path.DirectorySeparatorChar), write, null, (handle, share) =>
+        {
+            foreach (var path in share)
+            {
+                WriteBlob((Blob)to[path].Target, Path.Combine(root, path));
+                handle.Index.Add(path);
+            }
+        }, keep: path => !replaced.Contains(path));
+        return true;
     }
 
     /// <summary>Renames the local branch; its upstream (if any) follows the new name, which the next push or sync publishes.</summary>
