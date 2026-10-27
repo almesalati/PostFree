@@ -99,6 +99,52 @@ public sealed class LeakTests
         Assert.True(alive.Count == 0, $"{_refs.Count(r => r.IsAlive)} of {_refs.Count} closed items still alive: {string.Join(", ", alive)}");
     });
 
+    /// <summary>
+    /// Tabs that fall out of the built window (DockShell keeps 8 views) lose their views while staying open: the views are collected.
+    /// The open tab's rows used to hold their grids (and with them the whole view) through their change events.
+    /// </summary>
+    [Fact]
+    public Task Evicted_tab_views_are_collected() => Sta.Run(async () =>
+    {
+        var root = Generate(Path.Combine(Path.GetTempPath(), "pf-leaks-" + Guid.NewGuid().ToString("N")));
+        var settings = new AppSettings();
+        AppSettings.Current = settings;
+        var vm = new MainViewModel(settings, new ServerSession(settings));
+        var window = new MainWindow(vm, settings) { Width = 1400, Height = 900 };
+        window.Show();
+        await Settle();
+        await vm.OpenRecentCommand.ExecuteAsync(root);
+        var ws = vm.Workspace!;
+        var requests = ws.Workspace.AllItems().OfType<RequestItem>().ToList(); // 12: the first 4 shown are evicted by the last 4
+        var grids = 0;
+        foreach (var (request, i) in requests.Select((r, i) => (r, i)))
+        {
+            ws.Open(request);
+            await Settle(6);
+            if (i >= 4) continue;
+            foreach (var view in window.GetVisualDescendants().OfType<DocumentChrome>().Where(v => v.DataContext == ws.SelectedTab))
+            {
+                Track(view);
+                grids += view.GetVisualDescendants().OfType<KeyValueGrid>().Count();
+            }
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            await Task.Delay(200);
+            await Settle(2);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        var alive = _refs.Count(r => r.IsAlive);
+        window.Close();
+        await Settle();
+        try { Directory.Delete(root, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Assert.True(_refs.Count == 4 && grids >= 4, $"tracked {_refs.Count} views with {grids} grids");
+        Assert.True(alive == 0, $"{alive} of {_refs.Count} evicted views still alive");
+    });
+
     /// <summary>Opens each item (environments when null) in a tab, renders it, touches its sub-tabs, then closes it.</summary>
     async Task CloseTabs(Window window, WorkspaceViewModel ws, IEnumerable<TreeItem>? items)
     {

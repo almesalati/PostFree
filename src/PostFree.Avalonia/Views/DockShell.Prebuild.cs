@@ -18,7 +18,8 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public sealed partial class DockShell
 {
-    /// <summary>A request view is ~2 MB managed; eight cover a working set of tabs without growing with every tab opened.</summary>
+    /// <summary>A request view is ~8 MB managed (~500 visuals, mostly style instances); eight cover a working set of tabs without
+    /// growing with every tab opened.</summary>
     const int MaxBuiltTabs = 8;
 
     readonly Queue<TabViewModel> _prebuild = new();
@@ -46,7 +47,9 @@ public sealed partial class DockShell
         {
             var tab = _recent[^1];
             _recent.RemoveAt(_recent.Count - 1);
-            if (_views.Remove(tab, out var view) && view.Parent is ContentControl card) card.Content = null;
+            if (!_views.Remove(tab, out var view) || view.Parent is not ContentControl card) continue;
+            Ui.ForgetFocus(view); // as for a closed tab: a focus memory would keep the view alive
+            card.Content = null;
         }
     }
 
