@@ -15,8 +15,10 @@ public sealed partial class FolderTabViewModel : TabViewModel
         _folder = folder;
         Title = folder.Name;
         Auth = new AuthViewModel(folder, owner);
+        Scripts = new ScriptsViewModel(owner);
         LoadFields(folder);
         Auth.PropertyChanged += MarkDirty;
+        Scripts.Changed += MarkDirty;
         Variables.Changed += MarkDirty;
     }
 
@@ -26,11 +28,11 @@ public sealed partial class FolderTabViewModel : TabViewModel
 
     [ObservableProperty] public partial string Description { get; set; } = "";
     public AuthViewModel Auth { get; }
-    [ObservableProperty] public partial string PreRequestScript { get; set; } = "";
-    [ObservableProperty] public partial string TestScript { get; set; } = "";
+    /// <summary>This folder's own steps; its parents' steps are shown as inherited.</summary>
+    public ScriptsViewModel Scripts { get; }
     public TrackedCollection<KeyValueViewModel> Variables { get; } = [];
 
-    protected override bool IsModelProperty(string? name) => name is nameof(Description) or nameof(PreRequestScript) or nameof(TestScript);
+    protected override bool IsModelProperty(string? name) => name is nameof(Description);
 
     protected override object ParseDraft(string json) => JsonSerializer.Deserialize<Folder>(json, WorkspaceStore.Json)!;
 
@@ -39,8 +41,7 @@ public sealed partial class FolderTabViewModel : TabViewModel
         var folder = (Folder)source;
         Description = folder.Description ?? "";
         Auth.Load(folder.Auth);
-        PreRequestScript = folder.Scripts.PreRequest ?? "";
-        TestScript = folder.Scripts.Test ?? "";
+        Scripts.Load(_folder, folder.Scripts);
         Variables.ReplaceAll(folder.Variables.Select(KeyValueViewModel.From));
     }
 
@@ -49,11 +50,7 @@ public sealed partial class FolderTabViewModel : TabViewModel
         Id = _folder.Id, Name = _folder.Name, Seq = _folder.Seq,
         Description = Description.Length == 0 ? null : Description,
         Auth = Auth.ToModel(),
-        Scripts = new ScriptSet
-        {
-            PreRequest = PreRequestScript.Length == 0 ? null : PreRequestScript,
-            Test = TestScript.Length == 0 ? null : TestScript,
-        },
+        Scripts = Scripts.ToModel(),
         Variables = KeyValues.ToModel(Variables),
     };
 
@@ -63,6 +60,11 @@ public sealed partial class FolderTabViewModel : TabViewModel
     {
         _folder = Owner.Recreate(_folder);
         OnPropertyChanged(nameof(IsCollection));
+    }
+
+    protected override void OnOtherChange(WorkspaceChanged m)
+    {
+        if (m.Item is Folder || m.Kind == ChangeKind.Reloaded) Scripts.RefreshInherited(_folder);
     }
 
     protected override void SaveCore()

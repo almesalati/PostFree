@@ -23,6 +23,7 @@ public sealed partial class RequestTabViewModel
         Headers.Changed += (_, _) => Edited(nameof(Headers));
         Form.Changed += (_, _) => Edited(nameof(Form));
         Auth.PropertyChanged += (_, _) => Edited(nameof(Auth));
+        Scripts.Changed += (_, _) => OnPropertyChanged(nameof(HasScripts));
         ScheduleValidation();
     }
 
@@ -33,7 +34,6 @@ public sealed partial class RequestTabViewModel
             case nameof(Params): OnPropertyChanged(nameof(ParamsHeader)); break;
             case nameof(Headers): OnPropertyChanged(nameof(HeadersHeader)); break;
             case nameof(Auth): OnPropertyChanged(nameof(HasAuth)); break;
-            case nameof(PreRequestScript) or nameof(TestScript): OnPropertyChanged(nameof(HasScripts)); break;
             case nameof(BodyMode): OnPropertyChanged(nameof(HasBody)); ScheduleValidation(); break;
             case nameof(BodyRaw) or nameof(GraphQLVariables): ScheduleValidation(); break;
         }
@@ -49,7 +49,7 @@ public sealed partial class RequestTabViewModel
     public string HeadersHeader => Counted("Headers", Headers);
     public bool HasBody => BodyMode != BodyMode.None;
     public bool HasAuth => Auth.Type is not (AuthType.Inherit or AuthType.None);
-    public bool HasScripts => PreRequestScript.Length > 0 || TestScript.Length > 0;
+    public bool HasScripts => Scripts.HasAny;
 
     /// <summary>Ctrl+Alt+1…7.</summary>
     [RelayCommand]

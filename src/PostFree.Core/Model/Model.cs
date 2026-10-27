@@ -53,10 +53,65 @@ public static class AuthKeys
         ClientSecret = "clientSecret", Scope = "scope", RedirectUri = "redirectUri", AccessToken = "accessToken";
 }
 
-public sealed class ScriptSet
+public enum ScriptStage { PreRequest, PostResponse }
+
+/// <summary>One script of a stage. Runs in list order; disabled steps are skipped.</summary>
+public sealed class ScriptStep
+{
+    public string Name { get; set; } = "";
+    public string Code { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>The name, or "Step n" (1-based) for an unnamed step.</summary>
+    public string Label(int index) => string.IsNullOrEmpty(Name) ? $"Step {index + 1}" : Name;
+}
+
+/// <summary>
+/// Pre-request and post-response scripts. A stage that is one plain, enabled, unnamed script is stored as the string
+/// (<see cref="PreRequest"/> / <see cref="Test"/>, the original format); anything else as a step list. <see cref="Normalize"/>
+/// keeps exactly one of the two per stage and runs on every load and save, so untouched files keep their bytes.
+/// </summary>
+public sealed class ScriptSet : IJsonOnSerializing, IJsonOnDeserialized
 {
     public string? PreRequest { get; set; }
+    /// <summary>Post-response script ("test", as in Postman).</summary>
     public string? Test { get; set; }
+    public List<ScriptStep>? PreRequestSteps { get; set; }
+    public List<ScriptStep>? PostResponseSteps { get; set; }
+
+    /// <summary>The stage as steps (a plain script is one unnamed step). Read-only view: change it through <see cref="SetSteps"/>.</summary>
+    public IReadOnlyList<ScriptStep> Steps(ScriptStage stage)
+    {
+        var (code, steps) = stage == ScriptStage.PreRequest ? (PreRequest, PreRequestSteps) : (Test, PostResponseSteps);
+        return steps ?? (string.IsNullOrEmpty(code) ? [] : [new ScriptStep { Code = code }]);
+    }
+
+    public void SetSteps(ScriptStage stage, IEnumerable<ScriptStep> steps)
+    {
+        if (stage == ScriptStage.PreRequest) (PreRequest, PreRequestSteps) = Fold(null, [.. steps]);
+        else (Test, PostResponseSteps) = Fold(null, [.. steps]);
+    }
+
+    public void Normalize()
+    {
+        (PreRequest, PreRequestSteps) = Fold(PreRequest, PreRequestSteps);
+        (Test, PostResponseSteps) = Fold(Test, PostResponseSteps);
+    }
+
+    static (string?, List<ScriptStep>?) Fold(string? code, List<ScriptStep>? steps)
+    {
+        if (steps is null) return (code, null); // the original format: left exactly as read
+        if (!string.IsNullOrEmpty(code)) steps = [new ScriptStep { Code = code }, .. steps]; // hand-merged file with both
+        return steps switch
+        {
+            [] => (null, null),
+            [{ Enabled: true } only] when string.IsNullOrEmpty(only.Name) => (string.IsNullOrEmpty(only.Code) ? null : only.Code, null),
+            _ => (null, steps),
+        };
+    }
+
+    void IJsonOnSerializing.OnSerializing() => Normalize();
+    void IJsonOnDeserialized.OnDeserialized() => Normalize();
 }
 
 /// <summary>Saved response; also what mock servers return.</summary>
