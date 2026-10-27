@@ -20,6 +20,7 @@ public sealed partial class WorkspaceViewModel
     readonly List<string> _pendingChanges = [];
     CancellationTokenSource? _commitDelay;
     ServerSession? _session;
+    bool _resolving; // the conflict window is open
 
     public GitSync? Git { get; private set; }
 
@@ -153,7 +154,7 @@ public sealed partial class WorkspaceViewModel
     /// </summary>
     public async Task SyncCoreAsync(bool quiet)
     {
-        if (Git is null || _session is null || IsSyncing) return;
+        if (Git is null || _session is null || IsSyncing || _resolving) return;
         if (!_session.IsSignedIn)
         {
             SyncStatus = "Sign in to sync";
@@ -201,7 +202,10 @@ public sealed partial class WorkspaceViewModel
         catch (Exception ex) when (ex is LibGit2SharpException or HttpRequestException or TaskCanceledException
                                        or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            SyncStatus = $"Sync failed: {ex.Message}";
+            // git's transport errors say little ("failed to connect to 127.0.0.1: "): ask the server, which also sets the session status.
+            var offline = ex is HttpRequestException { StatusCode: null } or TaskCanceledException
+                          || (ex is LibGit2SharpException && !await _session.EnsureOnlineAsync());
+            SyncStatus = offline && _session.Status.Length > 0 ? $"Sync failed: {_session.Status}" : $"Sync failed: {ex.Message}";
         }
         finally
         {
@@ -221,9 +225,10 @@ public sealed partial class WorkspaceViewModel
     async Task<bool> ResolveConflictsAsync(IReadOnlyList<string> conflicts, bool commitOnly = false)
     {
         var vm = new SyncConflictViewModel(this, _session!, conflicts) { CommitOnly = commitOnly };
-        IsSyncing = true; // keeps auto-sync from completing the merge behind the dialog
+        // Keeps auto-sync from completing the merge behind the dialog; the status bar keeps showing the conflicts meanwhile.
+        _resolving = true;
         try { await Ui.ShowDialogAsync(vm); }
-        finally { IsSyncing = false; }
+        finally { _resolving = false; }
         if (vm.Status.Length > 0) SyncStatus = vm.Status;
         if ((await RunGitAsync(g => g.Conflicts())).Count == 0) await ReloadFromDiskAsync();
         return vm.Merged;
