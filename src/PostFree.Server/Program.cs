@@ -72,6 +72,15 @@ using (var scope = app.Services.CreateScope())
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// SignalR closes its hub connections as soon as the app starts stopping, but Kestrel keeps listening a moment longer, and clients
+// reconnect at once: a connection opened then is never closed and holds shutdown open until the shutdown timeout. Refuse them;
+// clients retry on their reconnect schedule.
+app.Use((ctx, next) =>
+{
+    if (!app.Lifetime.ApplicationStopping.IsCancellationRequested || !ctx.Request.Path.StartsWithSegments("/hubs")) return next(ctx);
+    ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    return Task.CompletedTask;
+});
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapHealthChecks("/health");

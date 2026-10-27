@@ -4,7 +4,6 @@ using LibGit2Sharp;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +14,7 @@ using PostFree.Core.Server;
 using PostFree.Core.Storage;
 using PostFree.Server.Common;
 using PostFree.Server.Features.Admin;
+using PostFree.Server.Features.Realtime;
 using Workspace = PostFree.Core.Model.Workspace;
 
 namespace PostFree.Server.Tests;
@@ -433,7 +433,7 @@ public sealed class SyncScenarioTests(ServerFixture server)
                 return c;
             }
             var (a, b, id) = await PublishAndCloneAsync(SeedApi, NewUser);
-            var aId = (await a.Api.MeAsync(Ct)).Id;
+            var (aId, bId) = ((await a.Api.MeAsync(Ct)).Id, (await b.Api.MeAsync(Ct)).Id);
             await using var rtA = new RealtimeClient(baseAddress, async () => await a.Api.GetAccessTokenAsync());
             await using var rtB = new RealtimeClient(baseAddress, async () => await b.Api.GetAccessTokenAsync());
             await rtA.StartAsync(Ct);
@@ -461,10 +461,11 @@ public sealed class SyncScenarioTests(ServerFixture server)
             Assert.Equal(["offline 2", "offline 1"], a.Git.History(max: 2).Select(c => c.Message));
 
             // Back on the same port: realtime reconnects and re-joins, the queued commits go out, B gets notified.
+            // Both clients retry on the same schedule, so they re-join in either order: when A is first, B learns about A from
+            // its own join's result (no presence event), hence checking the server's presence instead.
             host = server.StartServer(database, baseAddress.Port, null);
-            var rejoined = Next<PresenceDto>(h => rtB.PresenceChanged += h, p => p.UserId == aId && p.Online);
-            await WaitUntil(() => rtA.State == HubConnectionState.Connected && rtB.State == HubConnectionState.Connected);
-            await rejoined;
+            var presence = host.Services.GetRequiredService<PresenceTracker>();
+            await WaitUntil(() => presence.In(id).Select(p => p.UserId).ToHashSet().SetEquals([aId, bId]));
             pushed = Next<PushedDto>(h => rtB.Pushed += h);
             Assert.True(a.Sync().Pushed);
             await pushed;

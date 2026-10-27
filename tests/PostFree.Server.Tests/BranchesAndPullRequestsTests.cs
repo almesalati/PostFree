@@ -24,7 +24,10 @@ public sealed class BranchesAndPullRequestsTests(ServerFixture server)
 
         var ownerDir = Clone(owner, ws);
         Commit(ownerDir, null, null, "a.txt", "1");
+        var mainPushed = Next<PushedDto>(h => rt.Pushed += h);
         Assert.Null(Push(owner, ownerDir, "HEAD:refs/heads/main"));
+        // Hub events can land after the push returns; this push's BranchesChanged comes before its Pushed, so none is left over.
+        await mainPushed;
 
         // A new branch becomes its pusher's; the workspace hears about it.
         var changed = Next<BranchesChangedDto>(h => rt.BranchesChanged += h);
