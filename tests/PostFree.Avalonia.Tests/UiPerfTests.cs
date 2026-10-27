@@ -152,7 +152,6 @@ public sealed class UiPerfTests
             git.CommitAll("feature work", author);
             git.Checkout("main");
         }
-        Report($"DOCK deferred: mode {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.BudgetMode} initial {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.InitialDelay} follow {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.FollowUpDelay} reveal {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.RevealDuration} max {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.MaxPresentationsPerPass} {Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.MaxRealizationTimePerPass}");
         if (!_watching)
         {
             _watching = true;
@@ -201,6 +200,17 @@ public sealed class UiPerfTests
         await Measure("sidebar filter clear", window, async () => { ws.SearchText = ""; await Task.Delay(200); });
 
         var requests = ws.Workspace.AllItems().OfType<RequestItem>().ToList();
+        if (Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP") == "open")
+        {
+            var mark = File.ReadLines(log).Count();
+            for (var i = 0; i < 15; i++)
+            {
+                await Measure("tab open (loop, new tab)", window, () => ws.Open(requests[100 + i]), 8);
+                if (i % 3 == 2) foreach (var t in ws.Tabs.ToList()) await ws.CloseTabAsync(t);
+            }
+            foreach (var line in File.ReadLines(log).Skip(mark).Where(l => l.Contains("tab open") || l.Contains("stall"))) Report("PERFLOG " + line);
+            return;
+        }
         await Measure("tab open (first request view)", window, () => ws.Open(requests[0]), 6);
         await Measure("tab open (second)", window, () => ws.Open(requests[1]), 6);
         for (var i = 2; i < 20; i++) ws.Open(requests[i * 37]);
@@ -219,12 +229,9 @@ public sealed class UiPerfTests
         var loop = Environment.GetEnvironmentVariable("POSTFREE_PERF_LOOP");
         if (loop == "switch")
         {
-            var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < 30; i++)
             {
                 await Measure("tab switch (loop)", window, () => ws.SelectedTab = ws.Tabs[i % 2 == 0 ? 3 : 10], 6);
-                var shown = window.GetVisualDescendants().OfType<RequestView>().Where(v => v.IsEffectivelyVisible).ToList();
-                // Report($"  views shown {shown.Count}, new {shown.Count(v => seen.Add(v))}, chrome new {window.GetVisualDescendants().OfType<DocumentChrome>().Count(v => seen.Add(v))}");
             }
             foreach (var line in File.ReadLines(log).Where(l => l.Contains("tab switch"))) Report("PERFLOG " + line);
             return;
@@ -375,5 +382,49 @@ public sealed class UiPerfTests
         foreach (var line in File.ReadLines(log)) Report("PERFLOG " + line);
         try { Directory.Delete(root, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    });
+}
+
+[Collection(nameof(SmokeTests))]
+public sealed class ControlCostTests
+{
+    /// <summary>First-layout cost of the controls a request tab is made of: 10 of each, attached to a shown window, measured and arranged.</summary>
+    [Fact(Explicit = true)]
+    public Task Control_first_layout_costs() => Sta.Run(async () =>
+    {
+        var window = new Window { Width = 1400, Height = 900 };
+        window.Show();
+        await Sta.Idle();
+        (string Name, Func<Control> Create)[] kinds =
+        [
+            ("TextBlock", () => new TextBlock { Text = "x" }),
+            ("Button", () => new Button { Content = "x" }),
+            ("TextBox", () => new TextBox()),
+            ("UrlBox", () => new UrlBox()),
+            ("ComboBox editable", () => new ComboBox { IsEditable = true }),
+            ("FAInfoBar (closed)", () => new FluentAvalonia.UI.Controls.FAInfoBar()),
+            ("SymbolIcon", () => new FluentIcons.Avalonia.SymbolIcon { Symbol = FluentIcons.Common.Symbol.Send }),
+            ("CheckBox", () => new CheckBox()),
+            ("TabControl x7", () => new TabControl { ItemsSource = Enumerable.Range(0, 7).Select(i => new TabItem { Header = "Tab " + i }).ToList() }),
+            ("CodeEditor", () => new CodeEditor()),
+            ("KeyValueGrid", () => new KeyValueGrid()),
+            ("RequestBreadcrumb", () => new RequestBreadcrumb()),
+            ("ResponseView", () => new ResponseView()),
+            ("RequestView", () => new RequestView()),
+            ("RequestView (again)", () => new RequestView()),
+        ];
+        foreach (var (name, create) in kinds)
+        {
+            var panel = new StackPanel();
+            var sw = Stopwatch.StartNew();
+            for (var i = 0; i < 10; i++) panel.Children.Add(create());
+            var built = sw.Elapsed.TotalMilliseconds;
+            window.Content = panel;
+            window.UpdateLayout();
+            Console.WriteLine($"COST {name,-22} build {built / 10,6:0.00} ms  build+style+layout {sw.Elapsed.TotalMilliseconds / 10,6:0.00} ms each");
+            window.Content = null;
+            await Sta.Idle();
+        }
+        window.Close();
     });
 }

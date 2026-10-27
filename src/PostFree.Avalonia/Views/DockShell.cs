@@ -277,7 +277,7 @@ public sealed class DockShell : UserControl
     // tab is shown again; Dock's previews show the header only. A per-host clone would be needed if that changes.
     DocumentChrome View(TabViewModel tab)
     {
-        if (!_views.TryGetValue(tab, out var view)) _views[tab] = view = new DocumentChrome(tab);
+        if (!_views.TryGetValue(tab, out var view)) _views[tab] = view = new DocumentChrome(ViewMap.Create(tab)) { DataContext = tab };
         else if (view.Parent is ContentControl previous) previous.Content = null;
         return view;
     }

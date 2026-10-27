@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
 
@@ -10,12 +9,10 @@ public partial class DocumentChrome : UserControl
     public DocumentChrome() => InitializeComponent();
 
     /// <summary>
-    /// The tab's view is created here once, as a control: content shown through a data template is rebuilt each time its
-    /// presenter is re-attached, and Dock re-attaches a document on every activation (DockShell keeps one chrome per tab).
+    /// The tab's view is set here once, as a control: content shown through a data template is rebuilt each time its presenter is
+    /// re-attached, and Dock re-attaches a document on every activation (DockShell keeps one chrome per tab).
     /// </summary>
-    public DocumentChrome(TabViewModel tab) : this()
-    {
-        DataContext = tab;
-        Body.Content = ViewMap.Create(tab);
-    }
+    public DocumentChrome(Control view) : this() => Body.Content = view;
+
+    public Control? View => Body.Content as Control;
 }
