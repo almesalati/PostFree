@@ -26,12 +26,13 @@
                         CommandParameter="{x:Static vm:PaletteMode.Environments}" IsVisible="{Binding HasWorkspace}">
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="Globe" Classes="statusIcon" />
-                        <TextBlock Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" />
+                        <TextBlock Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" MaxWidth="240" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Button>
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal">
+            <!-- Clipped: on a narrow window the left items can't paint over the right ones. -->
+            <StackPanel Orientation="Horizontal" ClipToBounds="True">
                 <!-- Sync: syncs, or (local only) opens Server workspaces to publish. -->
                 <Button Classes="statusItem" ToolTip.Tip="{Binding SyncTip}" Click="Sync_Click" IsVisible="{Binding HasWorkspace}">
                     <StackPanel Orientation="Horizontal">
@@ -51,7 +52,7 @@
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="Person" Classes="statusIcon" />
                         <TextBlock Text="{Binding Session.UserLabel}" IsVisible="{Binding Session.IsSignedIn}" />
-                        <TextBlock Text="{Binding Session.ServerUrl, StringFormat=' @ {0}'}" IsVisible="{Binding Session.IsSignedIn}" />
+                        <TextBlock Text="{Binding Session.ServerUrl, StringFormat=' @ {0}'}" IsVisible="{Binding Session.IsSignedIn}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="Signed out" IsVisible="{Binding Session.IsSignedOut}" />
                     </StackPanel>
                 </Button>

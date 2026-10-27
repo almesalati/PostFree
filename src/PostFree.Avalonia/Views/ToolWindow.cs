@@ -46,10 +46,20 @@ public class ToolWindow : Window
         Source = new Uri("avares://PostFree.Avalonia/Views/ToolWindow.axaml"),
     };
 
-    /// <summary>After the XAML content is set: put it under the title row and restore this window type's placement.</summary>
-    protected override void OnInitialized()
+    DockPanel? _root;
+
+    /// <summary>
+    /// When the XAML content is set: put it under the title row and restore this window type's placement. Not OnInitialized: a
+    /// window is initialized in its constructor, before InitializeComponent sets Width, Height and Content.
+    /// </summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        base.OnInitialized();
+        base.OnPropertyChanged(change);
+        if (change.Property == ContentProperty && change.NewValue is Control body && body != _root) Wrap(body);
+    }
+
+    void Wrap(Control body)
+    {
         var logo = new Image { VerticalAlignment = VerticalAlignment.Center };
         logo.Bind(Image.SourceProperty, logo.GetResourceObservable("LogoImage"));
         logo.Bind(WidthProperty, logo.GetResourceObservable("IconSize"));
@@ -71,11 +81,9 @@ public class ToolWindow : Window
         };
         WindowDecorationProperties.SetElementRole(row, WindowDecorationsElementRole.TitleBar);
         DockPanel.SetDock(row, Avalonia.Controls.Dock.Top);
-        var body = Content as Control;
-        Content = null;
-        var root = new DockPanel { Children = { row } };
-        if (body is not null) root.Children.Add(body);
-        Content = root;
+        _root = new DockPanel { Children = { row } };
+        Content = _root;
+        _root.Children.Add(body);
 
         if (!Placements.TryGetValue(GetType(), out var placement)) return;
         WindowStartupLocation = WindowStartupLocation.Manual;
