@@ -25,6 +25,7 @@ public sealed partial class RequestTabViewModel
     }
 
     /// <summary>Ctrl+Enter: send (Http/GraphQL), connect or send the composer (WebSocket), invoke or send on the open stream (gRPC).</summary>
+    [RelayCommand]
     public void ExecutePrimary()
     {
         System.Windows.Input.ICommand command = Kind switch
@@ -100,7 +101,11 @@ public sealed partial class RequestTabViewModel
     }
 
     [RelayCommand(CanExecute = nameof(IsConnected))]
-    Task SendWs() => SendWsTextAsync(Composer);
+    Task SendWs()
+    {
+        Remember(Composer);
+        return SendWsTextAsync(Composer);
+    }
 
     [RelayCommand(CanExecute = nameof(IsConnected))]
     Task SendSaved(TextItemViewModel? message) => message is null ? Task.CompletedTask : SendWsTextAsync(message.Text);
@@ -216,6 +221,7 @@ public sealed partial class RequestTabViewModel
     {
         var request = BuildRequest();
         var vars = Owner.CreateVariableContext(request);
+        Remember(GrpcMessage);
         using var cts = _grpcCts = new CancellationTokenSource();
         IsInvoking = true;
         GrpcLog.Clear();
@@ -261,6 +267,7 @@ public sealed partial class RequestTabViewModel
     async Task SendGrpc()
     {
         if (_grpc is not { } session) return;
+        Remember(GrpcMessage);
         var json = Owner.CreateVariableContext(_item).Resolve(GrpcMessage);
         try
         {

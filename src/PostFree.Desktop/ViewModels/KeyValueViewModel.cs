@@ -6,7 +6,15 @@ using PostFree.Core.Model;
 
 namespace PostFree.Desktop.ViewModels;
 
-public sealed partial class KeyValueViewModel : ObservableObject
+/// <summary>A row of a key/value grid: request params/headers/form fields and environment variables.</summary>
+public interface IKeyValueRow : INotifyPropertyChanged
+{
+    bool Enabled { get; set; }
+    string Key { get; set; }
+    string Value { get; set; }
+}
+
+public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow
 {
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty] public partial string Key { get; set; } = "";

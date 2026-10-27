@@ -11,7 +11,7 @@ namespace PostFree.Desktop.Views;
 /// AvalonEdit with a bindable <see cref="Code"/> (TextEditor.Text isn't a dependency property) and <see cref="Syntax"/>.
 /// Read-only editors bind <c>Document</c> instead (built off the UI thread) and never copy their text back out.
 /// </summary>
-public sealed class CodeEditor : TextEditor
+public sealed partial class CodeEditor : TextEditor
 {
     public static readonly DependencyProperty CodeProperty = DependencyProperty.Register(
         nameof(Code), typeof(string), typeof(CodeEditor),
@@ -63,6 +63,7 @@ public sealed class CodeEditor : TextEditor
         // Syntax colors are recolored in place on theme change; redraw while on screen.
         Loaded += (_, _) => ThemeResources.Changed += Redraw;
         Unloaded += (_, _) => ThemeResources.Changed -= Redraw;
+        InitEditing(); // CodeEditor.Editing.cs: context menu, replace, auto-closing brackets
     }
 
     void Redraw() => TextArea.TextView.Redraw();

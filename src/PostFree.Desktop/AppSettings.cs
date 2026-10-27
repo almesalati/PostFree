@@ -29,6 +29,9 @@ public sealed class AppSettings
     /// <summary>Sidebar sections (Environments, History, Monitors) by name: expanded state and height.</summary>
     public Dictionary<string, SidebarSectionState> SidebarSections { get; set; } = [];
 
+    /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
+    public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
+
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
     /// <summary>Commit author when signed out.</summary>

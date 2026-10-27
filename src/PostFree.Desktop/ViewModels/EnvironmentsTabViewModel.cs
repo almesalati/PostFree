@@ -147,7 +147,7 @@ public sealed partial class EnvironmentViewModel : ObservableObject
     }
 }
 
-public sealed partial class EnvVarViewModel : ObservableObject
+public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow
 {
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty] public partial string Key { get; set; } = "";

@@ -8,102 +8,131 @@
              xmlns:views="clr-namespace:PostFree.Desktop.Views"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:RequestTabViewModel}">
-    <!-- WebSocket editor (layout + model binding). DataContext: RequestTabViewModel with Kind = WebSocket. -->
-    <Grid Margin="8" views:Splits.Key="websocket">
+    <!-- WebSocket editor. DataContext: RequestTabViewModel with Kind = WebSocket. Ctrl+Enter connects / sends the composer. -->
+    <UserControl.InputBindings>
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding ConnectCancelCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+L" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+    </UserControl.InputBindings>
+
+    <Grid Margin="8,4,8,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="120" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="120" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Margin="0,0,0,8">
+        <views:RequestBreadcrumb />
+
+        <Grid Grid.Row="1" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="WS" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,8,0" Foreground="{Binding Converter={StaticResource MethodBrush}, Source=WS}" />
-            <ui:TextBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}"
-                        FontFamily="Cascadia Mono, Consolas" />
+            <ContentControl Style="{StaticResource MethodBadge}" Content="WS" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
+            <views:UrlBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                <ui:Button Content="Connect" Icon="{ui:SymbolIcon PlugConnected24}" Appearance="Primary" Command="{Binding ConnectCommand}"
-                           Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}" />
-                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Dismiss24}" Margin="6,0,0,0" Command="{Binding ConnectCancelCommand}"
+                <ui:Button Content="Connect" Icon="{ui:SymbolIcon PlugConnected24}" Appearance="Primary" MinWidth="88" Command="{Binding ConnectCommand}"
+                           ToolTip="Connect (Ctrl+Enter)" Visibility="{Binding IsConnected, Converter={StaticResource InverseBoolToVis}}" />
+                <ui:Button Content="Cancel" Icon="{ui:SymbolIcon Dismiss24}" Margin="6,0,0,0" Command="{Binding ConnectCancelCommand}" ToolTip="Cancel (Esc)"
                            Visibility="{Binding ConnectCommand.IsRunning, Converter={StaticResource BoolToVis}}" />
-                <ui:Button Content="Disconnect" Icon="{ui:SymbolIcon PlugDisconnected24}" Command="{Binding DisconnectCommand}"
+                <ui:Button Content="Disconnect" Icon="{ui:SymbolIcon PlugDisconnected24}" MinWidth="88" Command="{Binding DisconnectCommand}"
                            Visibility="{Binding IsConnected, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
-            <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Margin="6,0,0,0" Command="{Binding SaveCommand}" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
+                <ui:Button Content="Save" Icon="{ui:SymbolIcon Save24}" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}" />
+                <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon SplitVertical24}" Margin="4,0,0,0"
+                           Command="{x:Static vm:RequestLayout.ToggleCommand}" ToolTip="Messages below / beside (Ctrl+Alt+L)" />
+            </StackPanel>
         </Grid>
 
-        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
-            <TabItem Header="Message">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="240" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <views:CodeEditor Code="{Binding Composer}" Syntax="Json" />
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
-                        <ui:Button Content="Send" Icon="{ui:SymbolIcon Send24}" Command="{Binding SendWsCommand}" ToolTip="Send ({{variables}} are resolved)" />
-                        <ui:Button Content="Save message" Icon="{ui:SymbolIcon Save24}" Margin="6,0,0,0" Command="{Binding SaveMessageCommand}" />
+        <views:SplitPane Grid.Row="2" Key="websocket" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+            <TabControl SelectedIndex="{Binding SubTab}">
+                <TabItem Header="Message">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="240" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <views:CodeEditor Code="{Binding Composer}" Syntax="Json" />
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
+                            <ui:Button Content="Send" Icon="{ui:SymbolIcon Send24}" Appearance="Primary" Command="{Binding SendWsCommand}"
+                                       ToolTip="Send (Ctrl+Enter). {{variables}} are resolved." />
+                            <ui:Button Icon="{ui:SymbolIcon History24}" Margin="1,0,0,0" Padding="8,0" VerticalAlignment="Stretch" ToolTip="Recently sent"
+                                       views:DropDown.OpensMenu="True">
+                                <ui:Button.ContextMenu>
+                                    <ContextMenu ItemsSource="{Binding MessageHistory}">
+                                        <ContextMenu.ItemContainerStyle>
+                                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                <Setter Property="Header" Value="{Binding Converter={x:Static views:EditorConverters.OneLine}}" />
+                                                <Setter Property="Command" Value="{Binding PlacementTarget.DataContext.UseHistoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                <Setter Property="CommandParameter" Value="{Binding}" />
+                                            </Style>
+                                        </ContextMenu.ItemContainerStyle>
+                                    </ContextMenu>
+                                </ui:Button.ContextMenu>
+                            </ui:Button>
+                            <ui:Button Style="{StaticResource SubtleButton}" Content="Save message" Icon="{ui:SymbolIcon Bookmark24}" Margin="6,0,0,0"
+                                       Command="{Binding SaveMessageCommand}" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Grid.RowSpan="2" Style="{StaticResource Card}" Padding="8" Margin="8,0,0,0">
+                            <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource BodyStrongText}" Text="Saved messages" Margin="4,0,0,6" />
+                            <ListBox x:Name="Saved" ItemsSource="{Binding WsMessages}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <ui:Button Grid.Column="1" Style="{StaticResource RowIconButton}" Icon="{ui:SymbolIcon Send24}" ToolTip="Send"
+                                                       Command="{Binding DataContext.SendSavedCommand, ElementName=Saved}" CommandParameter="{Binding}" />
+                                            <ui:Button Grid.Column="2" Style="{StaticResource RowIconButton}" Icon="{ui:SymbolIcon Edit24}" ToolTip="Load into composer"
+                                                       Command="{Binding DataContext.UseMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
+                                            <ui:Button Grid.Column="3" Style="{StaticResource RowIconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Remove"
+                                                       Command="{Binding DataContext.RemoveMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Headers">
+                    <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                </TabItem>
+                <TabItem Header="Settings">
+                    <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Subprotocols (comma-separated)" />
+                        <ui:TextBox Text="{Binding Subprotocols, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="graphql-ws, chat" Margin="0,0,0,12" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Description" />
+                        <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
+                                    VerticalContentAlignment="Top" PlaceholderText="Describe this connection" />
                     </StackPanel>
-                    <GroupBox Grid.Column="1" Grid.RowSpan="2" Header="Saved messages" Margin="8,0,0,0">
-                        <ListBox x:Name="Saved" ItemsSource="{Binding WsMessages}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <ui:Button Grid.Column="1" Icon="{ui:SymbolIcon Send24}" Appearance="Transparent" Padding="4" ToolTip="Send"
-                                                   Command="{Binding DataContext.SendSavedCommand, ElementName=Saved}" CommandParameter="{Binding}" />
-                                        <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Edit24}" Appearance="Transparent" Padding="4" ToolTip="Load into composer"
-                                                   Command="{Binding DataContext.UseMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
-                                        <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon Delete24}" Appearance="Transparent" Padding="4" ToolTip="Remove"
-                                                   Command="{Binding DataContext.RemoveMessageCommand, ElementName=Saved}" CommandParameter="{Binding}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </GroupBox>
-                </Grid>
-            </TabItem>
-            <TabItem Header="Headers">
-                <views:KeyValueGrid DataContext="{Binding Headers}" />
-            </TabItem>
-            <TabItem Header="Settings">
-                <StackPanel MaxWidth="520" HorizontalAlignment="Left">
-                    <TextBlock Text="Subprotocols (comma-separated)" Margin="0,0,0,4" />
-                    <ui:TextBox Text="{Binding Subprotocols, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="graphql-ws, chat" />
-                </StackPanel>
-            </TabItem>
-            <TabItem Header="Docs">
-                <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
-                            VerticalContentAlignment="Top" PlaceholderText="Describe this connection" />
-            </TabItem>
-        </TabControl>
+                </TabItem>
+            </TabControl>
 
-        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="Transparent" />
-
-        <GroupBox Grid.Row="3">
-            <GroupBox.Header>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Messages" />
-                    <TextBlock Text="{Binding WsState, StringFormat=' · {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
-            </GroupBox.Header>
-            <ListBox ItemsSource="{Binding WsLog}" FontFamily="Cascadia Mono, Consolas" />
-        </GroupBox>
+            <Border Style="{StaticResource Card}" Padding="8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,6">
+                        <TextBlock Style="{StaticResource BodyStrongText}" Text="Messages" />
+                        <TextBlock Text="{Binding WsState, StringFormat=' · {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding WsLog}" FontFamily="{StaticResource MonoFont}" />
+                </DockPanel>
+            </Border>
+        </views:SplitPane>
     </Grid>
 </UserControl>

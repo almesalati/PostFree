@@ -116,9 +116,8 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void CopyId() => Clipboard.SetText(Item.Id.ToString());
     [RelayCommand] void CopyUrl() { if (Item is RequestItem { Url.Length: > 0 } r) Clipboard.SetText(r.Url); }
 
-    // NOTE: "Copy as cURL" waits for PostFree.Core.Import.CurlConverter.ToCurl; wire it here (and drop CanExecute) when it lands.
-    [RelayCommand(CanExecute = nameof(CanCopyCurl))] void CopyCurl() { }
-    static bool CanCopyCurl() => false;
+    /// <summary>The saved request (variables resolved) as a curl command.</summary>
+    [RelayCommand] void CopyCurl() { if (Item is RequestItem r) Clipboard.SetText(CurlConverter.ToCurl(r, owner.CreateVariableContext(r))); }
 
     /// <summary>The response history of a request lives in its tab's response pane.</summary>
     // NOTE: opens the request; a dedicated response-history view is owned by the response pane.
