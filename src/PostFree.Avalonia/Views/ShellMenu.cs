@@ -58,7 +58,13 @@ public static class ShellMenu
     {
         if (c.IsSeparator) return new Separator();
         // A TextBlock header keeps underscores in titles literal (no access keys).
-        var item = new MenuItem { Header = new TextBlock { Text = c.Title }, Command = c.Command, CommandParameter = c.Parameter, Icon = IconControl(c.Icon) };
+        var item = new MenuItem
+        {
+            Header = new TextBlock { Text = c.Title },
+            Command = c.Command is null ? null : CommandPaletteViewModel.Tracked(c),
+            CommandParameter = c.Parameter,
+            Icon = IconControl(c.Icon),
+        };
         if (c.Shortcut is { } shortcut && Gestures(shortcut).FirstOrDefault() is { } gesture) item.InputGesture = gesture;
         if (c.IsChecked is not null) item.ToggleType = MenuItemToggleType.CheckBox;
         if (c.IsChecked is not null || c.IsVisible is not null)
@@ -142,7 +148,7 @@ public static class ShellMenu
             {
                 var item = new NativeMenuItem(c.Title)
                 {
-                    Command = c.Command,
+                    Command = c.Command is null ? null : CommandPaletteViewModel.Tracked(c),
                     CommandParameter = c.Parameter,
                     Gesture = c.Shortcut is { } s ? Gestures(s).FirstOrDefault() : null,
                     ToggleType = c.IsChecked is null ? MenuItemToggleType.None : MenuItemToggleType.CheckBox,
@@ -152,7 +158,7 @@ public static class ShellMenu
                 {
                     item.Command = null;
                     item.Menu = new NativeMenu();
-                    foreach (var child in children()) item.Menu.Items.Add(new NativeMenuItem(child.Title) { Command = child.Command, CommandParameter = child.Parameter });
+                    foreach (var child in children()) item.Menu.Items.Add(new NativeMenuItem(child.Title) { Command = child.Command is null ? null : CommandPaletteViewModel.Tracked(child), CommandParameter = child.Parameter });
                 }
                 if (c.IsChecked is not null || c.IsVisible is not null) dynamic.Add((item, c));
                 menu.Items.Add(item);

@@ -57,7 +57,7 @@ public sealed partial class MainViewModel
 
     /// <summary>Commands with a shortcut, for <see cref="AppShortcuts.Bind"/>.</summary>
     public IEnumerable<(Shortcut, ICommand, object?)> ShortcutCommands =>
-        Commands.Where(c => c is { Shortcut: not null, Command: not null }).Select(c => (c.Shortcut!, c.Command!, c.Parameter))
+        Commands.Where(c => c is { Shortcut: not null, Command: not null }).Select(c => (c.Shortcut!, CommandPaletteViewModel.Tracked(c), c.Parameter))
             .DistinctBy(c => c.Item1);
 
     public ShellCommand Find(string path) => Commands.First(c => c.Path == path);

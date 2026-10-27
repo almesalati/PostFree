@@ -148,10 +148,34 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         }, UiPriority.Input);
     }
 
+    /// <summary>
+    /// <paramref name="command"/>'s command, recording each run in the recent list: menus and key bindings use this, so commands
+    /// run from anywhere show up first in the palette.
+    /// </summary>
+    public static ICommand Tracked(ShellCommand command) => new TrackedCommand(command);
+
+    sealed class TrackedCommand(ShellCommand c) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged
+        {
+            add => c.Command!.CanExecuteChanged += value;
+            remove => c.Command!.CanExecuteChanged -= value;
+        }
+
+        public bool CanExecute(object? parameter) => c.Command!.CanExecute(parameter);
+
+        public void Execute(object? parameter)
+        {
+            Remember(c);
+            c.Command!.Execute(parameter);
+        }
+    }
+
     static void Remember(ShellCommand command)
     {
         if (AppSettings.Current is not { } settings) return;
         var recent = settings.RecentCommands;
+        if (recent.Count > 0 && recent[0] == command.Path) return; // repeated shortcuts (Ctrl+S, Ctrl+Enter): nothing to save
         recent.Remove(command.Path);
         recent.Insert(0, command.Path);
         if (recent.Count > MaxRecentCommands) recent.RemoveRange(MaxRecentCommands, recent.Count - MaxRecentCommands);
