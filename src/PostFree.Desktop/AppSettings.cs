@@ -17,6 +17,8 @@ public sealed class AppSettings
     public static AppSettings? Current { get; set; }
 
     public List<string> RecentWorkspaces { get; set; } = [];
+    /// <summary>Command paths (<c>ShellCommand.Path</c>) last run from the command palette, most recent first.</summary>
+    public List<string> RecentCommands { get; set; } = [];
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 

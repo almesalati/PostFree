@@ -17,7 +17,7 @@ public sealed record PaletteItem(string Title, string Detail, string Badge, stri
 /// </summary>
 public sealed partial class CommandPaletteViewModel(MainViewModel main) : ObservableObject
 {
-    const int MaxResults = 500;
+    const int MaxResults = 500, MaxRecentCommands = 8;
 
     [ObservableProperty] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial PaletteMode Mode { get; private set; }
@@ -88,10 +88,16 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         var commands = main.Commands.Where(c => c is { IsSeparator: false, InPalette: true } && c.IsVisible?.Invoke() != false)
             .SelectMany(c => c.Items is { } items ? items() : [c])
             .Where(c => c.Command is not null);
+        var recent = AppSettings.Current?.RecentCommands ?? [];
         return Rank(commands.Select(c =>
         {
-            var item = new PaletteItem(c.Title, c.Menu.Replace("/", " › "), "", c.Gesture, c.Icon, c);
-            return (item, query.Length == 0 ? 0 : Math.Max(Bonus(Score(query, c.Title)), Score(query, $"{c.Menu} {c.Title}")));
+            // Empty query: recently run commands first (most recent on top), then the registry order.
+            // With a query: recency only breaks ties between equally good matches.
+            var age = recent.IndexOf(c.Path);
+            var recency = age < 0 ? 0 : MaxRecentCommands - age;
+            var item = new PaletteItem(c.Title, age < 0 ? c.Menu.Replace("/", " › ") : $"Recent · {c.Menu.Replace("/", " › ")}", "", c.Gesture, c.Icon, c);
+            var score = query.Length == 0 ? 0 : Math.Max(Bonus(Score(query, c.Title)), Score(query, $"{c.Menu} {c.Title}"));
+            return (item, score < 0 ? score : score * (MaxRecentCommands + 1) + recency);
         }));
     }
 
@@ -132,6 +138,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     if (alternate) (ws.SelectedTab as RequestTabViewModel)?.ExecutePrimary();
                     break;
                 case ShellCommand { Command: { } command } c when command.CanExecute(c.Parameter):
+                    Remember(c);
                     command.Execute(c.Parameter);
                     break;
                 case EnvironmentModel env when main.Workspace is { } ws:
@@ -139,6 +146,16 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     break;
             }
         }, UiPriority.Input);
+    }
+
+    static void Remember(ShellCommand command)
+    {
+        if (AppSettings.Current is not { } settings) return;
+        var recent = settings.RecentCommands;
+        recent.Remove(command.Path);
+        recent.Insert(0, command.Path);
+        if (recent.Count > MaxRecentCommands) recent.RemoveRange(MaxRecentCommands, recent.Count - MaxRecentCommands);
+        settings.Save();
     }
 
     public void Move(int delta)
