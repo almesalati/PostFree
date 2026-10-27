@@ -453,11 +453,16 @@ public sealed partial class DockShell : UserControl
     /// <summary>Docked, floating or auto-hidden: anything but hidden.</summary>
     public bool IsPanelVisible(string id) => Root is { } root && root.HiddenDockables?.Any(d => d.Id == id) != true;
 
+    /// <summary>An auto-hidden panel (the console by default) opens or closes its flyout; hiding it would drop even its edge tab.</summary>
     public void TogglePanel(string id)
     {
         if (Root is not { } root) return;
-        if (!IsPanelVisible(id)) _factory.RestoreDockable(id);
-        else if (Find(root, id) is { } panel) _factory.HideDockable(panel);
+        if (!IsPanelVisible(id)) ShowPanel(id);
+        else if (Find(root, id) is { } panel)
+        {
+            if (_factory.IsDockablePinned(panel, root)) _factory.TogglePreviewPinnedDockable(panel);
+            else _factory.HideDockable(panel);
+        }
     }
 
     void ShowPanel(string id)
@@ -466,6 +471,7 @@ public sealed partial class DockShell : UserControl
         if (!IsPanelVisible(id)) _factory.RestoreDockable(id);
         if (Find(root, id) is { } panel)
         {
+            if (_factory.IsDockablePinned(panel, root)) _factory.PreviewPinnedDockable(panel);
             _factory.SetActiveDockable(panel);
             if (panel.Owner is IDock owner) _factory.SetFocusedDockable(owner, panel);
         }

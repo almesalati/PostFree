@@ -337,7 +337,7 @@
                             </views:LazyContent>
                         </TabItem>
 
-                        <TabItem views:TabIcon.Symbol="WindowConsole" Header="Console">
+                        <TabItem views:TabIcon.Symbol="WindowConsole" Header="{Binding Response.ConsoleHeader}">
                             <views:LazyContent>
                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                     <Grid RowDefinitions="Auto,*">

@@ -37,6 +37,7 @@ public sealed partial class ResponseViewModel : ObservableObject
         Error = error;
         Tests = tests;
         ConsoleLines = [.. console.Select(ConsoleLine.From)];
+        ConsoleLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ConsoleHeader));
         BodyView = _lastBodyView;
         TestsHeader = tests.Count == 0 ? "Tests" : $"Tests {tests.Count(t => t.Passed)}/{tests.Count}";
         FilteredTests = tests;
@@ -139,6 +140,8 @@ public sealed partial class ResponseViewModel : ObservableObject
     // ---- Console ----
 
     public ObservableCollection<ConsoleLine> ConsoleLines { get; }
+    /// <summary>"Console 3" once a script logged, so output is noticed without opening the tab.</summary>
+    public string ConsoleHeader => ConsoleLines.Count == 0 ? "Console" : $"Console {ConsoleLines.Count}";
     /// <summary>What the session keeps: the lines still shown (Clear empties it).</summary>
     public IReadOnlyList<string> Console => [.. ConsoleLines.Select(l => l.Text)];
     [RelayCommand] void ClearConsole() => ConsoleLines.Clear();
