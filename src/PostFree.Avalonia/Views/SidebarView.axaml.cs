@@ -12,8 +12,8 @@ using PostFree.Desktop.ViewModels;
 namespace PostFree.Desktop.Views;
 
 /// <summary>
-/// Sidebar glue: click-to-open, inline rename focus, tree keyboard (Shortcuts.Sidebar.cs), drag/drop with a drop indicator,
-/// row context menus, section resizing, and Ctrl+Shift+F on the window.
+/// Sidebar glue: the collection picker, click-to-open, inline rename focus, tree keyboard (Shortcuts.Sidebar.cs), drag/drop with a
+/// drop indicator, row context menus, section resizing, and Ctrl+Shift+F on the window.
 /// </summary>
 public partial class SidebarView : UserControl
 {
@@ -48,6 +48,11 @@ public partial class SidebarView : UserControl
         Tree.AddHandler(DragDrop.DropEvent, Tree_Drop);
         Tree.ContextRequested += Tree_ContextRequested;
         EnvironmentList.ContextRequested += EnvironmentList_ContextRequested;
+        CollectionButton.ContextRequested += CollectionButton_ContextRequested;
+        CollectionButton.AddHandler(DragDrop.DragOverEvent, CollectionButton_DragOver);
+        CollectionButton.AddHandler(DragDrop.DropEvent, CollectionButton_Drop);
+        PickerSearch.AddHandler(KeyDownEvent, Picker_KeyDown, RoutingStrategies.Tunnel);
+        PickerList.AddHandler(KeyDownEvent, Picker_KeyDown, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Ctrl on Windows/Linux, Cmd on macOS.</summary>
@@ -144,6 +149,86 @@ public partial class SidebarView : UserControl
         _sidebar?.ClearFiltersCommand.Execute(null);
         if (Workspace is { } ws) ws.SearchText = "";
     }
+
+    // ---- Collection picker ----
+
+    void PickerFlyout_Opened(object? sender, EventArgs e)
+    {
+        if (_sidebar is not { } sidebar) return;
+        sidebar.CollectionQuery = "";
+        sidebar.RefreshCollectionChoices();
+        PickerList.SelectedItem = sidebar.CollectionChoices.FirstOrDefault(c => c.IsActive);
+        Dispatcher.UIThread.Post(() => PickerSearch.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
+    }
+
+    void Choice_Tapped(object? sender, TappedEventArgs e) => Choose((sender as Control)?.DataContext as SidebarCollection);
+
+    void Choose(SidebarCollection? choice)
+    {
+        if (choice is null) return;
+        PickerButton.Flyout?.Hide();
+        _sidebar?.SelectCollection(choice.Model);
+    }
+
+    void AllCollections_Click(object? sender, RoutedEventArgs e)
+    {
+        PickerButton.Flyout?.Hide();
+        _sidebar?.SelectCollection(null);
+    }
+
+    void NewCollection_Click(object? sender, RoutedEventArgs e)
+    {
+        PickerButton.Flyout?.Hide();
+        _sidebar?.NewCollectionCommand.Execute(null);
+    }
+
+    /// <summary>Picker keys: Up / Down move through the list (also from the search box), Enter picks.</summary>
+    void Picker_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_sidebar is not { CollectionChoices: { Count: > 0 } choices } || e.KeyModifiers != KeyModifiers.None) return;
+        var at = PickerList.SelectedItem is SidebarCollection c ? IndexOf(choices, c) : -1;
+        switch (e.Key)
+        {
+            case Key.Enter: Choose(at >= 0 ? choices[at] : choices[0]); break;
+            case Key.Down: PickerList.SelectedItem = choices[Math.Min(at + 1, choices.Count - 1)]; break;
+            case Key.Up: PickerList.SelectedItem = choices[Math.Max(at - 1, 0)]; break;
+            default: return;
+        }
+        if (PickerList.SelectedItem is { } item) PickerList.ScrollIntoView(item);
+        e.Handled = true;
+    }
+
+    static int IndexOf(IReadOnlyList<SidebarCollection> list, SidebarCollection item)
+    {
+        for (var i = 0; i < list.Count; i++) if (list[i] == item) return i;
+        return -1;
+    }
+
+    /// <summary>The active collection's row is the picker: right-click it for the collection's menu.</summary>
+    void CollectionButton_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (_sidebar is { ShowAll: false, ActiveCollection: { } root }) OpenMenu("CollectionMenu", root, CollectionButton);
+        e.Handled = true;
+    }
+
+    /// <summary>Dropping on the picker moves the item to the active collection's top level.</summary>
+    void CollectionButton_DragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = IntoActive(e) is null ? DragDropEffects.None : DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    void CollectionButton_Drop(object? sender, DragEventArgs e)
+    {
+        if (IntoActive(e) is not { } drop) return;
+        Workspace?.Drop(drop.Source.Item, drop.Target.Item, before: false);
+        e.Handled = true;
+    }
+
+    /// <summary>A dragged folder or request, and the active collection to drop it into (null in the all-collections view).</summary>
+    (TreeNodeViewModel Source, TreeNodeViewModel Target)? IntoActive(DragEventArgs e) =>
+        e.DataTransfer.TryGetValue(NodeFormat) is { IsCollection: false } source && _sidebar is { ShowAll: false, ActiveCollection: { } root }
+            ? (source, root) : null;
 
     // ---- Context menus ----
 
@@ -261,7 +346,7 @@ public partial class SidebarView : UserControl
                 break;
             case Key.Left when mods == KeyModifiers.None:
                 if (node.IsFolder && node.IsExpanded) node.IsExpanded = false;
-                else if (node.Item.Parent is { } parent) Select(ws.FindNode(parent));
+                else if (node.Item.Parent is { } parent && ws.FindNode(parent) is { } up && sidebar.Rows.Contains(up)) Select(up);
                 break;
             case Key.Multiply:
             case Key.D8 when mods == KeyModifiers.Shift:
@@ -343,9 +428,13 @@ public partial class SidebarView : UserControl
         }
     }
 
-    /// <summary>Where a drop on the row under the pointer would land: null if nowhere, else "into" the folder or "before" the row.</summary>
-    (TreeNodeViewModel Source, ListBoxItem Item, TreeNodeViewModel Target, bool Before)? DropAt(DragEventArgs e)
+    /// <summary>
+    /// Where a drop on the row under the pointer would land: null if nowhere, else "into" the folder or "before" the row.
+    /// Below the last row of a single collection: into that collection's top level (no row to mark).
+    /// </summary>
+    (TreeNodeViewModel Source, ListBoxItem? Item, TreeNodeViewModel Target, bool Before)? DropAt(DragEventArgs e)
     {
+        if (ContainerFrom(e.Source) is null && IntoActive(e) is { } empty) return (empty.Source, null, empty.Target, false);
         if (e.DataTransfer.TryGetValue(NodeFormat) is not { } source
             || ContainerFrom(e.Source) is not { DataContext: TreeNodeViewModel target } item
             || target == source)

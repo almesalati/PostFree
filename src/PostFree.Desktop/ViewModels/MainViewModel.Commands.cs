@@ -138,6 +138,10 @@ public sealed partial class MainViewModel
             new("Request/Request history…", ItemHistoryCommand, null, null, "History24"),
 
             new("Workspace/Switch environment…", OpenPaletteCommand, AppShortcuts.SwitchEnvironment, PaletteMode.Environments, "Globe24"),
+            new("Workspace/Switch collection…", OpenPaletteCommand, null, PaletteMode.Collections, "Album24"),
+            new("Workspace/Next collection", CycleCollectionCommand, AppShortcuts.NextCollection, 1, "ArrowDown24"),
+            new("Workspace/Previous collection", CycleCollectionCommand, AppShortcuts.PreviousCollection, -1, "ArrowUp24"),
+            new("Workspace/Sidebar follows the active tab", ToggleSidebarFollowsTabCommand) { IsChecked = () => settings.SidebarFollowsTab },
             new("Workspace/Environments", OpenEnvironmentsCommand, null, null, "Globe24"),
             new("Workspace/Cookies…", OpenCookiesCommand, null, null, "Cookies24"),
             new("Workspace/Mocks…", OpenMocksCommand, null, null, "Server24"),
@@ -163,13 +167,13 @@ public sealed partial class MainViewModel
 
     // ---- New ----
 
-    /// <summary>Where "new" goes: the selected tree folder (or the request's folder), else the active tab's folder, else the first collection.</summary>
+    /// <summary>Where "new" goes: the selected sidebar row's folder, else the collection the sidebar shows, else the active tab's folder, else the first collection.</summary>
     Folder? TargetFolder()
     {
         if (Workspace is not { } ws) return null;
-        var selected = ws.Roots.SelectMany(r => r.SelfAndDescendants()).FirstOrDefault(n => n.IsSelected)?.Item
-                       ?? ws.SelectedTab?.Item as TreeItem;
-        return selected as Folder ?? selected?.Parent ?? ws.Workspace.Collections.FirstOrDefault();
+        if ((ws.Sidebar.Selected?.TargetFolder ?? ws.Sidebar.ActiveFolder) is { } shown) return shown;
+        var tab = ws.SelectedTab?.Item as TreeItem;
+        return tab as Folder ?? tab?.Parent ?? ws.Workspace.Collections.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -294,13 +298,26 @@ public sealed partial class MainViewModel
         if (TabOrSelected(tab) is RequestTabViewModel { Url.Length: > 0 } r) await Ui.CopyTextAsync(r.Url);
     }
 
+    /// <summary>Also switches the sidebar to the item's collection.</summary>
     [RelayCommand]
     void RevealInSidebar(TabViewModel? tab)
     {
         if (Workspace is not { } ws || TabOrSelected(tab)?.Item is not TreeItem item) return;
-        ws.RebuildTree(item);
-        if (ws.FindNode(item) is { } node) node.IsSelected = true;
+        _ = ws.Sidebar.RevealAsync(item);
         ViewAction?.Invoke(ShellViewAction.ShowSidebar, null);
+    }
+
+    [RelayCommand] void CycleCollection(int delta) => Workspace?.Sidebar.CycleCollection(delta);
+
+    [RelayCommand]
+    void ToggleSidebarFollowsTab()
+    {
+        if (Workspace is { } ws) ws.Sidebar.FollowActiveTab = !settings.SidebarFollowsTab;
+        else
+        {
+            settings.SidebarFollowsTab = !settings.SidebarFollowsTab;
+            settings.Save();
+        }
     }
 
     [RelayCommand]

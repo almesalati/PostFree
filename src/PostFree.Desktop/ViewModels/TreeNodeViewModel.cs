@@ -131,6 +131,12 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
             .Where(f => f != Item.Parent && !f.Chain().Contains(Item))
             .Select(f => new MoveTarget(string.Join(" / ", f.Chain().Select(i => i.Name)), new RelayCommand(() => owner.Drop(Item, f, before: false))))];
 
+    /// <summary>"Move to collection ▸": the top level of every other collection.</summary>
+    public IReadOnlyList<MoveTarget> CollectionTargets =>
+        IsCollection ? [] :
+        [.. owner.Workspace.Collections.Where(c => c != Item.Collection)
+            .Select(c => new MoveTarget(c.Name, new RelayCommand(() => owner.Drop(Item, c, before: false))))];
+
     [RelayCommand]
     void Run()
     {
