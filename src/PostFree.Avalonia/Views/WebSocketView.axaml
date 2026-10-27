@@ -6,7 +6,8 @@
              x:Class="PostFree.Desktop.Views.WebSocketView"
              x:DataType="vm:RequestTabViewModel"
              x:Name="Root">
-    <!-- WebSocket editor. DataContext: RequestTabViewModel with Kind = WebSocket. Ctrl+Enter connects / sends the composer. -->
+    <!-- WebSocket editor. DataContext: RequestTabViewModel with Kind = WebSocket. Ctrl+Enter connects / sends the composer.
+         Ctrl becomes Cmd on macOS (ShortcutText.Adapt in the code-behind). -->
     <UserControl.KeyBindings>
         <KeyBinding Gesture="Ctrl+Enter" Command="{Binding ExecutePrimaryCommand}" />
         <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
@@ -21,13 +22,15 @@
     </UserControl.Styles>
 
     <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
-        <views:RequestBreadcrumb />
+        <!-- PORT: RequestBreadcrumb <views:RequestBreadcrumb /> -->
+        <ContentControl />
 
-        <Grid Grid.Row="1" Margin="0,0,0,8" ColumnDefinitions="Auto,*,Auto,Auto">
+        <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto">
             <ContentControl Classes="methodBadge" Content="WS" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
-            <views:UrlBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url, Mode=TwoWay}" />
+            <!-- PORT: UrlBox <views:UrlBox Grid.Column="1" PlaceholderText="ws://localhost:8080/socket" Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" /> -->
+            <ContentControl Grid.Column="1" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                <Button Classes="accent" MinWidth="88" Command="{Binding ConnectCommand}" ToolTip.Tip="Connect (Ctrl+Enter)"
+                <Button Classes="accent primaryButton" Command="{Binding ConnectCommand}" ToolTip.Tip="Connect (Ctrl+Enter)"
                         IsVisible="{Binding !IsConnected}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ic:SymbolIcon Symbol="PlugConnected" />
@@ -41,7 +44,7 @@
                         <TextBlock Text="Cancel" />
                     </StackPanel>
                 </Button>
-                <Button MinWidth="88" Command="{Binding DisconnectCommand}" IsVisible="{Binding IsConnected}">
+                <Button Classes="secondaryButton" Command="{Binding DisconnectCommand}" IsVisible="{Binding IsConnected}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ic:SymbolIcon Symbol="PlugDisconnected" />
                         <TextBlock Text="Disconnect" />
@@ -64,7 +67,8 @@
 
         <views:SplitPane Grid.Row="2" Key="websocket" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
             <TabControl SelectedIndex="{Binding SubTab, Mode=TwoWay}">
-                <TabItem views:TabIcon.Symbol="Chat" Header="Message">
+                <!-- PORT: TabIcon views:TabIcon.Symbol="Chat24" -->
+                <TabItem Header="Message">
                     <Grid ColumnDefinitions="*,240" RowDefinitions="*,Auto">
                         <views:CodeEditor Code="{Binding Composer, Mode=TwoWay}" Syntax="Json" />
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
@@ -97,41 +101,48 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <Border Grid.Column="1" Grid.RowSpan="2" Classes="card" Padding="8" Margin="8,0,0,0">
+                        <Border Grid.Column="1" Grid.RowSpan="2" Classes="card" Padding="{StaticResource Space8}" Margin="8,0,0,0">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Classes="bodyStrongText" Text="Saved messages" Margin="4,0,0,6" />
-                                <ListBox x:Name="Saved" ItemsSource="{Binding WsMessages}">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:TextItemViewModel">
-                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                                                <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <Button Grid.Column="1" Classes="rowIconButton" ToolTip.Tip="Send" AutomationProperties.Name="Send"
-                                                        Command="{Binding #Saved.((vm:RequestTabViewModel)DataContext).SendSavedCommand}" CommandParameter="{Binding}">
-                                                    <ic:SymbolIcon Symbol="Send" />
-                                                </Button>
-                                                <Button Grid.Column="2" Classes="rowIconButton" ToolTip.Tip="Load into composer" AutomationProperties.Name="Load into composer"
-                                                        Command="{Binding #Saved.((vm:RequestTabViewModel)DataContext).UseMessageCommand}" CommandParameter="{Binding}">
-                                                    <ic:SymbolIcon Symbol="Edit" />
-                                                </Button>
-                                                <Button Grid.Column="3" Classes="rowIconButton" ToolTip.Tip="Remove" AutomationProperties.Name="Remove"
-                                                        Command="{Binding #Saved.((vm:RequestTabViewModel)DataContext).RemoveMessageCommand}" CommandParameter="{Binding}">
-                                                    <ic:SymbolIcon Symbol="Delete" />
-                                                </Button>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
+                                <Panel>
+                                    <ListBox x:Name="Saved" ItemsSource="{Binding WsMessages}" Background="Transparent">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TextItemViewModel">
+                                                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="1" Classes="rowIconButton" ToolTip.Tip="Send" AutomationProperties.Name="Send"
+                                                            Command="{Binding #Saved.((vm:RequestTabViewModel)DataContext).SendSavedCommand}" CommandParameter="{Binding}">
+                                                        <ic:SymbolIcon Symbol="Send" />
+                                                    </Button>
+                                                    <Button Grid.Column="2" Classes="rowIconButton" ToolTip.Tip="Load into composer" AutomationProperties.Name="Load into composer"
+                                                            Command="{Binding #Saved.((vm:RequestTabViewModel)DataContext).UseMessageCommand}" CommandParameter="{Binding}">
+                                                        <ic:SymbolIcon Symbol="Edit" />
+                                                    </Button>
+                                                    <Button Grid.Column="3" Classes="rowIconButton" ToolTip.Tip="Remove" AutomationProperties.Name="Remove"
+                                                            Command="{Binding #Saved.((vm:RequestTabViewModel)DataContext).RemoveMessageCommand}" CommandParameter="{Binding}">
+                                                        <ic:SymbolIcon Symbol="Delete" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Classes="hintText" Margin="4,0" IsVisible="{Binding !WsMessages.Count}"
+                                               Text="No saved messages. Write one in the composer and choose Save message." />
+                                </Panel>
                             </DockPanel>
                         </Border>
                     </Grid>
                 </TabItem>
-                <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Headers">
-                    <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                <!-- PORT: TabIcon views:TabIcon.Symbol="TextBulletListSquare24" -->
+                <TabItem Header="Headers">
+                    <!-- PORT: KeyValueGrid <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" /> -->
+                    <ContentControl />
                 </TabItem>
-                <TabItem views:TabIcon.Symbol="Settings" Header="Settings">
+                <!-- PORT: TabIcon views:TabIcon.Symbol="Settings24" -->
+                <TabItem Header="Settings">
                     <StackPanel MaxWidth="520" HorizontalAlignment="Left">
                         <TextBlock Classes="fieldLabel" Text="Subprotocols (comma-separated)" />
-                        <TextBox Text="{Binding Subprotocols, Mode=TwoWay}" PlaceholderText="graphql-ws, chat" Margin="0,0,0,12" />
+                        <TextBox Text="{Binding Subprotocols, Mode=TwoWay}" PlaceholderText="graphql-ws, chat" Margin="{StaticResource Gap12B}" />
                         <TextBlock Classes="fieldLabel" Text="Description" />
                         <TextBox Text="{Binding Description, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100"
                                  VerticalContentAlignment="Top" PlaceholderText="Describe this connection" />
@@ -139,13 +150,17 @@
                 </TabItem>
             </TabControl>
 
-            <Border Classes="card" Padding="8">
+            <Border Classes="card" Padding="{StaticResource Space8}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,6">
                         <TextBlock Classes="bodyStrongText" Text="Messages" />
                         <TextBlock Text="{Binding WsState, StringFormat=' · {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                    <ListBox ItemsSource="{Binding WsLog}" FontFamily="{StaticResource MonoFont}" />
+                    <Panel>
+                        <ListBox ItemsSource="{Binding WsLog}" FontFamily="{StaticResource MonoFont}" Background="Transparent" />
+                        <TextBlock Classes="hintText" Margin="4,0" IsVisible="{Binding !WsLog.Count}"
+                                   Text="No messages yet. Connect (Ctrl+Enter), then send from the composer." />
+                    </Panel>
                 </DockPanel>
             </Border>
         </views:SplitPane>

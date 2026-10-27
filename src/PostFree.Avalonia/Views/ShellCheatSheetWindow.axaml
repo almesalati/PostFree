@@ -1,0 +1,68 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:sc="using:PostFree.Desktop.Shortcuts"
+        xmlns:views="using:PostFree.Desktop.Views"
+        x:Class="PostFree.Desktop.Views.ShellCheatSheetWindow"
+        Title="Keyboard shortcuts"
+        Icon="avares://PostFree.Avalonia/Assets/PostFree.ico"
+        Width="620" Height="640" MinWidth="420" MinHeight="320"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanMinimize="False" CanMaximize="False"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="34"
+        TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
+        Background="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <!-- The title is drawn in our own row next to the logo, as in the main window. -->
+    <Window.WindowDecorationsTheme>
+        <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">
+            <Style Selector="^ /template/ Panel#PART_TitleTextPanel > TextBlock">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ControlTheme>
+    </Window.WindowDecorationsTheme>
+
+    <Grid RowDefinitions="34,Auto,*">
+        <Border WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
+            <StackPanel x:Name="TitleBarContent" Orientation="Horizontal" Margin="12,0,0,0" Spacing="8">
+                <Image Source="{StaticResource LogoImage}" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Center" />
+                <TextBlock Text="Keyboard shortcuts" Classes="captionText" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <TextBox x:Name="Filter" Grid.Row="1" Margin="16,0,16,8" PlaceholderText="Filter by action, key or area" AutomationProperties.Name="Filter">
+            <TextBox.InnerLeftContent>
+                <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </TextBox.InnerLeftContent>
+        </TextBox>
+
+        <ScrollViewer Grid.Row="2" Margin="16,0,16,12" VerticalScrollBarVisibility="Auto">
+            <Panel>
+                <ItemsControl x:Name="List" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="views:ShortcutGroup">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Area}" Classes="bodyStrongText" Margin="0,12,0,4" />
+                                <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="sc:Shortcut">
+                                            <Grid Margin="0,3,14,3" ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Action}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <!-- Keycap -->
+                                                <Border Grid.Column="1" Padding="8,2" Margin="12,0,0,0" CornerRadius="{StaticResource RadiusSmall}" BorderThickness="1"
+                                                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource ControlFillColorDefaultBrush}">
+                                                    <TextBlock Text="{Binding Keys, Converter={x:Static views:ShortcutText.Converter}}" Classes="monoText captionText" />
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="Empty" Classes="hintText" Margin="0,12,0,0" Text="No shortcuts match the filter." IsVisible="False" />
+            </Panel>
+        </ScrollViewer>
+    </Grid>
+</Window>
