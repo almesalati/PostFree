@@ -103,6 +103,20 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     /// <summary>The tree shows every collection (the old view, for moving items between collections).</summary>
     [ObservableProperty] public partial bool ShowAll { get; private set; }
+    partial void OnShowAllChanged(bool value) => OnPropertyChanged(nameof(IsRenamingActive));
+
+    /// <summary>
+    /// The picker's name is replaced by its rename box. Only in the single-collection view: with all collections shown the
+    /// collection's own row holds the rename box and the picker keeps its caption.
+    /// </summary>
+    public bool IsRenamingActive => !ShowAll && ActiveCollection is { IsEditing: true };
+
+    /// <summary>A node entered or left rename mode; after a rename the picker re-reads the collection's name from the model.</summary>
+    public void EditingChanged(TreeNodeViewModel node)
+    {
+        OnPropertyChanged(nameof(IsRenamingActive));
+        if (!node.IsEditing && node.IsCollection) OnPropertyChanged(nameof(ActiveCollection));
+    }
 
     /// <summary>The collection the tree is scoped to: the last chosen one, else the first. Null when there are none.</summary>
     public TreeNodeViewModel? ActiveCollection => _ws.Roots.FirstOrDefault(r => r.Item.Id == _activeId) ?? _ws.Roots.FirstOrDefault();

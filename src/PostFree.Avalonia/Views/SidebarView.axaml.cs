@@ -51,6 +51,7 @@ public partial class SidebarView : UserControl
         CollectionButton.ContextRequested += CollectionButton_ContextRequested;
         CollectionButton.AddHandler(DragDrop.DragOverEvent, CollectionButton_DragOver);
         CollectionButton.AddHandler(DragDrop.DropEvent, CollectionButton_Drop);
+        CollectionButton.AddHandler(DragDrop.DragLeaveEvent, (_, _) => CollectionButton.Classes.Remove("dropInto"));
         PickerSearch.AddHandler(KeyDownEvent, Picker_KeyDown, RoutingStrategies.Tunnel);
         PickerList.AddHandler(KeyDownEvent, Picker_KeyDown, RoutingStrategies.Tunnel);
     }
@@ -211,21 +212,27 @@ public partial class SidebarView : UserControl
         e.Handled = true;
     }
 
-    /// <summary>Dropping on the picker moves the item to the active collection's top level.</summary>
+    /// <summary>
+    /// Dropping on the picker moves the item to the top level of the collection it names. When it shows "All collections" there is
+    /// no such collection: no indicator, no move.
+    /// </summary>
     void CollectionButton_DragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = IntoActive(e) is null ? DragDropEffects.None : DragDropEffects.Move;
+        var drop = IntoActive(e);
+        e.DragEffects = drop is null ? DragDropEffects.None : DragDropEffects.Move;
+        CollectionButton.Classes.Set("dropInto", drop is not null);
         e.Handled = true;
     }
 
     void CollectionButton_Drop(object? sender, DragEventArgs e)
     {
+        CollectionButton.Classes.Remove("dropInto");
         if (IntoActive(e) is not { } drop) return;
         Workspace?.Drop(drop.Source.Item, drop.Target.Item, before: false);
         e.Handled = true;
     }
 
-    /// <summary>A dragged folder or request, and the active collection to drop it into (null in the all-collections view).</summary>
+    /// <summary>A dragged folder or request, and the collection the picker names (null when it shows "All collections").</summary>
     (TreeNodeViewModel Source, TreeNodeViewModel Target)? IntoActive(DragEventArgs e) =>
         e.DataTransfer.TryGetValue(NodeFormat) is { IsCollection: false } source && _sidebar is { ShowAll: false, ActiveCollection: { } root }
             ? (source, root) : null;

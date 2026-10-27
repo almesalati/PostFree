@@ -78,6 +78,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     /// <summary>New items start in rename mode: bring the row into view.</summary>
     partial void OnIsEditingChanged(bool value)
     {
+        owner.Sidebar.EditingChanged(this);
         if (value) _ = owner.Sidebar.RevealAsync(Item);
     }
 

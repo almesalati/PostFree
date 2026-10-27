@@ -156,6 +156,12 @@
             <Setter Property="Stroke" Value="{DynamicResource TextFillColorTertiaryBrush}" />
         </Style>
 
+        <!-- Picker drop target (the collection it names): accent outline, like a folder row's "drop into". -->
+        <Style Selector="Button#CollectionButton.dropInto">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
         <!-- "Move to ▸" entries are MoveTarget records. -->
         <Style Selector="MenuItem.moveTo > MenuItem" x:DataType="vm:MoveTarget">
             <Setter Property="Header" Value="{Binding Label}" />
@@ -178,7 +184,7 @@
                     DragDrop.AllowDrop="True" AutomationProperties.Name="Active collection"
                     ToolTip.Tip="Open the collection's settings (right-click for more)"
                     Command="{Binding Workspace.Sidebar.OpenActiveCollectionCommand, FallbackValue={x:Null}}"
-                    IsVisible="{Binding !Workspace.Sidebar.ActiveCollection.IsEditing, FallbackValue=True}">
+                    IsVisible="{Binding !Workspace.Sidebar.IsRenamingActive, FallbackValue=True}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                     <ic:SymbolIcon Symbol="Box" Classes="inlineIcon" Margin="0,0,6,0" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Classes="bodyStrongText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
