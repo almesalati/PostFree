@@ -332,7 +332,8 @@ public sealed class PullRequestTests
 
         public (string From, string To, bool MergeBase) DiffRange(PullRequestDto pr) => (pr.TargetBranch, pr.SourceBranch, true);
         public Task<IReadOnlyList<GitCommitInfo>> CommitsAsync(PullRequestDto pr) => Task.FromResult<IReadOnlyList<GitCommitInfo>>([.. Commits]);
-        public Task<IReadOnlyList<FileChange>> FilesAsync(PullRequestDto pr) => Task.FromResult<IReadOnlyList<FileChange>>([]);
+        public ChangesViewModel Changes(PullRequestDto pr) =>
+            new("changes", new ChangeSource(() => Task.FromResult<IReadOnlyList<FileChange>>([]), _ => Task.FromResult<(string?, string?)>((null, null))));
         public Task<MergePreview> PreviewAsync(PullRequestDto pr) => Task.FromResult(Preview);
 
         public Task<PullRequestDto?> MergeAsync(PullRequestDto pr, MergePullRequestRequest options)

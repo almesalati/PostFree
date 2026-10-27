@@ -1,0 +1,76 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.BlameWindow"
+                  x:DataType="vm:BlameViewModel"
+                  Title="{Binding Title}" Width="1200" Height="740" MinWidth="700" MinHeight="400">
+    <Grid RowDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,8,320" Margin="{DynamicResource DialogPadding}">
+            <!-- The file at HEAD, each line with the commit that last changed it; click the gutter for that commit's changes. -->
+            <Border Classes="pane">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:BlameLine">
+                            <Grid ColumnDefinitions="300,*">
+                                <Border Classes.blameTint1="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=1}"
+                                        Classes.blameTint2="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=2}"
+                                        Classes.blameTint3="{Binding Tint, Converter={StaticResource EqualsToBool}, ConverterParameter=3}"
+                                        ToolTip.Tip="{Binding Details}">
+                                    <Grid ColumnDefinitions="90,60,*" Background="Transparent" Cursor="Hand" Tapped="Gutter_Tapped">
+                                        <TextBlock Text="{Binding Author}" TextTrimming="CharacterEllipsis" Margin="6,0,0,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding When}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Summary}" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </Grid>
+                                </Border>
+                                <DockPanel Grid.Column="1">
+                                    <TextBlock Classes="lineNo" Text="{Binding No}" />
+                                    <TextBlock Classes="monoText" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                </ScrollViewer>
+            </Border>
+            <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+            <!-- Field history: who changed each top-level field last. -->
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Classes="fieldLabel bodyStrongText" Text="Field history" />
+                <Border Classes="pane">
+                    <ListBox Classes="flat compact" ItemsSource="{Binding FieldHistory}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FieldBlame">
+                                <StackPanel ToolTip.Tip="{Binding Details}" Background="Transparent" Cursor="Hand" Tapped="Field_Tapped">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Classes="captionText" Text="{Binding When}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Classes="bodyStrongText" Text="{Binding Field}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock Classes="captionText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                        <Run Text="{Binding Author}" /><Run Text=" · " /><Run Text="{Binding Summary}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </DockPanel>
+        </Grid>
+        <Border Grid.Row="1" Classes="dialogFooter">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="secondaryButton" Content="Close" Click="OnCloseClick" Margin="16,0,0,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="hintText" Text="{Binding Status}" />
+                    <TextBlock Classes="hintText" Text="Click a line or a field for the commit that changed it; hover for details." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

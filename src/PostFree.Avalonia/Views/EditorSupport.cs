@@ -27,7 +27,10 @@ public static class VariableMenu
     public static TabViewModel? FindTab(StyledElement? element)
     {
         for (var e = element; e is not null; e = e.Parent ?? (e as Visual)?.GetVisualParent())
+        {
             if (e.DataContext is TabViewModel tab) return tab;
+            if (e is TopLevel) break; // stop at the editor's window: walking on from a tool window never ended
+        }
         return null;
     }
 

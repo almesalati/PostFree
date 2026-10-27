@@ -32,13 +32,14 @@ public sealed partial class CodeEditor : TextEditor
 
     public CodeEditor()
     {
+        WatchTheme(); // one reference check per editor
         ShowLineNumbers = true;
         Background = Brushes.Transparent;
         Padding = new Thickness(4);
         Options.EnableHyperlinks = false;
         Options.EnableEmailHyperlinks = false;
         Options.HighlightCurrentLine = true;
-        Resource(this, FontFamilyProperty, "EditorFontFamily");
+        Resource(this, FontFamilyProperty, "MonoFont");
         Resource(this, FontSizeProperty, "EditorFontSize");
         ApplyEditorPreferences();
         Resource(this, ForegroundProperty, "TextFillColorPrimaryBrush");
@@ -153,8 +154,8 @@ public sealed partial class CodeEditor : TextEditor
         {
             if (panel.IsReplaceMode && panel.TextEditor is { IsReadOnly: true }) panel.IsReplaceMode = false;
         });
-        if (Application.Current is not { } app) return; // designer
-        app.ActualThemeVariantChanged += (_, _) => ApplySyntaxColors();
+        if (Application.Current is null) return; // designer
+        WatchTheme();
         // Recoloring every definition needs them all loaded (tens of ms, including the ones HTML imports): that runs on the pool.
         Task.Run(() => HighlightingManager.Instance.HighlightingDefinitions.Where(Loads).ToArray())
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
@@ -162,6 +163,18 @@ public sealed partial class CodeEditor : TextEditor
                 _all = t.Result;
                 ApplySyntaxColors();
             }), TaskScheduler.Default);
+    }
+
+    static Application? _watched;
+
+    /// <summary>Recolors on theme changes of the current Application. Re-checked per editor: test hosts start a new Application
+    /// per test, and a handler on the first one would leave later ones with stale colors.</summary>
+    static void WatchTheme()
+    {
+        if (Application.Current is not { } app || ReferenceEquals(app, _watched)) return;
+        _watched = app;
+        app.ActualThemeVariantChanged += (_, _) => ApplySyntaxColors();
+        if (_all is not null) ApplySyntaxColors();
     }
 
     /// <summary>Loads a delay-loaded definition; false for a broken one (AvaloniaEdit 12.0.0 ships one whose main rule set is missing).</summary>

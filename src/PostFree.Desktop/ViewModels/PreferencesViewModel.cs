@@ -120,6 +120,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public double InterfaceFontSize { get => P.InterfaceFontSize; set => Set(value is 0 ? 0 : Math.Clamp(value, 8, 32), InterfaceFontSize, v => P.InterfaceFontSize = v); }
     public string EditorFont { get => P.EditorFont; set => Set(value?.Trim() ?? "", EditorFont, v => P.EditorFont = v); }
     public double EditorFontSize { get => P.EditorFontSize; set => Set(Math.Clamp(value, 8, 40), EditorFontSize, v => P.EditorFontSize = v); }
+    public bool FontLigatures { get => P.FontLigatures; set => Set(value, FontLigatures, v => P.FontLigatures = v); }
     public bool IndentWithTabs { get => P.IndentWithTabs; set => Set(value, IndentWithTabs, v => P.IndentWithTabs = v); }
     public int IndentSize { get => P.IndentSize; set => Set(Math.Clamp(value, 1, 16), IndentSize, v => P.IndentSize = v); }
     public bool WrapLines { get => P.WrapLines; set => Set(value, WrapLines, v => P.WrapLines = v); }

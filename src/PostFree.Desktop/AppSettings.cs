@@ -43,6 +43,9 @@ public sealed class AppSettings
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
 
+    /// <summary>Diff views: one column (inline) instead of side by side.</summary>
+    public bool DiffInline { get; set; }
+
     /// <summary>Preferences window values (General, Proxy, Scripting, Data, Themes, Keyboard).</summary>
     public Preferences Preferences { get; set; } = new();
 
@@ -138,13 +141,15 @@ public sealed class Preferences
     public int AutocompleteDelayMs { get; set; } = 300;
 
     // General → Font
-    /// <summary>Empty = system/theme default.</summary>
+    /// <summary>Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
     public string InterfaceFont { get; set; } = "";
     /// <summary>0 = the density's size (13 compact, 14 comfortable).</summary>
     public double InterfaceFontSize { get; set; }
-    /// <summary>Empty = the bundled Cascadia Mono.</summary>
+    /// <summary>Code (editors, URL, key-value cells, responses). Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
     public string EditorFont { get; set; } = "";
     public double EditorFontSize { get; set; } = 13;
+    /// <summary>Off: the bundled JetBrains Mono NL (operators read literally); on: JetBrains Mono, which joins => != and the like.</summary>
+    public bool FontLigatures { get; set; }
     public bool IndentWithTabs { get; set; }
     public int IndentSize { get; set; } = 2;
     public bool WrapLines { get; set; }

@@ -253,6 +253,14 @@ public sealed partial class GitSync
         return new(false, false, merged.Status == MergeTreeStatus.Conflicts ? Paths(merged.Conflicts) : []);
     }
 
+    /// <summary>The best common ancestor of <paramref name="a"/> and <paramref name="b"/> (what a merge compares against); null when
+    /// the histories are unrelated.</summary>
+    public string? MergeBase(string a, string b)
+    {
+        using var repo = Open();
+        return repo.ObjectDatabase.FindMergeBase(Resolve(repo, a), Resolve(repo, b))?.Sha;
+    }
+
     /// <summary>Commits reachable from <paramref name="to"/> but not from <paramref name="from"/> (all of <paramref name="to"/>'s
     /// history when null), newest first.</summary>
     public IReadOnlyList<GitCommitInfo> Log(string? from, string to, int max = 500)

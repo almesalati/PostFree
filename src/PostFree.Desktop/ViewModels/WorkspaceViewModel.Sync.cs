@@ -280,16 +280,11 @@ public sealed partial class WorkspaceViewModel
 
     // ---- History ----
 
-    public async Task ShowHistoryAsync(TreeItem? item)
+    /// <summary>History of an item's file (request, folder, environment), or of the whole workspace when null.</summary>
+    public async Task ShowHistoryAsync(object? item)
     {
         if (Git is null) return;
-        string? path = item switch
-        {
-            Folder f => Path.GetRelativePath(Workspace.Root, Path.Combine(f.Path, WorkspaceStore.FolderFile)),
-            RequestItem r => Path.GetRelativePath(Workspace.Root, r.Path),
-            _ => null,
-        };
-        var vm = new HistoryViewModel(this, path, item);
+        var vm = new HistoryViewModel(this, RelativePathOf(item), item as TreeItem, item is EnvironmentModel e ? e.Name : null);
         _ = vm.LoadAsync();
         await Ui.ShowDialogAsync(vm);
     }

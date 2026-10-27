@@ -1,0 +1,127 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PostFree.Desktop.Views.DiffView"
+             Focusable="True"
+             x:DataType="vm:DiffViewModel">
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.DiffNextChange}}" Command="{Binding NextChangeCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.DiffPreviousChange}}" Command="{Binding PreviousChangeCommand}" />
+    </UserControl.KeyBindings>
+    <UserControl.DataTemplates>
+        <!-- Shared by both line lists: a folded run, and the merge editor's hunk bar. -->
+        <DataTemplate DataType="vm:DiffFold">
+            <Button Classes="diffFold" Command="{Binding $parent[views:DiffView].((vm:DiffViewModel)DataContext).ExpandCommand, FallbackValue={x:Null}}"
+                    CommandParameter="{Binding}" ToolTip.Tip="Show these lines">
+                <StackPanel Classes="iconLabel">
+                    <ic:SymbolIcon Classes="inlineIcon" Symbol="ChevronUpDown" />
+                    <TextBlock Text="{Binding Text}" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+        <DataTemplate DataType="vm:DiffHunkRow">
+            <Border Classes="diffHunk">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" IsEnabled="{Binding Hunk.CanChoose}">
+                        <Button Classes="subtleButton" Command="{Binding Hunk.AcceptMineCommand}" ToolTip.Tip="Use my lines for this change" Content="Accept mine" />
+                        <Button Classes="subtleButton" Command="{Binding Hunk.AcceptBothCommand}" ToolTip.Tip="Keep my lines, then theirs" Content="Accept both" />
+                        <Button Classes="subtleButton" Command="{Binding Hunk.AcceptTheirsCommand}" ToolTip.Tip="Use their lines for this change" Content="Accept theirs" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Classes="bodyStrongText" Text="{Binding Hunk.Label}" />
+                        <TextBlock Classes="hintText" Text="{Binding Hunk.ChoiceText}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="paneHeader">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                    <ToggleButton Classes="iconButton" IsChecked="{Binding ShowFields}" IsVisible="{Binding CanShowFields}"
+                                  ToolTip.Tip="Fields: changes by field (off: the file's text)" AutomationProperties.Name="Fields">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="TextBulletListSquare" />
+                    </ToggleButton>
+                    <ToggleButton Classes="iconButton" IsChecked="{Binding Inline}" IsVisible="{Binding !ShowFields}"
+                                  ToolTip.Tip="Inline (off: side by side)" AutomationProperties.Name="Inline">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="TextAlignLeft" />
+                    </ToggleButton>
+                    <Button Classes="iconButton" Command="{Binding PreviousChangeCommand}" AutomationProperties.Name="Previous change"
+                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffPreviousChange}, Label='Previous change'}">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowUp" />
+                    </Button>
+                    <Button Classes="iconButton" Command="{Binding NextChangeCommand}" AutomationProperties.Name="Next change"
+                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffNextChange}, Label='Next change'}">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowDown" />
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Classes="captionText" Text="{Binding Summary}" VerticalAlignment="Center" />
+                    <TextBlock Classes="hintText" Text="{Binding Notice}" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Panel>
+            <!-- Fields: grouped field changes, old above new. -->
+            <ListBox Classes="flat" ItemsSource="{Binding Fields}" IsVisible="{Binding ShowFields}">
+                <ListBox.DataTemplates>
+                    <DataTemplate DataType="vm:FieldGroup">
+                        <TextBlock Classes="bodyStrongText" Text="{Binding Name}" Margin="0,8,0,0" />
+                    </DataTemplate>
+                    <DataTemplate DataType="vm:FieldRow">
+                        <Grid ColumnDefinitions="200,*" Margin="12,0,0,0">
+                            <TextBlock Classes="captionText" Text="{Binding Field}" TextWrapping="Wrap" Margin="{StaticResource Gap8R}" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <Border Classes="diffRemoved" IsVisible="{Binding HasOld}" Padding="4,1">
+                                    <SelectableTextBlock Classes="monoText" Text="{Binding Old}" TextWrapping="Wrap" MaxLines="12" />
+                                </Border>
+                                <Border Classes="diffAdded" IsVisible="{Binding HasNew}" Padding="4,1">
+                                    <SelectableTextBlock Classes="monoText" Text="{Binding New}" TextWrapping="Wrap" MaxLines="12" />
+                                </Border>
+                                <TextBlock Classes="hintText" Text="{Binding KindText}" IsVisible="{Binding KindText, Converter={StaticResource NullToBool}}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.DataTemplates>
+            </ListBox>
+
+            <!-- Side by side: one row per line pair, both sides scroll together. Light rows (no ListBoxItem chrome), virtualized. -->
+            <ScrollViewer IsVisible="{Binding ShowSide}" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="SideRows" ItemsSource="{Binding Rows}" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource CaptionTextBlockFontSize}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="vm:DiffTextRow">
+                            <views:DiffLineView Row="{Binding}" />
+                        </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Inline: old and new line numbers, then the line. -->
+            <ScrollViewer IsVisible="{Binding ShowInline}" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="InlineRows" ItemsSource="{Binding Rows}" FontFamily="{StaticResource MonoFont}" FontSize="{DynamicResource CaptionTextBlockFontSize}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="vm:DiffTextRow">
+                            <views:DiffLineView Row="{Binding}" Inline="True" />
+                        </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                </ItemsControl>
+            </ScrollViewer>
+        </Panel>
+    </DockPanel>
+</UserControl>

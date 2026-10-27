@@ -13,14 +13,14 @@ public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, Serv
     public ObservableCollection<string> Files { get; } = [.. conflicts];
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(KeepMineCommand), nameof(TakeTheirsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(KeepMineCommand), nameof(TakeTheirsCommand), nameof(MergeManuallyCommand))]
     public partial string? SelectedFile { get; set; }
 
     [ObservableProperty] public partial string Mine { get; set; } = "";
     [ObservableProperty] public partial string Theirs { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(KeepMineCommand), nameof(TakeTheirsCommand), nameof(CompleteMergeCommand), nameof(AbortCommand))]
+    [NotifyCanExecuteChangedFor(nameof(KeepMineCommand), nameof(TakeTheirsCommand), nameof(MergeManuallyCommand), nameof(CompleteMergeCommand), nameof(AbortCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty] public partial string Error { get; set; } = "";
@@ -60,10 +60,27 @@ public sealed partial class SyncConflictViewModel(WorkspaceViewModel owner, Serv
         await RunAsync(async () =>
         {
             await owner.RunGitAsync(g => { g.ResolveConflict(file, keepMine); return true; });
-            Files.Remove(file);
-            SelectedFile = Files.FirstOrDefault();
-            CompleteMergeCommand.NotifyCanExecuteChanged();
+            Resolved(file);
         });
+    }
+
+    /// <summary>Opens the three-way merge editor; saving there resolves the file.</summary>
+    [RelayCommand(CanExecute = nameof(CanResolve))]
+    async Task MergeManually()
+    {
+        var file = SelectedFile!;
+        MergeViewModel? merge = null;
+        await RunAsync(async () => merge = await MergeViewModel.ForConflictAsync(owner, file));
+        if (merge is null) return;
+        await Ui.ShowDialogAsync(merge);
+        if (merge.Saved) Resolved(file);
+    }
+
+    void Resolved(string file)
+    {
+        Files.Remove(file);
+        SelectedFile = Files.FirstOrDefault();
+        CompleteMergeCommand.NotifyCanExecuteChanged();
     }
 
     bool CanComplete() => Files.Count == 0 && !IsBusy;
