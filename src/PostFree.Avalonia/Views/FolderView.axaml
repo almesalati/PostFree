@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.FolderView"
+             x:DataType="vm:FolderTabViewModel">
+    <!-- Collection / folder settings. DataContext: FolderTabViewModel. -->
+    <Grid Margin="{StaticResource Space8}" RowDefinitions="Auto,*">
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
+            <ic:SymbolIcon Symbol="Folder" FontSize="20" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Title}" Classes="subtitleText" Margin="8,0,0,0" VerticalAlignment="Center" />
+            <Button Classes="iconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" Margin="12,0,0,0" Command="{Binding SaveCommand}">
+                <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
+            </Button>
+        </StackPanel>
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+            <!-- PORT: TabIcon views:TabIcon.Symbol="Info24" -->
+            <TabItem Header="Overview">
+                <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalContentAlignment="Top" PlaceholderText="Description" />
+            </TabItem>
+            <!-- PORT: TabIcon views:TabIcon.Symbol="LockClosed24" -->
+            <TabItem Header="Auth">
+                <!-- PORT: AuthEditor DataContext="{Binding Auth}" -->
+                <ContentControl />
+            </TabItem>
+            <!-- PORT: TabIcon views:TabIcon.Symbol="Code24" -->
+            <TabItem Header="Scripts">
+                <!-- PORT: ScriptsView (DataContext: this FolderTabViewModel; PreRequestScript / TestScript) -->
+                <ContentControl />
+            </TabItem>
+            <!-- PORT: TabIcon views:TabIcon.Symbol="BracesVariable24" -->
+            <TabItem Header="Variables" IsVisible="{Binding IsCollection}">
+                <!-- PORT: KeyValueGrid DataContext="{Binding Variables}" -->
+                <ContentControl />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

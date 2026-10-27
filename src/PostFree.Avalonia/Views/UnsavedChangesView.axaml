@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.UnsavedChangesView"
+             x:DataType="vm:UnsavedChangesViewModel">
+    <!--
+        Unsaved changes, grouped by collection. DataContext: UnsavedChangesViewModel.
+        Panel mode: header with Save all / Discard all, per-row Save / Diff / Discard, double-click opens the tab.
+        Checkable mode (close prompt): a checkbox per row, no header or row actions.
+        The WPF GroupStyle becomes header rows in one flat list (built in code-behind, see UnsavedChangesView.axaml.cs).
+    -->
+    <UserControl.Styles>
+        <!-- THEME: lift. Remote-conflict pill next to a row title (WPF ConflictPill). -->
+        <Style Selector="Border.conflictPill">
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.conflictPill.deleted">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.conflictPill > TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="Border.conflictPill.deleted > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="ListBox#List ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Margin" Value="4,1" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <!-- Group header rows: labels, no hover or disabled fill. -->
+        <Style Selector="ListBox#List ListBoxItem.groupHeader /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Header -->
+        <DockPanel Margin="12,8,8,8" IsVisible="{Binding !IsCheckable}">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding HasRows}">
+                <Button Classes="accent primaryButton" Height="{DynamicResource ControlHeight}" Padding="10,0"
+                        Command="{Binding Owner.SaveAllCommand}" ToolTip.Tip="Save all (Ctrl+Alt+S)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="SaveMultiple" Classes="inlineIcon" />
+                        <TextBlock Text="Save all" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="subtleButton" Margin="4,0,0,0" Command="{Binding Owner.DiscardAllCommand}" ToolTip.Tip="Revert every unsaved tab">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="ArrowUndo" Classes="inlineIcon" />
+                        <TextBlock Text="Discard all" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Unsaved changes" Classes="bodyStrongText" VerticalAlignment="Center" />
+                <Border Margin="8,0,0,0" Padding="7,1" CornerRadius="{StaticResource RadiusPill}" VerticalAlignment="Center"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding HasRows}">
+                    <TextBlock Text="{Binding Rows.Count}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- List: header rows (views:UnsavedChangesGroup) and draft rows. ItemsSource is set in code-behind. -->
+        <ListBox x:Name="List" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 IsVisible="{Binding HasRows}" AutomationProperties.Name="Unsaved changes">
+            <ListBox.DataTemplates>
+                <DataTemplate DataType="views:UnsavedChangesGroup">
+                    <TextBlock Text="{Binding Name}" Classes="captionText" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="4,8,0,0" />
+                </DataTemplate>
+                <DataTemplate DataType="vm:DraftItemViewModel">
+                    <Grid MinHeight="{DynamicResource RowHeight}" Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto"
+                          ToolTip.Tip="Double-click to open" DoubleTapped="Row_DoubleTapped">
+                        <CheckBox IsChecked="{Binding IsChecked}" MinWidth="0" Padding="0" Margin="0,0,8,0" VerticalAlignment="Center"
+                                  AutomationProperties.Name="{Binding Tab.Title}"
+                                  IsVisible="{Binding $parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).IsCheckable, FallbackValue=False}" />
+                        <ContentControl Grid.Column="1" Classes="methodBadge" Content="{Binding Badge}" Margin="0,0,8,0"
+                                        conv:ThemeBrush.Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,3">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Tab.Title}" Classes="bodyText" TextTrimming="CharacterEllipsis" />
+                                <Border Classes="conflictPill" ToolTip.Tip="{Binding Tab.RemoteMessage}"
+                                        IsVisible="{Binding Tab.Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Changed}">
+                                    <TextBlock Text="Changed remotely" />
+                                </Border>
+                                <Border Classes="conflictPill deleted" ToolTip.Tip="{Binding Tab.RemoteMessage}"
+                                        IsVisible="{Binding Tab.Remote, Converter={StaticResource EqualsToBool}, ConverterParameter=Deleted}">
+                                    <TextBlock Text="Deleted remotely" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Detail}" Classes="hintText" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0"
+                                    IsVisible="{Binding !$parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).IsCheckable, FallbackValue=False}">
+                            <Button Classes="rowIconButton" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).SaveCommand}">
+                                <ic:SymbolIcon Symbol="Save" Classes="inlineIcon" />
+                            </Button>
+                            <Button Classes="rowIconButton" ToolTip.Tip="Show diff" AutomationProperties.Name="Show diff" CommandParameter="{Binding}"
+                                    IsEnabled="{Binding CanDiff}"
+                                    Command="{Binding $parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).ShowDiffCommand}">
+                                <ic:SymbolIcon Symbol="BranchCompare" Classes="inlineIcon" />
+                            </Button>
+                            <Button Classes="rowIconButton" ToolTip.Tip="Discard" AutomationProperties.Name="Discard" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:UnsavedChangesViewModel)DataContext).DiscardCommand}">
+                                <ic:SymbolIcon Symbol="ArrowUndo" Classes="inlineIcon" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.DataTemplates>
+        </ListBox>
+
+        <!-- Empty state -->
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{StaticResource Space24}"
+                    IsVisible="{Binding !HasRows}">
+            <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="{StaticResource IconSizeHero}" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource SystemFillColorSuccessBrush}" Margin="{StaticResource Gap8B}" />
+            <TextBlock Text="All changes saved" Classes="subtitleText" HorizontalAlignment="Center" />
+            <TextBlock Text="Edits you haven't saved show up here." Classes="hintText" HorizontalAlignment="Center" Margin="0,4,0,0" />
+        </StackPanel>
+    </Grid>
+</UserControl>
