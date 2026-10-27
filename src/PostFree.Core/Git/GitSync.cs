@@ -1,4 +1,5 @@
 using LibGit2Sharp;
+using PostFree.Core.Storage;
 
 namespace PostFree.Core.Git;
 
@@ -19,7 +20,7 @@ public delegate (string User, string Password) GitCredentials();
 /// All git access for a workspace. Each call opens the repo briefly (no long-lived handles/locks).
 /// Paths are workspace-relative; either slash works.
 /// </summary>
-public sealed class GitSync(string root)
+public sealed partial class GitSync(string root)
 {
     const string Origin = "origin";
 
@@ -35,6 +36,7 @@ public sealed class GitSync(string root)
         Repository.Init(git.Root);
         using var repo = new Repository(git.Root);
         repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // server repos use main
+        Configure(repo);
         Commands.Stage(repo, "*");
         var sig = Sig(author);
         repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
@@ -44,11 +46,16 @@ public sealed class GitSync(string root)
 
     public static GitSync Clone(string url, string path, GitCredentials? credentials = null)
     {
-        var options = new CloneOptions();
+        // No checkout during the clone: the repo config has to be in place first (see Configure).
+        var options = new CloneOptions { Checkout = false };
         options.FetchOptions.CredentialsProvider = Provider(credentials);
         Repository.Clone(url, path, options);
         using (var repo = new Repository(path))
+        {
+            Configure(repo);
             if (repo.Head.Tip is null) repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // empty remote: first commit goes to main
+            else repo.CheckoutPaths(repo.Head.Tip.Sha, ["*"], new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+        }
         return new GitSync(path);
     }
 
@@ -58,6 +65,7 @@ public sealed class GitSync(string root)
         using var repo = Open();
         // Never auto-commit over an unfinished merge: staging would bake conflict markers in.
         if (repo.Info.CurrentOperation != CurrentOperation.None) return null;
+        ExcludeLocalState(repo);
         // Stage("*") measured faster than RetrieveStatus + staging only the changed paths.
         Commands.Stage(repo, "*");
         var sig = Sig(author);
@@ -69,6 +77,29 @@ public sealed class GitSync(string root)
     /// <summary>Commit computes the index's tree cache but libgit2 keeps it in memory only. Writing the index saves it,
     /// so the next commit rebuilds just the changed directories instead of every tree (~300 ms → ~40 ms at 5,000 files).</summary>
     static void PersistTreeCache(Repository repo) => repo.Index.Write();
+
+    /// <summary>
+    /// Repo-local settings every PostFree repo needs. core.autocrlf off: workspace files are LF on every OS and the bytes on disk
+    /// must be the committed bytes (Git for Windows' system config turns autocrlf on, and libgit2 reads it).
+    /// NOTE: only repos created by Init/Clone get it; an older clone already checked out with CRLF keeps its config
+    /// (switching it there would commit every file as CRLF). Re-clone such a workspace to fix it.
+    /// </summary>
+    static void Configure(Repository repo)
+    {
+        repo.Config.Set("core.autocrlf", false);
+        ExcludeLocalState(repo);
+    }
+
+    /// <summary>Local state (secrets, drafts, history, cookies) must never be staged, whatever the committed .gitignore says.</summary>
+    static void ExcludeLocalState(Repository repo)
+    {
+        const string rule = WorkspaceStore.LocalDir + "/";
+        var exclude = Path.Combine(repo.Info.Path, "info", "exclude");
+        if (File.Exists(exclude) && File.ReadLines(exclude).Any(l => l.Trim() == rule)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(exclude)!);
+        var text = File.Exists(exclude) ? File.ReadAllText(exclude) : "";
+        File.WriteAllText(exclude, text + (text.Length == 0 || text.EndsWith('\n') ? "" : "\n") + rule + "\n");
+    }
 
     /// <summary>Newest first. With a path, only commits touching it (following renames).</summary>
     public IReadOnlyList<GitCommitInfo> History(string? relativePath = null, int max = 100)
@@ -156,6 +187,19 @@ public sealed class GitSync(string root)
         var full = Full(path);
         if (side is null) { File.Delete(full); repo.Index.Remove(path); }
         else { WriteBlob(repo.Lookup<Blob>(side.Id), full); repo.Index.Add(path); }
+        repo.Index.Write();
+    }
+
+    /// <summary>Manual merge: writes <paramref name="mergedContent"/> (both sides via <see cref="FileAt"/> with HEAD / MERGE_HEAD) and marks the file resolved.</summary>
+    public void ResolveConflict(string relativePath, string mergedContent)
+    {
+        using var repo = Open();
+        var path = Rel(relativePath);
+        if (repo.Index.Conflicts[path] is null) throw new InvalidOperationException($"{path} is not in conflict.");
+        var full = Full(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, mergedContent);
+        repo.Index.Add(path);
         repo.Index.Write();
     }
 

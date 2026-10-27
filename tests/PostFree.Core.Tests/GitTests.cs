@@ -155,4 +155,169 @@ public sealed class GitTests : IDisposable
         a.Restore(v1, path);
         Assert.Equal("http://v1", Url(rootA, "One"));
     }
+
+    static string[] Tracked(string root) =>
+        [.. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(root, f).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(f => !f.StartsWith(".git/", StringComparison.Ordinal) && !f.StartsWith(WorkspaceStore.LocalDir + "/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+
+    static void AssertSameFiles(string expected, string actual)
+    {
+        Assert.Equal(Tracked(expected), Tracked(actual));
+        foreach (var f in Tracked(expected))
+        {
+            var bytes = File.ReadAllBytes(Path.Combine(actual, f));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(expected, f)), bytes);
+            Assert.DoesNotContain((byte)13, bytes);
+        }
+    }
+
+    [Fact]
+    public void Clones_and_pulls_check_out_the_exact_LF_bytes_whatever_core_autocrlf_says()
+    {
+        var (a, rootA) = Publish();
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        AssertSameFiles(rootA, b.Root);
+        Edit(rootA, "One", "http://lf");
+        a.Sync(Alice);
+        Assert.True(b.Sync(Bob).Pulled);
+        AssertSameFiles(rootA, b.Root);
+        Assert.Null(b.CommitAll("nothing changed", Bob)); // checkout didn't leave line-ending churn behind
+        using var repo = new LibGit2Sharp.Repository(b.Root);
+        Assert.False(repo.Config.Get<bool>("core.autocrlf", LibGit2Sharp.ConfigurationLevel.Local).Value); // machine config can't turn it on
+    }
+
+    [Fact]
+    public void Manual_merge_takes_the_written_content_and_both_sides_converge()
+    {
+        var (a, rootA) = Publish();
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        Edit(rootA, "One", "http://a");
+        a.Sync(Alice);
+        Edit(b.Root, "One", "http://b");
+        var path = Assert.Single(b.Sync(Bob).Conflicts);
+
+        Assert.Contains("http://b", b.FileAt("HEAD", path));
+        Assert.Contains("http://a", b.FileAt("MERGE_HEAD", path));
+        var merged = b.FileAt("HEAD", path)!.Replace("http://b", "http://merged");
+        b.ResolveConflict(path, merged);
+        Assert.Empty(b.Conflicts());
+        Assert.True(b.CompleteMerge(Bob).Pushed);
+
+        a.Sync(Alice);
+        Assert.Equal("http://merged", Url(rootA, "One"));
+        AssertSameFiles(rootA, b.Root);
+    }
+
+    [Fact]
+    public void Take_theirs_resolution_converges_on_the_remote_version()
+    {
+        var (a, rootA) = Publish();
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        Edit(rootA, "One", "http://a");
+        a.Sync(Alice);
+        Edit(b.Root, "One", "http://b");
+        var path = Assert.Single(b.Sync(Bob).Conflicts);
+        b.ResolveConflict(path, keepMine: false);
+        var done = b.CompleteMerge(Bob);
+        Assert.False(done.HasConflicts);
+        Assert.Equal("http://a", Url(b.Root, "One"));
+        a.Sync(Alice);
+        AssertSameFiles(rootA, b.Root);
+    }
+
+    [Fact]
+    public void Delete_vs_modify_conflicts_resolve_either_way()
+    {
+        var (a, rootA) = Publish();
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        var wsA = new WorkspaceStore(rootA);
+        var loaded = wsA.Load();
+        wsA.Delete(loaded, loaded.Collections[0].Requests.Single(r => r.Name == "One"));
+        a.Sync(Alice);
+        Edit(b.Root, "One", "http://b");
+
+        var path = Assert.Single(b.Sync(Bob).Conflicts);
+        Assert.Null(b.FileAt("MERGE_HEAD", path)); // their side deleted it
+        b.ResolveConflict(path, keepMine: true); // keep the edited request
+        Assert.True(b.CompleteMerge(Bob).Pushed);
+        a.Sync(Alice);
+        Assert.Equal("http://b", Url(rootA, "One"));
+
+        // Now the other way round: B deletes, A edits, A takes theirs (the delete).
+        var wsB = new WorkspaceStore(b.Root);
+        loaded = wsB.Load();
+        wsB.Delete(loaded, loaded.Collections[0].Requests.Single(r => r.Name == "One"));
+        b.Sync(Bob);
+        Edit(rootA, "One", "http://a2");
+        Assert.Equal([path], a.Sync(Alice).Conflicts);
+        a.ResolveConflict(path, keepMine: false);
+        Assert.True(a.CompleteMerge(Alice).Pushed);
+        Assert.False(File.Exists(Path.Combine(rootA, path)));
+        b.Sync(Bob);
+        AssertSameFiles(rootA, b.Root);
+    }
+
+    [Fact]
+    public void Rename_on_one_side_and_edit_on_the_other_merge_into_the_renamed_edited_file()
+    {
+        var (a, rootA) = Publish();
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        var storeA = new WorkspaceStore(rootA);
+        var ws = storeA.Load();
+        var col = ws.Collections[0];
+        var folder = storeA.CreateFolder(col, "Sub");
+        storeA.Move(col.Requests.Single(r => r.Name == "One"), folder);
+        storeA.Rename(folder.Requests.Single(), "One renamed");
+        a.Sync(Alice);
+        Edit(b.Root, "One", "http://b");
+
+        var result = b.Sync(Bob);
+        Assert.False(result.HasConflicts);
+        Assert.True(result.Pushed);
+        a.Sync(Alice);
+        var moved = new WorkspaceStore(rootA).Load().Collections[0].Folders.Single().Requests.Single();
+        Assert.Equal(("One renamed", "http://b"), (moved.Name, moved.Url));
+        Assert.False(File.Exists(Path.Combine(b.Root, "collections/API/One.req.json")));
+        AssertSameFiles(rootA, b.Root);
+    }
+
+    [Fact]
+    public void Abort_merge_drops_files_the_merge_brought_in()
+    {
+        var (a, rootA) = Publish();
+        var b = GitSync.Clone(Remote, Path.Combine(_dir, "b"));
+        var storeA = new WorkspaceStore(rootA);
+        storeA.CreateRequest(storeA.Load().Collections[0], "Three");
+        Edit(rootA, "One", "http://a");
+        a.Sync(Alice);
+        Edit(b.Root, "One", "http://b");
+        Assert.NotEmpty(b.Sync(Bob).Conflicts);
+
+        b.AbortMerge();
+        Assert.False(File.Exists(Path.Combine(b.Root, "collections/API/Three.req.json")));
+        Assert.Null(b.CommitAll("nothing left over", Bob));
+        Assert.Equal("http://b", Url(b.Root, "One"));
+    }
+
+    [Fact]
+    public void Local_state_is_never_committed_even_when_the_gitignore_is_gone()
+    {
+        var (a, rootA) = Publish();
+        File.Delete(Path.Combine(rootA, ".gitignore")); // e.g. a teammate removed it
+        var local = Path.Combine(rootA, WorkspaceStore.LocalDir);
+        Directory.CreateDirectory(Path.Combine(local, "responses"));
+        File.WriteAllText(Path.Combine(local, "state.json"), "{\"secrets\":\"s3cret\"}");
+        File.WriteAllText(Path.Combine(local, "responses", "r.json"), "{}");
+        Edit(rootA, "One", "http://a");
+        Assert.True(a.Sync(Alice).Pushed);
+
+        using var bare = new LibGit2Sharp.Repository(Remote);
+        foreach (var c in bare.Commits.QueryBy(new LibGit2Sharp.CommitFilter { IncludeReachableFrom = bare.Branches["main"] }))
+            Assert.DoesNotContain(Walk(c.Tree), p => p.StartsWith(WorkspaceStore.LocalDir, StringComparison.Ordinal));
+
+        static IEnumerable<string> Walk(LibGit2Sharp.Tree tree) =>
+            tree.SelectMany(e => e.TargetType == LibGit2Sharp.TreeEntryTargetType.Tree ? Walk((LibGit2Sharp.Tree)e.Target).Prepend(e.Path) : [e.Path]);
+    }
 }

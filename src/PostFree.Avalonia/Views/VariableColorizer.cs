@@ -102,7 +102,7 @@ sealed class VariableColorizer : DocumentColorizingTransformer
                         e.TextRunProperties.SetForegroundBrush(_undefined);
                         e.TextRunProperties.SetTextDecorations(TextDecorations.Underline);
                         break;
-                    case VariableState.Dynamic:
+                    case VariableState.Dynamic or VariableState.Prompt:
                         e.TextRunProperties.SetForegroundBrush(_dynamic);
                         e.BackgroundBrush = _dynamicBg;
                         break;

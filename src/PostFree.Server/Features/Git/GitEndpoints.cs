@@ -4,10 +4,12 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
 using PostFree.Core.Server;
 using PostFree.Server.Common;
 using PostFree.Server.Data;
+using PostFree.Server.Features.Realtime;
 
 namespace PostFree.Server.Features.Git;
 
@@ -21,7 +23,8 @@ public sealed class GitEndpoints : IEndpointGroup
 
     static async Task<Results<EmptyHttpResult, NotFound, ProblemHttpResult>> Proxy(
         Guid workspaceId, string? path, HttpContext ctx, ClaimsPrincipal user, AppDbContext db,
-        IOptions<StorageOptions> storage, WorkspaceMirrors mirrors, IConfiguration config, ILogger<GitEndpoints> log, CancellationToken ct)
+        IOptions<StorageOptions> storage, WorkspaceMirrors mirrors, IHubContext<WorkspaceHub> hub, IConfiguration config,
+        ILogger<GitEndpoints> log, CancellationToken ct)
     {
         var userId = user.Id();
         var role = await db.RoleOfAsync(workspaceId, userId, ct);
@@ -36,6 +39,10 @@ public sealed class GitEndpoints : IEndpointGroup
         var env = psi.Environment;
         env["GIT_PROJECT_ROOT"] = storage.Value.ReposRoot;
         env["GIT_HTTP_EXPORT_ALL"] = "1";
+        // History is append-only for every repo (old ones too, hence env, not repo config): no force pushes, no deleting main.
+        env["GIT_CONFIG_COUNT"] = "2";
+        (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) = ("receive.denyNonFastForwards", "true");
+        (env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]) = ("receive.denyDeletes", "true");
         env["PATH_INFO"] = $"/{workspaceId}.git/{path}";
         env["REQUEST_METHOD"] = ctx.Request.Method;
         env["QUERY_STRING"] = ctx.Request.QueryString.Value?.TrimStart('?') ?? "";
@@ -74,9 +81,16 @@ public sealed class GitEndpoints : IEndpointGroup
 
         if (path == "git-receive-pack" && git.ExitCode == 0 && status == StatusCodes.Status200OK)
         {
-            // Warm the mirror now so the next mock/monitor read doesn't pay for the fetch; a failure must not fail the push.
-            try { await mirrors.RefreshAsync(workspaceId, CancellationToken.None); }
-            catch (Exception ex) { log.LogError(ex, "Refreshing mirror of {WorkspaceId} failed", workspaceId); }
+            // Tell open clients to pull now instead of at their next auto-sync.
+            if (Repos.Tip(storage.Value.RepoPath(workspaceId)) is { } sha)
+                await hub.Clients.Group(WorkspaceHub.Group(workspaceId)).SendAsync(WorkspaceHubContract.Pushed, new PushedDto(workspaceId, sha, userId), CancellationToken.None);
+            // Warm the mirror in the background so the next mock/monitor read doesn't pay for the checkout, without making the
+            // request wait for it (a cold mirror of 2,000 requests takes seconds). Readers compare against the bare tip, so they never see a stale one.
+            _ = Task.Run(async () =>
+            {
+                try { await mirrors.RefreshAsync(workspaceId, CancellationToken.None); }
+                catch (Exception ex) { log.LogError(ex, "Refreshing mirror of {WorkspaceId} failed", workspaceId); }
+            }, CancellationToken.None);
         }
         return TypedResults.Empty;
     }

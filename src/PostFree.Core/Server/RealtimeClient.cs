@@ -18,6 +18,8 @@ public sealed class RealtimeClient : IAsyncDisposable
     public event Action<ItemChangedDto>? ItemChanged;
     public event Action<ItemDeletedDto>? ItemDeleted;
     public event Action<ItemMovedDto>? ItemMoved;
+    /// <summary>A member pushed to the workspace repo: pull now instead of waiting for the next auto-sync.</summary>
+    public event Action<PushedDto>? Pushed;
 
     /// <param name="serverBase">Server root, e.g. <c>https://host/</c>.</param>
     /// <param name="accessToken">Identity bearer token (e.g. <see cref="PostFreeClient.GetAccessTokenAsync"/>); called on every (re)connect.</param>
@@ -31,6 +33,7 @@ public sealed class RealtimeClient : IAsyncDisposable
         _hub.On<ItemChangedDto>(H.ItemChanged, e => ItemChanged?.Invoke(e));
         _hub.On<ItemDeletedDto>(H.ItemDeleted, e => ItemDeleted?.Invoke(e));
         _hub.On<ItemMovedDto>(H.ItemMoved, e => ItemMoved?.Invoke(e));
+        _hub.On<PushedDto>(H.Pushed, e => Pushed?.Invoke(e));
         _hub.Reconnected += async _ =>
         {
             // A new connection has no group membership or presence on the server.

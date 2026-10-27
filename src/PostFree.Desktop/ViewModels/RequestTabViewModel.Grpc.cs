@@ -60,6 +60,10 @@ public sealed partial class RequestTabViewModel
     public ObservableCollection<string> GrpcErrors { get; } = [];
     /// <summary>Sent and received messages of the current / last call.</summary>
     public ObservableCollection<GrpcLogEntry> GrpcLog { get; } = [];
+
+    /// <summary>Secret prompt answers never show in the message log in clear.</summary>
+    void LogGrpc(GrpcLogEntry e) =>
+        GrpcLog.Add(Owner.HasSecretAnswers && Owner.MaskSecrets(e.Text) is var t && t != e.Text ? e with { Text = t, Preview = GrpcLogEntry.OneLine(t) } : e);
     /// <summary>Next message for an open client / bidi stream.</summary>
     [ObservableProperty] public partial string GrpcComposer { get; set; } = "";
 
@@ -239,6 +243,11 @@ public sealed partial class RequestTabViewModel
         var request = BuildRequest();
         var vars = Owner.CreateVariableContext(request);
         Remember(GrpcMessage);
+        if (!await Owner.FillPromptsAsync(vars, request.Name, Prompts.Find(request)))
+        {
+            GrpcStatus = "Cancelled.";
+            return;
+        }
         using var cts = _grpcCts = new CancellationTokenSource();
         IsInvoking = true;
         GrpcLog.Clear();
@@ -271,10 +280,10 @@ public sealed partial class RequestTabViewModel
             TimeSpan? deadline = md.IsClientStreaming || request.Grpc.TimeoutSeconds is not { } seconds || seconds <= 0 ? null : TimeSpan.FromSeconds(seconds);
             var options = Owner.Engine.Options;
             await using var session = _grpc = await Task.Run(() => GrpcSession.StartAsync(schema, request, vars, deadline, cts.Token, options), cts.Token);
-            foreach (var m in session.Sent) GrpcLog.Add(GrpcLogEntry.Message(m, sent: true));
+            foreach (var m in session.Sent) LogGrpc(GrpcLogEntry.Message(m, sent: true));
             IsStreamOpen = md.IsClientStreaming;
             GrpcStatus = IsStreamOpen ? "Stream open: send messages, then End stream." : "Waiting for the response…";
-            await foreach (var m in session.ReadAllAsync(cts.Token)) GrpcLog.Add(GrpcLogEntry.Message(m, sent: false));
+            await foreach (var m in session.ReadAllAsync(cts.Token)) LogGrpc(GrpcLogEntry.Message(m, sent: false));
             IsStreamOpen = false;
             var result = await session.ResultAsync(cts.Token);
             LastGrpcResult = result;
@@ -290,7 +299,7 @@ public sealed partial class RequestTabViewModel
         catch (Exception ex)
         {
             if (ex is RpcException r) ShowGrpcStatus(r.StatusCode, r.Status.Detail);
-            else GrpcLog.Add(GrpcLogEntry.Note(ex.Message, error: true));
+            else LogGrpc(GrpcLogEntry.Note(ex.Message, error: true));
             GrpcStatus = "Error: " + (ex is RpcException rpc ? rpc.Status.Detail : ex.Message);
         }
         finally
@@ -306,7 +315,7 @@ public sealed partial class RequestTabViewModel
     {
         GrpcStatusCode = GrpcSession.StatusText(code);
         (IsGrpcOk, IsGrpcFailed) = (code == StatusCode.OK, code != StatusCode.OK);
-        GrpcLog.Add(GrpcLogEntry.Note(GrpcStatusCode + (detail.Length > 0 ? ": " + detail : ""), error: code != StatusCode.OK));
+        LogGrpc(GrpcLogEntry.Note(GrpcStatusCode + (detail.Length > 0 ? ": " + detail : ""), error: code != StatusCode.OK));
     }
 
     /// <summary>Sends the composer's message on the open stream.</summary>
@@ -315,20 +324,22 @@ public sealed partial class RequestTabViewModel
     {
         if (_grpc is not { } session) return;
         Remember(GrpcComposer);
-        var json = Owner.CreateVariableContext(_item).Resolve(GrpcComposer);
+        var vars = Owner.CreateVariableContext(_item);
+        if (!await Owner.FillPromptsAsync(vars, _item.Name, Prompts.Find(GrpcComposer))) return;
+        var json = vars.Resolve(GrpcComposer);
         var errors = await Task.Run(() => GrpcTemplate.Validate(session.Method.InputType, json));
         if (errors.Count > 0)
         {
-            GrpcLog.Add(GrpcLogEntry.Note("Not sent: " + string.Join("; ", errors), error: true));
+            LogGrpc(GrpcLogEntry.Note("Not sent: " + string.Join("; ", errors), error: true));
             return;
         }
         try
         {
-            GrpcLog.Add(GrpcLogEntry.Message(await session.SendAsync(json, _grpcCts?.Token ?? default), sent: true));
+            LogGrpc(GrpcLogEntry.Message(await session.SendAsync(json, _grpcCts?.Token ?? default), sent: true));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            GrpcLog.Add(GrpcLogEntry.Note(GrpcErrorText(ex), error: true));
+            LogGrpc(GrpcLogEntry.Note(GrpcErrorText(ex), error: true));
         }
     }
 
@@ -342,7 +353,7 @@ public sealed partial class RequestTabViewModel
         try { await session.CompleteAsync(); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            GrpcLog.Add(GrpcLogEntry.Note(GrpcErrorText(ex), error: true));
+            LogGrpc(GrpcLogEntry.Note(GrpcErrorText(ex), error: true));
         }
     }
 
@@ -375,7 +386,7 @@ public sealed record GrpcLogEntry(string Arrow, string Time, string Size, string
     static string Stamp(DateTimeOffset t) => t.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
     /// <summary>Whitespace collapsed, at most 160 characters: the collapsed row's preview.</summary>
-    static string OneLine(string text)
+    internal static string OneLine(string text)
     {
         var head = string.Join(' ', text[..Math.Min(text.Length, 400)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return head.Length > 160 ? head[..160] + "…" : head;

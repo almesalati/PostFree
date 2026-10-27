@@ -42,7 +42,8 @@ public sealed partial class VariableContext
         Local.TryGetValue(name, out var v) || Data.TryGetValue(name, out v) || Environment.TryGetValue(name, out v)
         || Collection.TryGetValue(name, out v) || Globals.TryGetValue(name, out v) ? v : null;
 
-    /// <summary>Replaces {{name}} and dynamic {{$guid}} / {{$randomInt 1 10}} variables (a fresh value per occurrence). Unknown names are left as-is.
+    /// <summary>Replaces {{name}} and dynamic {{$guid}} / {{$randomInt 1 10}} variables (a fresh value per occurrence), and
+    /// {{$prompt "Label"}} with its answer in <see cref="Prompts"/>. Unknown names and unanswered prompts are left as-is.
     /// Resolves nested references (values holding {{other}}, variables inside dynamic-variable arguments) up to 10 levels; a self-referencing cycle stops at once.</summary>
     public string Resolve(string? text)
     {
@@ -64,7 +65,10 @@ public sealed partial class VariableContext
         foreach (var m in VarPattern().EnumerateMatches(text))
         {
             var name = text.AsSpan(m.Index + 2, m.Length - 4).Trim().ToString();
-            if ((name[0] == '$' ? FakeData.Generate(name) ?? Get(name) : Get(name)) is not { } value) continue;
+            var value = name[0] != '$' ? Get(name)
+                : Http.Prompts.Parse(name) is { } prompt ? Prompts.GetValueOrDefault(prompt.Label) // answered, or left literal
+                : FakeData.Generate(name) ?? Get(name);
+            if (value is null) continue;
             (sb ??= new StringBuilder(text.Length + 32)).Append(text, copied, m.Index - copied).Append(value);
             copied = m.Index + m.Length;
         }
@@ -76,5 +80,5 @@ public sealed partial class VariableContext
 
     /// <summary><c>{{name}}</c>, or <c>{{$name args…}}</c> (only dynamic variables take space-separated arguments).</summary>
     [GeneratedRegex(@"\{\{\s*(\$[^{}]*?|[^{}\s]+)\s*\}\}")]
-    private static partial Regex VarPattern();
+    internal static partial Regex VarPattern();
 }

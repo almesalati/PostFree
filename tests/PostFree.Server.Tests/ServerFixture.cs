@@ -40,7 +40,11 @@ public sealed class ServerFixture : IAsyncLifetime
     /// database (created by the migrations) with its own storage folders, for tests that need their own server state.
     /// Startup failures throw. The caller disposes extra servers.
     /// </summary>
-    public WebApplicationFactory<Program> StartServer(string? database, params (string Key, string? Value)[] settings)
+    public WebApplicationFactory<Program> StartServer(string? database, params (string Key, string? Value)[] settings) =>
+        StartServer(database, 0, null, settings);
+
+    /// <summary><paramref name="port"/> 0 picks a free one (pass the old port to restart a server in place); <paramref name="services"/> overrides registrations.</summary>
+    public WebApplicationFactory<Program> StartServer(string? database, int port, Action<IServiceCollection>? services, params (string Key, string? Value)[] settings)
     {
         var connection = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString());
         if (database is not null) connection.Database = database;
@@ -52,8 +56,9 @@ public sealed class ServerFixture : IAsyncLifetime
                 .UseSetting("Storage:KeysPath", Path.Combine(dir, "keys"))
                 .UseSetting("Storage:MirrorsPath", Path.Combine(dir, "mirrors"));
             foreach (var (key, value) in settings) b.UseSetting(key, value);
+            if (services is not null) b.ConfigureServices(services);
         });
-        factory.UseKestrel(o => o.Listen(System.Net.IPAddress.Loopback, 0)); // a free port per server (UseKestrel(0) ends up on localhost:5000)
+        factory.UseKestrel(o => o.Listen(System.Net.IPAddress.Loopback, port)); // a free port per server (UseKestrel(0) ends up on localhost:5000)
         try
         {
             factory.StartServer();

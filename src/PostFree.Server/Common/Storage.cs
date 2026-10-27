@@ -33,6 +33,14 @@ public static class Repos
         File.WriteAllText(Path.Combine(path, "HEAD"), $"ref: refs/heads/{DefaultBranch}\n");
     }
 
+    /// <summary>Sha of <c>main</c> in a bare repo; null before the first push.</summary>
+    public static string? Tip(string path)
+    {
+        if (!Directory.Exists(path)) return null;
+        using var repo = new Repository(path);
+        return repo.Branches[DefaultBranch]?.Tip?.Sha;
+    }
+
     public static void Delete(string path)
     {
         if (!Directory.Exists(path)) return;

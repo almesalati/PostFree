@@ -169,6 +169,8 @@ internal static class Ui
         [typeof(MockServerViewModel)] = _ => new MockServerWindow(),
         // Closes with true = Save, false = Don't save; Esc / Cancel / the close button give null = Cancel.
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesDialog(),
+        // {{$prompt}} values: true = Send; Esc / Cancel give null = the send is aborted.
+        [typeof(PromptDialogViewModel)] = _ => new PromptDialog(),
     };
 
     /// <summary>

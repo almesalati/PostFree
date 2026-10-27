@@ -52,7 +52,11 @@ public static class WorkspaceHubContract
     public const string ItemChanged = nameof(ItemChanged), ItemDeleted = nameof(ItemDeleted), ItemMoved = nameof(ItemMoved);
 
     // Server -> client
-    public const string PresenceChanged = nameof(PresenceChanged);
+    public const string PresenceChanged = nameof(PresenceChanged), Pushed = nameof(Pushed);
+    /// <summary>Payload <see cref="PullRequestDto"/>: created, edited, commented, merged, closed or reopened.</summary>
+    public const string PullRequestChanged = nameof(PullRequestChanged);
+    /// <summary>Payload <see cref="BranchesChangedDto"/>: a branch was created, moved, deleted or merged into on the server.</summary>
+    public const string BranchesChanged = nameof(BranchesChanged);
 }
 
 /// <summary>Who is in a workspace and what they're looking at. <c>Online</c> false: that connection left.</summary>
@@ -62,6 +66,36 @@ public sealed record PresenceDto(Guid WorkspaceId, string UserId, string Display
 public sealed record ItemChangedDto(Guid WorkspaceId, string RelativePath, string Json, string UserId);
 public sealed record ItemDeletedDto(Guid WorkspaceId, string RelativePath, string UserId);
 public sealed record ItemMovedDto(Guid WorkspaceId, string OldPath, string NewPath, string UserId);
+
+/// <summary>Someone pushed: <c>main</c> is now at <paramref name="Sha"/>. Sent to the whole workspace group, pusher included.</summary>
+public sealed record PushedDto(Guid WorkspaceId, string Sha, string UserId);
+
+// Branches and pull requests. A branch belongs to whoever created it (first push); only its owner pushes to, renames or deletes
+// it. The default branch belongs to the workspace's Owners; with RequirePullRequests, Editors reach it through pull requests only.
+// A pull request is merged by the owner of its target branch.
+
+public sealed record BranchDto(string Name, string OwnerId, string OwnerName, bool IsDefault, DateTimeOffset CreatedAt);
+public sealed record BranchesChangedDto(Guid WorkspaceId, string UserId);
+
+public sealed record WorkspaceSettingsDto(bool RequirePullRequests);
+
+public enum PullRequestState { Open, Merged, Closed }
+
+/// <param name="Number">Per workspace, from 1.</param>
+/// <param name="AuthorId">Server user id, or the git email in local mode.</param>
+public sealed record PullRequestDto(
+    Guid WorkspaceId, int Number, string Title, string? Description, string SourceBranch, string TargetBranch,
+    string AuthorId, string AuthorName, PullRequestState State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    string? MergedById = null, string? MergedByName = null, DateTimeOffset? MergedAt = null, string? MergeSha = null, int CommentCount = 0);
+
+public sealed record PullRequestCommentDto(Guid Id, int Number, string AuthorId, string AuthorName, string Body, DateTimeOffset At);
+
+public sealed record CreatePullRequestRequest(string Title, string? Description, string SourceBranch, string TargetBranch);
+/// <summary>Null fields stay as they are; State: Closed or Open (reopen).</summary>
+public sealed record UpdatePullRequestRequest(string? Title = null, string? Description = null, PullRequestState? State = null);
+public sealed record AddCommentRequest(string Body);
+public sealed record MergePullRequestRequest(Git.MergeStrategy Strategy = Git.MergeStrategy.MergeCommit, bool DeleteSourceBranch = false);
+public sealed record MergeConflictDto(IReadOnlyList<string> Conflicts);
 
 // Server administration (role "Admin"; the first admin is provisioned from the Admin__Email / Admin__Password settings).
 

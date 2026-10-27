@@ -10,7 +10,7 @@ namespace PostFree.Core.Server;
 /// when it is within a minute of expiry or a call returns 401. Failures throw <see cref="HttpRequestException"/>
 /// with <see cref="HttpRequestException.StatusCode"/> set and the ProblemDetails title/detail as the message.
 /// </summary>
-public sealed class PostFreeClient(HttpClient http)
+public sealed partial class PostFreeClient(HttpClient http)
 {
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static readonly TimeSpan RefreshSkew = TimeSpan.FromMinutes(1);

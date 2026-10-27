@@ -52,13 +52,19 @@ public sealed partial class RequestTabViewModel
     async Task Connect(CancellationToken ct)
     {
         var request = BuildRequest();
+        var vars = Owner.CreateVariableContext(request);
+        if (!await Owner.FillPromptsAsync(vars, request.Name, Prompts.Find(request), ct))
+        {
+            WsLog.Add($"{Stamp(DateTimeOffset.Now)}  !  Connect cancelled.");
+            return;
+        }
         var session = new WebSocketSession(Owner.Engine.Options);
         // Raised on a background thread.
         session.Message += m => Ui.Post(() => OnWsMessage(session, m));
         WsState = "Connecting…";
         try
         {
-            await session.ConnectAsync(request, Owner.CreateVariableContext(request), ct);
+            await session.ConnectAsync(request, vars, ct);
             _ws = session;
             IsConnected = true;
             WsState = "Connected";
@@ -75,7 +81,7 @@ public sealed partial class RequestTabViewModel
     void OnWsMessage(WebSocketSession session, WsMessage m)
     {
         var arrow = m.Direction switch { WsDirection.Sent => "→", WsDirection.Received => "←", _ => "✕" };
-        WsLog.Add($"{Stamp(m.Timestamp)}  {arrow}  {(m.Direction == WsDirection.Closed ? "Closed " + m.Text : m.Text)}");
+        WsLog.Add($"{Stamp(m.Timestamp)}  {arrow}  {Owner.MaskSecrets(m.Direction == WsDirection.Closed ? "Closed " + m.Text : m.Text)}");
         if (m.Direction == WsDirection.Closed && _ws == session) EndWs();
     }
 
@@ -110,7 +116,9 @@ public sealed partial class RequestTabViewModel
     async Task SendWsTextAsync(string text)
     {
         if (_ws is not { } session) return;
-        try { await session.SendAsync(Owner.CreateVariableContext(_item).Resolve(text)); }
+        var vars = Owner.CreateVariableContext(_item);
+        if (!await Owner.FillPromptsAsync(vars, _item.Name, Prompts.Find(text))) return;
+        try { await session.SendAsync(vars.Resolve(text)); }
         catch (Exception ex) when (ex is WebSocketException or InvalidOperationException or ObjectDisposedException)
         {
             WsLog.Add($"{Stamp(DateTimeOffset.Now)}  !  {ex.Message}");
