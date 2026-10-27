@@ -26,8 +26,24 @@
         <DockPanel TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
             <!-- Right: environment, zoom, perf. -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,10,0">
-                <TextBlock Text="{Binding StallText}" Foreground="{DynamicResource SystemFillColorCautionBrush}" VerticalAlignment="Center" Margin="10,0,0,0"
-                           Visibility="{Binding StallText, Converter={StaticResource NullToVis}}" ToolTip="UI thread was blocked (see perf.log)" />
+                <!-- Unsaved drafts: click opens the Unsaved changes panel. -->
+                <StackPanel ToolTip="Unsaved changes (Ctrl+Alt+U)" Cursor="Hand"
+                            TextElement.Foreground="{DynamicResource SystemFillColorCautionBrush}">
+                    <StackPanel.InputBindings>
+                        <MouseBinding Gesture="LeftClick" Command="{Binding ShowUnsavedChangesCommand}" />
+                    </StackPanel.InputBindings>
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel" BasedOn="{StaticResource Item}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Workspace.DirtyCount, FallbackValue=0}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <ui:SymbolIcon Symbol="DocumentEdit24" Style="{StaticResource ItemIcon}" />
+                    <TextBlock Text="{Binding Workspace.DirtyCount, StringFormat='{}{0} unsaved'}" VerticalAlignment="Center" />
+                </StackPanel>
                 <TextBlock Text="{Binding Zoom, StringFormat='{}{0:P0}'}" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Zoom (Ctrl+0 resets)">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">

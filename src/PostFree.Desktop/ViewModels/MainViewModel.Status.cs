@@ -172,32 +172,4 @@ public sealed partial class MainViewModel
         return [.. env.Variables.Where(v => v.Enabled && v.Key.Length > 0).Select(v =>
             new EnvPeekRow(v.Key, v.Secret ? "••••••" : current.GetValueOrDefault(v.Key) ?? v.Value, v.Secret))];
     }
-
-    // ---- UI stall indicator (DEBUG, --perf) ----
-
-    /// <summary>"UI stall 120 ms" for a few seconds after the dispatcher was blocked over 50 ms; DEBUG builds with --perf only.</summary>
-    [ObservableProperty] public partial string StallText { get; private set; } = "";
-
-    [System.Diagnostics.Conditional("DEBUG")]
-    public void StartStallWatch()
-    {
-        if (!Perf.Enabled) return;
-        var interval = TimeSpan.FromMilliseconds(100);
-        var last = Perf.Now;
-        var clearAt = DateTime.MaxValue;
-        var timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = interval };
-        timer.Tick += (_, _) =>
-        {
-            var late = System.Diagnostics.Stopwatch.GetElapsedTime(last).TotalMilliseconds - interval.TotalMilliseconds;
-            last = Perf.Now;
-            if (late > 50)
-            {
-                StallText = $"UI stall {late:0} ms";
-                Perf.Log("UI stall", late);
-                clearAt = DateTime.Now.AddSeconds(5);
-            }
-            else if (DateTime.Now > clearAt) { StallText = ""; clearAt = DateTime.MaxValue; }
-        };
-        timer.Start();
-    }
 }

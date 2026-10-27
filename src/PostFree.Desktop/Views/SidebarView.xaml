@@ -302,24 +302,6 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Workspace switcher -->
-        <Grid Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox ItemsSource="{Binding RecentWorkspaces}" SelectedItem="{Binding SelectedRecent}" ToolTip="Recent workspaces">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <ui:Button Grid.Column="1" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderAdd20}" ToolTip="New workspace" Command="{Binding NewWorkspaceCommand}" Margin="2,0,0,0" />
-            <ui:Button Grid.Column="2" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen20}" ToolTip="Open workspace folder" Command="{Binding OpenWorkspaceCommand}" />
-        </Grid>
-
         <!-- Search + New -->
         <Grid Grid.Row="1" Margin="0,0,0,4" IsEnabled="{Binding HasWorkspace}">
             <Grid.ColumnDefinitions>

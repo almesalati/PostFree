@@ -83,7 +83,8 @@ public sealed partial class MainViewModel
             new("File/Import Postman collection or environment…", ImportCommand, null, null, SymbolRegular.ArrowImport24),
             Sep("File"),
             new("File/Save", SaveCommand, AppShortcuts.Save, null, SymbolRegular.Save24),
-            new("File/Save all", SaveAllCommand, null, null, SymbolRegular.SaveMultiple24),
+            new("File/Save all", SaveAllCommand, AppShortcuts.Drafts[0], null, SymbolRegular.SaveMultiple24),
+            new("File/Unsaved changes…", ShowUnsavedChangesCommand, AppShortcuts.Drafts[1], null, SymbolRegular.DocumentEdit24),
             Sep("File"),
             new("File/Close tab", CloseTabCommand, AppShortcuts.CloseTab, null, SymbolRegular.Dismiss24),
             new("File/Close all tabs", CloseAllTabsCommand),
@@ -113,12 +114,12 @@ public sealed partial class MainViewModel
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
-            // NOTE: density is session-only until the app-wide density API is in this tree; at merge these two become
-            // new("View/Density/Compact", Themes.ThemeResources.SetDensityCommand, null, Themes.Density.Compact) { IsChecked = () => Themes.ThemeResources.Density == Themes.Density.Compact },
-            // new("View/Density/Comfortable", Themes.ThemeResources.SetDensityCommand, null, Themes.Density.Comfortable) { IsChecked = () => Themes.ThemeResources.Density == Themes.Density.Comfortable },
-            // and the Density property / SetDensity command below go away.
-            new("View/Density/Compact", SetDensityCommand, null, "Compact") { IsChecked = () => Density == "Compact" },
-            new("View/Density/Comfortable", SetDensityCommand, null, "Comfortable") { IsChecked = () => Density == "Comfortable" },
+            new("View/Density/Compact", Themes.ThemeResources.SetDensityCommand, null, Themes.Density.Compact)
+                { IsChecked = () => Themes.ThemeResources.Density == Themes.Density.Compact },
+            new("View/Density/Comfortable", Themes.ThemeResources.SetDensityCommand, null, Themes.Density.Comfortable)
+                { IsChecked = () => Themes.ThemeResources.Density == Themes.Density.Comfortable },
+            new("View/Request beside response", RequestLayout.ToggleCommand, AppShortcuts.Request.FirstOrDefault(k => k.Keys == "Ctrl+Alt+L"), null, SymbolRegular.SplitVertical24)
+                { IsChecked = () => RequestLayout.Current.IsSideBySide },
             Sep("View"),
             new("View/Zoom in", ZoomStepCommand, AppShortcuts.ZoomIn, 1, SymbolRegular.ZoomIn24),
             new("View/Zoom out", ZoomStepCommand, AppShortcuts.ZoomOut, -1, SymbolRegular.ZoomOut24),
@@ -199,11 +200,14 @@ public sealed partial class MainViewModel
 
     // ---- Tabs ----
 
+    /// <summary>Off-thread writes, one auto-commit (see WorkspaceViewModel.Drafts).</summary>
     [RelayCommand]
-    void SaveAll()
+    async Task SaveAll()
     {
-        foreach (var tab in Workspace?.Tabs.Where(t => t.IsDirty).ToList() ?? []) tab.Save();
+        if (Workspace is { } ws) await ws.SaveAllAsync();
     }
+
+    [RelayCommand] void ShowUnsavedChanges() => Workspace?.ShowUnsavedChangesCommand.Execute(null);
 
     [RelayCommand]
     async Task CloseTab()
@@ -401,11 +405,6 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ThemeLabel));
         OnPropertyChanged(nameof(Theme));
     }
-
-    /// <summary>"Compact" or "Comfortable" (see the NOTE on the View/Density registry entries).</summary>
-    [ObservableProperty] public partial string Density { get; private set; } = "Compact";
-
-    [RelayCommand] void SetDensity(string density) => Density = density;
 
     /// <summary>UI scale (LayoutTransform on the window content), 0.7 to 2.</summary>
     [ObservableProperty] public partial double Zoom { get; private set; } = 1;

@@ -10,6 +10,7 @@ namespace PostFree.Desktop;
 public partial class MainWindow : FluentWindow
 {
     readonly MainViewModel _viewModel;
+    bool _closeConfirmed;
 
     public MainWindow(MainViewModel viewModel, AppSettings settings)
     {
@@ -22,7 +23,6 @@ public partial class MainWindow : FluentWindow
         ContentRendered += (_, _) =>
         {
             Perf.OnWindowShown();
-            viewModel.StartStallWatch();
             // The window is up; the workspace loads behind the "Opening…" overlay.
             viewModel.OpenLastWorkspace();
             _ = viewModel.StartServerAsync();
@@ -32,8 +32,17 @@ public partial class MainWindow : FluentWindow
             viewModel.ApplyStartupTheme(this);
             Dock.RestoreLayout();
         };
-        Closing += (_, _) =>
+        Closing += async (_, e) =>
         {
+            // Unsaved drafts: ask first (Save selected / Don't save keeps them as drafts / Cancel), then close for real.
+            if (!_closeConfirmed && viewModel.Workspace is { DirtyCount: > 0 } ws)
+            {
+                e.Cancel = true;
+                if (!await ws.ConfirmCloseAsync()) return;
+                _closeConfirmed = true;
+                _ = Dispatcher.InvokeAsync(Close); // WPF refuses Close() from inside Closing
+                return;
+            }
             var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
             settings.Window = new WindowPlacement(bounds.Left, bounds.Top, bounds.Width, bounds.Height, WindowState == WindowState.Maximized);
             Dock.SaveLayout();
