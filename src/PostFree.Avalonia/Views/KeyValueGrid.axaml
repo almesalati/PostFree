@@ -7,7 +7,8 @@
     <!--
         DataContext: a TrackedCollection of KeyValueViewModel or EnvVarViewModel. Always-editable compact rows; typing in the
         last (placeholder) row adds a row. Drag the grip to reorder, right-click (or Shift+F10) for copy/paste/duplicate/insert
-        variable, "Bulk edit" swaps to key: value text (disabled rows prefixed with //).
+        variable, "Bulk edit" swaps to key: value text (disabled rows prefixed with //). The header check box enables / disables
+        every row; Space on a row's check box toggles that row. Disabled rows are dimmed (Grid.row.off) and never sent.
     -->
     <UserControl.Styles>
         <Style Selector="Grid.row.off TextBox.cell">
@@ -48,6 +49,8 @@
                 <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
                 <ColumnDefinition Width="30" />
             </Grid.ColumnDefinitions>
+            <CheckBox x:Name="AllCheck" Grid.Column="1" Classes="rowCheck" IsVisible="False" Click="AllCheck_Click"
+                      ToolTip.Tip="Enable / disable all rows" AutomationProperties.Name="Enable all rows" />
             <TextBlock x:Name="KeyHeader" Grid.Column="2" Text="Key" />
             <TextBlock x:Name="ValueHeader" Grid.Column="3" Text="Value" />
             <TextBlock x:Name="ExtraHeader" Grid.Column="4" Text="Description" />
@@ -143,11 +146,16 @@
                             <TextBox x:Name="ExtraBox" Grid.Column="4" Classes="cellBox cell" Text="{Binding Description}" AutomationProperties.Name="Description"
                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <StackPanel Grid.Column="5" Orientation="Horizontal" IsVisible="{Binding $parent[views:KeyValueGrid].ShowFileColumn}">
+                                <TextBox Classes="cellBox cell" Width="130" Text="{Binding ContentType}" PlaceholderText="Content-Type"
+                                         ToolTip.Tip="This part's Content-Type (empty: text/plain, or application/octet-stream for files)"
+                                         AutomationProperties.Name="Content-Type" />
                                 <CheckBox Classes="rowCheck" Content="File" Margin="4,0" IsChecked="{Binding IsFile}" ToolTip.Tip="Value is a file path" />
-                                <Button Classes="rowIconButton" ToolTip.Tip="Choose file" AutomationProperties.Name="Choose file" Click="Browse_Click"
-                                        IsVisible="{Binding IsFile}">
+                                <Button Classes="rowIconButton" ToolTip.Tip="Choose files (several add one row each under this key)"
+                                        AutomationProperties.Name="Choose file" Click="Browse_Click" IsVisible="{Binding IsFile}">
                                     <ic:SymbolIcon Symbol="FolderOpen" Classes="inlineIcon" />
                                 </Button>
+                                <ic:SymbolIcon Symbol="Warning" Classes="inlineIcon caution" IsVisible="{Binding FileMissing}" Margin="2,0"
+                                               ToolTip.Tip="File not found" AutomationProperties.Name="File not found" />
                             </StackPanel>
                             <Button Grid.Column="6" Classes="rowIconButton rowDelete" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
                                 <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />

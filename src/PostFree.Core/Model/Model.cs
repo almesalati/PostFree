@@ -16,6 +16,8 @@ public sealed class KeyValue
     /// <summary>FormData only: Value is a file path.</summary>
     public bool IsFile { get; set; }
     public string? Description { get; set; }
+    /// <summary>FormData only: this part's Content-Type (default: text/plain for text, application/octet-stream for files).</summary>
+    public string? ContentType { get; set; }
 }
 
 public sealed class RequestBody
@@ -193,6 +195,8 @@ public sealed class RequestItem : TreeItem
     public string Method { get; set; } = "GET";
     /// <summary>Http/GraphQL: URL. WebSocket: ws(s):// URL. Grpc: host address, e.g. https://localhost:5001.</summary>
     public string Url { get; set; } = "";
+    /// <summary>Disabled query params: kept here because the URL holds only the enabled ones. Null when there are none.</summary>
+    public List<KeyValue>? DisabledParams { get; set; }
     /// <summary>Http headers, WebSocket handshake headers, or gRPC metadata.</summary>
     public List<KeyValue> Headers { get; set; } = [];
     public RequestBody Body { get; set; } = new();

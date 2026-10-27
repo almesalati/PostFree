@@ -13,6 +13,7 @@ public enum CodeTarget { Curl, CSharp, JavaScript, Python, Go, HttPie }
 /// Code snippets that send what <see cref="HttpEngine"/> would send: same method, URL (incl. query API keys), enabled headers,
 /// auth header and body with the engine's default Content-Type. Variables resolve through the given context; without one they stay as <c>{{name}}</c>.
 /// </summary>
+// NOTE: per-part form-data Content-Types appear in the cURL, HTTPie (files) and Python snippets only; add them to C#, fetch and Go if asked.
 public static class CodeGenerator
 {
     public static string DisplayName(CodeTarget target) => target switch
@@ -94,7 +95,9 @@ public static class CodeGenerator
                     case BodyMode.FormUrlEncoded or BodyMode.FormData:
                         payload = body.Mode == BodyMode.FormData ? Payload.Multipart : Payload.UrlEncoded;
                         fields = [.. body.Form.Where(f => f.Enabled && f.Key.Length > 0)
-                            .Select(f => new KeyValue { Key = R(f.Key), Value = R(f.Value), IsFile = f.IsFile && payload == Payload.Multipart })];
+                            .Select(f => payload == Payload.Multipart
+                                ? new KeyValue { Key = R(f.Key), Value = R(f.Value), IsFile = f.IsFile, ContentType = R(f.ContentType) is { Length: > 0 } t ? t : null }
+                                : new KeyValue { Key = R(f.Key), Value = R(f.Value) })];
                         break;
                 }
                 if (payload is Payload.Text or Payload.File && !string.IsNullOrWhiteSpace(body.ContentType)) contentType = R(body.ContentType);
@@ -135,9 +138,16 @@ public static class CodeGenerator
             case Payload.Text: parts.Add("--data-raw " + Sh(s.Text)); break;
             case Payload.File: parts.Add("--data-binary " + Sh("@" + s.Text)); break;
             case Payload.UrlEncoded: parts.AddRange(s.Fields.Select(f => "--data-urlencode " + Sh($"{f.Key}={f.Value}"))); break;
-            case Payload.Multipart: parts.AddRange(s.Fields.Select(f => "-F " + Sh($"{f.Key}={(f.IsFile ? "@" : "")}{f.Value}"))); break;
+            case Payload.Multipart: parts.AddRange(s.Fields.Select(CurlFormField)); break;
         }
         return string.Join(" \\\n  ", parts);
+    }
+
+    /// <summary>-F name=value / name=@path, with ;type=; a text value curl would read as a file goes through --form-string.</summary>
+    static string CurlFormField(KeyValue f)
+    {
+        if (!f.IsFile && (f.Value.StartsWith('@') || f.Value.StartsWith('<'))) return "--form-string " + Sh($"{f.Key}={f.Value}");
+        return "-F " + Sh($"{f.Key}={(f.IsFile ? "@" : "")}{f.Value}{(f.ContentType is { } t ? ";type=" + t : "")}");
     }
 
     static string HttPie(Snapshot s)
@@ -151,7 +161,7 @@ public static class CodeGenerator
         parts = [string.Join(' ', parts)];
         parts.AddRange(s.Headers.Select(h => Sh($"{h.Name}:{h.Value}")));
         if (s.Payload is Payload.UrlEncoded or Payload.Multipart)
-            parts.AddRange(s.Fields.Select(f => Sh($"{f.Key}{(f.IsFile ? "@" : "=")}{f.Value}")));
+            parts.AddRange(s.Fields.Select(f => Sh($"{f.Key}{(f.IsFile ? "@" : "=")}{f.Value}{(f.IsFile && f.ContentType is { } t ? ";type=" + t : "")}")));
         if (s.Payload == Payload.Text) parts.Add("--raw " + Sh(s.Text));
         var command = string.Join(" \\\n  ", parts);
         return s.Payload == Payload.File ? command + " \\\n  < " + Sh(s.Text) : command;
@@ -268,8 +278,8 @@ public static class CodeGenerator
                 sb.Append("files = [\n");
                 foreach (var f in s.Fields)
                     sb.Append(f.IsFile
-                        ? $"    ({Q(f.Key)}, ({Q(Path.GetFileName(f.Value))}, open({Q(f.Value)}, \"rb\"))),\n"
-                        : $"    ({Q(f.Key)}, (None, {Q(f.Value)})),\n");
+                        ? $"    ({Q(f.Key)}, ({Q(Path.GetFileName(f.Value))}, open({Q(f.Value)}, \"rb\"){PyType(f)})),\n"
+                        : $"    ({Q(f.Key)}, (None, {Q(f.Value)}{PyType(f)})),\n");
                 sb.Append("]\n");
                 files = "files";
                 break;
@@ -283,6 +293,8 @@ public static class CodeGenerator
         sb.Append("print(response.text)\n");
         return sb.ToString();
     }
+
+    static string PyType(KeyValue f) => f.ContentType is { } t ? ", " + Q(t) : "";
 
     static string PythonText(string text) =>
         text.Contains('\n') && !text.Contains("'''", StringComparison.Ordinal) && !text.Contains('\\') && !text.EndsWith('\'')

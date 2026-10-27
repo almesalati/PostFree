@@ -37,11 +37,7 @@ public static class VariableMenu
         if (tab.Item is TreeItem item) return tab.Owner.CreateVariableContext(item);
         var ctx = new VariableContext();
         foreach (var kv in tab.Owner.Workspace.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
-        if (tab.Owner.ActiveEnvironment is { } env)
-        {
-            foreach (var v in env.Variables.Where(v => v.Enabled)) ctx.Environment[v.Key] = v.Value;
-            foreach (var (k, v) in tab.Owner.State.CurrentValues(env.Id)) ctx.Environment[k] = v;
-        }
+        if (tab.Owner.ActiveEnvironment is { } env) ctx.AddEnvironment(env, tab.Owner.State.CurrentValues(env.Id));
         return ctx;
     }
 

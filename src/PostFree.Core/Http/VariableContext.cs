@@ -21,11 +21,19 @@ public sealed partial class VariableContext
         var ctx = new VariableContext();
         foreach (var kv in ws.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
         foreach (var kv in item.Collection.Variables.Where(k => k.Enabled)) ctx.Collection[kv.Key] = kv.Value;
-        if (env is not null)
-            foreach (var v in env.Variables.Where(v => v.Enabled)) ctx.Environment[v.Key] = v.Value;
-        if (envValues is not null)
-            foreach (var (k, v) in envValues) ctx.Environment[k] = v;
+        ctx.AddEnvironment(env, envValues);
         return ctx;
+    }
+
+    /// <summary>The environment's enabled variables, then the local current values except those of disabled variables.</summary>
+    public void AddEnvironment(EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues)
+    {
+        if (env is not null)
+            foreach (var v in env.Variables.Where(v => v.Enabled)) Environment[v.Key] = v.Value;
+        if (envValues is null) return;
+        var off = env?.Variables.Where(v => !v.Enabled).Select(v => v.Key).Except(Environment.Keys).ToHashSet() ?? [];
+        foreach (var (k, v) in envValues)
+            if (!off.Contains(k)) Environment[k] = v;
     }
 
     public string? Get(string name) =>

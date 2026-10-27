@@ -91,6 +91,9 @@ public static class PostmanConverter
         req.Description = Description(r["description"]) ?? Description(item["description"]);
         req.Method = (Str(r["method"]) ?? "GET").ToUpperInvariant();
         req.Url = Url(r["url"]);
+        // Postman keeps disabled params in url.query only (url.raw has the enabled ones).
+        var disabled = Arr((r["url"] as JsonObject)?["query"]).Select(KeyValueOf).Where(q => !q.Enabled).ToList();
+        req.DisabledParams = disabled.Count > 0 ? disabled : null;
         req.Headers = [.. Arr(r["header"]).Select(KeyValueOf)];
         req.Auth = ReadAuth(r["auth"]);
         req.Scripts = ReadScripts(item["event"]);
@@ -129,15 +132,18 @@ public static class PostmanConverter
                 break;
             case "formdata":
                 body.Mode = BodyMode.FormData;
-                body.Form = [.. Arr(b["formdata"]).Select(f =>
+                // A file field with several files (src array) becomes one row per file under the same key.
+                body.Form = [.. Arr(b["formdata"]).SelectMany(f =>
                 {
                     var kv = KeyValueOf(f);
-                    if (Str(f["type"]) == "file")
+                    kv.ContentType = Str(f["contentType"]) is { Length: > 0 } ct ? ct : null;
+                    if (Str(f["type"]) != "file") return [kv];
+                    kv.IsFile = true;
+                    var files = f["src"] is JsonArray src ? [.. src.Select(s => Str(s) ?? "")] : new List<string> { Str(f["src"]) ?? "" };
+                    return files.Count == 0 ? [kv] : files.Select(path => new KeyValue
                     {
-                        kv.IsFile = true;
-                        kv.Value = f["src"] is JsonArray src ? Str(src.FirstOrDefault()) ?? "" : Str(f["src"]) ?? "";
-                    }
-                    return kv;
+                        Key = kv.Key, Value = path, IsFile = true, Enabled = kv.Enabled, Description = kv.Description, ContentType = kv.ContentType,
+                    });
                 })];
                 break;
             case "file":
@@ -204,7 +210,7 @@ public static class PostmanConverter
         if (Str(o["protocol"]) is { } p) url = $"{p}://{url}";
         if (Str(o["port"]) is { } port) url += ":" + port;
         if (o["path"] is not null) url += "/" + Join(o["path"], "/");
-        var query = Arr(o["query"]).Select(q => $"{Str(q["key"])}={Str(q["value"])}").ToList();
+        var query = Arr(o["query"]).Where(q => Bool(q["disabled"]) != true).Select(q => $"{Str(q["key"])}={Str(q["value"])}").ToList();
         return query.Count > 0 ? url + "?" + string.Join("&", query) : url;
     }
 
@@ -271,7 +277,7 @@ public static class PostmanConverter
         {
             ["method"] = r.Method,
             ["header"] = KeyValues(r.Headers),
-            ["url"] = r.Url,
+            ["url"] = r.DisabledParams is { Count: > 0 } off ? UrlNode(r.Url, off) : r.Url,
             ["description"] = r.Description,
         };
         if (WriteAuth(r.Auth) is { } auth) request["auth"] = auth;
@@ -357,6 +363,7 @@ public static class PostmanConverter
             {
                 var o = KeyValue(f);
                 o["type"] = f.IsFile ? "file" : "text";
+                if (f.ContentType is not null) o["contentType"] = f.ContentType;
                 if (f.IsFile) { o.Remove("value"); o["src"] = f.Value; }
                 return (JsonNode)o;
             })]),
@@ -369,6 +376,16 @@ public static class PostmanConverter
         },
         _ => null,
     };
+
+    /// <summary>{raw, query}: Postman shows url.query as the params, so it lists the URL's (enabled) params plus the disabled ones.</summary>
+    static JsonObject UrlNode(string url, List<KeyValue> disabled)
+    {
+        var q = url.IndexOf('?');
+        var query = q < 0 ? "" : url[(q + 1)..].Split('#')[0];
+        var enabled = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2))
+            .Select(p => new KeyValue { Key = p[0], Value = p.Length > 1 ? p[1] : "" });
+        return new JsonObject { ["raw"] = url, ["query"] = KeyValues(enabled.Concat(disabled)) };
+    }
 
     static JsonArray KeyValues(IEnumerable<KeyValue> items) => [.. items.Select(kv => (JsonNode)KeyValue(kv))];
 
