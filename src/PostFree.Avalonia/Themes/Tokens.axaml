@@ -52,4 +52,7 @@
 
     <!-- Cascadia Mono rather than Code: no ligatures, so operators and markup read literally. Bundled, so every OS renders the same. -->
     <FontFamily x:Key="MonoFont">avares://PostFree.Avalonia/Assets/Fonts#Cascadia Mono, Consolas, Courier New</FontFamily>
+    <!-- Code editors (CodeEditor): Preferences → Font overrides both in the app resources (Ui.ApplyPreferences). -->
+    <FontFamily x:Key="EditorFontFamily">avares://PostFree.Avalonia/Assets/Fonts#Cascadia Mono, Consolas, Courier New</FontFamily>
+    <sys:Double x:Key="EditorFontSize">13</sys:Double>
 </ResourceDictionary>

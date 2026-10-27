@@ -3,18 +3,21 @@ using System.Net;
 namespace PostFree.Core.Http;
 
 /// <summary>App-wide request defaults (Preferences → General/Proxy). A value set on the request itself wins.</summary>
+// Settable, not init: source-generated JSON builds init-only records with an object initializer that sets every property, so a
+// field missing from settings.json (an older file) would come back as default(T) instead of the initializer's value. Change
+// values with `with`; an instance in use is never mutated.
 public sealed record HttpOptions
 {
     public static readonly HttpOptions Default = new();
 
     /// <summary>0 = no timeout.</summary>
-    public int TimeoutMs { get; init; } = 30_000;
-    public bool FollowRedirects { get; init; } = true;
-    public int MaxRedirects { get; init; } = 10;
-    public bool ValidateCertificates { get; init; } = true;
+    public int TimeoutMs { get; set; } = 30_000;
+    public bool FollowRedirects { get; set; } = true;
+    public int MaxRedirects { get; set; } = 10;
+    public bool ValidateCertificates { get; set; } = true;
     /// <summary>"Default", "1.1", "2" or "3".</summary>
-    public string HttpVersion { get; init; } = "Default";
-    public ProxyOptions Proxy { get; init; } = new();
+    public string HttpVersion { get; set; } = "Default";
+    public ProxyOptions Proxy { get; set; } = new();
 
     /// <summary>A new handler with these redirect, certificate and proxy settings. The caller owns it.</summary>
     internal SocketsHttpHandler CreateHandler()
@@ -47,12 +50,12 @@ public sealed record HttpOptions
 /// <summary>Mode: "System" (OS proxy settings), "None", or "Manual" (<see cref="Http"/>/<see cref="Https"/>, bypassing <see cref="NoProxy"/>).</summary>
 public sealed record ProxyOptions
 {
-    public string Mode { get; init; } = "System";
+    public string Mode { get; set; } = "System";
     /// <summary>host:port or URL.</summary>
-    public string Http { get; init; } = "";
-    public string Https { get; init; } = "";
+    public string Http { get; set; } = "";
+    public string Https { get; set; } = "";
     /// <summary>Comma-separated hosts that bypass the proxy, e.g. "localhost,127.0.0.1,*.internal".</summary>
-    public string NoProxy { get; init; } = "localhost,127.0.0.1";
+    public string NoProxy { get; set; } = "localhost,127.0.0.1";
 
     internal bool IsNone => string.Equals(Mode, "None", StringComparison.OrdinalIgnoreCase);
 

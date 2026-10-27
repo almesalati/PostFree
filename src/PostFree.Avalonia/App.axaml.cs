@@ -53,6 +53,7 @@ public partial class App : Application
         AppSettings.Current = settings;
         Ui.ApplyTheme(settings.Theme);
         if (settings.Density != Density.Compact) Ui.SetDensity(settings.Density);
+        Ui.ApplyPreferences(settings.Preferences);
         var window = new MainWindow(new MainViewModel(settings, new ServerSession(settings)), settings);
         window.Opened += (_, _) => Perf.OnWindowShown();
         desktop.MainWindow = window;

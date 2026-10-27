@@ -74,7 +74,7 @@ public sealed partial class RequestTabViewModel
     {
         var key = SchemaKey();
         if (_schema is not null && key == _schemaKey) return _schema;
-        var schema = await Task.Run(() => GrpcSchema.LoadAsync(request, vars, Owner.Workspace.Root, ct), ct);
+        var schema = await Task.Run(() => GrpcSchema.LoadAsync(request, vars, Owner.Workspace.Root, ct, Owner.Engine.Options), ct);
         (_schema, _schemaKey) = (schema, key);
         GrpcSchemaError = null;
         FillPicker();
@@ -267,8 +267,10 @@ public sealed partial class RequestTabViewModel
                 }
             }
 
-            TimeSpan? deadline = md.IsClientStreaming || GrpcTimeoutSeconds <= 0 ? null : TimeSpan.FromSeconds(GrpcTimeoutSeconds);
-            await using var session = _grpc = await Task.Run(() => GrpcSession.StartAsync(schema, request, vars, deadline, cts.Token), cts.Token);
+            // The request's own deadline wins (0 = none); unset, Core applies the global request timeout (Preferences).
+            TimeSpan? deadline = md.IsClientStreaming || request.Grpc.TimeoutSeconds is not { } seconds || seconds <= 0 ? null : TimeSpan.FromSeconds(seconds);
+            var options = Owner.Engine.Options;
+            await using var session = _grpc = await Task.Run(() => GrpcSession.StartAsync(schema, request, vars, deadline, cts.Token, options), cts.Token);
             foreach (var m in session.Sent) GrpcLog.Add(GrpcLogEntry.Message(m, sent: true));
             IsStreamOpen = md.IsClientStreaming;
             GrpcStatus = IsStreamOpen ? "Stream open: send messages, then End stream." : "Waiting for the response…";

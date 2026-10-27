@@ -24,7 +24,7 @@
 
             <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Basic|Digest|Ntlm}">
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Username" Text="{Binding [username]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Password" Text="{Binding [password]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" PlaceholderText="Password" Text="{Binding [password]}" />
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Domain" Text="{Binding [domain]}"
                          IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Ntlm}" />
             </StackPanel>
@@ -48,7 +48,7 @@
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Auth URL" Text="{Binding [authUrl]}" />
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Access token URL" Text="{Binding [tokenUrl]}" />
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Client ID" Text="{Binding [clientId]}" />
-                <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Client secret" Text="{Binding [clientSecret]}" />
+                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" PlaceholderText="Client secret" Text="{Binding [clientSecret]}" />
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Scope" Text="{Binding [scope]}" />
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Callback URL" Text="{Binding [redirectUri]}" />
                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Access token" Text="{Binding [accessToken]}" />

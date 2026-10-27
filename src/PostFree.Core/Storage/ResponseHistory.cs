@@ -86,6 +86,12 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
         if (Directory.Exists(Dir(requestId))) Directory.Delete(Dir(requestId), recursive: true);
     }
 
+    /// <summary>Deletes the saved responses of every request in the workspace.</summary>
+    public void ClearAll()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
     static IEnumerable<string> Files(string dir) =>
         Directory.EnumerateFiles(dir, "*.json").OrderByDescending(Path.GetFileName, StringComparer.Ordinal);
 }

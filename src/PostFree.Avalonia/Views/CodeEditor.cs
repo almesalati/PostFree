@@ -32,14 +32,15 @@ public sealed partial class CodeEditor : TextEditor
 
     public CodeEditor()
     {
-        FontSize = 13;
         ShowLineNumbers = true;
         Background = Brushes.Transparent;
         Padding = new Thickness(4);
         Options.EnableHyperlinks = false;
         Options.EnableEmailHyperlinks = false;
         Options.HighlightCurrentLine = true;
-        Resource(this, FontFamilyProperty, "MonoFont");
+        Resource(this, FontFamilyProperty, "EditorFontFamily");
+        Resource(this, FontSizeProperty, "EditorFontSize");
+        ApplyEditorPreferences();
         Resource(this, ForegroundProperty, "TextFillColorPrimaryBrush");
         Resource(this, LineNumbersForegroundProperty, "TextFillColorTertiaryBrush");
         // Folding markers (inherited by the margin ResponseFolding installs): AvaloniaEdit's default is a white box.
@@ -99,12 +100,36 @@ public sealed partial class CodeEditor : TextEditor
     {
         base.OnAttachedToVisualTree(e);
         SyntaxColorsChanged += Redraw;
+        PreferencesChanged += ApplyEditorPreferences;
+        ApplyEditorPreferences(); // changed while detached
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         SyntaxColorsChanged -= Redraw;
+        PreferencesChanged -= ApplyEditorPreferences;
         base.OnDetachedFromVisualTree(e);
+    }
+
+    // ---- Preferences → Font: wrap and indentation for every editor ----
+
+    static (bool Wrap, bool Tabs, int Indent) _preferences = (false, false, 2);
+    static event Action? PreferencesChanged;
+
+    /// <summary>Called by <see cref="Ui.ApplyPreferences"/>; open editors follow at once.</summary>
+    internal static void ApplyPreferences(bool wrap, bool tabs, int indent)
+    {
+        if (_preferences == (wrap, tabs, indent)) return;
+        _preferences = (wrap, tabs, indent);
+        PreferencesChanged?.Invoke();
+    }
+
+    void ApplyEditorPreferences()
+    {
+        // Style priority: an editor that sets WordWrap itself (XAML, its context menu) keeps its own value.
+        SetValue(WordWrapProperty, _preferences.Wrap, BindingPriority.Style);
+        if (Options.ConvertTabsToSpaces == _preferences.Tabs) Options.ConvertTabsToSpaces = !_preferences.Tabs;
+        if (Options.IndentationSize != _preferences.Indent) Options.IndentationSize = _preferences.Indent;
     }
 
     void Redraw() => TextArea.TextView.Redraw();

@@ -65,7 +65,7 @@
                     <ic:SymbolIcon Symbol="PersonCircle" Classes="inlineIcon" IsVisible="{Binding Session.IsSignedOut}" />
                 </Panel>
             </Button>
-            <Button x:Name="SettingsButton" Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Settings}, Label='Settings'}" Click="Settings_Click">
+            <Button x:Name="SettingsButton" Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Preferences}, Label='Settings'}" Click="Settings_Click">
                 <ic:SymbolIcon Symbol="Settings" Classes="inlineIcon" />
             </Button>
         </StackPanel>

@@ -41,7 +41,7 @@ public partial class KeyValueGrid : UserControl
     RowsWithPlaceholder? _view;
     Type _rowType = typeof(KeyValueViewModel);
     readonly DispatcherTimer _bulkApply;
-    bool _loadingBulk;
+    bool _loadingBulk, _autoBulk;
     string _keyLabel = "Add key", _valueLabel = "Value", _extraLabel = "Description";
 
 
@@ -123,6 +123,16 @@ public partial class KeyValueGrid : UserControl
         _view?.Dispose();
         _view = _rows is null ? null : new RowsWithPlaceholder(_rows, NewRowItem);
         List.ItemsSource = _view;
+        // Preferences → bulk editor for headers: header grids (the ones with name suggestions) open as text. Posted: HeaderNames
+        // is bound after DataContext.
+        if (_rows is not null && AppSettings.Current?.Preferences.BulkHeaderEditor == true)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (HeaderNames is null || _rows is null || BulkToggle.IsChecked == true) return;
+                _autoBulk = true; // opening a tab must not move focus into its header editor
+                BulkToggle.IsChecked = true;
+                _autoBulk = false;
+            }, DispatcherPriority.Background);
     }
 
     IKeyValueRow NewRow(string key = "", string value = "", bool enabled = true)
@@ -267,7 +277,7 @@ public partial class KeyValueGrid : UserControl
         BulkEditor.Text = Format(Rows);
         _loadingBulk = false;
         ShowBulk(true);
-        BulkEditor.Focus();
+        if (!_autoBulk) BulkEditor.Focus();
     }
 
     void BulkOff()

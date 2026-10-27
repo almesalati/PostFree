@@ -136,6 +136,19 @@ public static class ShellMenu
         return menu;
     }
 
+    /// <summary>macOS application menu entries (Avalonia adds Hide / Quit itself).</summary>
+    public static NativeMenu BuildAppMenu(params ShellCommand[] commands)
+    {
+        var menu = new NativeMenu();
+        foreach (var c in commands)
+        {
+            var item = new NativeMenuItem(c.Title) { Command = c.Command is null ? null : CommandPaletteViewModel.Tracked(c) };
+            if (c.Shortcut is { Fixed: false } s) item.Bind(NativeMenuItem.GestureProperty, ShortcutKeys.GestureBinding(s));
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
     static NativeMenu FillNative(IReadOnlyList<ShellCommand> commands, string prefix)
     {
         var menu = new NativeMenu();

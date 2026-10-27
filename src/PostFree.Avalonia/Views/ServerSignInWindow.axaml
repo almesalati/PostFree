@@ -17,7 +17,7 @@
             <TextBlock Classes="fieldLabel" Text="Email" />
             <TextBox Text="{Binding Email}" PlaceholderText="you@example.com" />
             <TextBlock Classes="fieldLabel" Text="Password" />
-            <TextBox Classes="revealPasswordButton" Text="{Binding Password}" PasswordChar="•" />
+            <TextBox Classes="password revealPasswordButton" Text="{Binding Password}" />
             <CheckBox Content="Create a new account" IsChecked="{Binding IsRegister}" />
             <StackPanel Classes="form" IsVisible="{Binding IsRegister}">
                 <TextBlock Classes="fieldLabel" Text="Display name (optional)" />

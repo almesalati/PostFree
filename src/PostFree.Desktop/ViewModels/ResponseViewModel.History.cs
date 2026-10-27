@@ -48,6 +48,7 @@ public sealed partial class ResponseViewModel
     {
         var data = result.Response ?? new ResponseData(0, result.Error ?? Error ?? "Request failed", [], [], TimeSpan.Zero, null);
         var (root, id, path, method) = (_root, request.Id, request.Path, request.Method);
+        var limit = AppSettings.Current?.Preferences.ResponseHistoryLimit ?? ResponseHistory.MaxEntries;
         _ = RecordAsync();
 
         async Task RecordAsync()
@@ -58,7 +59,7 @@ public sealed partial class ResponseViewModel
                 {
                     var r = root ?? FindWorkspaceRoot(path);
                     if (r is null) return (null, []);
-                    var history = new ResponseHistory(r);
+                    var history = new ResponseHistory(r, limit);
                     history.Add(id, method, resolvedUrl, data);
                     return (r, history.List(id));
                 });

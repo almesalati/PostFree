@@ -64,12 +64,21 @@ public sealed class AppSettings
         }
     }
 
-    public void Save()
+    public void Save() => Write(JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings));
+
+    /// <summary><see cref="Save"/> with the write on the pool; serialized here, as the settings are only changed on the UI thread.</summary>
+    public Task SaveAsync()
+    {
+        var json = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
+        return Task.Run(() => Write(json));
+    }
+
+    static void Write(string json)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings));
+            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, json);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* settings are best effort */ }
     }
@@ -94,18 +103,18 @@ public sealed class Preferences
     // General → Font
     /// <summary>Empty = system/theme default.</summary>
     public string InterfaceFont { get; set; } = "";
-    public double InterfaceFontSize { get; set; } = 13;
+    /// <summary>0 = the density's size (13 compact, 14 comfortable).</summary>
+    public double InterfaceFontSize { get; set; }
+    /// <summary>Empty = the bundled Cascadia Mono.</summary>
     public string EditorFont { get; set; } = "";
     public double EditorFontSize { get; set; } = 13;
     public bool IndentWithTabs { get; set; }
     public int IndentSize { get; set; } = 2;
     public bool WrapLines { get; set; }
-    public bool FontLigatures { get; set; }
 
     // General → Request/Response, Proxy
     public Core.Http.HttpOptions Http { get; set; } = new();
-    public int ResponseHistoryLimit { get; set; } = 25;
-    public bool DisableHtmlPreviewScripts { get; set; } = true;
+    public int ResponseHistoryLimit { get; set; } = Core.Storage.ResponseHistory.MaxEntries;
 
     // Scripting
     public Core.Scripting.ScriptOptions Scripting { get; set; } = new();

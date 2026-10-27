@@ -45,7 +45,7 @@ public static class GrpcCompletion
     {
         if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.Control || sender is not CodeEditor { IsReadOnly: false } editor) return;
         e.Handled = true;
-        Open(editor);
+        Open(editor, fromTyping: false);
     }
 
     static void OnTextInput(object? sender, TextInputEventArgs e)
@@ -55,10 +55,16 @@ public static class GrpcCompletion
         if (c == '"') Open(editor);
     }
 
-    static async void Open(CodeEditor editor)
+    /// <summary><paramref name="fromTyping"/>: opened by a quote, after Preferences → Autocomplete delay (Ctrl+Space: at once).</summary>
+    static async void Open(CodeEditor editor, bool fromTyping = true)
     {
         if ((editor.DataContext as RequestTabViewModel)?.GrpcInputType is not { } type) return;
         var generation = ++_generation;
+        if (fromTyping && AppSettings.Current?.Preferences.AutocompleteDelayMs is int delay && delay > 0)
+        {
+            await Task.Delay(delay);
+            if (generation != _generation) return;
+        }
         var (text, caret) = (editor.Text, editor.CaretOffset);
         var result = await Task.Run(() => GrpcTemplate.Complete(type, text, caret));
 

@@ -31,7 +31,7 @@ public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shor
 }
 
 /// <summary>Things only the view can do (dock panels, focus, layout), requested by the shell commands.</summary>
-public enum ShellViewAction { TogglePanel, ShowSidebar, FocusSidebarSearch, ResetLayout, Pinned, OpenSettings, ShowCheatSheet }
+public enum ShellViewAction { TogglePanel, ShowSidebar, FocusSidebarSearch, ResetLayout, Pinned, ShowCheatSheet }
 
 /// <summary>Shell commands: the registry, tabs (new/close/reopen/cycle/pin), palette, theme, density and zoom.</summary>
 public sealed partial class MainViewModel
@@ -61,6 +61,11 @@ public sealed partial class MainViewModel
             .DistinctBy(c => c.Item1);
 
     public ShellCommand Find(string path) => Commands.First(c => c.Path == path);
+
+    /// <summary>Registry path of the Preferences entry (the macOS app menu shows it instead of the File menu).</summary>
+    public const string PreferencesPath = "File/Preferences…";
+
+    public PreferencesViewModel Preferences => field ??= new(this, settings);
 
     List<ShellCommand> BuildCommands()
     {
@@ -92,6 +97,8 @@ public sealed partial class MainViewModel
             new("File/Reopen closed tab", ReopenClosedTabCommand, AppShortcuts.ReopenTab, null, "ArrowUndo24"),
             new("File/Next tab", CycleTabCommand, AppShortcuts.NextTab, false) { InPalette = false },
             new("File/Previous tab", CycleTabCommand, AppShortcuts.PreviousTab, true) { InPalette = false },
+            Sep("File"),
+            new(PreferencesPath, OpenPreferencesCommand, AppShortcuts.Preferences, null, "Settings24"),
             Sep("File"),
             new("File/Exit", ExitCommand),
 
@@ -156,7 +163,6 @@ public sealed partial class MainViewModel
             new("Workspace/Sign out", SignOutCommand, null, null, "SignOut24"),
 
             new("Help/Keyboard shortcuts", ShowCheatSheetCommand, AppShortcuts.CheatSheet, null, "Keyboard24"),
-            new("Help/Settings", OpenSettingsCommand, AppShortcuts.Settings, null, "Settings24"),
             Sep("Help"),
             new("Help/About PostFree", AboutCommand, null, null, "Info24"),
         ];
@@ -392,7 +398,8 @@ public sealed partial class MainViewModel
     [RelayCommand] void TogglePanel(string id) => ViewAction?.Invoke(ShellViewAction.TogglePanel, id);
     [RelayCommand] void FocusSidebarSearch() => ViewAction?.Invoke(ShellViewAction.FocusSidebarSearch, null);
     [RelayCommand] void ResetLayout() => ViewAction?.Invoke(ShellViewAction.ResetLayout, null);
-    [RelayCommand] void OpenSettings() => ViewAction?.Invoke(ShellViewAction.OpenSettings, null);
+    /// <summary>The Preferences window (modeless, one instance): Ctrl+,, File menu, macOS app menu, toolbar, palette.</summary>
+    [RelayCommand] void OpenPreferences() => Ui.Show(Preferences);
     [RelayCommand] void ShowCheatSheet() => ViewAction?.Invoke(ShellViewAction.ShowCheatSheet, null);
 
     [RelayCommand]
