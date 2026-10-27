@@ -2,8 +2,6 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace PostFree.Desktop.ViewModels;
@@ -53,8 +51,8 @@ public sealed partial class ResponseViewModel
         }
     }
 
-    /// <summary>Decoded image for the Preview view (image/* responses).</summary>
-    public BitmapSource? PreviewImage
+    /// <summary>Decoded image for the Preview view (image/* responses): the app's image type, from <see cref="Ui.DecodeImage"/>.</summary>
+    public object? PreviewImage
     {
         get
         {
@@ -78,19 +76,11 @@ public sealed partial class ResponseViewModel
         }
         try
         {
-            PreviewImage = await Task.Run(() =>
-            {
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = new MemoryStream(data.Body);
-                image.EndInit();
-                image.Freeze();
-                return image;
-            });
-            PreviewMessage = $"{PreviewImage.PixelWidth} × {PreviewImage.PixelHeight}";
+            var (image, width, height) = await Task.Run(() => Ui.DecodeImage(data.Body));
+            PreviewImage = image;
+            PreviewMessage = $"{width} × {height}";
         }
-        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or IOException or ArgumentException)
+        catch (Exception ex) when (ex is NotSupportedException or FormatException or IOException or ArgumentException)
         {
             PreviewMessage = "Can't decode this image: " + ex.Message;
         }
@@ -204,7 +194,8 @@ public sealed partial class JsonTreeNode : ObservableObject
 
     public JsonTreeNode? Parent { get; }
     public int Depth { get; }
-    public Thickness Indent => new(Depth * IndentStep, 0, 0, 0);
+    /// <summary>Left indent in pixels.</summary>
+    public double Indent => Depth * IndentStep;
     public string Key => _name ?? $"[{_index}]";
     public string Kind => _value.ValueKind switch
     {

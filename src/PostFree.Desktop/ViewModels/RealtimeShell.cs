@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.IO;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace PostFree.Desktop.ViewModels;
@@ -22,7 +21,7 @@ public sealed partial class MainViewModel
             _realtimeHooked = true;
             session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ServerSession.Me)) UpdateRealtime(); };
             // The process exit closes the socket anyway; leaving first just tells teammates sooner.
-            if (Application.Current is { } app) app.Exit += (_, _) => _ = Realtime?.DisposeAsync();
+            Ui.OnExit(() => _ = Realtime?.DisposeAsync());
         }
         if (oldValue is not null) oldValue.PropertyChanged -= OnRealtimeWorkspaceChanged;
         if (newValue is not null) newValue.PropertyChanged += OnRealtimeWorkspaceChanged;
@@ -48,6 +47,6 @@ public sealed partial class MainViewModel
         }
         if (ws is not null && id is { } workspaceId && session.Client is { } client)
             Realtime = new RealtimeSession(ws, client, new Uri(session.ServerUrl.TrimEnd('/') + "/"), workspaceId,
-                a => Application.Current?.Dispatcher.InvokeAsync(a));
+                a => Ui.Post(a));
     }
 }

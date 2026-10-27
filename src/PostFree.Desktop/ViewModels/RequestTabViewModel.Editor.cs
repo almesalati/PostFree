@@ -2,15 +2,12 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using PostFree.Core.CodeGen;
 using PostFree.Core.Import;
 using PostFree.Core.Model;
 using PostFree.Core.Text;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -183,21 +180,14 @@ public sealed partial class RequestTabViewModel
 
     [RelayCommand] void ToggleCode() => IsCodeOpen = !IsCodeOpen;
 
-    [RelayCommand] void CopyCode() => CopyText(GeneratedCode);
+    [RelayCommand] Task CopyCode() => Ui.CopyTextAsync(GeneratedCode);
 
     /// <summary>Ctrl+Shift+C: the request (variables resolved) as a curl command.</summary>
     [RelayCommand]
-    void CopyAsCurl()
+    Task CopyAsCurl()
     {
         var request = BuildRequest();
-        CopyText(CurlConverter.ToCurl(request, Owner.CreateVariableContext(request)));
-    }
-
-    static void CopyText(string text)
-    {
-        // The clipboard can be held by another process for a moment.
-        try { Clipboard.SetText(text); }
-        catch (System.Runtime.InteropServices.COMException) { }
+        return Ui.CopyTextAsync(CurlConverter.ToCurl(request, Owner.CreateVariableContext(request)));
     }
 
     // ---- cURL import ----
@@ -210,25 +200,13 @@ public sealed partial class RequestTabViewModel
         try { parsed = CurlConverter.Parse(text ?? ""); }
         catch (FormatException ex)
         {
-            await Dialogs.ErrorAsync($"Could not read the cURL command: {ex.Message}");
+            await Ui.AlertAsync("PostFree", $"Could not read the cURL command: {ex.Message}");
             return;
         }
-        var box = new Wpf.Ui.Controls.MessageBox
-        {
-            Title = "Import cURL?",
-            Content = new System.Windows.Controls.TextBlock
-            {
-                Text = $"Replace this request's method, URL, headers, body and auth with the pasted command?\n\n{parsed.Method} {VariableMenu.Truncate(parsed.Url, 120)}",
-                TextWrapping = TextWrapping.Wrap,
-                MaxWidth = 440,
-            },
-            PrimaryButtonText = "Import",
-            PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Primary,
-            CloseButtonText = "Cancel",
-            Owner = Application.Current?.MainWindow,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        };
-        if (await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary) ApplyImported(parsed);
+        var url = parsed.Url.Length <= 120 ? parsed.Url : parsed.Url[..120] + "…";
+        if (await Ui.ConfirmAsync("Import cURL?",
+                $"Replace this request's method, URL, headers, body and auth with the pasted command?\n\n{parsed.Method} {url}", "Import"))
+            ApplyImported(parsed);
     }
 
     public void ApplyImported(RequestItem r)
@@ -250,12 +228,11 @@ public sealed partial class RequestTabViewModel
     async Task SendAndDownload()
     {
         if (!await SendCoreAsync(null) || Response?.Data is not { } data) return;
-        var dlg = new SaveFileDialog { Title = "Save response", FileName = DownloadName(Url, data.ContentType) };
-        if (dlg.ShowDialog() != true) return;
-        try { await File.WriteAllBytesAsync(dlg.FileName, data.Body); }
+        if (await Ui.PickSaveFileAsync("Save response", DownloadName(Url, data.ContentType)) is not { } path) return;
+        try { await File.WriteAllBytesAsync(path, data.Body); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await Dialogs.ErrorAsync($"Could not save the response: {ex.Message}");
+            await Ui.AlertAsync("PostFree", $"Could not save the response: {ex.Message}");
         }
     }
 
@@ -307,7 +284,7 @@ public sealed partial class RequestTabViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            await Dialogs.ErrorAsync(ex.Message);
+            await Ui.AlertAsync("PostFree", ex.Message);
         }
     }
 

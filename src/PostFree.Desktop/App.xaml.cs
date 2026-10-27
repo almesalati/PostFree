@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
@@ -37,11 +37,11 @@ public partial class App : Application
             .AddSingleton<MainWindow>()
             .BuildServiceProvider();
         // Theme, palette and density merge once each, before any element exists to re-style.
-        MainViewModel.ApplyStartupTheme(settings.Theme);
+        Ui.ApplyStartupTheme(settings.Theme);
         Themes.ThemeResources.Initialize(settings);
         SpinOnlyWhileVisible();
         NameButtonsFromToolTips();
-        Splits.Settings = settings;
+        AppSettings.Current = settings;
         await Dispatcher.Yield(DispatcherPriority.Background);
         ConnectComposition();
         await Dispatcher.Yield(DispatcherPriority.Background);

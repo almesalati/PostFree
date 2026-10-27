@@ -6,7 +6,6 @@ using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -241,7 +240,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public async Task DeleteAsync(TreeItem item)
     {
         var what = item switch { Folder { Parent: null } => "collection", Folder => "folder", _ => "request" };
-        if (!await Dialogs.ConfirmAsync($"Delete {what}", $"Delete \"{item.Name}\"{(item is Folder ? " and everything in it" : "")}? This cannot be undone.", "Delete"))
+        if (!await Ui.ConfirmAsync($"Delete {what}", $"Delete \"{item.Name}\"{(item is Folder ? " and everything in it" : "")}? This cannot be undone.", "Delete", danger: true))
             return;
         await DeleteCoreAsync(item);
     }
@@ -278,7 +277,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             if (dest is null) return; // "before a collection" for a non-collection: ignore
             if (dragged is Folder self && dest.Chain().Contains(self))
             {
-                _ = Dialogs.ErrorAsync("Cannot move a folder into itself.");
+                _ = Ui.AlertAsync("PostFree", "Cannot move a folder into itself.");
                 return;
             }
         }
@@ -328,7 +327,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            _ = Dialogs.ErrorAsync(ex.Message);
+            _ = Ui.AlertAsync("PostFree", ex.Message);
             return false;
         }
     }
@@ -363,7 +362,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (tab.IsDirty)
         {
-            var save = await Dialogs.AskSaveAsync(tab.Title);
+            var save = await Ui.ChooseAsync("Unsaved changes", $"Save changes to \"{tab.Title}\" before closing?", "Save", "Don't save");
             if (save is null) return;
             if (save == true) tab.Save();
         }
@@ -394,7 +393,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         try { action(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            _ = Dialogs.ErrorAsync(ex.Message);
+            _ = Ui.AlertAsync("PostFree", ex.Message);
         }
     }
 }

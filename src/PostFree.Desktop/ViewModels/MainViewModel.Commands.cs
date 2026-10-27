@@ -1,21 +1,17 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Windows;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
 using PostFree.Desktop.Shortcuts;
-using PostFree.Desktop.Views;
-using Wpf.Ui.Controls;
 
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// One entry of the shell's command registry: a menu path ("File/New/HTTP request", "-" as last segment = separator), the command,
-/// its shortcut and icon. The menu bar, toolbar dropdowns, command palette and window KeyBindings are all built from this list.
+/// its shortcut and icon (a Fluent System Icons name such as "Globe24"; each app maps it to its icon control). The menu bar, toolbar dropdowns, command palette and window KeyBindings are all built from this list.
 /// </summary>
-public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shortcut = null, object? Parameter = null, SymbolRegular Icon = SymbolRegular.Empty)
+public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shortcut = null, object? Parameter = null, string? Icon = null)
 {
     /// <summary>Checkable entries (theme, panels, pin): evaluated when the menu opens.</summary>
     public Func<bool>? IsChecked { get; init; }
@@ -33,12 +29,15 @@ public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shor
 }
 
 /// <summary>Things only the view can do (dock panels, focus, layout), requested by the shell commands.</summary>
-public enum ShellViewAction { TogglePanel, ShowSidebar, FocusSidebarSearch, ResetLayout, Pinned, OpenSettings }
+public enum ShellViewAction { TogglePanel, ShowSidebar, FocusSidebarSearch, ResetLayout, Pinned, OpenSettings, ShowCheatSheet }
 
 /// <summary>Shell commands: the registry, tabs (new/close/reopen/cycle/pin), palette, theme, density and zoom.</summary>
 public sealed partial class MainViewModel
 {
     const int MaxClosed = 20;
+
+    /// <summary>Dock content ids of the tool panels (<see cref="ShellViewAction.TogglePanel"/>).</summary>
+    public const string SidebarPanel = "sidebar", ConsolePanel = "console";
 
     readonly List<TabViewModel> _mru = [];
     readonly Stack<Guid?> _closed = new(); // item id; null = the environments tab
@@ -66,95 +65,93 @@ public sealed partial class MainViewModel
         ShellCommand Sep(string menu) => new($"{menu}/-", null);
         return
         [
-            new("File/New/HTTP request", NewRequestCommand, AppShortcuts.NewRequest, RequestKind.Http, SymbolRegular.Globe24),
-            new("File/New/GraphQL request", NewRequestCommand, null, RequestKind.GraphQL, SymbolRegular.DataUsage24),
-            new("File/New/WebSocket", NewRequestCommand, null, RequestKind.WebSocket, SymbolRegular.PlugConnected24),
-            new("File/New/gRPC request", NewRequestCommand, null, RequestKind.Grpc, SymbolRegular.Flow20),
+            new("File/New/HTTP request", NewRequestCommand, AppShortcuts.NewRequest, RequestKind.Http, "Globe24"),
+            new("File/New/GraphQL request", NewRequestCommand, null, RequestKind.GraphQL, "DataUsage24"),
+            new("File/New/WebSocket", NewRequestCommand, null, RequestKind.WebSocket, "PlugConnected24"),
+            new("File/New/gRPC request", NewRequestCommand, null, RequestKind.Grpc, "Flow20"),
             Sep("File/New"),
-            new("File/New/Collection", NewCollectionCommand, AppShortcuts.NewCollection, null, SymbolRegular.Album24),
-            new("File/New/Folder", NewFolderCommand, null, null, SymbolRegular.FolderAdd24),
-            new("File/New/Environment", NewEnvironmentCommand, null, null, SymbolRegular.Globe24),
+            new("File/New/Collection", NewCollectionCommand, AppShortcuts.NewCollection, null, "Album24"),
+            new("File/New/Folder", NewFolderCommand, null, null, "FolderAdd24"),
+            new("File/New/Environment", NewEnvironmentCommand, null, null, "Globe24"),
             Sep("File"),
-            new("File/New workspace…", NewWorkspaceCommand, null, null, SymbolRegular.FolderAdd24),
-            new("File/Open workspace folder…", OpenWorkspaceCommand, null, null, SymbolRegular.FolderOpen24),
+            new("File/New workspace…", NewWorkspaceCommand, null, null, "FolderAdd24"),
+            new("File/Open workspace folder…", OpenWorkspaceCommand, null, null, "FolderOpen24"),
             new("File/Open recent", null) { Items = RecentCommands },
-            new("File/Server workspaces…", OpenServerWorkspacesCommand, null, null, SymbolRegular.CloudSync24),
+            new("File/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
             Sep("File"),
-            new("File/Import Postman collection or environment…", ImportCommand, null, null, SymbolRegular.ArrowImport24),
+            new("File/Import Postman collection or environment…", ImportCommand, null, null, "ArrowImport24"),
             Sep("File"),
-            new("File/Save", SaveCommand, AppShortcuts.Save, null, SymbolRegular.Save24),
-            new("File/Save all", SaveAllCommand, AppShortcuts.Drafts[0], null, SymbolRegular.SaveMultiple24),
-            new("File/Unsaved changes…", ShowUnsavedChangesCommand, AppShortcuts.Drafts[1], null, SymbolRegular.DocumentEdit24),
+            new("File/Save", SaveCommand, AppShortcuts.Save, null, "Save24"),
+            new("File/Save all", SaveAllCommand, AppShortcuts.Drafts[0], null, "SaveMultiple24"),
+            new("File/Unsaved changes…", ShowUnsavedChangesCommand, AppShortcuts.Drafts[1], null, "DocumentEdit24"),
             Sep("File"),
-            new("File/Close tab", CloseTabCommand, AppShortcuts.CloseTab, null, SymbolRegular.Dismiss24),
+            new("File/Close tab", CloseTabCommand, AppShortcuts.CloseTab, null, "Dismiss24"),
             new("File/Close all tabs", CloseAllTabsCommand),
-            new("File/Reopen closed tab", ReopenClosedTabCommand, AppShortcuts.ReopenTab, null, SymbolRegular.ArrowUndo24),
+            new("File/Reopen closed tab", ReopenClosedTabCommand, AppShortcuts.ReopenTab, null, "ArrowUndo24"),
             new("File/Next tab", CycleTabCommand, AppShortcuts.NextTab, false) { InPalette = false },
             new("File/Previous tab", CycleTabCommand, AppShortcuts.PreviousTab, true) { InPalette = false },
             Sep("File"),
             new("File/Exit", ExitCommand),
 
-            new("Edit/Undo", ApplicationCommands.Undo, null, null, SymbolRegular.ArrowUndo24) { InPalette = false },
-            new("Edit/Redo", ApplicationCommands.Redo, null, null, SymbolRegular.ArrowRedo24) { InPalette = false },
+            new("Edit/Undo", Ui.EditCommand("Undo"), null, null, "ArrowUndo24") { InPalette = false },
+            new("Edit/Redo", Ui.EditCommand("Redo"), null, null, "ArrowRedo24") { InPalette = false },
             Sep("Edit"),
-            new("Edit/Cut", ApplicationCommands.Cut, null, null, SymbolRegular.Cut24) { InPalette = false },
-            new("Edit/Copy", ApplicationCommands.Copy, null, null, SymbolRegular.Copy24) { InPalette = false },
-            new("Edit/Paste", ApplicationCommands.Paste, null, null, SymbolRegular.ClipboardPaste24) { InPalette = false },
-            new("Edit/Select all", ApplicationCommands.SelectAll) { InPalette = false },
+            new("Edit/Cut", Ui.EditCommand("Cut"), null, null, "Cut24") { InPalette = false },
+            new("Edit/Copy", Ui.EditCommand("Copy"), null, null, "Copy24") { InPalette = false },
+            new("Edit/Paste", Ui.EditCommand("Paste"), null, null, "ClipboardPaste24") { InPalette = false },
+            new("Edit/Select all", Ui.EditCommand("SelectAll")) { InPalette = false },
             Sep("Edit"),
-            new("Edit/Find in sidebar", FocusSidebarSearchCommand, AppShortcuts.FocusSidebarSearch, null, SymbolRegular.Search24),
+            new("Edit/Find in sidebar", FocusSidebarSearchCommand, AppShortcuts.FocusSidebarSearch, null, "Search24"),
 
-            new("View/Command palette…", OpenPaletteCommand, AppShortcuts.CommandPalette, PaletteMode.Commands, SymbolRegular.Code24),
-            new("View/Quick open…", OpenPaletteCommand, AppShortcuts.QuickOpen, PaletteMode.Requests, SymbolRegular.Search24),
+            new("View/Command palette…", OpenPaletteCommand, AppShortcuts.CommandPalette, PaletteMode.Commands, "Code24"),
+            new("View/Quick open…", OpenPaletteCommand, AppShortcuts.QuickOpen, PaletteMode.Requests, "Search24"),
             Sep("View"),
-            new("View/Panels/Sidebar", TogglePanelCommand, AppShortcuts.ToggleSidebar, DockShell.SidebarId, SymbolRegular.PanelLeft24)
-                { IsChecked = () => IsPanelVisible?.Invoke(DockShell.SidebarId) == true },
-            new("View/Panels/Console", TogglePanelCommand, null, DockShell.ConsoleId, SymbolRegular.WindowConsole20)
-                { IsChecked = () => IsPanelVisible?.Invoke(DockShell.ConsoleId) == true },
+            new("View/Panels/Sidebar", TogglePanelCommand, AppShortcuts.ToggleSidebar, SidebarPanel, "PanelLeft24")
+                { IsChecked = () => IsPanelVisible?.Invoke(SidebarPanel) == true },
+            new("View/Panels/Console", TogglePanelCommand, null, ConsolePanel, "WindowConsole20")
+                { IsChecked = () => IsPanelVisible?.Invoke(ConsolePanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
-            new("View/Density/Compact", Themes.ThemeResources.SetDensityCommand, null, Themes.Density.Compact)
-                { IsChecked = () => Themes.ThemeResources.Density == Themes.Density.Compact },
-            new("View/Density/Comfortable", Themes.ThemeResources.SetDensityCommand, null, Themes.Density.Comfortable)
-                { IsChecked = () => Themes.ThemeResources.Density == Themes.Density.Comfortable },
-            new("View/Request beside response", RequestLayout.ToggleCommand, AppShortcuts.Request.FirstOrDefault(k => k.Keys == "Ctrl+Alt+L"), null, SymbolRegular.SplitVertical24)
+            new("View/Density/Compact", SetDensityCommand, null, Density.Compact) { IsChecked = () => settings.Density == Density.Compact },
+            new("View/Density/Comfortable", SetDensityCommand, null, Density.Comfortable) { IsChecked = () => settings.Density == Density.Comfortable },
+            new("View/Request beside response", RequestLayout.ToggleCommand, AppShortcuts.Request.FirstOrDefault(k => k.Keys == "Ctrl+Alt+L"), null, "SplitVertical24")
                 { IsChecked = () => RequestLayout.Current.IsSideBySide },
             Sep("View"),
-            new("View/Zoom in", ZoomStepCommand, AppShortcuts.ZoomIn, 1, SymbolRegular.ZoomIn24),
-            new("View/Zoom out", ZoomStepCommand, AppShortcuts.ZoomOut, -1, SymbolRegular.ZoomOut24),
+            new("View/Zoom in", ZoomStepCommand, AppShortcuts.ZoomIn, 1, "ZoomIn24"),
+            new("View/Zoom out", ZoomStepCommand, AppShortcuts.ZoomOut, -1, "ZoomOut24"),
             new("View/Reset zoom", ZoomStepCommand, AppShortcuts.ZoomReset, 0),
             Sep("View"),
-            new("View/Reset layout", ResetLayoutCommand, null, null, SymbolRegular.ArrowCounterclockwise24),
+            new("View/Reset layout", ResetLayoutCommand, null, null, "ArrowCounterclockwise24"),
 
-            new("Request/Send", SendCommand, AppShortcuts.Send, null, SymbolRegular.Send24),
+            new("Request/Send", SendCommand, AppShortcuts.Send, null, "Send24"),
             Sep("Request"),
-            new("Request/Duplicate", DuplicateTabCommand, null, null, SymbolRegular.DocumentCopy24),
-            new("Request/Copy URL", CopyUrlCommand, null, null, SymbolRegular.Link24),
-            new("Request/Reveal in sidebar", RevealInSidebarCommand, null, null, SymbolRegular.PanelLeft24),
-            new("Request/Pin tab", TogglePinCommand, null, null, SymbolRegular.Pin24) { IsChecked = () => Workspace?.SelectedTab?.IsPinned == true },
+            new("Request/Duplicate", DuplicateTabCommand, null, null, "DocumentCopy24"),
+            new("Request/Copy URL", CopyUrlCommand, null, null, "Link24"),
+            new("Request/Reveal in sidebar", RevealInSidebarCommand, null, null, "PanelLeft24"),
+            new("Request/Pin tab", TogglePinCommand, null, null, "Pin24") { IsChecked = () => Workspace?.SelectedTab?.IsPinned == true },
             new("Request/Go to tab 1…9", GoToTabCommand, AppShortcuts.GoToTab, 1) { InPalette = false },
             Sep("Request"),
-            new("Request/Run collection…", RunCollectionCommand, null, null, SymbolRegular.Play24),
-            new("Request/Request history…", ItemHistoryCommand, null, null, SymbolRegular.History24),
+            new("Request/Run collection…", RunCollectionCommand, null, null, "Play24"),
+            new("Request/Request history…", ItemHistoryCommand, null, null, "History24"),
 
-            new("Workspace/Switch environment…", OpenPaletteCommand, AppShortcuts.SwitchEnvironment, PaletteMode.Environments, SymbolRegular.Globe24),
-            new("Workspace/Environments", OpenEnvironmentsCommand, null, null, SymbolRegular.Globe24),
-            new("Workspace/Cookies…", OpenCookiesCommand, null, null, SymbolRegular.Cookies24),
-            new("Workspace/Mocks…", OpenMocksCommand, null, null, SymbolRegular.Server24),
-            new("Workspace/Monitors…", OpenMonitorsCommand, null, null, SymbolRegular.Pulse24),
+            new("Workspace/Switch environment…", OpenPaletteCommand, AppShortcuts.SwitchEnvironment, PaletteMode.Environments, "Globe24"),
+            new("Workspace/Environments", OpenEnvironmentsCommand, null, null, "Globe24"),
+            new("Workspace/Cookies…", OpenCookiesCommand, null, null, "Cookies24"),
+            new("Workspace/Mocks…", OpenMocksCommand, null, null, "Server24"),
+            new("Workspace/Monitors…", OpenMonitorsCommand, null, null, "Pulse24"),
             Sep("Workspace"),
-            new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, SymbolRegular.ArrowSync24),
-            new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, SymbolRegular.History24),
-            new("Workspace/Server workspaces…", OpenServerWorkspacesCommand, null, null, SymbolRegular.CloudSync24),
+            new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
+            new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
+            new("Workspace/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
             Sep("Workspace"),
-            new("Workspace/Sign in…", SignInCommand, null, null, SymbolRegular.Person24),
-            new("Workspace/Sign out", SignOutCommand, null, null, SymbolRegular.SignOut24),
+            new("Workspace/Sign in…", SignInCommand, null, null, "Person24"),
+            new("Workspace/Sign out", SignOutCommand, null, null, "SignOut24"),
 
-            new("Help/Keyboard shortcuts", ShowCheatSheetCommand, AppShortcuts.CheatSheet, null, SymbolRegular.Keyboard24),
-            new("Help/Settings", OpenSettingsCommand, AppShortcuts.Settings, null, SymbolRegular.Settings24),
+            new("Help/Keyboard shortcuts", ShowCheatSheetCommand, AppShortcuts.CheatSheet, null, "Keyboard24"),
+            new("Help/Settings", OpenSettingsCommand, AppShortcuts.Settings, null, "Settings24"),
             Sep("Help"),
-            new("Help/About PostFree", AboutCommand, null, null, SymbolRegular.Info24),
+            new("Help/About PostFree", AboutCommand, null, null, "Info24"),
         ];
     }
 
@@ -289,9 +286,9 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    void CopyUrl(TabViewModel? tab)
+    async Task CopyUrl(TabViewModel? tab)
     {
-        if (TabOrSelected(tab) is RequestTabViewModel { Url.Length: > 0 } r) Clipboard.SetText(r.Url);
+        if (TabOrSelected(tab) is RequestTabViewModel { Url.Length: > 0 } r) await Ui.CopyTextAsync(r.Url);
     }
 
     [RelayCommand]
@@ -306,13 +303,13 @@ public sealed partial class MainViewModel
     [RelayCommand]
     void RunCollection()
     {
-        if (Workspace is { } ws && TargetFolder() is { } folder) CollectionRunnerWindow.Open(ws, folder.Collection);
+        if (Workspace is { } ws && TargetFolder() is { } folder) CollectionRunnerViewModel.Open(ws, folder.Collection);
     }
 
     [RelayCommand]
-    void ItemHistory()
+    async Task ItemHistory()
     {
-        if (Workspace?.SelectedTab?.Item is TreeItem item) Workspace.ShowHistory(item);
+        if (Workspace?.SelectedTab?.Item is TreeItem item) await Workspace.ShowHistoryAsync(item);
     }
 
     [RelayCommand]
@@ -321,7 +318,7 @@ public sealed partial class MainViewModel
         if (Workspace?.SyncCommand is { } sync && sync.CanExecute(null)) sync.Execute(null);
     }
 
-    [RelayCommand] void Exit() => Application.Current.MainWindow?.Close();
+    [RelayCommand] void Exit() => Ui.CloseMainWindow();
 
     /// <summary>Keeps the MRU order and the reopen stack in step with the workspace's tabs.</summary>
     void TrackTabs(WorkspaceViewModel? oldValue, WorkspaceViewModel? newValue)
@@ -376,20 +373,13 @@ public sealed partial class MainViewModel
     [RelayCommand] void FocusSidebarSearch() => ViewAction?.Invoke(ShellViewAction.FocusSidebarSearch, null);
     [RelayCommand] void ResetLayout() => ViewAction?.Invoke(ShellViewAction.ResetLayout, null);
     [RelayCommand] void OpenSettings() => ViewAction?.Invoke(ShellViewAction.OpenSettings, null);
-    [RelayCommand] void ShowCheatSheet() => ShellCheatSheetWindow.ShowSingle();
+    [RelayCommand] void ShowCheatSheet() => ViewAction?.Invoke(ShellViewAction.ShowCheatSheet, null);
 
     [RelayCommand]
     async Task About()
     {
         var version = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
-        await new Wpf.Ui.Controls.MessageBox
-        {
-            Title = "About PostFree",
-            Content = $"PostFree {version}\nOffline-first API client: collections in git, optional collaboration server.",
-            CloseButtonText = "OK",
-            Owner = Application.Current.MainWindow,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        }.ShowDialogAsync();
+        await Ui.AlertAsync("About PostFree", $"PostFree {version}\nOffline-first API client: collections in git, optional collaboration server.");
     }
 
     // ---- Theme, density, zoom ----
@@ -400,11 +390,13 @@ public sealed partial class MainViewModel
     void SetTheme(string theme)
     {
         settings.Theme = theme;
-        if (Application.Current.MainWindow is { } w) ApplyTheme(w, theme);
+        Ui.ApplyTheme(theme);
         settings.Save();
         OnPropertyChanged(nameof(ThemeLabel));
         OnPropertyChanged(nameof(Theme));
     }
+
+    [RelayCommand] void SetDensity(Density density) => Ui.SetDensity(density);
 
     /// <summary>UI scale (LayoutTransform on the window content), 0.7 to 2.</summary>
     [ObservableProperty] public partial double Zoom { get; private set; } = 1;

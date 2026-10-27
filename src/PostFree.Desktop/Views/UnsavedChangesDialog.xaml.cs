@@ -17,15 +17,6 @@ public partial class UnsavedChangesDialog : FluentWindow
 
     public CloseChoice Choice { get; private set; }
 
-    /// <summary>Shows the prompt modally over the main window; the checked rows are in <paramref name="viewModel"/>.Rows.</summary>
-    public static CloseChoice Ask(UnsavedChangesViewModel viewModel)
-    {
-        var owner = Application.Current?.MainWindow;
-        var dialog = new UnsavedChangesDialog { DataContext = viewModel, Owner = owner is { IsVisible: true } ? owner : null };
-        dialog.ShowDialog();
-        return dialog.Choice;
-    }
-
     void Save_Click(object sender, RoutedEventArgs e) => Finish(CloseChoice.Save);
     void DontSave_Click(object sender, RoutedEventArgs e) => Finish(CloseChoice.DontSave);
 

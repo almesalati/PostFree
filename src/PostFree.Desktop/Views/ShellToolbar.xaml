@@ -131,7 +131,7 @@
 
             <!-- Search: opens quick open. -->
             <Button Width="{Binding SearchWidth, ElementName=Root}" Height="30" Margin="2,0" Padding="8,0" Cursor="IBeam" Focusable="False"
-                    Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static views:PaletteMode.Requests}"
+                    Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static vm:PaletteMode.Requests}"
                     ToolTip="Quick open a request (Ctrl+P); type &gt; for commands">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">

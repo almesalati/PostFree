@@ -1,14 +1,12 @@
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibGit2SharpException = LibGit2Sharp.LibGit2SharpException;
 using PostFree.Core.Git;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -201,10 +199,8 @@ public sealed partial class WorkspaceViewModel
     async Task ResolveConflictsAsync(IReadOnlyList<string> conflicts)
     {
         var vm = new SyncConflictViewModel(this, _session!, conflicts);
-        var window = new SyncConflictWindow { DataContext = vm, Owner = Application.Current.MainWindow };
-        vm.CloseRequested += window.Close;
         IsSyncing = true; // keeps auto-sync from completing the merge behind the dialog
-        try { window.ShowDialog(); }
+        try { await Ui.ShowDialogAsync(vm); }
         finally { IsSyncing = false; }
         if (vm.Status.Length > 0) SyncStatus = vm.Status;
         if ((await RunGitAsync(g => g.Conflicts())).Count == 0) await ReloadFromDiskAsync();
@@ -240,7 +236,7 @@ public sealed partial class WorkspaceViewModel
 
     // ---- History ----
 
-    public void ShowHistory(TreeItem? item)
+    public async Task ShowHistoryAsync(TreeItem? item)
     {
         if (Git is null) return;
         string? path = item switch
@@ -251,6 +247,6 @@ public sealed partial class WorkspaceViewModel
         };
         var vm = new HistoryViewModel(this, path, item);
         _ = vm.LoadAsync();
-        new HistoryWindow { DataContext = vm, Owner = Application.Current.MainWindow }.ShowDialog();
+        await Ui.ShowDialogAsync(vm);
     }
 }

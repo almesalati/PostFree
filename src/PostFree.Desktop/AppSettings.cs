@@ -4,11 +4,17 @@ using System.Text.Json.Serialization;
 
 namespace PostFree.Desktop;
 
-/// <summary>Per-user app settings in %AppData%/PostFree/settings.json.</summary>
+/// <summary>Control and row sizes: Compact (~28px, 13px text) or Comfortable (32-36px, 14px text).</summary>
+public enum Density { Compact, Comfortable }
+
+/// <summary>Per-user app settings in %AppData%/<see cref="Ui.AppDataFolder"/>/settings.json.</summary>
 public sealed class AppSettings
 {
     static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "settings.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Ui.AppDataFolder, "settings.json");
+
+    /// <summary>The app's settings, for views and view-models that persist layout (splits, sidebar sections, request layout).</summary>
+    public static AppSettings? Current { get; set; }
 
     public List<string> RecentWorkspaces { get; set; } = [];
     /// <summary>"System", "Light" or "Dark".</summary>
@@ -20,9 +26,9 @@ public sealed class AppSettings
     /// <summary>GridSplitter positions by <c>Splits.Key</c> (":c" columns, ":r" rows).</summary>
     public Dictionary<string, double[]> Splits { get; set; } = [];
 
-    /// <summary>Control and row sizes; switch with <see cref="Themes.ThemeResources.SetDensity"/>.</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter<Themes.Density>))]
-    public Themes.Density Density { get; set; } = Themes.Density.Compact;
+    /// <summary>Control and row sizes; switch with <see cref="Ui.SetDensity"/>.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<Density>))]
+    public Density Density { get; set; } = Density.Compact;
 
     /// <summary>Sidebar sections (Environments, History, Monitors) by name: expanded state and height.</summary>
     public Dictionary<string, SidebarSectionState> SidebarSections { get; set; } = [];

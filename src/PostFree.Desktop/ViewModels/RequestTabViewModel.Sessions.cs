@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net.WebSockets;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Grpc;
@@ -12,8 +11,6 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>Live WebSocket and gRPC sessions of a request tab. Both end when the tab closes (<see cref="OnClosed"/>).</summary>
 public sealed partial class RequestTabViewModel
 {
-    readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
-
     public override void OnClosed()
     {
         base.OnClosed();
@@ -28,7 +25,7 @@ public sealed partial class RequestTabViewModel
     [RelayCommand]
     public void ExecutePrimary()
     {
-        System.Windows.Input.ICommand command = Kind switch
+        ICommand command = Kind switch
         {
             RequestKind.WebSocket => IsConnected ? SendWsCommand : ConnectCommand,
             RequestKind.Grpc => IsStreamOpen ? SendGrpcCommand : InvokeGrpcCommand,
@@ -57,7 +54,7 @@ public sealed partial class RequestTabViewModel
         var request = BuildRequest();
         var session = new WebSocketSession();
         // Raised on a background thread.
-        session.Message += m => _dispatcher.BeginInvoke(() => OnWsMessage(session, m));
+        session.Message += m => Ui.Post(() => OnWsMessage(session, m));
         WsState = "Connecting…";
         try
         {
@@ -196,7 +193,7 @@ public sealed partial class RequestTabViewModel
     {
         if (!UseReflection && ProtoFiles.Count == 0)
         {
-            AddProtoFile();
+            await AddProtoFile();
             if (ProtoFiles.Count == 0) return;
         }
         var request = BuildRequest();

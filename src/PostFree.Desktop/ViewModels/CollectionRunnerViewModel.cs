@@ -6,7 +6,6 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.Win32;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
 
@@ -23,6 +22,13 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         (this.owner, this.folder) = (owner, folder);
         RequestCount = CollectionRunner.Order(folder).Count;
         WeakReferenceMessenger.Default.Register(this);
+    }
+
+    /// <summary>Modeless, so the user can keep working while a run is in progress; closing the window cancels the run.</summary>
+    public static void Open(WorkspaceViewModel workspace, Folder folder)
+    {
+        var vm = new CollectionRunnerViewModel(workspace, folder);
+        Ui.Show(vm, vm.Cancel);
     }
 
     /// <summary>Keeps the header current while the window is open; a run in progress uses what it started with.</summary>
@@ -61,22 +67,21 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     [RelayCommand]
     async Task BrowseData()
     {
-        var dlg = new OpenFileDialog { Title = "Choose a data file", Filter = "Data files (*.csv;*.json)|*.csv;*.json|All files|*.*" };
-        if (dlg.ShowDialog() != true) return;
+        if (await Ui.PickOpenFileAsync("Choose a data file", "Data files (*.csv;*.json)|*.csv;*.json|All files|*.*") is not { } file) return;
         try
         {
-            var text = await File.ReadAllTextAsync(dlg.FileName);
-            _data = Path.GetExtension(dlg.FileName).Equals(".json", StringComparison.OrdinalIgnoreCase)
+            var text = await File.ReadAllTextAsync(file);
+            _data = Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase)
                 ? CollectionRunner.ParseJsonData(text)
                 : CollectionRunner.ParseCsv(text);
-            DataFile = $"{Path.GetFileName(dlg.FileName)} ({_data.Count} rows)";
+            DataFile = $"{Path.GetFileName(file)} ({_data.Count} rows)";
             Iterations = Math.Max(1, _data.Count);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             _data = null;
             DataFile = "";
-            await Views.Dialogs.ErrorAsync($"Could not read the data file: {ex.Message}");
+            await Ui.AlertAsync("PostFree", $"Could not read the data file: {ex.Message}");
         }
     }
 

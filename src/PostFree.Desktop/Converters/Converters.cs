@@ -5,6 +5,14 @@ using System.Windows.Documents;
 
 namespace PostFree.Desktop.Converters;
 
+/// <summary>Row indent in pixels (view-model <c>Indent</c>) → a left margin.</summary>
+public sealed class LeftMarginConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => new Thickness(value is double d ? d : 0, 0, 0, 0);
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class InverseBoolToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>

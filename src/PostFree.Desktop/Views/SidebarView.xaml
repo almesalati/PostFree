@@ -252,7 +252,7 @@
         </Style>
 
         <DataTemplate x:Key="TreeRow" DataType="{x:Type vm:TreeNodeViewModel}">
-            <Grid Background="Transparent" Margin="{Binding Indent}" MouseLeftButtonUp="Node_MouseLeftButtonUp">
+            <Grid Background="Transparent" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" MouseLeftButtonUp="Node_MouseLeftButtonUp">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="16" />
                     <ColumnDefinition Width="Auto" />

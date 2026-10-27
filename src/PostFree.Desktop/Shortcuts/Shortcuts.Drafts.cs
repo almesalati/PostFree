@@ -2,7 +2,7 @@ namespace PostFree.Desktop.Shortcuts;
 
 public static partial class AppShortcuts
 {
-    /// <summary>Bound by <see cref="ViewModels.WorkspaceViewModel.AttachDraftShortcuts"/> (Ctrl+Shift+S is Sync).</summary>
+    /// <summary>Bound through the shell commands File/Save all and File/Unsaved changes (Ctrl+Shift+S is Sync).</summary>
     public static readonly Shortcut[] Drafts =
     [
         new("Ctrl+Alt+S", "Save all unsaved tabs", "Drafts"),

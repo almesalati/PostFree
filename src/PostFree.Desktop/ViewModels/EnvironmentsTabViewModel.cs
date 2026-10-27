@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -104,7 +103,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     [RelayCommand]
     async Task Delete(EnvironmentViewModel? env)
     {
-        if (env is null || !await Dialogs.ConfirmAsync("Delete environment", $"Delete \"{env.Name}\"?", "Delete")) return;
+        if (env is null || !await Ui.ConfirmAsync("Delete environment", $"Delete \"{env.Name}\"?", "Delete", danger: true)) return;
         Owner.Store.Delete(Owner.Workspace, env.Model);
         ClearState(env.Model.Id);
         Owner.SaveState();

@@ -7,42 +7,15 @@ using Wpf.Ui.Controls;
 
 namespace PostFree.Desktop.Views;
 
-/// <summary>Modeless, one per workspace.</summary>
+/// <summary>Modeless, one per workspace (<see cref="MonitorsViewModel.Open"/>).</summary>
 public partial class MonitorsWindow : FluentWindow
 {
-    static readonly Dictionary<WorkspaceViewModel, MonitorsWindow> Windows = [];
     static SnackbarService? _snackbar;
 
-    public MonitorsWindow() => InitializeComponent();
-
-    MonitorsViewModel ViewModel => (MonitorsViewModel)DataContext;
-
-    /// <summary>Shows (or brings forward) the workspace's Monitors window; <paramref name="collection"/> focuses its monitor.</summary>
-    public static void Open(WorkspaceViewModel workspace, Folder? collection)
+    public MonitorsWindow()
     {
-        if (Windows.TryGetValue(workspace, out var open))
-        {
-            open.ViewModel.Refresh();
-            open.ViewModel.Focus(collection);
-            open.Activate();
-            return;
-        }
-        if (MonitorScheduler.For(workspace) is not { } scheduler) return;
-        var vm = new MonitorsViewModel(scheduler, collection);
-        var window = new MonitorsWindow { DataContext = vm, Owner = Application.Current.MainWindow };
-        window.Activated += (_, _) => vm.Refresh(); // picks up pulls and edits made elsewhere
-        window.Closed += (_, _) =>
-        {
-            vm.Dispose();
-            Windows.Remove(workspace);
-        };
-        Windows[workspace] = window;
-        window.Show();
-    }
-
-    public static void CloseFor(WorkspaceViewModel workspace)
-    {
-        if (Windows.TryGetValue(workspace, out var window)) window.Close();
+        InitializeComponent();
+        Activated += (_, _) => (DataContext as MonitorsViewModel)?.Refresh(); // picks up pulls and edits made elsewhere
     }
 
     /// <summary>Non-blocking failure toast at the bottom of the main window.</summary>
