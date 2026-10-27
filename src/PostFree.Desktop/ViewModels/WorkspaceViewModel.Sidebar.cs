@@ -40,24 +40,30 @@ public sealed partial class WorkspaceViewModel
     /// Pastes a copy of <paramref name="source"/> into <paramref name="target"/> (any collection). Pasting a folder into itself or
     /// below it, or anything into its own parent, makes a "Copy" next to the original, like Duplicate.
     /// </summary>
-    public void PasteCopy(TreeItem source, Folder target)
+    public void PasteCopy(TreeItem source, Folder target) => _ = PasteCopyAsync(source, target);
+
+    /// <summary>Same off-thread path as Duplicate: files are written under a stand-in, the copy is attached once on the UI thread.</summary>
+    internal async Task PasteCopyAsync(TreeItem source, Folder target)
     {
         if ((source is Folder f && target.Chain().Contains(f)) || target == source.Parent)
         {
-            Duplicate(source);
+            await DuplicateAsync(source);
             return;
         }
-        Try(() =>
-        {
-            TreeItem copy = source switch
+        Perf.Command($"paste {source.Name}");
+        var shape = Shape(source);
+        var standInTarget = StandIn(target);
+        TreeItem? copy = null;
+        if (!await OffThread(() => copy = source switch
             {
-                Folder folder => CopyFolder(folder, Store.CreateFolder(target, folder.Name)),
-                RequestItem r => CopyRequest(r, target, r.Name),
+                Folder folder => CopyFolder(folder, Store.CreateFolder(standInTarget, folder.Name), shape),
+                RequestItem r => CopyRequest(r, standInTarget, r.Name),
                 _ => throw new InvalidOperationException(),
-            };
-            Committed(copy, ChangeKind.Created, $"Paste {source.Name} into {target.Name}");
-            RebuildTree(copy);
-        });
+            }))
+            return;
+        Attach(copy!, target);
+        Committed(copy, ChangeKind.Created, $"Paste {source.Name} into {target.Name}");
+        Reveal(copy!);
     }
 
     // ---- Environments (sidebar list) ----

@@ -69,6 +69,8 @@ public sealed partial class WorkspaceViewModel
 
     DispatcherTimer? _sessionTimer;
     bool _restoring;
+    readonly Lock _sessionWrite = new();
+    int _sessionCaptured, _sessionWritten;
 
     /// <summary>Something the session file captures changed: write it ~2s after the last such change.</summary>
     public void SessionChanged()
@@ -77,7 +79,7 @@ public sealed partial class WorkspaceViewModel
         if (_sessionTimer is null)
         {
             _sessionTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = SessionDelay };
-            _sessionTimer.Tick += (_, _) => SaveSessionNow();
+            _sessionTimer.Tick += (_, _) => _ = SaveSessionAsync();
         }
         _sessionTimer.Stop();
         _sessionTimer.Start();
@@ -109,17 +111,40 @@ public sealed partial class WorkspaceViewModel
 
     static string BaseHash(TreeItem item) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson(item))))[..16];
 
-    /// <summary>Writes .postfree/session.json now (atomically). Failures only set a notice.</summary>
+    /// <summary>Writes .postfree/session.json now (atomically), on this thread: exit and workspace switch. Failures only set a notice.</summary>
     public void SaveSessionNow()
     {
         _sessionTimer?.Stop();
         var t = Perf.Now;
-        try { CaptureSession().Write(Workspace.Root); }
+        try { WriteSession(CaptureSession(), ++_sessionCaptured); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Notice = $"Could not save the session: {ex.Message}";
         }
         Perf.Log("session saved", t);
+    }
+
+    /// <summary>Debounced save: captured here (it reads the tabs), serialized and written on the pool.</summary>
+    internal async Task SaveSessionAsync()
+    {
+        _sessionTimer?.Stop();
+        var (session, version) = (CaptureSession(), ++_sessionCaptured);
+        try { await Task.Run(() => WriteSession(session, version)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notice = $"Could not save the session: {ex.Message}";
+        }
+    }
+
+    /// <summary>One writer at a time, and never an older capture over a newer one.</summary>
+    void WriteSession(SessionFile session, int version)
+    {
+        lock (_sessionWrite)
+        {
+            if (version <= _sessionWritten) return;
+            session.Write(Workspace.Root);
+            _sessionWritten = version;
+        }
     }
 
     void RestoreSession(SessionFile? session)

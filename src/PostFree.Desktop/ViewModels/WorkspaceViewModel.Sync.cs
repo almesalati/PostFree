@@ -113,17 +113,29 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>
-    /// Window closing / workspace switch: writes the session and commits pending changes synchronously, so the ~2s debounces lose nothing.
+    /// Window closing / workspace switch: writes the session now and commits pending changes, so the ~2s debounces lose nothing.
+    /// The commit runs on a foreground thread: the UI never waits for git (a running sync or a big commit can take seconds),
+    /// and the process stays alive until it is done. Completes when committed (or skipped).
     /// </summary>
-    public void FlushOnExit()
+    // NOTE: reopening the same workspace within that window can hit git's index.lock once; the next auto-commit retries.
+    public Task FlushOnExit()
     {
         SaveSessionNow();
-        if (TakePendingCommit() is not var (message, author) || Git is not { } git) return;
-        // NOTE: waits up to 10s for a running git operation (e.g. a sync); after that the change is left for the next commit.
-        if (!_gitLock.Wait(TimeSpan.FromSeconds(10))) return;
-        try { git.CommitAll(message, author); }
-        catch (Exception ex) when (ex is LibGit2SharpException or IOException or UnauthorizedAccessException) { /* next commit picks it up */ }
-        finally { _gitLock.Release(); }
+        if (TakePendingCommit() is not var (message, author) || Git is not { } git) return Task.CompletedTask;
+        var done = new TaskCompletionSource();
+        new Thread(() =>
+        {
+            // NOTE: gives up after 30s behind a stuck git operation (e.g. a hung sync); the files stay for the next commit.
+            if (_gitLock.Wait(TimeSpan.FromSeconds(30)))
+            {
+                try { git.CommitAll(message, author); }
+                catch (Exception ex) when (ex is LibGit2SharpException or IOException or UnauthorizedAccessException) { /* next commit picks it up */ }
+                finally { _gitLock.Release(); }
+            }
+            done.SetResult();
+        })
+        { IsBackground = false, Name = "Exit commit" }.Start();
+        return done.Task;
     }
 
     // ---- Sync ----
@@ -131,7 +143,11 @@ public sealed partial class WorkspaceViewModel
     bool CanSync() => HasRemote && !IsSyncing;
 
     [RelayCommand(CanExecute = nameof(CanSync))]
-    Task Sync() => SyncCoreAsync(quiet: false);
+    Task Sync()
+    {
+        Perf.Command("sync");
+        return SyncCoreAsync(quiet: false);
+    }
 
     /// <summary>
     /// Commit, pull, push. Quiet (auto-sync) never pops dialogs: errors and conflicts only update <see cref="SyncStatus"/>.

@@ -94,6 +94,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     // ---- Tree operations ----
+    // Creating one item writes one small file, so it stays inline. Rename, move, duplicate and delete can touch hundreds of files:
+    // their store calls run on the pool against detached stand-ins (an item's own fields, a parent's path and sibling seqs), so the
+    // live model the UI reads is not touched there; the result is applied back here in one batch (one Committed: tree, messages,
+    // mutation counter, auto-commit). Store.Mutated still fires per file for realtime, from the pool thread.
 
     void RevealAndRename(TreeItem item)
     {
@@ -131,34 +135,69 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Open(req);
     });
 
-    public void Rename(TreeNodeViewModel node, string name) => Try(() =>
-    {
-        Store.Rename(node.Item, name);
-        Committed(node.Item, ChangeKind.Renamed, $"Rename {name}");
-    });
+    public void Rename(TreeNodeViewModel node, string name) => _ = RenameAsync(node.Item, name);
 
-    public void Duplicate(TreeItem item) => Try(() =>
+    internal async Task RenameAsync(TreeItem item, string name)
     {
-        TreeItem copy = item switch
-        {
-            Folder { Parent: null } c => CopyFolder(c, Store.CreateCollection(Workspace, c.Name + " Copy")),
-            Folder f => CopyFolder(f, Store.CreateFolder(f.Parent!, f.Name + " Copy")),
-            RequestItem r => CopyRequest(r, r.Parent!, r.Name + " Copy"),
-            _ => throw new InvalidOperationException(),
-        };
+        Perf.Command($"rename {item.Name}");
+        var standIn = Detached(item);
+        if (!await OffThread(() => Store.Rename(standIn, name))) return;
+        (item.Name, item.Path) = (name, standIn.Path);
+        if (item is Folder f) RebasePaths(f);
+        Committed(item, ChangeKind.Renamed, $"Rename {name}");
+    }
+
+    public void Duplicate(TreeItem item) => _ = DuplicateAsync(item);
+
+    internal async Task DuplicateAsync(TreeItem item)
+    {
+        Perf.Command($"duplicate {item.Name}");
+        var shape = Shape(item);
+        var parent = item.Parent;
+        var standInParent = parent is null ? null : StandIn(parent);
+        var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
+        scratch.Collections.AddRange(Workspace.Collections);
+        TreeItem? copy = null;
+        if (!await OffThread(() => copy = item switch
+            {
+                Folder { Parent: null } c => CopyFolder(c, Store.CreateCollection(scratch, c.Name + " Copy"), shape),
+                Folder f => CopyFolder(f, Store.CreateFolder(standInParent!, f.Name + " Copy"), shape),
+                RequestItem r => CopyRequest(r, standInParent!, r.Name + " Copy"),
+                _ => throw new InvalidOperationException(),
+            }))
+            return;
+        Attach(copy!, parent);
         Committed(copy, ChangeKind.Created, $"Duplicate {item.Name}");
-        RebuildTree(copy);
-    });
+        Reveal(copy!);
+    }
 
-    Folder CopyFolder(Folder source, Folder target)
+    /// <summary>
+    /// UI thread: snapshot of a folder subtree's child lists. Copies are built under stand-ins on the pool,
+    /// so only the source's lists (which the UI may mutate meanwhile) need capturing here.
+    /// </summary>
+    static Dictionary<Folder, (Folder[] Folders, RequestItem[] Requests)> Shape(TreeItem item)
+    {
+        Dictionary<Folder, (Folder[] Folders, RequestItem[] Requests)> shape = [];
+        void Capture(Folder f)
+        {
+            shape[f] = ([.. f.Folders], [.. f.Requests]);
+            foreach (var sub in f.Folders) Capture(sub);
+        }
+        if (item is Folder source) Capture(source);
+        return shape;
+    }
+
+    /// <summary>Pool thread: reads the source items (not their lists, see <paramref name="shape"/>) and writes the copies.</summary>
+    Folder CopyFolder(Folder source, Folder target, Dictionary<Folder, (Folder[] Folders, RequestItem[] Requests)> shape)
     {
         target.Description = source.Description;
         target.Auth = Clone(source.Auth);
         target.Scripts = Clone(source.Scripts);
         target.Variables = Clone(source.Variables);
         Store.Save(target);
-        foreach (var sub in source.Folders) CopyFolder(sub, Store.CreateFolder(target, sub.Name));
-        foreach (var req in source.Requests) CopyRequest(req, target, req.Name);
+        var (folders, requests) = shape[source];
+        foreach (var sub in folders) CopyFolder(sub, Store.CreateFolder(target, sub.Name), shape);
+        foreach (var req in requests) CopyRequest(req, target, req.Name);
         return target;
     }
 
@@ -175,55 +214,122 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     static T Clone<T>(T value) =>
         JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, WorkspaceStore.Json), WorkspaceStore.Json)!;
 
+    /// <summary>A copy of the item's own fields at its path, under a throwaway parent: store calls on it can't touch the model.</summary>
+    static TreeItem Detached(TreeItem item)
+    {
+        var copy = item is Folder f ? Clone(f) : (TreeItem)Clone((RequestItem)item);
+        (copy.Path, copy.Parent) = (item.Path, new Folder());
+        return copy;
+    }
+
+    /// <summary>A folder's path and current children (for the next seq), so the store can add to it without touching the real one.</summary>
+    static Folder StandIn(Folder folder)
+    {
+        var standIn = new Folder { Id = folder.Id, Path = folder.Path };
+        standIn.Folders.AddRange(folder.Folders);
+        standIn.Requests.AddRange(folder.Requests);
+        return standIn;
+    }
+
+    void SaveItem(TreeItem item)
+    {
+        if (item is Folder f) Store.Save(f);
+        else Store.Save((RequestItem)item);
+    }
+
     public async Task DeleteAsync(TreeItem item)
     {
         var what = item switch { Folder { Parent: null } => "collection", Folder => "folder", _ => "request" };
         if (!await Dialogs.ConfirmAsync($"Delete {what}", $"Delete \"{item.Name}\"{(item is Folder ? " and everything in it" : "")}? This cannot be undone.", "Delete"))
             return;
-        Try(() =>
-        {
-            Store.Delete(Workspace, item);
-            Committed(item, ChangeKind.Deleted, $"Delete {item.Name}");
-        });
+        await DeleteCoreAsync(item);
+    }
+
+    internal async Task DeleteCoreAsync(TreeItem item)
+    {
+        Perf.Command($"delete {item.Name}");
+        var standIn = Detached(item);
+        if (!await OffThread(() => Store.Delete(new Workspace { Root = Workspace.Root, Info = Workspace.Info }, standIn))) return;
+        if (item.Parent is null) Workspace.Collections.Remove((Folder)item);
+        else Detach(item);
+        Committed(item, ChangeKind.Deleted, $"Delete {item.Name}");
     }
 
     /// <summary>
     /// Drag/drop. Dropping on a folder's body moves the item into it; dropping on a request (or the top edge of a folder,
     /// <paramref name="before"/>) places it just before the target among the target's siblings.
     /// </summary>
-    public void Drop(TreeItem dragged, TreeItem target, bool before) => Try(() =>
+    public void Drop(TreeItem dragged, TreeItem target, bool before) => _ = DropAsync(dragged, target, before);
+
+    internal async Task DropAsync(TreeItem dragged, TreeItem target, bool before)
     {
         if (dragged == target) return;
-        if (dragged is Folder { Parent: null } collection)
+        Folder? dest = null;
+        var into = false;
+        if (dragged is Folder { Parent: null })
         {
-            // Collections only reorder among themselves.
-            if (target is not Folder { Parent: null }) return;
-            PlaceBefore(Workspace.Collections, collection, (Folder)target);
-            Store.Reorder(Workspace.Collections);
+            if (target is not Folder { Parent: null }) return; // collections only reorder among themselves
         }
         else
         {
-            var into = !before && target is Folder;
-            var dest = into ? (Folder)target : target.Parent;
+            into = !before && target is Folder;
+            dest = into ? (Folder)target : target.Parent;
             if (dest is null) return; // "before a collection" for a non-collection: ignore
-            if (dragged.Parent != dest) Store.Move(dragged, dest);
-            if (!into)
+            if (dragged is Folder self && dest.Chain().Contains(self))
             {
-                switch (dragged, target)
-                {
-                    case (Folder f, Folder t): PlaceBefore(dest.Folders, f, t); Store.Reorder(dest.Folders); break;
-                    case (RequestItem r, RequestItem t): PlaceBefore(dest.Requests, r, t); Store.Reorder(dest.Requests); break;
-                }
+                _ = Dialogs.ErrorAsync("Cannot move a folder into itself.");
+                return;
             }
         }
-        Committed(dragged, ChangeKind.Moved, $"Move {dragged.Name}");
-        RebuildTree(dragged);
-    });
+        var moving = dest is not null && dragged.Parent != dest;
+        var reorder = !into && dragged.GetType() == target.GetType();
+        if (!moving && !reorder) return;
+        Perf.Command($"move {dragged.Name}");
 
-    static void PlaceBefore<T>(List<T> list, T item, T target)
+        // The final sibling order is decided here; the pool only writes files (seq changes, and the move itself).
+        List<TreeItem> order = [.. (dragged switch { Folder { Parent: null } => Workspace.Collections, Folder => dest!.Folders, _ => (IEnumerable<TreeItem>)dest!.Requests }).Where(s => s != dragged)];
+        if (reorder) order.Insert(order.IndexOf(target), dragged);
+        List<(TreeItem Item, int Seq)> reseq = reorder ? [.. order.Select((s, i) => (s, i)).Where(x => x.s.Seq != x.i || (moving && x.s == dragged))] : [];
+        var standIn = Detached(dragged);
+        var standInDest = moving ? StandIn(dest!) : null;
+        if (!await OffThread(() =>
+            {
+                if (moving) Store.Move(standIn, standInDest!);
+                foreach (var (item, seq) in reseq)
+                {
+                    var copy = item == dragged ? standIn : Detached(item);
+                    copy.Seq = seq;
+                    SaveItem(copy);
+                }
+            }))
+            return;
+        if (moving)
+        {
+            if (dragged.Parent is null) Workspace.Collections.Remove((Folder)dragged);
+            else Detach(dragged);
+            (dragged.Path, dragged.Seq) = (standIn.Path, standIn.Seq);
+            if (dragged is Folder f) RebasePaths(f);
+            Attach(dragged, dest);
+        }
+        foreach (var (item, seq) in reseq) item.Seq = seq;
+        SortSiblings(dragged);
+        Committed(dragged, ChangeKind.Moved, $"Move {dragged.Name}");
+        Reveal(dragged);
+    }
+
+    /// <summary>Runs store work on the pool; failures become an error dialog and false (the model is then unchanged).</summary>
+    async Task<bool> OffThread(Action work)
     {
-        list.Remove(item);
-        list.Insert(list.IndexOf(target), item);
+        try
+        {
+            await Task.Run(work);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _ = Dialogs.ErrorAsync(ex.Message);
+            return false;
+        }
     }
 
     // ---- Tabs ----

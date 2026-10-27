@@ -103,7 +103,13 @@ public sealed partial class WorkspaceViewModel
     public void RebuildTree(TreeItem? reveal = null)
     {
         SyncTree();
-        if (reveal?.Parent is { } p)
+        if (reveal is not null) Reveal(reveal);
+    }
+
+    /// <summary>Expands the item's ancestors.</summary>
+    void Reveal(TreeItem item)
+    {
+        if (item.Parent is { } p)
             foreach (var i in p.Chain()) if (FindNode(i) is { } n) n.IsExpanded = true;
     }
 
@@ -138,7 +144,7 @@ public sealed partial class WorkspaceViewModel
         {
             if (TreeItemAt(path) is { } item)
             {
-                if (item is Folder) { if (Directory.Exists(item.Path)) Directory.Delete(item.Path, recursive: true); }
+                if (item is Folder) { if (Directory.Exists(item.Path)) DeleteDirectory(item.Path); }
                 else if (File.Exists(item.Path)) File.Delete(item.Path);
                 if (item.Parent is null) Workspace.Collections.Remove((Folder)item);
                 else Detach(item);
@@ -376,6 +382,11 @@ public sealed partial class WorkspaceViewModel
     {
         if (item.Parent is null) Workspace.Collections.Remove((Folder)item);
         else Detach(item);
+        Attach(item, parent);
+    }
+
+    void Attach(TreeItem item, Folder? parent)
+    {
         item.Parent = parent;
         if (parent is null) Workspace.Collections.Add((Folder)item);
         else if (item is Folder f) parent.Folders.Add(f);
@@ -410,6 +421,31 @@ public sealed partial class WorkspaceViewModel
             f.Path = Path.Combine(folder.Path, Path.GetFileName(f.Path));
             RebasePaths(f);
         }
+    }
+
+    /// <summary>
+    /// A remotely deleted folder can hold hundreds of files: move it into .postfree/trash (one rename, the path is free at once)
+    /// and delete it on the pool. Falls back to a direct delete when the move fails (e.g. a file in it is open).
+    /// </summary>
+    // NOTE: trash left by a crash mid-delete stays in .postfree/ (gitignored) until removed by hand.
+    void DeleteDirectory(string dir)
+    {
+        var trash = Path.Combine(Store.LocalPath, "trash", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(trash)!);
+            Directory.Move(dir, trash);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Directory.Delete(dir, recursive: true);
+            return;
+        }
+        _ = Task.Run(() =>
+        {
+            try { Directory.Delete(trash, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* stays in the trash */ }
+        });
     }
 
     static void WriteFile(string path, string json)
