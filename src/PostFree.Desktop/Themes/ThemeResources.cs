@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
 using ICSharpCode.AvalonEdit.Highlighting;
 using Wpf.Ui.Appearance;
@@ -49,8 +50,14 @@ public static class ThemeResources
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
             ((Window)s).SetResourceReference(Control.FontSizeProperty, "ControlContentThemeFontSize")));
         ApplyDensity(settings?.Density ?? Density.Compact);
-        Apply(ApplicationThemeManager.GetAppTheme());
+        SwapPalette(ApplicationThemeManager.GetAppTheme());
         ApplicationThemeManager.Changed += (theme, _) => Apply(theme);
+        // Syntax colors need every AvalonEdit highlighting definition loaded (tens of ms): that runs on the pool, the recolor here.
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        Task.Run(() =>
+        {
+            foreach (var definition in HighlightingManager.Instance.HighlightingDefinitions) _ = definition.NamedHighlightingColors.Count();
+        }).ContinueWith(_ => dispatcher.InvokeAsync(() => Apply(ApplicationThemeManager.GetAppTheme())), TaskScheduler.Default);
     }
 
     /// <summary>Switches density live (open windows re-layout) and saves it.</summary>
@@ -71,18 +78,24 @@ public static class ThemeResources
 
     public static void Apply(ApplicationTheme theme)
     {
-        // NOTE: high contrast uses the dark palette; WPF-UI's own brushes carry the high-contrast system colors.
-        if (Swap(PaletteFolder, theme == ApplicationTheme.Light ? "Light" : "Dark") is not { } palette) return;
+        if (SwapPalette(theme) is not { } palette) return;
         ApplySyntaxColors(palette);
         Changed?.Invoke();
     }
 
-    /// <summary>Replaces the merged dictionary whose Source contains <paramref name="folder"/> (or appends it).</summary>
+    // NOTE: high contrast uses the dark palette; WPF-UI's own brushes carry the high-contrast system colors.
+    static ResourceDictionary? SwapPalette(ApplicationTheme theme) => Swap(PaletteFolder, theme == ApplicationTheme.Light ? "Light" : "Dark");
+
+    /// <summary>
+    /// Replaces the merged dictionary whose Source contains <paramref name="folder"/> (or appends it). Already the right one
+    /// (App.xaml's defaults at startup): kept, since a replacement re-styles every element that uses it.
+    /// </summary>
     static ResourceDictionary? Swap(string folder, string name)
     {
         if (Application.Current is not { } app) return null;
         var merged = app.Resources.MergedDictionaries;
         var index = merged.ToList().FindIndex(d => d.Source?.OriginalString.Contains(folder, StringComparison.Ordinal) == true);
+        if (index >= 0 && merged[index].Source.OriginalString.EndsWith($"{folder}{name}.xaml", StringComparison.Ordinal)) return merged[index];
         var dictionary = new ResourceDictionary { Source = new Uri($"pack://application:,,,/PostFree.Desktop;component/{folder}{name}.xaml") };
         if (index >= 0) merged[index] = dictionary; else merged.Add(dictionary);
         return dictionary;

@@ -153,11 +153,35 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
 
     static string NextTheme(string theme) => theme switch { "System" => "Light", "Light" => "Dark", _ => "System" };
 
-    public void ApplyStartupTheme(Window window) => ApplyTheme(window, settings.Theme);
+    /// <summary>
+    /// Before the first window exists, so nothing has to re-style: switches WPF-UI's theme dictionary only if App.xaml merged
+    /// another one (applying always replaces it), and takes the system accent color.
+    /// </summary>
+    public static void ApplyStartupTheme(string theme)
+    {
+        var target = Explicit(theme) ?? ApplicationThemeManager.GetSystemTheme() switch
+        {
+            SystemTheme.Dark or SystemTheme.CapturedMotion or SystemTheme.Glow => ApplicationTheme.Dark,
+            SystemTheme.HC1 or SystemTheme.HC2 or SystemTheme.HCBlack or SystemTheme.HCWhite => ApplicationTheme.HighContrast,
+            _ => ApplicationTheme.Light,
+        };
+        if (ApplicationThemeManager.GetAppTheme() == target)
+            ApplicationAccentColorManager.Apply(ApplicationAccentColorManager.GetColorizationColor(), target);
+        else ApplicationThemeManager.Apply(target, WindowBackdropType.Mica);
+    }
+
+    /// <summary>Once the window is loaded: follow system theme changes (the theme itself is already applied).</summary>
+    public void WatchSystemTheme(Window window)
+    {
+        if (Explicit(settings.Theme) is null) SystemThemeWatcher.Watch(window, WindowBackdropType.Mica);
+    }
+
+    static ApplicationTheme? Explicit(string theme) =>
+        Enum.TryParse<ApplicationTheme>(theme, out var t) && t is ApplicationTheme.Light or ApplicationTheme.Dark ? t : null;
 
     static void ApplyTheme(Window window, string theme)
     {
-        if (Enum.TryParse<ApplicationTheme>(theme, out var t) && t is ApplicationTheme.Light or ApplicationTheme.Dark)
+        if (Explicit(theme) is { } t)
         {
             SystemThemeWatcher.UnWatch(window);
             ApplicationThemeManager.Apply(t, WindowBackdropType.Mica);

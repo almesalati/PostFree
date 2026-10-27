@@ -33,12 +33,6 @@ public sealed partial class CodeEditor : TextEditor
         return def;
     }
 
-    /// <summary>Loads the common definitions off the UI thread at startup so the first editor doesn't pay for parsing them.</summary>
-    public static void Preload() => Task.Run(() =>
-    {
-        foreach (var name in new[] { "Json", "JavaScript", "XML", "HTML" }) HighlightingManager.Instance.GetDefinition(name);
-    });
-
     bool _pushing;
 
     public CodeEditor()

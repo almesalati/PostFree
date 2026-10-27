@@ -11,13 +11,21 @@ namespace PostFree.Desktop.Views;
 /// <summary>Builds menus (menu bar, toolbar dropdowns) from the shell's command registry.</summary>
 public static class ShellMenu
 {
-    /// <summary>One top-level item per first path segment (File, Edit, View, …).</summary>
+    /// <summary>One top-level item per first path segment (File, Edit, View, …); each fills on first open, not at startup.</summary>
     public static void Populate(ItemsControl menuBar, IReadOnlyList<ShellCommand> commands)
     {
         foreach (var top in commands.Select(c => c.Path[..c.Path.IndexOf('/')]).Distinct())
         {
             var item = new MenuItem { Header = "_" + top };
-            Fill(item, commands, top);
+            item.Items.Add(new Separator()); // a submenu needs an item to open
+            void FillOnce(object sender, RoutedEventArgs e)
+            {
+                item.SubmenuOpened -= FillOnce;
+                item.Items.Clear();
+                Fill(item, commands, top);
+                Refresh(item); // Fill's own refresh hook starts with the next open
+            }
+            item.SubmenuOpened += FillOnce;
             menuBar.Items.Add(item);
         }
     }
@@ -66,16 +74,17 @@ public static class ShellMenu
 
     static void RefreshChecksOnOpen(ItemsControl parent)
     {
-        void Refresh()
-        {
-            foreach (var m in parent.Items.OfType<MenuItem>())
-                if (m.Tag is Func<bool> check) m.IsChecked = check();
-        }
         switch (parent)
         {
-            case MenuItem mi: mi.SubmenuOpened += (_, e) => { if (e.OriginalSource == mi) Refresh(); }; break;
-            case ContextMenu cm: cm.Opened += (_, _) => Refresh(); break;
+            case MenuItem mi: mi.SubmenuOpened += (_, e) => { if (e.OriginalSource == mi) Refresh(mi); }; break;
+            case ContextMenu cm: cm.Opened += (_, _) => Refresh(cm); break;
         }
+    }
+
+    static void Refresh(ItemsControl parent)
+    {
+        foreach (var m in parent.Items.OfType<MenuItem>())
+            if (m.Tag is Func<bool> check) m.IsChecked = check();
     }
 
     /// <summary>Opens a dropdown under <paramref name="anchor"/> with the given items (MenuItem, Separator or ShellCommand).</summary>

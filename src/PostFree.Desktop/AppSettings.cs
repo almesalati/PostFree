@@ -10,8 +10,6 @@ public sealed class AppSettings
     static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "settings.json");
 
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
     public List<string> RecentWorkspaces { get; set; } = [];
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
@@ -45,7 +43,7 @@ public sealed class AppSettings
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new() : new();
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppSettingsJson.Default.AppSettings) ?? new() : new();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -58,7 +56,7 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, JsonSerializer.Serialize(this, Json));
+            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* settings are best effort */ }
     }
@@ -75,3 +73,8 @@ public sealed class AppSettings
 public sealed record WindowPlacement(double Left, double Top, double Width, double Height, bool Maximized);
 
 public sealed record SidebarSectionState(bool Expanded, double Height);
+
+/// <summary>Source-generated: no reflection metadata to build on the startup path.</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
+[JsonSerializable(typeof(AppSettings))]
+sealed partial class AppSettingsJson : JsonSerializerContext;

@@ -10,6 +10,7 @@ namespace PostFree.Desktop;
 public partial class MainWindow : FluentWindow
 {
     readonly MainViewModel _viewModel;
+    DockShell? _dock;
     bool _closeConfirmed;
 
     public MainWindow(MainViewModel viewModel, AppSettings settings)
@@ -23,15 +24,12 @@ public partial class MainWindow : FluentWindow
         ContentRendered += (_, _) =>
         {
             Perf.OnWindowShown();
-            // The window is up; the workspace loads behind the "Opening…" overlay.
+            // The window is up; the workspace loads behind the "Opening…" overlay while the dock is built here.
             viewModel.OpenLastWorkspace();
+            DockHost.Content = _dock = new DockShell();
             _ = viewModel.StartServerAsync();
         };
-        Loaded += (_, _) =>
-        {
-            viewModel.ApplyStartupTheme(this);
-            Dock.RestoreLayout();
-        };
+        Loaded += (_, _) => viewModel.WatchSystemTheme(this);
         Closing += async (_, e) =>
         {
             // Unsaved drafts: ask first (Save selected / Don't save keeps them as drafts / Cancel), then close for real.
@@ -45,7 +43,7 @@ public partial class MainWindow : FluentWindow
             }
             var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
             settings.Window = new WindowPlacement(bounds.Left, bounds.Top, bounds.Width, bounds.Height, WindowState == WindowState.Maximized);
-            Dock.SaveLayout();
+            _dock?.SaveLayout();
             viewModel.Shutdown();
         };
     }

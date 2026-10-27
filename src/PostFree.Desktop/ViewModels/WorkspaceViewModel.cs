@@ -72,6 +72,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     partial void OnSelectedTabChanged(TabViewModel? value)
     {
+        Perf.Frame("tab switch → next frame", Perf.Now);
         _ = Perf.Rendered("tab switch → rendered", Perf.Now);
         SessionChanged();
     }

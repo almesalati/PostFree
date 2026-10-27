@@ -82,6 +82,24 @@ public static class Perf
         return done.Task;
     }
 
+    /// <summary>
+    /// Logs once the change is on screen: the work it queued at Loaded priority and above (bindings, layout, Loaded handlers)
+    /// has run, then the next composition frame has rendered. <see cref="Rendered"/> also waits for Background and idle work,
+    /// which the user doesn't see and which any queued input or animation frame delays.
+    /// </summary>
+    public static void Frame(string what, long startTimestamp)
+    {
+        if (!Enabled) return;
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        EventHandler? onFrame = null;
+        onFrame = (_, _) =>
+        {
+            CompositionTarget.Rendering -= onFrame;
+            dispatcher.InvokeAsync(() => Log(what, startTimestamp), DispatcherPriority.Render); // after this frame's layout and render
+        };
+        dispatcher.InvokeAsync(() => CompositionTarget.Rendering += onFrame, DispatcherPriority.Loaded);
+    }
+
     public static void OnWindowShown()
     {
         _windowShown = Now;

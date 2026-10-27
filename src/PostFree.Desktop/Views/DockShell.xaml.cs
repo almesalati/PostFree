@@ -49,6 +49,8 @@ public partial class DockShell : UserControl
         ApplyTheme(ApplicationThemeManager.GetAppTheme());
         ApplicationThemeManager.Changed += (theme, _) => ApplyTheme(theme);
         DataContextChanged += OnDataContextChanged;
+        // Before the first layout pass: the pane controls are created once, for the restored layout.
+        RestoreLayout();
     }
 
     MainViewModel? Main => DataContext as MainViewModel;
@@ -122,7 +124,7 @@ public partial class DockShell : UserControl
     // ---- Layout persistence ----
 
     /// <summary>Remembers the built-in layout (for "Reset layout"), then applies the saved one if there is one.</summary>
-    public void RestoreLayout()
+    void RestoreLayout()
     {
         var t = Perf.Now;
         _defaultLayout = SaveLayoutText();

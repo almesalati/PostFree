@@ -83,18 +83,19 @@
             <views:ShellToolbar Grid.Row="0" />
             <Border Grid.Row="0" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
 
-            <!-- Hidden, not collapsed, without a workspace: the dock keeps its template applied. -->
-            <views:DockShell x:Name="Dock" Grid.Row="1">
-                <views:DockShell.Style>
-                    <Style TargetType="views:DockShell">
+            <!-- Holds the DockShell, built after the first frame (MainWindow.ContentRendered).
+                 Hidden, not collapsed, without a workspace: the dock keeps its template applied. -->
+            <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" IsTabStop="False">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding HasWorkspace}" Value="False">
                                 <Setter Property="Visibility" Value="Hidden" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </views:DockShell.Style>
-            </views:DockShell>
+                </ContentControl.Style>
+            </ContentControl>
             <views:WelcomeView Grid.Row="1" Visibility="{Binding HasWorkspace, Converter={StaticResource InverseBoolToVis}}" />
 
             <views:ShellStatusBar Grid.Row="2" />
