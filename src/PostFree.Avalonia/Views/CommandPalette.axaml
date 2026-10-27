@@ -27,27 +27,27 @@
                         <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </TextBox.InnerLeftContent>
                 </TextBox>
-                <ListBox x:Name="List" Grid.Row="1" Margin="0,6,0,0" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                <ListBox x:Name="List" Grid.Row="1" Margin="0,6,0,0" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                          Background="Transparent" BorderThickness="0" Focusable="False"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PaletteItem">
+                        <DataTemplate x:DataType="vm:PaletteRow">
                             <Grid Height="34" ColumnDefinitions="44,*,Auto">
-                                <ContentControl Classes="methodBadge" Content="{Binding Badge}" HorizontalAlignment="Left"
-                                                IsVisible="{Binding Badge, Converter={StaticResource NullToBool}}" />
-                                <ic:SymbolIcon Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" Classes="inlineIcon"
+                                <ContentControl Classes="methodBadge" Content="{Binding Item.Badge}" HorizontalAlignment="Left"
+                                                IsVisible="{Binding Item.Badge, Converter={StaticResource NullToBool}}" />
+                                <ic:SymbolIcon Symbol="{Binding Item.Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" Classes="inlineIcon"
                                                HorizontalAlignment="Left" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               IsVisible="{Binding Icon, Converter={StaticResource NullToBool}}" />
+                                               IsVisible="{Binding Item.Icon, Converter={StaticResource NullToBool}}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock TextTrimming="CharacterEllipsis"
-                                               views:FuzzyHighlight.Text="{Binding Title}"
+                                               views:FuzzyHighlight.Text="{Binding Item.Title}"
                                                views:FuzzyHighlight.Query="{Binding #Root.((vm:CommandPaletteViewModel)DataContext).Query}" />
-                                    <TextBlock Text="{Binding Detail}" Classes="captionText" TextTrimming="CharacterEllipsis"
+                                    <TextBlock Text="{Binding Item.Detail}" Classes="captionText" TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                                               IsVisible="{Binding Item.Detail, Converter={StaticResource NullToBool}}" />
                                 </StackPanel>
                                 <!-- Shortcut (commands, Cmd on macOS), URL (requests) or "active" (environments). -->
-                                <TextBlock Grid.Column="2" Text="{Binding Converter={x:Static views:PaletteConverters.Hint}}" MaxWidth="240" Margin="12,0,0,0"
+                                <TextBlock Grid.Column="2" Text="{Binding Item, Converter={x:Static views:PaletteConverters.Hint}}" MaxWidth="240" Margin="12,0,0,0"
                                            Classes="captionText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             </Grid>
