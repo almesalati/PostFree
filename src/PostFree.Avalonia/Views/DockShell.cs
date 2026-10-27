@@ -435,6 +435,12 @@ public sealed class DockShell : UserControl
         Add("Reveal in sidebar", null, () => main.RevealInSidebarCommand.Execute(tab), tab.Item is TreeItem);
         Add("Copy URL", null, () => main.CopyUrlCommand.Execute(tab), tab is RequestTabViewModel);
         menu.Items.Add(new Separator());
+        var item = WorkspaceViewModel.ItemOf(tab);
+        var hasGit = main.Workspace?.Git is not null && item is not null;
+        Add("History…", null, () => _ = main.Workspace?.ShowHistoryAsync(item), hasGit);
+        Add("Compare with…", null, () => main.CompareWithCommand.Execute(tab), hasGit);
+        Add("Blame", null, () => main.BlameCommand.Execute(tab), hasGit);
+        menu.Items.Add(new Separator());
         Add("Split right", null, () => _factory.NewHorizontalDocumentDock(doc), siblings.Count > 1);
         Add("Split down", null, () => _factory.NewVerticalDocumentDock(doc), siblings.Count > 1);
         Add("Float", null, () => _factory.FloatDockable(doc));

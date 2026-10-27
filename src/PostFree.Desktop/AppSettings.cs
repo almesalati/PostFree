@@ -43,6 +43,9 @@ public sealed class AppSettings
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
 
+    /// <summary>Diff views: one column (inline) instead of side by side.</summary>
+    public bool DiffInline { get; set; }
+
     /// <summary>Preferences window values (General, Proxy, Scripting, Data, Themes, Keyboard).</summary>
     public Preferences Preferences { get; set; } = new();
 

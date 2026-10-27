@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PostFree.Desktop.Views.ChangesView"
+             x:DataType="vm:ChangesViewModel">
+    <!-- Changed files (left) and the selected file's diff (right). Embedded by the changes window, workspace history and pull requests. -->
+    <Grid ColumnDefinitions="300,8,*">
+        <DockPanel>
+            <!-- Compare branches: source → target pickers. -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,*" Margin="{StaticResource Gap8B}"
+                  IsVisible="{Binding BranchChoices, Converter={StaticResource NullToBool}}">
+                <ComboBox ItemsSource="{Binding BranchChoices}" SelectedItem="{Binding SourceBranch}" HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Branch with the changes" />
+                <ic:SymbolIcon Grid.Column="1" Classes="inlineIcon" Symbol="ArrowRight" Margin="6,0" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding BranchChoices}" SelectedItem="{Binding TargetBranch}" HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Branch they would merge into" />
+            </Grid>
+            <TextBlock DockPanel.Dock="Bottom" Classes="hintText" Text="{Binding Status}" Margin="0,6,0,0" />
+            <Border Classes="pane">
+                <ListBox x:Name="FileList" Classes="flat compact" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}">
+                    <ListBox.Styles>
+                        <Style Selector="Run.location">
+                            <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChangedFile">
+                            <!-- Two elements per row (a list of hundreds of files realizes fast). -->
+                            <DockPanel ToolTip.Tip="{Binding Tip}">
+                                <ic:SymbolIcon DockPanel.Dock="Left" Classes="inlineIcon" Margin="{StaticResource Gap8R}" VerticalAlignment="Top"
+                                               Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}"
+                                               conv:ThemeBrush.Foreground="{Binding Brush}" />
+                                <TextBlock TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Name}" /><LineBreak /><Run Classes="location" Text="{Binding Location}" />
+                                </TextBlock>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+        <Border Grid.Column="2" Classes="pane">
+            <Panel>
+                <views:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
+                <TextBlock Classes="emptyState" Text="Select a file to see its changes."
+                           IsVisible="{Binding Diff, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>
