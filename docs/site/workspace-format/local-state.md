@@ -23,7 +23,7 @@ Because git never sees these files, they are also never pushed to a PostFree ser
 | --- | --- | --- |
 | `open.lock` | Empty; held open while the workspace is open | On open (see [Workspace lock](index.md#workspace-lock)) |
 | `.gitignore` | `*` | On open, if missing |
-| `state.json` | Active environment, current values, encrypted secret values, remembered prompt answers | When any of these change |
+| `state.json` | Active environment, current values, encrypted secret values, remembered prompt answers, fetched OAuth2 tokens | When any of these change |
 | `cookies.json` | The workspace's cookie jar | After cookies change |
 | `session.json` | Open tabs with their unsaved drafts and last responses, tree and sidebar state | About 2 s after the last change, and on exit |
 | `responses/<request id>/<ticks>.json` | Response history, one file per response | After each send |
@@ -48,6 +48,7 @@ Per-workspace local values (`LocalState` in `PostFree.Core.Http`).
 | `values` | object: environment id → (variable name → value) | Current values: per-machine values that override an environment's shared value. Scripts that change environment variables during a run update these. |
 | `secrets` | object: environment id → (variable name → protected token) | Values of secret variables, encrypted (see [How secrets are encrypted](#how-secrets-are-encrypted)). |
 | `promptValues` | object: label → answer | Last answers to `{{$prompt}}` variables marked to be remembered. Answers to secret prompts are never stored. |
+| `tokens` | object: request, folder or collection id → `{ token, fetchedAt, expiresAt }` | OAuth2 access tokens fetched with **Get new access token**, keyed by the item whose Auth tab fetched them. `token` is protected like a secret; `expiresAt` is null when the token response had no `expires_in`. See [OAuth2](../user-guide/authentication.md#oauth2). |
 
 ```json
 {
@@ -62,7 +63,14 @@ Per-workspace local values (`LocalState` in `PostFree.Core.Http`).
       "token": "dpapi:AQAAANCMnd8BFdERjHoAwE..."
     }
   },
-  "promptValues": {}
+  "promptValues": {},
+  "tokens": {
+    "3f0c1a52-7d4e-4b8e-9a51-0c6d2e8f4a17": {
+      "token": "dpapi:AQAAANCMnd8BFdERjHoAwE...",
+      "fetchedAt": "2026-10-27T10:42:05.1234567+00:00",
+      "expiresAt": "2026-10-27T11:41:35.1234567+00:00"
+    }
+  }
 }
 ```
 

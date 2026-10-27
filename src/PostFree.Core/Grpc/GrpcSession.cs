@@ -272,7 +272,7 @@ public sealed class GrpcSession : IAsyncDisposable
         switch (auth.Type)
         {
             case AuthType.Bearer: md.Add("authorization", $"Bearer {Get(AuthKeys.Token)}"); break;
-            case AuthType.OAuth2 when Get(AuthKeys.AccessToken) is { Length: > 0 } token: md.Add("authorization", $"Bearer {token}"); break;
+            case AuthType.OAuth2 when vars.AccessToken(req) is { Length: > 0 } token: md.Add("authorization", $"Bearer {token}"); break;
             case AuthType.Basic:
                 md.Add("authorization", "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Get(AuthKeys.Username)}:{Get(AuthKeys.Password)}")));
                 break;

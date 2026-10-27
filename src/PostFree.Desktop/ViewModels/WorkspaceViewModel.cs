@@ -69,9 +69,14 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public EnvironmentModel? ActiveEnvironment => SelectedEnvironment == NoEnvironment ? null : SelectedEnvironment;
 
-    public VariableContext CreateVariableContext(TreeItem item) =>
-        VariableContext.For(Workspace, item, ActiveEnvironment,
-            ActiveEnvironment is { } env ? State.CurrentValues(env.Id) : null);
+    /// <param name="env">Defaults to the active environment.</param>
+    public VariableContext CreateVariableContext(TreeItem item, EnvironmentModel? env = null)
+    {
+        env ??= ActiveEnvironment;
+        var vars = VariableContext.For(Workspace, item, env, env is null ? null : State.CurrentValues(env.Id));
+        vars.StoredTokens = State.GetToken;
+        return vars;
+    }
 
     partial void OnSelectedTabChanged(TabViewModel? value)
     {

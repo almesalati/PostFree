@@ -81,6 +81,17 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Space4}"
+                      IsVisible="{Binding HasStoredToken}">
+                    <TextBlock Text="{Binding StoredTokenStatus}" Classes="hintText" VerticalAlignment="Center"
+                               ToolTip.Tip="Kept in .postfree/ on this device only: never saved to the workspace files, committed or synced" />
+                    <Button Grid.Column="1" Command="{Binding CopyStoredTokenCommand}"
+                            ToolTip.Tip="Copy the stored token" AutomationProperties.Name="Copy stored token">
+                        <ic:SymbolIcon Symbol="Copy" Classes="inlineIcon" />
+                    </Button>
+                    <Button Grid.Column="2" Command="{Binding ClearStoredTokenCommand}" Content="Clear"
+                            ToolTip.Tip="Forget the stored token on this device" AutomationProperties.Name="Clear stored token" />
+                </Grid>
             </StackPanel>
         </StackPanel>
         </Grid>

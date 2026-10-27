@@ -119,8 +119,10 @@ public sealed class CollectionRunner(RequestRunner runner)
 public static class MonitorRunner
 {
     /// <param name="envValues">Local current values (incl. secrets) for an environment id, or null.</param>
+    /// <param name="storedTokens">Locally stored OAuth2 tokens (<see cref="VariableContext.StoredTokens"/>); the server has none.</param>
     public static async Task<CollectionRunSummary> RunAsync(Workspace ws, MonitorModel monitor,
-        Func<Guid, IReadOnlyDictionary<string, string>?> envValues, HttpEngine http, CancellationToken ct = default)
+        Func<Guid, IReadOnlyDictionary<string, string>?> envValues, HttpEngine http, CancellationToken ct = default,
+        Func<Guid, OAuth2Token?>? storedTokens = null)
     {
         var collection = ws.Collections.FirstOrDefault(c => c.Id == monitor.CollectionId)
             ?? throw new InvalidOperationException($"Monitor '{monitor.Name}': collection {monitor.CollectionId} not found.");
@@ -129,6 +131,7 @@ public static class MonitorRunner
               ?? throw new InvalidOperationException($"Monitor '{monitor.Name}': folder {folderId} not found.");
         var env = ws.Environments.FirstOrDefault(e => e.Id == monitor.EnvironmentId);
         var vars = VariableContext.For(ws, folder, env, env is null ? null : envValues(env.Id));
+        vars.StoredTokens = storedTokens;
         return await new CollectionRunner(new RequestRunner(http)).RunAsync(folder, vars, ct: ct).ConfigureAwait(false);
     }
 }

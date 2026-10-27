@@ -263,8 +263,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
         if (!IsHttpLike || IsSending) return false;
         var request = BuildRequest();
-        var vars = env is null ? Owner.CreateVariableContext(request)
-            : VariableContext.For(Owner.Workspace, request, env, Owner.State.CurrentValues(env.Id));
+        var vars = Owner.CreateVariableContext(request, env);
         var before = new Dictionary<string, string>(vars.Environment);
         using var cts = _cts = new CancellationTokenSource();
         IsSending = true;

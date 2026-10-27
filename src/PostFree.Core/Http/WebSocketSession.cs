@@ -19,15 +19,15 @@ public sealed class WebSocketSession(HttpOptions? options = null) : IAsyncDispos
     public event Action<WsMessage>? Message;
     public WebSocketState State => _ws.State;
 
-    /// <summary>Uses handshake Headers, Subprotocols and auth (Basic/Bearer/ApiKey, OAuth2 with a stored access token, Digest/NTLM credentials).</summary>
+    /// <summary>Uses handshake Headers, Subprotocols and auth (Basic/Bearer/ApiKey, OAuth2 with a set or locally stored access token, Digest/NTLM credentials).</summary>
     public async Task ConnectAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
     {
         var auth = request.EffectiveAuth();
         foreach (var h in request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)))
             _ws.Options.SetRequestHeader(vars.Resolve(h.Key), vars.Resolve(h.Value));
         foreach (var p in request.WebSocket?.Subprotocols ?? []) _ws.Options.AddSubProtocol(vars.Resolve(p));
-        // NOTE: OAuth2 here only uses a stored access token; fetch one with HttpEngine.GetOAuth2TokenAsync first.
-        if (HttpEngine.AuthHeader(auth, vars, vars.Resolve(auth.Get(AuthKeys.AccessToken))) is var (name, value))
+        // NOTE: OAuth2 here only uses an access token already set or stored locally; fetch one with HttpEngine.GetOAuth2TokenAsync first.
+        if (HttpEngine.AuthHeader(auth, vars, vars.AccessToken(request)) is var (name, value))
             _ws.Options.SetRequestHeader(name, value);
         if (auth.Type is AuthType.Digest or AuthType.Ntlm)
             _ws.Options.Credentials = new NetworkCredential(vars.Resolve(auth.Get(AuthKeys.Username)), vars.Resolve(auth.Get(AuthKeys.Password)), vars.Resolve(auth.Get(AuthKeys.Domain)));
