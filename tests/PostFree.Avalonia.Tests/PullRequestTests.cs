@@ -255,7 +255,7 @@ public sealed class PullRequestTests
     });
 
     /// <summary>In-memory source: ownership and branches from the fields, every call recorded.</summary>
-    sealed class FakeSource : IPullRequestSource
+    internal sealed class FakeSource : IPullRequestSource
     {
         public bool IsServer { get; set; }
         public string MeId => Me;

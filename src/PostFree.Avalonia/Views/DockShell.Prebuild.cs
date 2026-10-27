@@ -50,10 +50,11 @@ public sealed partial class DockShell
         }
     }
 
-    /// <summary>A closed tab (or one of a closed workspace): its view, card and place in the window go.</summary>
+    /// <summary>A closed tab (or one of a closed workspace): its view, card and place in the window go, with every focus memory still
+    /// pointing into the view (<see cref="Ui.ForgetFocus"/>).</summary>
     void Forget(TabViewModel tab)
     {
-        _views.Remove(tab);
+        if (_views.Remove(tab, out var view)) Ui.ForgetFocus(view);
         _cards.Remove(tab);
         _recent.Remove(tab);
     }

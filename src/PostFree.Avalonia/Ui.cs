@@ -191,6 +191,7 @@ internal static class Ui
         var window = create(viewModel);
         window.DataContext = viewModel;
         if (viewModel is ICloseable closeable) closeable.CloseRequested += window.Close;
+        window.Closed += (_, _) => ForgetFocus(window);
         return ShowDialogOverride is { } show ? await show(window) : await window.ShowDialog<bool?>(Owner);
     }
 
@@ -233,11 +234,37 @@ internal static class Ui
         window.Closed += (_, _) =>
         {
             Shown.Remove(viewModel);
+            ForgetFocus(window);
             closed?.Invoke();
         };
         if (MainWindow is { } owner) window.Show(owner);
         else window.Show();
     }
+
+    /// <summary>
+    /// Drops focus memories that point into <paramref name="root"/> (a closed window or tab view), which would otherwise keep it alive:
+    /// a Tab-once container's <see cref="Avalonia.Input.KeyboardNavigation.TabOnceActiveElementProperty"/> (Dock's cached document host), the
+    /// window focus scope's remembered element (kept while another window is active), and AvaloniaEdit's static last-focused element
+    /// (its RoutedCommand target, replaced only by the next focus change anywhere).
+    /// </summary>
+    internal static void ForgetFocus(Visual root)
+    {
+        bool Inside(object? o) => o is Visual v && (v == root || root.IsVisualAncestorOf(v));
+        foreach (var host in root.GetVisualAncestors().OfType<Avalonia.Input.InputElement>())
+            foreach (var memory in FocusMemories(host))
+                if (Inside(host.GetValue(memory))) host.ClearValue(memory);
+        if (Inside(LastFocused?.GetValue(null))) LastFocused!.SetValue(null, null);
+    }
+
+    // NOTE: neither FocusManager's scope property nor AvaloniaEdit's static is public: both are looked up by name and skipped if a later
+    // version renames them (the leak test then fails and points here).
+    static IEnumerable<AvaloniaProperty> FocusMemories(Avalonia.Input.InputElement host) =>
+        AvaloniaPropertyRegistry.Instance.GetRegisteredAttached(host.GetType())
+            .Where(p => p == Avalonia.Input.KeyboardNavigation.TabOnceActiveElementProperty
+                || p.OwnerType == typeof(Avalonia.Input.FocusManager) && p.Name == "FocusedElement");
+
+    static readonly System.Reflection.FieldInfo? LastFocused = typeof(TextEditor).Assembly.GetType("AvaloniaEdit.RoutedCommand")
+        ?.GetField("_inputElement", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
     /// <summary>Closes the modeless window showing <paramref name="viewModel"/>, if any.</summary>
     public static void Close(object viewModel)
