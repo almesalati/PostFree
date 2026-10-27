@@ -21,6 +21,7 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
         ShellMenu.Populate(MenuBar, viewModel.Commands);
         AppShortcuts.Bind(this, viewModel.ShortcutCommands, viewModel.GoToTabCommand);
+        viewModel.ViewAction += (action, _) => { if (action == ShellViewAction.ShowCheatSheet) ShellCheatSheetWindow.ShowSingle(); };
         RestorePlacement(settings.Window);
         ContentRendered += async (_, _) =>
         {
@@ -28,7 +29,7 @@ public partial class MainWindow : FluentWindow
             _ = viewModel.StartServerAsync();
             await BuildOutAsync();
         };
-        Loaded += (_, _) => viewModel.WatchSystemTheme(this);
+        Loaded += (_, _) => Ui.WatchSystemTheme(this, settings.Theme);
         Closing += async (_, e) =>
         {
             // Unsaved drafts: ask first (Save selected / Don't save keeps them as drafts / Cancel), then close for real.

@@ -1,13 +1,10 @@
 using System.IO;
 using System.Net;
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using Microsoft.Win32;
 using PostFree.Core.Http;
 using PostFree.Core.Import;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -108,72 +105,71 @@ public sealed partial class WorkspaceViewModel
         var flushed = FlushOnExit();
         foreach (var tab in Tabs) tab.OnClosed();
         Mocks?.Stop();
-        return flushed;
+        // After the final commit, so a reopen (this or another window) never races it.
+        return OpenLock is { } held ? flushed.ContinueWith(_ => held.Dispose(), TaskScheduler.Default) : flushed;
     }
 
-    // ---- Postman import ----
+    /// <summary>The workspace's <see cref="WorkspaceLock"/> while it is open here; released by <see cref="CloseAsync"/>.</summary>
+    public IDisposable? OpenLock { get; init; }
+
+    // ---- Import (Postman, Insomnia, OpenAPI/Swagger, cURL) ----
+
+    public const string ImportFilter = "Postman, Insomnia, OpenAPI or cURL (*.json;*.yaml;*.yml;*.txt)|*.json;*.yaml;*.yml;*.txt|All files|*.*";
 
     public async Task ImportAsync()
     {
-        var dlg = new OpenFileDialog
-        {
-            Title = "Import Postman collection or environment",
-            Filter = "Postman JSON (*.json)|*.json|All files|*.*",
-            Multiselect = true,
-        };
-        if (dlg.ShowDialog() != true) return;
-        await ImportFilesAsync(dlg.FileNames);
+        var files = await Ui.PickOpenFilesAsync("Import (Postman, Insomnia, OpenAPI, cURL)", ImportFilter);
+        if (files.Count > 0) await ImportFilesAsync(files);
     }
 
+    /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
     internal async Task ImportFilesAsync(IEnumerable<string> files)
     {
         Perf.Command("import");
         TreeItem? reveal = null;
+        int collections = 0, requests = 0, environments = 0;
+        List<string> problems = [];
         foreach (var file in files)
         {
+            var fileName = Path.GetFileName(file);
             // Parse and write files on the pool against a scratch copy of the lists; adopt the new items here on the UI thread.
             var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
             scratch.Collections.AddRange(Workspace.Collections);
             scratch.Environments.AddRange(Workspace.Environments);
             try
             {
-                var (collection, env, secrets) = await Task.Run(async () =>
-                {
-                    var json = await File.ReadAllTextAsync(file);
-                    return JsonNode.Parse(json) switch
-                    {
-                        JsonObject o when o["info"] is JsonObject && o["item"] is JsonArray =>
-                            (PostmanConverter.ImportCollection(Store, scratch, json), (EnvironmentModel?)null, (IReadOnlyDictionary<string, string>?)null),
-                        JsonObject o when o["values"] is JsonArray => ImportEnvironment(json),
-                        _ => throw new InvalidDataException("Not a Postman v2.1 collection or environment export."),
-                    };
-                    (Folder?, EnvironmentModel?, IReadOnlyDictionary<string, string>?) ImportEnvironment(string json)
-                    {
-                        var (e, s) = PostmanConverter.ImportEnvironment(Store, scratch, json);
-                        return (null, e, s);
-                    }
-                });
-                if (collection is not null)
+                var result = await Task.Run(async () => ImportDetector.Import(Store, scratch, await File.ReadAllTextAsync(file), fileName));
+                foreach (var collection in result.Collections)
                 {
                     Workspace.Collections.Add(collection);
-                    Committed(collection, ChangeKind.Created, $"Import {Path.GetFileName(file)}");
-                    reveal = collection;
+                    Committed(collection, ChangeKind.Created, $"Import {fileName}");
+                    reveal ??= collection;
                 }
-                if (env is not null)
+                foreach (var env in result.Environments)
                 {
                     Workspace.Environments.Add(env);
-                    foreach (var (key, value) in secrets ?? new Dictionary<string, string>()) State.Set(env.Id, key, value, secret: true);
-                    if (secrets?.Count > 0) SaveState();
-                    RefreshEnvironments();
+                    foreach (var (key, value) in result.Secrets.GetValueOrDefault(env.Id) ?? []) State.Set(env.Id, key, value, secret: true);
                     Publish(env, ChangeKind.Created, remote: false);
-                    Changed($"Import {Path.GetFileName(file)}");
                 }
+                if (result.Secrets.Count > 0) SaveState();
+                if (result.Environments.Count > 0)
+                {
+                    RefreshEnvironments();
+                    Changed($"Import {fileName}");
+                }
+                (collections, requests, environments) = (collections + result.Collections.Count, requests + result.RequestCount, environments + result.Environments.Count);
+                problems.AddRange(result.Warnings.Select(w => $"{fileName}: {w}"));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                await Dialogs.ErrorAsync($"Could not import \"{Path.GetFileName(file)}\": {ex.Message}");
+                problems.Add($"Could not import \"{fileName}\": {ex.Message}");
             }
         }
         if (reveal is not null) Reveal(reveal);
+        var summary = $"Added {collections} collection(s), {requests} request(s) and {environments} environment(s).";
+        // NOTE: long warning lists are cut to the first 20 lines. Upgrade path: a scrollable import report dialog.
+        if (problems.Count > 0)
+            summary += "\n\n" + string.Join("\n", problems.Take(20)) + (problems.Count > 20 ? $"\n… and {problems.Count - 20} more" : "");
+        await Ui.AlertAsync("Import", summary);
     }
 }

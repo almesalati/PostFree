@@ -25,6 +25,18 @@ public sealed class RealtimeEndpoints : IEndpointGroup
 public sealed class PresenceTracker
 {
     readonly ConcurrentDictionary<(Guid WorkspaceId, string ConnectionId), PresenceDto> _presence = new();
+    readonly ConcurrentDictionary<string, HubCallerContext> _connections = new();
+
+    public void Connected(HubCallerContext connection) => _connections[connection.ConnectionId] = connection;
+
+    public void Disconnected(string connectionId) => _connections.TryRemove(connectionId, out _);
+
+    /// <summary>Closes every hub connection of the user (disabled or deleted account); reconnects then fail authorization.</summary>
+    public void Abort(string userId)
+    {
+        foreach (var c in _connections.Values)
+            if (c.UserIdentifier == userId) c.Abort();
+    }
 
     public PresenceDto Set(PresenceDto p) => _presence[(p.WorkspaceId, p.ConnectionId)] = p;
 
@@ -53,8 +65,9 @@ public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hu
         await RequireRoleAsync(workspaceId, WorkspaceRole.Viewer);
         var userId = Context.User!.Id();
         var name = await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayName ?? u.Email).FirstOrDefaultAsync(Context.ConnectionAborted);
-        var me = presence.Set(new(workspaceId, userId, name ?? userId, null, Context.ConnectionId));
+        // Group first: anyone listed as present already receives the workspace's events.
         await Groups.AddToGroupAsync(Context.ConnectionId, Group(workspaceId), Context.ConnectionAborted);
+        var me = presence.Set(new(workspaceId, userId, name ?? userId, null, Context.ConnectionId));
         await Clients.OthersInGroup(Group(workspaceId)).SendAsync(H.PresenceChanged, me, Context.ConnectionAborted);
         return presence.In(workspaceId);
     }
@@ -94,14 +107,21 @@ public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hu
             new ItemMovedDto(workspaceId, oldPath, newPath, Context.User!.Id()), Context.ConnectionAborted);
     }
 
+    public override Task OnConnectedAsync()
+    {
+        presence.Connected(Context);
+        return base.OnConnectedAsync();
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        presence.Disconnected(Context.ConnectionId);
         foreach (var p in presence.RemoveConnection(Context.ConnectionId))
             await Clients.Group(Group(p.WorkspaceId)).SendAsync(H.PresenceChanged, p with { Online = false });
         await base.OnDisconnectedAsync(exception);
     }
 
-    static string Group(Guid workspaceId) => $"ws:{workspaceId}";
+    internal static string Group(Guid workspaceId) => $"ws:{workspaceId}";
 
     async Task RequireEditorAsync(Guid workspaceId, params string[] paths)
     {

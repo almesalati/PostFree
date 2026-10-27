@@ -1,14 +1,12 @@
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibGit2SharpException = LibGit2Sharp.LibGit2SharpException;
 using PostFree.Core.Git;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -22,6 +20,7 @@ public sealed partial class WorkspaceViewModel
     readonly List<string> _pendingChanges = [];
     CancellationTokenSource? _commitDelay;
     ServerSession? _session;
+    bool _resolving; // the conflict window is open
 
     public GitSync? Git { get; private set; }
 
@@ -46,6 +45,7 @@ public sealed partial class WorkspaceViewModel
         {
             var author = session.Author;
             Git = await Task.Run(() => GitSync.Init(Workspace.Root, author));
+            await RefreshCurrentBranchAsync();
             HasRemote = await RunGitAsync(g => g.HasRemote);
             if ((await RunGitAsync(g => g.Conflicts())).Count > 0) SyncStatus = "Unfinished merge: Sync to resolve";
             else if (HasRemote && session.IsSignedIn) await SyncCoreAsync(quiet: true);
@@ -154,7 +154,7 @@ public sealed partial class WorkspaceViewModel
     /// </summary>
     public async Task SyncCoreAsync(bool quiet)
     {
-        if (Git is null || _session is null || IsSyncing) return;
+        if (Git is null || _session is null || IsSyncing || _resolving) return;
         if (!_session.IsSignedIn)
         {
             SyncStatus = "Sign in to sync";
@@ -166,23 +166,52 @@ public sealed partial class WorkspaceViewModel
         try
         {
             await FlushCommitAsync();
+            if (await IsUnpublishedBranchAsync())
+            {
+                SyncStatus = $"Local branch {CurrentBranch}: Publish branch to share it";
+                return;
+            }
             var credentials = await _session.GitCredentialsAsync();
             var author = _session.Author;
-            result = await RunGitAsync(g => g.Sync(author, credentials));
+            try { result = await RunGitAsync(g => g.Sync(author, credentials)); }
+            catch (GitAuthenticationException)
+            {
+                // The token was refused although it looked valid (revoked, server keys rotated): one forced refresh, one retry.
+                var fresh = await _session.GitCredentialsAsync(forceRefresh: true);
+                result = await RunGitAsync(g => g.Sync(author, fresh));
+            }
             pulled = result.Pulled;
             IsReadOnly = false;
             SyncStatus = result.HasConflicts ? $"{result.Conflicts.Count} conflicting file(s): Sync to resolve" : $"Synced {DateTime.Now:t}";
+        }
+        catch (GitAuthenticationException)
+        {
+            _session.Expire();
+            SyncStatus = "Session expired: sign in again";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            SyncStatus = "Session expired: sign in again"; // the refresh itself was refused; the session already signed out
+        }
+        catch (GitPushRejectedException ex)
+        {
+            // A branch rule refused the push (main protected, another member's branch); the pull before it went through.
+            pulled = true;
+            SyncStatus = $"Pulled; push refused: {ex.Reason}";
         }
         catch (Exception ex) when (IsForbidden(ex))
         {
             // The merge already happened before the push was refused, so the pull went through.
             (IsReadOnly, pulled) = (true, true);
-            SyncStatus = "Read-only (viewer): pulled; local edits stay local";
+            SyncStatus = ReadOnlyStatus();
         }
         catch (Exception ex) when (ex is LibGit2SharpException or HttpRequestException or TaskCanceledException
                                        or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            SyncStatus = $"Sync failed: {ex.Message}";
+            // git's transport errors say little ("failed to connect to 127.0.0.1: "): ask the server, which also sets the session status.
+            var offline = ex is HttpRequestException { StatusCode: null } or TaskCanceledException
+                          || (ex is LibGit2SharpException && !await _session.EnsureOnlineAsync());
+            SyncStatus = offline && _session.Status.Length > 0 ? $"Sync failed: {_session.Status}" : $"Sync failed: {ex.Message}";
         }
         finally
         {
@@ -198,16 +227,17 @@ public sealed partial class WorkspaceViewModel
 
     static bool IsForbidden(Exception ex) => ex is LibGit2SharpException && ex.Message.Contains("403", StringComparison.Ordinal);
 
-    async Task ResolveConflictsAsync(IReadOnlyList<string> conflicts)
+    /// <summary>The conflict window over a stopped merge. <paramref name="commitOnly"/>: a branch merge, committed without pushing. True once merged.</summary>
+    async Task<bool> ResolveConflictsAsync(IReadOnlyList<string> conflicts, bool commitOnly = false)
     {
-        var vm = new SyncConflictViewModel(this, _session!, conflicts);
-        var window = new SyncConflictWindow { DataContext = vm, Owner = Application.Current.MainWindow };
-        vm.CloseRequested += window.Close;
-        IsSyncing = true; // keeps auto-sync from completing the merge behind the dialog
-        try { window.ShowDialog(); }
-        finally { IsSyncing = false; }
+        var vm = new SyncConflictViewModel(this, _session!, conflicts) { CommitOnly = commitOnly };
+        // Keeps auto-sync from completing the merge behind the dialog; the status bar keeps showing the conflicts meanwhile.
+        _resolving = true;
+        try { await Ui.ShowDialogAsync(vm); }
+        finally { _resolving = false; }
         if (vm.Status.Length > 0) SyncStatus = vm.Status;
         if ((await RunGitAsync(g => g.Conflicts())).Count == 0) await ReloadFromDiskAsync();
+        return vm.Merged;
     }
 
     // ---- Reload ----
@@ -215,42 +245,59 @@ public sealed partial class WorkspaceViewModel
     /// <summary>
     /// Re-reads the workspace (off the UI thread) after git changed files and reconciles it into the live model: items keep their
     /// identity, clean tabs refresh in place, dirty tabs get a conflict bar instead of being overwritten.
-    /// <paramref name="force"/> replaces that item's tab even if it has unsaved edits (history restore).
+    /// <paramref name="force"/> replaces that item's tab even if it has unsaved edits (history restore). <paramref name="changed"/>:
+    /// the workspace-relative files ('/') that are all that changed on disk since the live model was saved (a checkout's diff); the
+    /// other items are taken as unchanged without comparing their content.
     /// </summary>
-    public async Task ReloadFromDiskAsync(Guid? force = null)
+    static readonly Func<object, object> ShallowCopy = typeof(object).GetMethod("MemberwiseClone",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.CreateDelegate<Func<object, object>>();
+
+    public async Task ReloadFromDiskAsync(Guid? force = null, IReadOnlyList<string>? changed = null)
     {
+        HashSet<string>? changedFiles = changed is null ? null : new(changed.Select(p => Path.GetFullPath(Path.Combine(Workspace.Root, p))),
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         Workspace fresh;
+        HashSet<Guid>? unchanged;
         int seen;
         try
         {
-            // A local edit during the read could be reverted by a stale copy: read again until none happened.
+            // A local edit during the read could be reverted by a stale copy: read again until none happened. The same goes for
+            // the content comparison, which reads the live items on the pool (serializing 2,000 of them took 20-70 ms on this thread).
             do
             {
                 seen = _mutations;
-                fresh = await Task.Run(Store.Load);
-            } while (seen != _mutations);
+                var live = new Dictionary<Guid, TreeItem>(_items);
+                (fresh, unchanged) = await Task.Run(() =>
+                {
+                    // Unchanged request files: a copy of the live request instead of a read and parse (the copy shares its
+                    // sub-objects, which reconciling assigns back to the live item unchanged).
+                    Dictionary<string, RequestItem>? byFile = changedFiles is null ? null
+                        : live.Values.OfType<RequestItem>().ToDictionary(r => Path.GetFullPath(r.Path), changedFiles.Comparer);
+                    var w = Store.Load(byFile is null ? null : file => !changedFiles!.Contains(file) && byFile.TryGetValue(Path.GetFullPath(file), out var r)
+                        ? (RequestItem)ShallowCopy(r) : null);
+                    try { return (w, (HashSet<Guid>?)UnchangedContent(live, w, changedFiles)); }
+                    catch (InvalidOperationException) { return (w, null); } // a live list changed mid-read: that is a mutation, read again
+                });
+            } while (seen != _mutations || unchanged is null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             SyncStatus = $"Reload failed: {ex.Message}";
             return;
         }
-        Reconcile(fresh, force);
+        var t = Perf.Now;
+        Reconcile(fresh, force, unchanged);
+        Perf.Log("reload: reconcile (UI thread)", t);
     }
 
     // ---- History ----
 
-    public void ShowHistory(TreeItem? item)
+    /// <summary>History of an item's file (request, folder, environment), or of the whole workspace when null.</summary>
+    public async Task ShowHistoryAsync(object? item)
     {
         if (Git is null) return;
-        string? path = item switch
-        {
-            Folder f => Path.GetRelativePath(Workspace.Root, Path.Combine(f.Path, WorkspaceStore.FolderFile)),
-            RequestItem r => Path.GetRelativePath(Workspace.Root, r.Path),
-            _ => null,
-        };
-        var vm = new HistoryViewModel(this, path, item);
+        var vm = new HistoryViewModel(this, RelativePathOf(item), item as TreeItem, item is EnvironmentModel e ? e.Name : null);
         _ = vm.LoadAsync();
-        new HistoryWindow { DataContext = vm, Owner = Application.Current.MainWindow }.ShowDialog();
+        await Ui.ShowDialogAsync(vm);
     }
 }

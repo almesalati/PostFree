@@ -2,6 +2,7 @@ using LibGit2Sharp;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using PostFree.Core.Server;
 using PostFree.Core.Storage;
 using PostFree.Server.Common;
@@ -30,14 +31,44 @@ public sealed class ServerFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString())
-            .UseSetting("Storage:ReposPath", ReposPath)
-            .UseSetting("Storage:KeysPath", Path.Combine(_root.FullName, "keys"))
-            .UseSetting("Storage:MirrorsPath", MirrorsPath));
-        _factory.UseKestrel(0);
-        _factory.StartServer();
+        _factory = StartServer(null);
         BaseAddress = _factory.ClientOptions.BaseAddress;
+    }
+
+    /// <summary>
+    /// Starts a server on a real port. <paramref name="database"/> null is the shared one; anything else is a separate
+    /// database (created by the migrations) with its own storage folders, for tests that need their own server state.
+    /// Startup failures throw. The caller disposes extra servers.
+    /// </summary>
+    public WebApplicationFactory<Program> StartServer(string? database, params (string Key, string? Value)[] settings) =>
+        StartServer(database, 0, null, settings);
+
+    /// <summary><paramref name="port"/> 0 picks a free one (pass the old port to restart a server in place); <paramref name="services"/> overrides registrations.</summary>
+    public WebApplicationFactory<Program> StartServer(string? database, int port, Action<IServiceCollection>? services, params (string Key, string? Value)[] settings)
+    {
+        var connection = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString());
+        if (database is not null) connection.Database = database;
+        var dir = database is null ? _root.FullName : Path.Combine(_root.FullName, "servers", database);
+        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("ConnectionStrings:Postgres", connection.ConnectionString)
+                .UseSetting("Storage:ReposPath", Path.Combine(dir, "repos"))
+                .UseSetting("Storage:KeysPath", Path.Combine(dir, "keys"))
+                .UseSetting("Storage:MirrorsPath", Path.Combine(dir, "mirrors"));
+            foreach (var (key, value) in settings) b.UseSetting(key, value);
+            if (services is not null) b.ConfigureServices(services);
+        });
+        factory.UseKestrel(o => o.Listen(System.Net.IPAddress.Loopback, port)); // a free port per server (UseKestrel(0) ends up on localhost:5000)
+        try
+        {
+            factory.StartServer();
+        }
+        catch
+        {
+            factory.Dispose();
+            throw;
+        }
+        return factory;
     }
 
     public async ValueTask DisposeAsync()

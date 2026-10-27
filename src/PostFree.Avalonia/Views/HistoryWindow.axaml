@@ -1,0 +1,56 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:git="using:PostFree.Core.Git"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.HistoryWindow"
+                  x:DataType="vm:HistoryViewModel"
+                  Title="{Binding Title}" Width="1280" Height="760" MinWidth="700" MinHeight="400">
+    <Grid RowDefinitions="*,Auto">
+        <Grid ColumnDefinitions="420,8,*" Margin="{DynamicResource DialogPadding}">
+            <Border Classes="pane">
+                <Panel>
+                    <DataGrid x:Name="FirstField" ItemsSource="{Binding Commits}" SelectedItem="{Binding SelectedCommit}" AutoGenerateColumns="False"
+                              HeadersVisibility="Column" IsReadOnly="True" SelectionMode="Single" IsVisible="{Binding !!Commits.Count}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Date" Binding="{Binding When, StringFormat={}{0:g}}" Width="150" />
+                            <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Author" Binding="{Binding Author}" Width="110" />
+                            <DataGridTextColumn x:DataType="git:GitCommitInfo" Header="Message" Binding="{Binding Message}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Classes="emptyState" IsVisible="{Binding !Commits.Count}" Text="No commits to show yet." />
+                </Panel>
+            </Border>
+            <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+            <!-- Workspace: the commit's changed files and their diffs. File: that version against the previous one or the current file. -->
+            <Panel Grid.Column="2">
+                <views:ChangesView DataContext="{Binding Changes}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
+                <Border Classes="pane" IsVisible="{Binding IsFileHistory}">
+                    <Panel>
+                        <views:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
+                        <TextBlock Classes="emptyState" Text="Select a commit to see what changed."
+                                   IsVisible="{Binding Diff, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+                    </Panel>
+                </Border>
+            </Panel>
+        </Grid>
+        <Border Grid.Row="1" Classes="dialogFooter">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
+                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding RestoreCommand}" IsVisible="{Binding IsFileHistory}"
+                            ToolTip.Tip="Replace the current file with the selected version">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="History" />
+                            <TextBlock Text="Restore this version" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="secondaryButton" Content="Close" Click="OnCloseClick" />
+                </StackPanel>
+                <CheckBox Content="Compare with the current file" IsChecked="{Binding AgainstCurrent}" IsVisible="{Binding IsFileHistory}"
+                          ToolTip.Tip="Off: each version against the one before it" Margin="{StaticResource Gap8R}" />
+                <TextBlock Classes="hintText" Text="{Binding Status}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

@@ -1,12 +1,9 @@
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using PostFree.Core.Import;
 using PostFree.Core.Model;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -61,7 +58,8 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [NotifyPropertyChangedFor(nameof(Indent))]
     public partial int Depth { get; set; }
 
-    public Thickness Indent => new(Depth * 12, 0, 0, 0);
+    /// <summary>Left indent in pixels.</summary>
+    public double Indent => Depth * 12;
 
     /// <summary>Requests under a folder (all levels).</summary>
     [ObservableProperty] public partial int ItemCount { get; set; }
@@ -80,6 +78,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     /// <summary>New items start in rename mode: bring the row into view.</summary>
     partial void OnIsEditingChanged(bool value)
     {
+        owner.Sidebar.EditingChanged(this);
         if (value) _ = owner.Sidebar.RevealAsync(Item);
     }
 
@@ -111,16 +110,16 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void NewRequest(RequestKind kind) => owner.NewRequest(TargetFolder, kind);
     [RelayCommand] void Duplicate() => owner.Duplicate(Item);
     [RelayCommand] async Task Delete() => await owner.DeleteAsync(Item);
-    [RelayCommand] void History() => owner.ShowHistory(Item);
-    [RelayCommand] void Monitor() { if (Item is Folder { Parent: null } c) MonitorsWindow.Open(owner, c); }
-    [RelayCommand] void MockServer() => MockServerWindow.ShowFor(owner.GetMocks());
+    [RelayCommand] Task History() => owner.ShowHistoryAsync(Item);
+    [RelayCommand] void Monitor() { if (Item is Folder { Parent: null } c) MonitorsViewModel.Open(owner, c); }
+    [RelayCommand] Task MockServer() => owner.GetMocks().ShowAsync();
     [RelayCommand] void ExpandAll() => owner.Sidebar.SetExpanded(this, true);
-    [RelayCommand] void CopyName() => Clipboard.SetText(Item.Name);
-    [RelayCommand] void CopyId() => Clipboard.SetText(Item.Id.ToString());
-    [RelayCommand] void CopyUrl() { if (Item is RequestItem { Url.Length: > 0 } r) Clipboard.SetText(r.Url); }
+    [RelayCommand] Task CopyName() => Ui.CopyTextAsync(Item.Name);
+    [RelayCommand] Task CopyId() => Ui.CopyTextAsync(Item.Id.ToString());
+    [RelayCommand] Task CopyUrl() => Item is RequestItem { Url.Length: > 0 } r ? Ui.CopyTextAsync(r.Url) : Task.CompletedTask;
 
     /// <summary>The saved request (variables resolved) as a curl command.</summary>
-    [RelayCommand] void CopyCurl() { if (Item is RequestItem r) Clipboard.SetText(CurlConverter.ToCurl(r, owner.CreateVariableContext(r))); }
+    [RelayCommand] Task CopyCurl() => Item is RequestItem r ? Ui.CopyTextAsync(CurlConverter.ToCurl(r, owner.CreateVariableContext(r))) : Task.CompletedTask;
 
     /// <summary>The response history of a request lives in its tab's response pane.</summary>
     // NOTE: opens the request; a dedicated response-history view is owned by the response pane.
@@ -133,10 +132,16 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
             .Where(f => f != Item.Parent && !f.Chain().Contains(Item))
             .Select(f => new MoveTarget(string.Join(" / ", f.Chain().Select(i => i.Name)), new RelayCommand(() => owner.Drop(Item, f, before: false))))];
 
+    /// <summary>"Move to collection ▸": the top level of every other collection.</summary>
+    public IReadOnlyList<MoveTarget> CollectionTargets =>
+        IsCollection ? [] :
+        [.. owner.Workspace.Collections.Where(c => c != Item.Collection)
+            .Select(c => new MoveTarget(c.Name, new RelayCommand(() => owner.Drop(Item, c, before: false))))];
+
     [RelayCommand]
     void Run()
     {
-        if (Item is Folder f) CollectionRunnerWindow.Open(owner, f);
+        if (Item is Folder f) CollectionRunnerViewModel.Open(owner, f);
     }
 
     /// <summary>Saves the collection / folder (as saved on disk) as Postman v2.1 JSON.</summary>
@@ -144,17 +149,12 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     async Task Export()
     {
         if (Item is not Folder f) return;
-        var dlg = new SaveFileDialog
-        {
-            Title = "Export as Postman collection",
-            FileName = $"{f.Name}.postman_collection.json",
-            Filter = "Postman collection (*.json)|*.json",
-        };
-        if (dlg.ShowDialog() != true) return;
-        try { await File.WriteAllTextAsync(dlg.FileName, await Task.Run(() => PostmanConverter.ExportCollection(f))); }
+        if (await Ui.PickSaveFileAsync("Export as Postman collection", $"{f.Name}.postman_collection.json", "Postman collection (*.json)|*.json") is not { } path)
+            return;
+        try { await File.WriteAllTextAsync(path, await Task.Run(() => PostmanConverter.ExportCollection(f))); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await Dialogs.ErrorAsync($"Could not export: {ex.Message}");
+            await Ui.AlertAsync("PostFree", $"Could not export: {ex.Message}");
         }
     }
 

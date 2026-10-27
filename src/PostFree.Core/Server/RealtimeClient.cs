@@ -4,7 +4,7 @@ using H = PostFree.Core.Server.WorkspaceHubContract;
 namespace PostFree.Core.Server;
 
 /// <summary>
-/// Live presence and item edits for one workspace at a time. Reconnects automatically and re-joins the current
+/// Live presence, item edits, pull request and branch changes for one workspace at a time. Reconnects automatically and re-joins the current
 /// workspace (restoring presence). Events fire on a SignalR thread; marshal to the UI thread yourself.
 /// Nothing sent here is persisted: git stays the source of truth.
 /// </summary>
@@ -18,6 +18,10 @@ public sealed class RealtimeClient : IAsyncDisposable
     public event Action<ItemChangedDto>? ItemChanged;
     public event Action<ItemDeletedDto>? ItemDeleted;
     public event Action<ItemMovedDto>? ItemMoved;
+    /// <summary>A member pushed to the workspace repo: pull now instead of waiting for the next auto-sync.</summary>
+    public event Action<PushedDto>? Pushed;
+    public event Action<PullRequestDto>? PullRequestChanged;
+    public event Action<BranchesChangedDto>? BranchesChanged;
 
     /// <param name="serverBase">Server root, e.g. <c>https://host/</c>.</param>
     /// <param name="accessToken">Identity bearer token (e.g. <see cref="PostFreeClient.GetAccessTokenAsync"/>); called on every (re)connect.</param>
@@ -31,6 +35,9 @@ public sealed class RealtimeClient : IAsyncDisposable
         _hub.On<ItemChangedDto>(H.ItemChanged, e => ItemChanged?.Invoke(e));
         _hub.On<ItemDeletedDto>(H.ItemDeleted, e => ItemDeleted?.Invoke(e));
         _hub.On<ItemMovedDto>(H.ItemMoved, e => ItemMoved?.Invoke(e));
+        _hub.On<PushedDto>(H.Pushed, e => Pushed?.Invoke(e));
+        _hub.On<PullRequestDto>(H.PullRequestChanged, e => PullRequestChanged?.Invoke(e));
+        _hub.On<BranchesChangedDto>(H.BranchesChanged, e => BranchesChanged?.Invoke(e));
         _hub.Reconnected += async _ =>
         {
             // A new connection has no group membership or presence on the server.

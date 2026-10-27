@@ -7,7 +7,6 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Channels;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -22,30 +21,25 @@ public enum RealtimeStatus { Offline, Reconnecting, Live }
 /// <summary>A teammate's connection in the open workspace.</summary>
 public sealed record Peer(string ConnectionId, string UserId, string DisplayName, Guid? ItemId, string Viewing, bool Online = true)
 {
-    static readonly Brush[] Palette = [.. new[] { 0x2F7FD8, 0xD93F3F, 0x2EA043, 0x9B59B6, 0xE08A00, 0x009E9E, 0xE10098, 0x6B7A8F }.Select(MakeBrush)];
+    static readonly string[] Palette = ["#2F7FD8", "#D93F3F", "#2EA043", "#9B59B6", "#E08A00", "#009E9E", "#E10098", "#6B7A8F"];
 
-    public string Initials
+    public string Initials => InitialsOf(DisplayName);
+
+    public string Color => ColorOf(UserId);
+
+    /// <summary>Avatar initials of a display name or email (also pull request authors).</summary>
+    public static string InitialsOf(string displayName)
     {
-        get
-        {
-            var name = DisplayName.Split('@')[0];
-            var parts = name.Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
-            var initials = parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}" : name.Length > 0 ? name[..Math.Min(2, name.Length)] : "?";
-            return initials.ToUpperInvariant();
-        }
+        var name = displayName.Split('@')[0];
+        var parts = name.Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
+        var initials = parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}" : name.Length > 0 ? name[..Math.Min(2, name.Length)] : "?";
+        return initials.ToUpperInvariant();
     }
 
-    /// <summary>Same color for the same user on every client (string.GetHashCode is per-process).</summary>
-    public Brush Brush => Palette[UserId.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u) % (uint)Palette.Length];
+    /// <summary>Avatar color as "#RRGGBB": the same for the same user on every client (string.GetHashCode is per-process).</summary>
+    public static string ColorOf(string userId) => Palette[userId.Aggregate(2166136261u, (h, c) => (h ^ c) * 16777619u) % (uint)Palette.Length];
 
     public string Tooltip => $"{DisplayName}\n{Viewing}";
-
-    static Brush MakeBrush(int rgb)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        brush.Freeze();
-        return brush;
-    }
 }
 
 /// <summary>
@@ -95,6 +89,19 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
         _client.ItemChanged += e => Incoming(e.WorkspaceId, () => ApplyIncomingChange(e.RelativePath, e.Json, e.UserId));
         _client.ItemDeleted += e => Incoming(e.WorkspaceId, () => ApplyIncomingDelete(e.RelativePath, e.UserId));
         _client.ItemMoved += e => Incoming(e.WorkspaceId, () => ApplyIncomingMove(e.OldPath, e.NewPath, e.UserId));
+        // A push to the checked-out branch (ours included: SyncCoreAsync skips while our own sync is still running) means there is
+        // something to pull; pushes to other branches only refresh the branch list.
+        _client.Pushed += e =>
+        {
+            if (e.WorkspaceId != WorkspaceId) return;
+            _post(() =>
+            {
+                if (e.Branch == owner.CurrentBranch) _ = owner.SyncCoreAsync(quiet: true);
+                BranchesChanged?.Invoke();
+            });
+        };
+        _client.PullRequestChanged += e => { if (e.WorkspaceId == WorkspaceId) _post(() => PullRequestChanged?.Invoke(e)); };
+        _client.BranchesChanged += e => { if (e.WorkspaceId == WorkspaceId) _post(() => BranchesChanged?.Invoke()); };
         owner.Store.Mutated += OnStoreMutated;
         owner.PropertyChanged += OnOwnerPropertyChanged;
         UpdateViewing();
@@ -105,6 +112,12 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
     public WorkspaceViewModel Owner { get; }
     public PostFreeClient Api { get; }
     public Guid WorkspaceId { get; }
+
+    /// <summary>A pull request of this workspace was created or changed on the server (raised on the UI thread).</summary>
+    public event Action<PullRequestDto>? PullRequestChanged;
+
+    /// <summary>A branch was created, moved or deleted on the server (raised on the UI thread).</summary>
+    public event Action? BranchesChanged;
 
     /// <summary>Teammates' connections (not this one). UI thread only.</summary>
     public ObservableCollection<Peer> Peers { get; } = [];
@@ -263,7 +276,7 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
     /// <summary>Raised by the store after a local file change (usually on the UI thread): no I/O here, only queueing.</summary>
     void OnStoreMutated(StoreMutation kind, string fullPath, string? oldFullPath)
     {
-        if (_readOnly || _stop.IsCancellationRequested) return;
+        if (_readOnly || _stop.IsCancellationRequested || !Owner.IsOnDefaultBranch) return;
         var path = Relative(fullPath);
         var oldPath = oldFullPath is null ? null : Relative(oldFullPath);
         if (path is null || (oldFullPath is not null && oldPath is null) || IsEcho(path) || (oldPath is not null && IsEcho(oldPath))) return;
@@ -359,9 +372,11 @@ public sealed partial class RealtimeSession : ObservableObject, IAsyncDisposable
 
     // ---- Incoming (SignalR thread: validation and echo marks here; the apply is posted to the UI thread) ----
 
+    // NOTE: live item edits are shared on the default branch only; other branches converge through git (push, pull requests).
+    // Per-branch hub groups would extend live editing to branches.
     void Incoming(Guid workspaceId, Action apply)
     {
-        if (workspaceId != WorkspaceId || _stop.IsCancellationRequested) return;
+        if (workspaceId != WorkspaceId || _stop.IsCancellationRequested || !Owner.IsOnDefaultBranch) return;
         try { apply(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trace.TraceWarning($"Realtime: could not apply a teammate's change ({ex.Message})"); }
     }

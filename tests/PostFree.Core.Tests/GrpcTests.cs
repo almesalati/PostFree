@@ -114,7 +114,7 @@ public sealed class GrpcTests(GrpcServerFixture server) : IClassFixture<GrpcServ
         var template = ProtoSchema.Template("pftest.Tester", "Echo");
 
         Assert.Equal(reflected.Template("pftest.Tester", "Echo"), template);
-        var json = JsonNode.Parse(template)!.AsObject();
+        var json = JsonNode.Parse(template, documentOptions: new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip })!.AsObject();
         Assert.Equal("0", json["bigNum"]!.GetValue<string>());
         Assert.Equal("COLOR_UNSPECIFIED", json["color"]!.GetValue<string>());
         Assert.Equal("1970-01-01T00:00:00Z", json["when"]!.GetValue<string>());

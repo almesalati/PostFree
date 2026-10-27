@@ -1,22 +1,20 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.Http;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using PostFree.Core.Git;
 using PostFree.Core.Server;
 using PostFree.Core.Storage;
-using PostFree.Desktop.Views;
 using LibGit2SharpException = LibGit2Sharp.LibGit2SharpException;
 
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>My server workspaces: open (clone), create, publish the current one, redeem invites; owners manage members and invites.</summary>
-public sealed partial class ServerWorkspacesViewModel(MainViewModel main, ServerSession session, AppSettings settings) : ObservableObject
+public sealed partial class ServerWorkspacesViewModel(MainViewModel main, ServerSession session, AppSettings settings) : ObservableObject, ICloseable
 {
-    static readonly string DefaultParent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PostFree");
+    /// <summary>Where Open and Create put new local copies (settable so tests never write to the user's profile).</summary>
+    internal static string DefaultParent { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PostFree");
 
     PostFreeClient Client => session.Client ?? throw new InvalidOperationException("Sign in first.");
 
@@ -50,6 +48,11 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
 
     [ObservableProperty] public partial bool IsBusy { get; set; }
 
+    /// <summary>Owners: Editors change main only through pull requests.</summary>
+    [ObservableProperty] public partial bool RequirePullRequests { get; set; }
+
+    bool _loadingSettings;
+
     public bool HasMessage => Message.Length > 0;
     public string CurrentWorkspaceName => main.Workspace?.Name ?? "";
 
@@ -73,15 +76,38 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
         Members.Clear();
         Invites.Clear();
         LastInviteCode = "";
+        SetRequirePullRequests(false);
         if (value is not { Role: WorkspaceRole.Owner }) return;
         await RunAsync(async () =>
         {
             var members = await Client.ListMembersAsync(value.Id);
             var invites = await Client.ListInvitesAsync(value.Id);
+            var workspaceSettings = await Client.GetWorkspaceSettingsAsync(value.Id);
             if (Selected != value) return;
+            SetRequirePullRequests(workspaceSettings.RequirePullRequests);
             foreach (var m in members) Members.Add(new MemberRow(m, ChangeRoleAsync));
             foreach (var i in invites.Where(i => i.RedeemedAt is null)) Invites.Add(i);
         });
+    }
+
+    void SetRequirePullRequests(bool value)
+    {
+        _loadingSettings = true;
+        RequirePullRequests = value;
+        _loadingSettings = false;
+    }
+
+    async partial void OnRequirePullRequestsChanged(bool value)
+    {
+        if (_loadingSettings || Selected is not { Role: WorkspaceRole.Owner } ws) return;
+        var saved = false;
+        await RunAsync(async () =>
+        {
+            await Client.UpdateWorkspaceSettingsAsync(ws.Id, new WorkspaceSettingsDto(value));
+            saved = true;
+        });
+        if (!saved && Selected == ws) SetRequirePullRequests(!value);
+        else if (saved && main.Workspace?.PullRequests is { IsServer: true } source) _ = source.RefreshAsync();
     }
 
     // ---- Open / create / publish ----
@@ -92,10 +118,9 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
     Task Open() => OpenAsync(DefaultParent);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    Task OpenInFolder()
+    async Task OpenInFolder()
     {
-        var dlg = new OpenFolderDialog { Title = "Choose where to put the workspace folder" };
-        return dlg.ShowDialog() == true ? OpenAsync(dlg.FolderName) : Task.CompletedTask;
+        if (await Ui.PickFolderAsync("Choose where to put the workspace folder") is { } folder) await OpenAsync(folder);
     }
 
     async Task OpenAsync(string parent)
@@ -154,7 +179,7 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
 
     bool CanPublish() => main.Workspace is { HasRemote: false, Git: not null } && !IsBusy;
 
-    /// <summary>Creates a server workspace for the open local workspace, points origin at it and pushes.</summary>
+    /// <summary>Creates a server workspace for the open local workspace, points origin at it and pushes; its open local pull requests follow.</summary>
     [RelayCommand(CanExecute = nameof(CanPublish))]
     Task PublishCurrent() => RunAsync(async () =>
     {
@@ -166,6 +191,8 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
         ws.HasRemote = true;
         await ws.SyncCoreAsync(quiet: true);
         Message = ws.SyncStatus;
+        if (await ServerPullRequestSource.UploadLocalAsync(ws, Client, dto.Id, session) is > 0 and var uploaded)
+            Message += $" {uploaded} pull request(s) uploaded.";
         await LoadAsync();
     });
 
@@ -186,7 +213,7 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
     {
         var target = Selected!;
         if (session.Me is not { } me
-            || !await Dialogs.ConfirmAsync("Leave workspace", $"Leave \"{target.Name}\"? Your local copy stays on disk.", "Leave"))
+            || !await Ui.ConfirmAsync("Leave workspace", $"Leave \"{target.Name}\"? Your local copy stays on disk.", "Leave", danger: true))
             return;
         await RunAsync(async () =>
         {
@@ -212,7 +239,7 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
     async Task RemoveMember(MemberRow? member)
     {
         if (member is null || Selected is not { } ws
-            || !await Dialogs.ConfirmAsync("Remove member", $"Remove {member.Email} from \"{ws.Name}\"?", "Remove"))
+            || !await Ui.ConfirmAsync("Remove member", $"Remove {member.Email} from \"{ws.Name}\"?", "Remove", danger: true))
             return;
         await RunAsync(async () =>
         {
@@ -237,10 +264,7 @@ public sealed partial class ServerWorkspacesViewModel(MainViewModel main, Server
     });
 
     [RelayCommand]
-    static void Copy(string? text)
-    {
-        if (!string.IsNullOrEmpty(text)) Clipboard.SetText(text);
-    }
+    static Task Copy(string? text) => string.IsNullOrEmpty(text) ? Task.CompletedTask : Ui.CopyTextAsync(text);
 
     // ---- Plumbing ----
 

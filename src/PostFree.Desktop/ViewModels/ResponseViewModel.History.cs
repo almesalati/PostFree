@@ -48,6 +48,7 @@ public sealed partial class ResponseViewModel
     {
         var data = result.Response ?? new ResponseData(0, result.Error ?? Error ?? "Request failed", [], [], TimeSpan.Zero, null);
         var (root, id, path, method) = (_root, request.Id, request.Path, request.Method);
+        var limit = AppSettings.Current?.Preferences.ResponseHistoryLimit ?? ResponseHistory.MaxEntries;
         _ = RecordAsync();
 
         async Task RecordAsync()
@@ -58,7 +59,7 @@ public sealed partial class ResponseViewModel
                 {
                     var r = root ?? FindWorkspaceRoot(path);
                     if (r is null) return (null, []);
-                    var history = new ResponseHistory(r);
+                    var history = new ResponseHistory(r, limit);
                     history.Add(id, method, resolvedUrl, data);
                     return (r, history.List(id));
                 });
@@ -170,7 +171,7 @@ public sealed partial class ResponseViewModel
     async Task ClearHistory()
     {
         if (_root is null || History.Count == 0) return;
-        if (!await Views.Dialogs.ConfirmAsync("Clear response history", $"Delete all {History.Count} recorded responses of this request?", "Clear")) return;
+        if (!await Ui.ConfirmAsync("Clear response history", $"Delete all {History.Count} recorded responses of this request?", "Clear", danger: true)) return;
         var (root, id) = (_root, _requestId);
         try { await Task.Run(() => new ResponseHistory(root).Clear(id)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { HistoryStatus = ex.Message; return; }
@@ -195,12 +196,12 @@ public sealed partial class ResponseViewModel
         IsComparing = true;
         var (rows, summary) = await Task.Run(() =>
         {
-            var diff = LineDiff.Compute(Lines(a.Entry), Lines(b.Entry), out var capped);
+            var diff = LineDiff.Compute(Body(a.Entry), Body(b.Entry));
             var changed = diff.Count(r => r.Kind == DiffKind.Changed);
             var added = diff.Count(r => r.Kind == DiffKind.Added);
             var removed = diff.Count(r => r.Kind == DiffKind.Removed);
             var text = changed + added + removed == 0 ? "Bodies are identical."
-                : $"{changed} changed, {added} added, {removed} removed" + (capped ? $" (large difference: lines past {LineDiff.MaxLines} paired without alignment)" : "");
+                : $"{changed} changed, {added} added, {removed} removed";
             return (diff, text);
         });
         (CompareRows, CompareSummary) = (rows, summary);
@@ -208,12 +209,8 @@ public sealed partial class ResponseViewModel
 
     [RelayCommand] void CloseCompare() => IsComparing = false;
 
-    static string[] Lines(ResponseHistoryEntry e)
-    {
-        if (e.BodyIsBase64) return [$"(binary body, {FormatSize(e.Size)})"];
-        var text = RequestTabViewModel.PrettyJson(e.Body) ?? e.Body;
-        return text.ReplaceLineEndings("\n").Split('\n');
-    }
+    static string Body(ResponseHistoryEntry e) =>
+        e.BodyIsBase64 ? $"(binary body, {FormatSize(e.Size)})" : RequestTabViewModel.PrettyJson(e.Body) ?? e.Body;
 }
 
 /// <summary>One recorded response in the history list.</summary>

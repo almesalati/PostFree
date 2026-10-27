@@ -3,7 +3,6 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -76,7 +75,7 @@ public sealed partial class AuthViewModel : ObservableObject
         catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException or UriFormatException
             or System.Net.HttpListenerException or System.ComponentModel.Win32Exception)
         {
-            await Dialogs.ErrorAsync($"Could not get an access token: {ex.Message}");
+            await Ui.AlertAsync("PostFree", $"Could not get an access token: {ex.Message}");
         }
     }
 }

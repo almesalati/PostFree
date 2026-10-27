@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>PostFree.Avalonia</AssemblyName>
+    <!-- Same namespace as the WPF app: the linked view-models live in PostFree.Desktop.ViewModels and call PostFree.Desktop.Ui / Perf. -->
+    <RootNamespace>PostFree.Desktop</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <TieredPGO>true</TieredPGO>
+    <!-- Release publishes (dotnet publish -c Release -r <rid>) ship precompiled code: the window shows in ~0.6 s instead of ~1.2 s
+         of JIT, for a larger download. Debug builds and plain `dotnet build` are unaffected. -->
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <ApplicationIcon>..\PostFree.Desktop\Assets\PostFree.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="FluentAvaloniaUI" />
+    <PackageReference Include="FluentIcons.Avalonia" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Serializer.SystemTextJson" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- View-models, shortcut table and settings are shared with the WPF app as linked source. -->
+    <Compile Include="..\PostFree.Desktop\ViewModels\**\*.cs" Link="ViewModels\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\PostFree.Desktop\Shortcuts\*.cs" Exclude="..\PostFree.Desktop\Shortcuts\Shortcuts.Wpf.cs" Link="Shortcuts\%(Filename)%(Extension)" />
+    <Compile Include="..\PostFree.Desktop\AppSettings.cs" Link="AppSettings.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PostFree.Core\PostFree.Core.csproj" />
+    <InternalsVisibleTo Include="PostFree.Avalonia.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- JetBrains Mono 2.304 (OFL): one folder per family, so the default NL family loads only its own five files. -->
+    <AvaloniaResource Include="Assets\Fonts\**\*.ttf" />
+    <None Include="Assets\Fonts\JetBrainsMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <AvaloniaResource Include="..\PostFree.Desktop\Assets\PostFree.ico" Link="Assets\PostFree.ico" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,105 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Dock.Avalonia theme brushes, mapped onto the WinUI (FluentAvalonia) palette so the dock shell follows light/dark and the
+        accent like every other control. Included from Controls.axaml, after FluentAvaloniaTheme, so the aliases resolve.
+        Pane surfaces stay transparent: the slot hosts paint the card layer themselves (as WPF's DocumentChrome and console pane),
+        so it is never stacked twice (the sidebar sits on both the sidebar and the panel surface).
+    -->
+    <!-- NOTE: the aliases bind FluentAvalonia's brush instances per theme variant when this dictionary loads; an accent colour
+         changed in the OS while the app runs shows in the dock after a restart. Upgrade: alias the Color keys with
+         DynamicResource once Dock needs live accent changes. -->
+    <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockSurfaceSidebarBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockSurfaceEditorBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockDocumentTabStripBackgroundBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockSplitterIdleBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="DockChromeGripBrush" Color="Transparent" />
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="DockSurfaceHeaderActiveBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockThemeForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockThemeControlBackgroundBrush" ResourceKey="ControlFillColorDefaultBrush" />
+            <StaticResource x:Key="DockThemeBorderLowBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockBorderSubtleBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockBorderStrongBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockSeparatorBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockDocumentContentBorderBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockThemeAccentBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushLow" ResourceKey="AccentFillColorTertiaryBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushMed" ResourceKey="AccentFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushHigh" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushIndicator" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockApplicationAccentForegroundBrush" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockTargetIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockSelectorOverlayBackdropBrush" ResourceKey="SmokeFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabForegroundBrush" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockTabHoverBackgroundBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabCloseHoverBackgroundBrush" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <StaticResource x:Key="DockDocumentTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockDocumentTabPointerOverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockDocumentTabCloseSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockDocumentTabClosePointerOverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockSplitterHoverBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockSplitterDragBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockToolChromeIconBrush" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockChromeButtonForegroundBrush" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockChromeButtonHoverBackgroundBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockChromeButtonPressedBackgroundBrush" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <StaticResource x:Key="DockChromeButtonDangerHoverBrush" ResourceKey="SystemFillColorCriticalBrush" />
+            <StaticResource x:Key="DockWindowChromeBackgroundBrush" ResourceKey="SolidBackgroundFillColorBaseBrush" />
+            <StaticResource x:Key="DockWindowChromeTitleBarBackgroundBrush" ResourceKey="SolidBackgroundFillColorBaseBrush" />
+            <StaticResource x:Key="DockWindowChromeBorderBrush" ResourceKey="SurfaceStrokeColorFlyoutBrush" />
+            <StaticResource x:Key="DockWindowChromeForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <StaticResource x:Key="DockSurfaceHeaderActiveBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockThemeForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockThemeControlBackgroundBrush" ResourceKey="ControlFillColorDefaultBrush" />
+            <StaticResource x:Key="DockThemeBorderLowBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockBorderSubtleBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockBorderStrongBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockSeparatorBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockDocumentContentBorderBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockThemeAccentBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushLow" ResourceKey="AccentFillColorTertiaryBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushMed" ResourceKey="AccentFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushHigh" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockApplicationAccentBrushIndicator" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockApplicationAccentForegroundBrush" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockTargetIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockSelectorOverlayBackdropBrush" ResourceKey="SmokeFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabForegroundBrush" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockTabHoverBackgroundBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabCloseHoverBackgroundBrush" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <StaticResource x:Key="DockDocumentTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockDocumentTabPointerOverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockDocumentTabCloseSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockDocumentTabClosePointerOverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="DockSplitterHoverBrush" ResourceKey="ControlStrokeColorDefaultBrush" />
+            <StaticResource x:Key="DockSplitterDragBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockToolChromeIconBrush" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockChromeButtonForegroundBrush" ResourceKey="TextFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockChromeButtonHoverBackgroundBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="DockChromeButtonPressedBackgroundBrush" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <StaticResource x:Key="DockChromeButtonDangerHoverBrush" ResourceKey="SystemFillColorCriticalBrush" />
+            <StaticResource x:Key="DockWindowChromeBackgroundBrush" ResourceKey="SolidBackgroundFillColorBaseBrush" />
+            <StaticResource x:Key="DockWindowChromeTitleBarBackgroundBrush" ResourceKey="SolidBackgroundFillColorBaseBrush" />
+            <StaticResource x:Key="DockWindowChromeBorderBrush" ResourceKey="SurfaceStrokeColorFlyoutBrush" />
+            <StaticResource x:Key="DockWindowChromeForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

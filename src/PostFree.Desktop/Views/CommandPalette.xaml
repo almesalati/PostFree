@@ -4,9 +4,9 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             xmlns:views="clr-namespace:PostFree.Desktop.Views"
+             xmlns:vm="clr-namespace:PostFree.Desktop.ViewModels"
              mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance views:CommandPaletteViewModel}"
+             d:DataContext="{d:DesignInstance vm:CommandPaletteViewModel}"
              Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}">
     <!-- Overlay: a click outside the card closes it. -->
     <Grid Background="#01000000" MouseDown="Backdrop_MouseDown">
@@ -61,7 +61,7 @@
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
-                        <DataTemplate DataType="{x:Type views:PaletteItem}">
+                        <DataTemplate DataType="{x:Type vm:PaletteItem}">
                             <Grid Height="34">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="44" />
@@ -70,7 +70,7 @@
                                 </Grid.ColumnDefinitions>
                                 <ContentControl Style="{StaticResource MethodBadge}" Content="{Binding Badge}" HorizontalAlignment="Left"
                                                 Visibility="{Binding Badge, Converter={StaticResource NullToVis}}" />
-                                <ui:SymbolIcon Symbol="{Binding Icon}" FontSize="{StaticResource IconSize}" HorizontalAlignment="Left"
+                                <ui:SymbolIcon Symbol="{Binding Icon, TargetNullValue=Empty}" FontSize="{StaticResource IconSize}" HorizontalAlignment="Left"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                Visibility="{Binding Badge, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">

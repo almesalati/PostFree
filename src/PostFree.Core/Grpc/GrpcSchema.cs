@@ -26,23 +26,32 @@ public sealed class GrpcSchema
         Services.FirstOrDefault(s => s.FullName == service)?.FindMethodByName(method)
         ?? throw new KeyNotFoundException($"gRPC method {service}/{method} not found.");
 
-    /// <summary>Input message JSON with all fields at their defaults, to pre-fill the editor.</summary>
-    public string Template(string service, string method) => GrpcCodec.Template(FindMethod(service, method).InputType);
+    /// <summary>Input message JSON with all fields at their defaults, to pre-fill the editor (<see cref="GrpcTemplate.Skeleton"/>).</summary>
+    public string Template(string service, string method) => GrpcTemplate.Skeleton(FindMethod(service, method).InputType);
 
     /// <summary>Reflection or proto files, per <see cref="GrpcSettings.UseReflection"/>.</summary>
-    /// <param name="baseDir">Resolves relative <see cref="GrpcSettings.ProtoFiles"/> (the workspace root).</param>
-    public static async Task<GrpcSchema> LoadAsync(RequestItem req, VariableContext vars, string? baseDir = null, CancellationToken ct = default)
+    /// <param name="baseDir">Resolves relative <see cref="GrpcSettings.ProtoFiles"/> and <see cref="GrpcSettings.ImportPaths"/> (the workspace root).</param>
+    /// <param name="options">Proxy and certificate defaults for reflection (<see cref="HttpEngine.Options"/>).</param>
+    public static async Task<GrpcSchema> LoadAsync(RequestItem req, VariableContext vars, string? baseDir = null, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
         var g = req.Grpc ?? throw new ArgumentException("Request has no gRPC settings.", nameof(req));
         return g.UseReflection
-            ? await FromReflectionAsync(req, vars, ct).ConfigureAwait(false)
-            : FromProtoFiles(g.ProtoFiles.Select(p => Path.Combine(baseDir ?? "", vars.Resolve(p))));
+            ? await FromReflectionAsync(req, vars, ct, options).ConfigureAwait(false)
+            : FromProtoFiles(g.ProtoFiles.Select(p => Path.Combine(baseDir ?? "", vars.Resolve(p))),
+                (g.ImportPaths ?? []).Select(p => Path.Combine(baseDir ?? "", vars.Resolve(p))));
     }
 
-    /// <summary>Parses .proto files; imports resolve relative to each file's directory, google/protobuf/* are built in.</summary>
-    public static GrpcSchema FromProtoFiles(IEnumerable<string> paths)
+    /// <summary>Parses .proto files; imports resolve against <paramref name="importPaths"/>, then each file's directory; google/protobuf/* are built in.</summary>
+    public static GrpcSchema FromProtoFiles(IEnumerable<string> paths, IEnumerable<string>? importPaths = null)
     {
         var set = new ProtoSet();
+        foreach (var dir in importPaths ?? [])
+        {
+            var full = Path.GetFullPath(dir);
+            if (!Directory.Exists(full)) throw new DirectoryNotFoundException($"Proto import path not found: {full}");
+            set.AddImportPath(full);
+        }
         foreach (var path in paths)
         {
             var full = Path.GetFullPath(path);
@@ -59,9 +68,10 @@ public sealed class GrpcSchema
         return Build(FileDescriptorSet.Parser.ParseFrom(ms.ToArray()).File);
     }
 
-    public static async Task<GrpcSchema> FromReflectionAsync(RequestItem req, VariableContext vars, CancellationToken ct = default)
+    public static async Task<GrpcSchema> FromReflectionAsync(RequestItem req, VariableContext vars, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
-        using var channel = GrpcSession.CreateChannel(req, vars);
+        using var channel = GrpcSession.CreateChannel(req, vars, options);
         var opts = new CallOptions(GrpcSession.CreateMetadata(req, vars), cancellationToken: ct);
         try { return Build(await ReflectAsync(channel.CreateCallInvoker(), opts, "grpc.reflection.v1.ServerReflection").ConfigureAwait(false)); }
         catch (RpcException e) when (e.StatusCode == StatusCode.Unimplemented)

@@ -10,7 +10,8 @@ using PostFree.Core.Model;
 
 namespace PostFree.Core.Grpc;
 
-public sealed record GrpcMessage(DateTimeOffset Time, string Json);
+/// <summary>A sent or received message; <see cref="Size"/> is its encoded protobuf length in bytes.</summary>
+public sealed record GrpcMessage(DateTimeOffset Time, string Json, int Size = 0);
 
 public sealed record GrpcResult(
     StatusCode Status,
@@ -34,6 +35,7 @@ public sealed class GrpcSession : IAsyncDisposable
     readonly IAsyncStreamReader<byte[]>? _stream;
     Task<byte[]>? _single;
     readonly List<GrpcMessage> _messages = [];
+    readonly List<GrpcMessage> _sent = [];
     readonly Stopwatch _sw = Stopwatch.StartNew();
 
     GrpcSession(MethodDescriptor method, GrpcChannel channel, IDisposable call, Task<Metadata> headers, Func<Status> status,
@@ -45,10 +47,14 @@ public sealed class GrpcSession : IAsyncDisposable
 
     public MethodDescriptor Method { get; }
 
+    /// <summary>Messages sent so far: the start message(s) and every <see cref="SendAsync"/>.</summary>
+    public IReadOnlyList<GrpcMessage> Sent => _sent;
+
     /// <summary>Sends, waits for and returns the whole call. Client/bidi streams send every JSON value in the message, then complete.</summary>
-    public static async Task<GrpcResult> InvokeAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default)
+    public static async Task<GrpcResult> InvokeAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
-        var session = await StartAsync(schema, req, vars, timeout, ct).ConfigureAwait(false);
+        var session = await StartAsync(schema, req, vars, timeout, ct, options).ConfigureAwait(false);
         await using (session.ConfigureAwait(false))
         {
             if (session._writer is not null) await session.CompleteAsync().ConfigureAwait(false);
@@ -57,11 +63,16 @@ public sealed class GrpcSession : IAsyncDisposable
     }
 
     /// <summary>Starts the call. Unary/server-streaming send the message; client/bidi send each JSON value in it (may be none) and stay open.</summary>
-    public static async Task<GrpcSession> StartAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default)
+    /// <param name="timeout">The deadline; when null and <see cref="GrpcSettings.TimeoutSeconds"/> is unset, unary and server-streaming
+    /// calls use <paramref name="options"/>' <see cref="HttpOptions.TimeoutMs"/>.</param>
+    /// <param name="options">App defaults (<see cref="HttpEngine.Options"/>): proxy, certificate validation, timeout.</param>
+    public static async Task<GrpcSession> StartAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan? timeout = null, CancellationToken ct = default,
+        HttpOptions? options = null)
     {
         var g = req.Grpc ?? throw new ArgumentException("Request has no gRPC settings.", nameof(req));
         var md = schema.FindMethod(vars.Resolve(g.Service), vars.Resolve(g.Method));
-        var requests = SplitJson(vars.Resolve(g.Message)).Select(j => GrpcCodec.Encode(md.InputType, j)).ToList();
+        var jsons = SplitJson(vars.Resolve(g.Message));
+        var requests = jsons.Select(j => GrpcCodec.Encode(md.InputType, j)).ToList();
         var method = new Method<byte[], byte[]>(
             (md.IsClientStreaming, md.IsServerStreaming) switch
             {
@@ -71,7 +82,9 @@ public sealed class GrpcSession : IAsyncDisposable
                 (true, true) => MethodType.DuplexStreaming,
             }, md.Service.FullName, md.Name, Bytes, Bytes);
 
-        var channel = CreateChannel(req, vars);
+        if (timeout is null && options is { TimeoutMs: > 0 } && g.TimeoutSeconds is null && !md.IsClientStreaming)
+            timeout = TimeSpan.FromMilliseconds(options.TimeoutMs);
+        var channel = CreateChannel(req, vars, options);
         var invoker = channel.CreateCallInvoker();
         var opts = new CallOptions(CreateMetadata(req, vars), timeout is { } t ? DateTime.UtcNow + t : null, ct);
         var single = method.Type is MethodType.Unary or MethodType.ServerStreaming
@@ -100,12 +113,19 @@ public sealed class GrpcSession : IAsyncDisposable
         }
         if (session._writer is not null)
             foreach (var r in requests) await session._writer.WriteAsync(r, ct).ConfigureAwait(false);
+        for (var i = 0; i < requests.Count; i++) session._sent.Add(new(DateTimeOffset.Now, jsons[i], requests[i].Length));
         return session;
     }
 
-    public Task SendAsync(string json, CancellationToken ct = default) =>
-        (_writer ?? throw new InvalidOperationException($"{Method.Name} is not client-streaming."))
-            .WriteAsync(GrpcCodec.Encode(Method.InputType, json), ct);
+    public async Task<GrpcMessage> SendAsync(string json, CancellationToken ct = default)
+    {
+        var writer = _writer ?? throw new InvalidOperationException($"{Method.Name} is not client-streaming.");
+        var bytes = GrpcCodec.Encode(Method.InputType, json);
+        await writer.WriteAsync(bytes, ct).ConfigureAwait(false);
+        var sent = new GrpcMessage(DateTimeOffset.Now, json, bytes.Length);
+        _sent.Add(sent);
+        return sent;
+    }
 
     /// <summary>Ends the request stream (no-op for unary/server-streaming).</summary>
     public Task CompleteAsync() => _writer?.CompleteAsync() ?? Task.CompletedTask;
@@ -123,7 +143,7 @@ public sealed class GrpcSession : IAsyncDisposable
             }
             catch (RpcException) { _single = null; next = null; }
             if (next is null) yield break;
-            var msg = new GrpcMessage(DateTimeOffset.Now, GrpcCodec.Decode(Method.OutputType, next));
+            var msg = new GrpcMessage(DateTimeOffset.Now, GrpcCodec.Decode(Method.OutputType, next), next.Length);
             _messages.Add(msg);
             yield return msg;
         }
@@ -167,15 +187,75 @@ public sealed class GrpcSession : IAsyncDisposable
         return list;
     }
 
-    internal static GrpcChannel CreateChannel(RequestItem req, VariableContext vars)
+    /// <summary>SkipTlsVerify on the request wins; otherwise certificate validation and proxy come from <paramref name="options"/>.</summary>
+    internal static GrpcChannel CreateChannel(RequestItem req, VariableContext vars, HttpOptions? options = null)
     {
         var url = vars.Resolve(req.Url).Trim();
         var plain = req.Grpc?.Plaintext == true;
         if (!url.Contains("://", StringComparison.Ordinal)) url = (plain ? "http://" : "https://") + url;
         else if (plain && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) url = "http://" + url[8..];
         // http:// → HTTP/2 prior knowledge (h2c); .NET 5+ needs no Http2UnencryptedSupport switch for gRPC.
-        return GrpcChannel.ForAddress(url);
+        options ??= HttpOptions.Default;
+        if (req.Grpc?.SkipTlsVerify == true) options = options with { ValidateCertificates = false }; // self-signed development certificates
+        var handler = options.CreateHandler();
+        handler.AllowAutoRedirect = false;
+        handler.AutomaticDecompression = System.Net.DecompressionMethods.None; // gRPC compresses per message, not per response
+        return GrpcChannel.ForAddress(url, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
     }
+
+    /// <summary>"OK 0", "NOT_FOUND 5", "DEADLINE_EXCEEDED 4": the canonical code name and number.</summary>
+    public static string StatusText(StatusCode code)
+    {
+        var name = code.ToString();
+        var sb = new StringBuilder(name.Length + 4);
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i]) && char.IsLower(name[i - 1])) sb.Append('_');
+            sb.Append(char.ToUpperInvariant(name[i]));
+        }
+        return sb.Append(' ').Append((int)code).ToString();
+    }
+
+    /// <summary>Metadata keys worth suggesting in the metadata grid.</summary>
+    public static string[] CommonMetadataKeys { get; } =
+        ["authorization", "x-request-id", "x-api-key", "grpc-timeout", "x-correlation-id", "user-agent", "accept-language", "x-tenant-id"];
+
+    /// <summary>
+    /// The call as a <c>grpcurl</c> command line (POSIX shell quoting), variables resolved, auth folded into <c>-H</c> metadata.
+    /// Uses reflection, or <c>-import-path</c> / <c>-proto</c> for the request's .proto files resolved against <paramref name="baseDir"/>.
+    /// </summary>
+    public static string Grpcurl(RequestItem req, VariableContext vars, string? baseDir = null)
+    {
+        var g = req.Grpc ?? throw new ArgumentException("Request has no gRPC settings.", nameof(req));
+        var url = vars.Resolve(req.Url).Trim();
+        var plain = g.Plaintext || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+        var tls = url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        var address = url.Contains("://", StringComparison.Ordinal) ? url[(url.IndexOf("://", StringComparison.Ordinal) + 3)..] : url;
+        address = address.TrimEnd('/');
+        if (!address.Contains(':', StringComparison.Ordinal) && address.Length > 0) address += plain ? ":80" : tls ? ":443" : "";
+
+        var parts = new List<string> { "grpcurl" };
+        if (plain) parts.Add("-plaintext");
+        else if (g.SkipTlsVerify) parts.Add("-insecure");
+        if ((g.TimeoutSeconds ?? 30) is > 0 and var t) parts.Add($"-max-time {t}");
+        if (!g.UseReflection)
+        {
+            string Full(string p) => Path.GetFullPath(Path.Combine(baseDir ?? "", vars.Resolve(p)));
+            foreach (var dir in (g.ImportPaths ?? []).Select(Full).Concat(g.ProtoFiles.Select(p => Path.GetDirectoryName(Full(p))!)).Distinct())
+                parts.Add("-import-path " + Sh(dir));
+            foreach (var p in g.ProtoFiles) parts.Add("-proto " + Sh(Path.GetFileName(Full(p))));
+        }
+        foreach (var key in CreateMetadata(req, vars))
+            parts.Add("-H " + Sh($"{key.Key}: {(key.IsBinary ? Convert.ToBase64String(key.ValueBytes) : key.Value)}"));
+        var message = vars.Resolve(g.Message).Trim();
+        if (message.Length > 0) parts.Add("-d " + Sh(message));
+        parts.Add(Sh(address));
+        parts.Add(Sh($"{vars.Resolve(g.Service).Trim()}/{vars.Resolve(g.Method).Trim()}"));
+        return string.Join(" ", parts);
+    }
+
+    static string Sh(string s) => s.Length > 0 && s.All(c => char.IsLetterOrDigit(c) || c is '.' or '/' or ':' or '-' or '_')
+        ? s : "'" + s.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
     /// <summary>Enabled headers (keys ending "-bin" take base64 values) plus Bearer/Basic/ApiKey/OAuth2-token auth.</summary>
     internal static Metadata CreateMetadata(RequestItem req, VariableContext vars)

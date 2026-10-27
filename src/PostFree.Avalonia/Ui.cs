@@ -1,0 +1,391 @@
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Notifications;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using CommunityToolkit.Mvvm.Input;
+using PostFree.Desktop.ViewModels;
+using PostFree.Desktop.Views;
+using Avalonia.Input.Platform;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using FluentAvalonia.UI.Controls;
+
+namespace PostFree.Desktop;
+
+internal enum UiPriority { Normal, Background, Input }
+
+/// <summary>
+/// The UI seam the linked view-models call (dispatcher, timers, clipboard, dialogs, file pickers); the WPF app has its own.
+/// Everything here is async or posts: nothing blocks the UI thread.
+/// </summary>
+internal static class Ui
+{
+    /// <summary>Folder under ApplicationData for settings, dock layout, server session and perf log.</summary>
+    public const string AppDataFolder = Program.AppDataFolder;
+    public static string AppDataPath => Program.AppDataPath;
+
+    static IClassicDesktopStyleApplicationLifetime? Desktop => Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+
+    static Window? MainWindow => Desktop?.MainWindow;
+
+    /// <summary>The window dialogs belong to: the active one (a tool window), else the main window.</summary>
+    static Window Owner => Desktop?.Windows.FirstOrDefault(w => w.IsActive) ?? MainWindow
+        ?? throw new InvalidOperationException("No window is open.");
+
+    static DispatcherPriority Map(UiPriority priority) => priority switch
+    {
+        UiPriority.Background => DispatcherPriority.Background,
+        UiPriority.Input => DispatcherPriority.Input,
+        _ => DispatcherPriority.Normal,
+    };
+
+    public static bool CheckAccess() => Dispatcher.UIThread.CheckAccess();
+
+    public static void Post(Action action, UiPriority priority = UiPriority.Normal) => Dispatcher.UIThread.Post(action, Map(priority));
+
+    public static Task InvokeAsync(Action action, UiPriority priority = UiPriority.Normal) =>
+        Dispatcher.UIThread.InvokeAsync(action, Map(priority)).GetTask();
+
+    /// <summary>Lets queued input and rendering run before continuing (on the UI thread).</summary>
+    public static async Task YieldAsync() => await Dispatcher.Yield(DispatcherPriority.Background);
+
+    /// <summary>Runs <paramref name="tick"/> on the UI thread every <paramref name="interval"/> until disposed.</summary>
+    public static IDisposable StartTimer(TimeSpan interval, Action tick, UiPriority priority = UiPriority.Normal) =>
+        DispatcherTimer.Run(() => { tick(); return true; }, interval, Map(priority));
+
+    public static async Task CopyTextAsync(string text)
+    {
+        if (Owner.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
+    }
+
+    /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.</summary>
+    public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false)
+    {
+        var dialog = new FAContentDialog
+        {
+            Title = title,
+            Content = message,
+            PrimaryButtonText = primary,
+            CloseButtonText = close,
+            // Destructive: Enter picks Cancel, and the primary button is red (Button.danger in ToolWindow.axaml).
+            DefaultButton = danger ? FAContentDialogButton.Close : FAContentDialogButton.Primary,
+        };
+        if (danger)
+        {
+            dialog.Styles.Add(ToolWindow.CreateStyles());
+            dialog.TemplateApplied += (_, e) => e.NameScope.Find<Button>("PrimaryButton")?.Classes.Add("danger");
+        }
+        return await dialog.ShowAsync(Owner) == FAContentDialogResult.Primary;
+    }
+
+    /// <summary>Three buttons: true = <paramref name="primary"/>, false = <paramref name="secondary"/>, null = <paramref name="close"/>.</summary>
+    public static async Task<bool?> ChooseAsync(string title, string message, string primary, string secondary, string close = "Cancel") =>
+        await new FAContentDialog
+        {
+            Title = title,
+            Content = message,
+            PrimaryButtonText = primary,
+            SecondaryButtonText = secondary,
+            CloseButtonText = close,
+            DefaultButton = FAContentDialogButton.Primary,
+        }.ShowAsync(Owner) switch
+        {
+            FAContentDialogResult.Primary => true,
+            FAContentDialogResult.Secondary => false,
+            _ => null,
+        };
+
+    public static async Task AlertAsync(string title, string message) =>
+        await new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close }.ShowAsync(Owner);
+
+    public static async Task<string?> PickOpenFileAsync(string title, string? filter = null) =>
+        (await PickOpenAsync(title, filter, allowMultiple: false)).FirstOrDefault();
+
+    public static Task<IReadOnlyList<string>> PickOpenFilesAsync(string title, string? filter = null) => PickOpenAsync(title, filter, allowMultiple: true);
+
+    static async Task<IReadOnlyList<string>> PickOpenAsync(string title, string? filter, bool allowMultiple)
+    {
+        var files = await Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = allowMultiple,
+            FileTypeFilter = ParseFilter(filter),
+        });
+        return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
+    }
+
+    public static async Task<string?> PickSaveFileAsync(string title, string suggestedName, string? filter = null)
+    {
+        var types = ParseFilter(filter);
+        var file = await Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            FileTypeChoices = types,
+            // As the WPF SaveFileDialog: a name typed without an extension gets the first filter's.
+            DefaultExtension = types?.FirstOrDefault()?.Patterns?.FirstOrDefault() is { } p && p.StartsWith("*.", StringComparison.Ordinal) && p != "*.*" ? p[2..] : null,
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    /// <summary>Opens <paramref name="path"/> in the OS file manager; false when nothing could open it.</summary>
+    public static async Task<bool> OpenFolderAsync(string path) => await Owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
+
+    public static async Task<string?> PickFolderAsync(string title)
+    {
+        var folders = await Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>
+    /// Parses a WPF file-dialog filter (<c>"JSON|*.json|All files|*.*"</c>, patterns separated by <c>;</c>) into picker file types.
+    /// Null or empty: no filter.
+    /// </summary>
+    internal static IReadOnlyList<FilePickerFileType>? ParseFilter(string? filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter)) return null;
+        var parts = filter.Split('|');
+        List<FilePickerFileType> types = [];
+        for (var i = 0; i + 1 < parts.Length; i += 2)
+            types.Add(new(parts[i].Trim()) { Patterns = [.. parts[i + 1].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)] });
+        return types;
+    }
+
+    /// <summary>View-model type → its modal window.</summary>
+    static readonly Dictionary<Type, Func<object, Window>> Dialogs = new()
+    {
+        [typeof(CookieManagerViewModel)] = _ => new CookieManagerWindow(),
+        [typeof(ServerSignInViewModel)] = _ => new ServerSignInWindow(),
+        [typeof(ServerWorkspacesViewModel)] = _ => new ServerWorkspacesWindow(),
+        [typeof(SyncConflictViewModel)] = _ => new SyncConflictWindow(),
+        [typeof(HistoryViewModel)] = _ => new HistoryWindow(),
+        [typeof(MockServerViewModel)] = _ => new MockServerWindow(),
+        // Closes itself after Save (MergeViewModel.Saved); Cancel / the close button leave the file in conflict.
+        [typeof(MergeViewModel)] = _ => new MergeWindow(),
+        // Closes with true = Save, false = Don't save; Esc / Cancel / the close button give null = Cancel.
+        [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesDialog(),
+        // {{$prompt}} values: true = Send; Esc / Cancel give null = the send is aborted.
+        [typeof(PromptDialogViewModel)] = _ => new PromptDialog(),
+        [typeof(NewPullRequestViewModel)] = _ => new NewPullRequestDialog(),
+    };
+
+    /// <summary>
+    /// Shows the window for <paramref name="viewModel"/> modally over the active window; its result is what the window passes to
+    /// <c>Close(result)</c> (null when closed otherwise). The unsaved-changes prompt returns true = Save, false = Don't save, null = Cancel.
+    /// </summary>
+    public static async Task<bool?> ShowDialogAsync(object viewModel)
+    {
+        if (!Dialogs.TryGetValue(viewModel.GetType(), out var create))
+        {
+            NotPorted(viewModel);
+            return null;
+        }
+        var window = create(viewModel);
+        window.DataContext = viewModel;
+        if (viewModel is ICloseable closeable) closeable.CloseRequested += window.Close;
+        return ShowDialogOverride is { } show ? await show(window) : await window.ShowDialog<bool?>(Owner);
+    }
+
+    /// <summary>Tests: shows a dialog's window without an owner (the headless platform has no desktop lifetime to own it).</summary>
+    internal static Func<Window, Task<bool?>>? ShowDialogOverride { get; set; }
+
+    /// <summary>View-model type → its modeless window.</summary>
+    static readonly Dictionary<Type, Func<object, Window>> Windows = new()
+    {
+        [typeof(CollectionRunnerViewModel)] = _ => new CollectionRunnerWindow(),
+        [typeof(MonitorsViewModel)] = _ => new MonitorsWindow(),
+        [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
+        [typeof(ChangesViewModel)] = _ => new ChangesWindow(),
+        [typeof(BlameViewModel)] = _ => new BlameWindow(),
+        [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
+        [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
+        [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),
+        [typeof(PullRequestsViewModel)] = _ => new PullRequestsWindow(),
+    };
+
+    static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Shows the modeless window for <paramref name="viewModel"/>, or brings it forward; <paramref name="closed"/> runs when it closes.</summary>
+    public static void Show(object viewModel, Action? closed = null)
+    {
+        if (Shown.TryGetValue(viewModel, out var open))
+        {
+            open.Activate();
+            return;
+        }
+        if (!Windows.TryGetValue(viewModel.GetType(), out var create))
+        {
+            NotPorted(viewModel);
+            return;
+        }
+        var window = create(viewModel);
+        window.DataContext = viewModel;
+        if (viewModel is ICloseable closeable) closeable.CloseRequested += window.Close;
+        Shown[viewModel] = window;
+        window.Closed += (_, _) =>
+        {
+            Shown.Remove(viewModel);
+            closed?.Invoke();
+        };
+        if (MainWindow is { } owner) window.Show(owner);
+        else window.Show();
+    }
+
+    /// <summary>Closes the modeless window showing <paramref name="viewModel"/>, if any.</summary>
+    public static void Close(object viewModel)
+    {
+        if (Shown.TryGetValue(viewModel, out var window)) window.Close();
+    }
+
+    // NOTE: a window not ported yet (the unsaved-changes tool window) says so instead of throwing; drop once every Windows entry exists.
+    static void NotPorted(object viewModel) =>
+        Post(() => _ = AlertAsync("Not available yet", $"{viewModel.GetType().Name} has no window in this build yet."));
+
+    static WindowNotificationManager? notifications;
+
+    /// <summary>Non-blocking error toast at the bottom of the main window.</summary>
+    public static void NotifyError(string title, string message)
+    {
+        if (MainWindow is not { } window) return;
+        notifications ??= new WindowNotificationManager(window) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
+        notifications.Show(new Notification(title, message, NotificationType.Error));
+    }
+
+    /// <summary>Decodes an image (any thread); throws <see cref="NotSupportedException"/>, <see cref="FormatException"/> or <see cref="IOException"/> on bad data.</summary>
+    public static (object Image, int Width, int Height) DecodeImage(byte[] data)
+    {
+        try
+        {
+            var bitmap = new Bitmap(new MemoryStream(data));
+            return (bitmap, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+        }
+        catch (Exception ex) when (ex is not (NotSupportedException or FormatException or IOException or ArgumentException))
+        {
+            throw new FormatException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>Edit menu entries ("Undo", "Redo", "Cut", "Copy", "Paste", "SelectAll") acting on the focused text box or editor.</summary>
+    public static ICommand EditCommand(string name) => new RelayCommand(() =>
+    {
+        var focused = MainWindow?.FocusManager?.GetFocusedElement();
+        if (focused is TextBox box)
+        {
+            switch (name)
+            {
+                case "Undo": box.Undo(); break;
+                case "Redo": box.Redo(); break;
+                case "Cut": box.Cut(); break;
+                case "Copy": box.Copy(); break;
+                case "Paste": box.Paste(); break;
+                case "SelectAll": box.SelectAll(); break;
+            }
+        }
+        else if ((focused as Visual)?.FindAncestorOfType<TextEditor>(includeSelf: true) is { } editor)
+        {
+            switch (name)
+            {
+                case "Undo": editor.Undo(); break;
+                case "Redo": editor.Redo(); break;
+                case "Cut": editor.Cut(); break;
+                case "Copy": editor.Copy(); break;
+                case "Paste": editor.Paste(); break;
+                case "SelectAll": editor.SelectAll(); break;
+            }
+        }
+    });
+
+    /// <summary>Swaps the density dictionary (same keys) in the app resources.</summary>
+    public static void SetDensity(Density density)
+    {
+        if (Application.Current?.Resources is not ResourceDictionary resources) return;
+        var merged = resources.MergedDictionaries;
+        var index = merged.ToList().FindIndex(d => d is ResourceInclude r && r.Source?.OriginalString.Contains("/Density.", StringComparison.Ordinal) == true);
+        var include = new ResourceInclude(new Uri("avares://PostFree.Avalonia/App.axaml"))
+        {
+            Source = new Uri($"avares://PostFree.Avalonia/Themes/Density.{density}.axaml"),
+        };
+        if (index >= 0) merged[index] = include;
+        else merged.Add(include);
+        RelayoutAll();
+    }
+
+    /// <summary>
+    /// After a density swap or an interface-font change every control is measured again. Without it some keep their old layout although their font size
+    /// changed: the script step header kept its Compact arrange in Comfortable and clipped the "Enabled" label.
+    /// </summary>
+    // NOTE: one full re-layout per density / font switch (rare, user-initiated; the swap re-styles every control anyway). The missing
+    // invalidation is inside the framework's resource / layout path; drop this once a swap re-lays out on its own.
+    static void RelayoutAll()
+    {
+        foreach (var window in Desktop?.Windows ?? [])
+            foreach (var control in window.GetVisualDescendants().OfType<Layoutable>()) control.InvalidateMeasure();
+    }
+
+    public static void CloseMainWindow() => MainWindow?.Close();
+
+    public static void OnExit(Action action)
+    {
+        if (Desktop is { } desktop) desktop.Exit += (_, _) => action();
+    }
+
+    static bool _revealPasswords, _revealHooked;
+
+    /// <summary>
+    /// The UI side of <see cref="Preferences"/>: interface and code fonts (<see cref="Fonts"/>) as app resources (every window follows), the code
+    /// editors' wrap and indentation (<see cref="CodeEditor.ApplyPreferences"/>), and the <c>revealPasswords</c> class on every
+    /// window, which unmasks password boxes and secret values (Controls.axaml, KeyValueGrid). Only changed values are set:
+    /// a resource change re-styles every window.
+    /// </summary>
+    public static void ApplyPreferences(Preferences p)
+    {
+        if (Application.Current is not { } app) return;
+        var resources = app.Resources;
+        var fontChanged = SetResource(resources, "ContentControlThemeFontFamily", Fonts.Interface(p));
+        // Unset: the density dictionary's size applies again.
+        object? uiSize = p.InterfaceFontSize > 0 ? p.InterfaceFontSize : null;
+        fontChanged |= SetResource(resources, "ControlContentThemeFontSize", uiSize);
+        fontChanged |= SetResource(resources, "TabItemHeaderFontSize", uiSize);
+        fontChanged |= SetResource(resources, "MonoFont", Fonts.Code(p));
+        if (fontChanged) RelayoutAll();
+        SetResource(resources, "EditorFontSize", p.EditorFontSize > 0 ? p.EditorFontSize : null);
+        CodeEditor.ApplyPreferences(p.WrapLines, p.IndentWithTabs, p.IndentSize);
+
+        _revealPasswords = p.RevealPasswords;
+        if (!_revealHooked)
+        {
+            _revealHooked = true;
+            Window.WindowOpenedEvent.AddClassHandler<Window>((w, _) => w.Classes.Set("revealPasswords", _revealPasswords));
+        }
+        foreach (var window in Desktop?.Windows ?? []) window.Classes.Set("revealPasswords", _revealPasswords);
+    }
+
+    /// <summary>Null removes the app-level value, so the theme / token default shows through. True if the dictionary changed.</summary>
+    static bool SetResource(IResourceDictionary resources, string key, object? value)
+    {
+        if (value is null) return resources.Remove(key);
+        if (resources.TryGetValue(key, out var old) && Equals(old, value)) return false;
+        resources[key] = value;
+        return true;
+    }
+
+    /// <summary>"Light", "Dark" or "System" (anything else follows the system too).</summary>
+    public static void ApplyTheme(string theme)
+    {
+        if (Application.Current is not { } app) return;
+        app.RequestedThemeVariant = theme switch
+        {
+            "Light" => ThemeVariant.Light,
+            "Dark" => ThemeVariant.Dark,
+            _ => ThemeVariant.Default,
+        };
+    }
+}

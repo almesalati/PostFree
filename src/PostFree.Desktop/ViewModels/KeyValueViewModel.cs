@@ -21,16 +21,56 @@ public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow
     [ObservableProperty] public partial string Value { get; set; } = "";
     [ObservableProperty] public partial string? Description { get; set; }
     [ObservableProperty] public partial bool IsFile { get; set; }
+    /// <summary>Form-data part Content-Type; empty for the default.</summary>
+    [ObservableProperty] public partial string ContentType { get; set; } = "";
+    /// <summary>A file row whose path doesn't exist (checked off the UI thread).</summary>
+    [ObservableProperty] public partial bool FileMissing { get; private set; }
 
     public static KeyValueViewModel From(KeyValue kv) =>
-        new() { Enabled = kv.Enabled, Key = kv.Key, Value = kv.Value, Description = kv.Description, IsFile = kv.IsFile };
+        new() { Enabled = kv.Enabled, Key = kv.Key, Value = kv.Value, Description = kv.Description, IsFile = kv.IsFile, ContentType = kv.ContentType ?? "" };
 
-    public KeyValue ToModel() =>
-        new() { Enabled = Enabled, Key = Key, Value = Value, Description = string.IsNullOrEmpty(Description) ? null : Description, IsFile = IsFile };
+    public KeyValue ToModel() => new()
+    {
+        Enabled = Enabled, Key = Key, Value = Value, Description = string.IsNullOrEmpty(Description) ? null : Description, IsFile = IsFile,
+        ContentType = ContentType.Length == 0 ? null : ContentType,
+    };
+
+    /// <summary>A file row whose path still has {{variables}} after resolving: not checked (hint instead of a warning).</summary>
+    [ObservableProperty] public partial bool FileHasVariables { get; private set; }
+
+    /// <summary>Resolves {{variables}} in the path with the hosting tab's variables; set by the grid that shows the row.</summary>
+    public Func<string, string>? Resolver
+    {
+        get;
+        set { field = value; CheckFile(); }
+    }
+
+    partial void OnValueChanged(string value) => CheckFile();
+    partial void OnIsFileChanged(bool value) => CheckFile();
+
+    // NOTE: checked when the path or the file flag changes (and when the row is shown); switching environments doesn't re-check.
+    void CheckFile() => _ = CheckFileAsync();
+
+    async Task CheckFileAsync()
+    {
+        var value = Value;
+        var path = IsFile && value.Length > 0 && Resolver is { } resolve ? resolve(value) : value;
+        var unresolved = path.Contains("{{", StringComparison.Ordinal);
+        FileHasVariables = IsFile && unresolved;
+        if (!IsFile || path.Length == 0 || unresolved) { FileMissing = false; return; }
+        var missing = !await Task.Run(() => File.Exists(path));
+        if (value == Value && IsFile) FileMissing = missing;
+    }
+}
+
+/// <summary>The non-generic face of <see cref="TrackedCollection{T}"/> (views that take any row type).</summary>
+public interface ITrackedCollection
+{
+    event EventHandler? Changed;
 }
 
 /// <summary>ObservableCollection that raises <see cref="Changed"/> on add/remove and on any item property change.</summary>
-public sealed class TrackedCollection<T> : ObservableCollection<T> where T : INotifyPropertyChanged
+public sealed class TrackedCollection<T> : ObservableCollection<T>, ITrackedCollection where T : INotifyPropertyChanged
 {
     public event EventHandler? Changed;
 

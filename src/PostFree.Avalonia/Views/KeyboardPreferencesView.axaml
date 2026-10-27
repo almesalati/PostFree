@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.KeyboardPreferencesView"
+             x:DataType="vm:KeyboardPreferencesViewModel">
+    <!-- Preferences → Keyboard. Record captures the next chord in the code-behind (Esc cancels); keys show Cmd on macOS. -->
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBox x:Name="FilterBox" Text="{Binding Filter}" PlaceholderText="Search by action, key or area" AutomationProperties.Name="Search shortcuts">
+                <TextBox.InnerLeftContent>
+                    <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </TextBox.InnerLeftContent>
+            </TextBox>
+            <Button Grid.Column="1" Classes="secondaryButton" Margin="8,0,0,0" Content="Reset all" Command="{Binding ResetAllCommand}"
+                    IsEnabled="{Binding HasOverrides}" ToolTip.Tip="Every shortcut back to its default keys" />
+        </Grid>
+
+        <ui:FAInfoBar DockPanel.Dock="Top" Severity="Warning" IsClosable="False" IsOpen="{Binding HasConflicts}" Margin="0,0,0,8"
+                      Title="Conflicting shortcuts" Message="Only one of each pair fires. Record other keys or reset one of them.">
+            <ItemsControl ItemsSource="{Binding Conflicts}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding Converter={x:Static views:ShortcutText.Converter}}" Classes="captionText" TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ui:FAInfoBar>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Panel>
+                <ItemsControl ItemsSource="{Binding Groups}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:KeyboardShortcutGroup">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Area}" Classes="bodyStrongText" Margin="0,12,0,4" />
+                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:KeyboardShortcutRow">
+                                            <Grid Margin="0,3,14,3" ColumnDefinitions="*,Auto,Auto,Auto">
+                                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                    <TextBlock Text="{Binding Action}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Problem}" Classes="errorText"
+                                                               IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    <StackPanel Classes="buttonRow" IsVisible="{Binding HasPending}">
+                                                        <Button Classes="subtleButton" Content="Use anyway" Command="{Binding UseAnywayCommand}" />
+                                                        <Button Classes="subtleButton" Content="Discard" Command="{Binding DiscardPendingCommand}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <Border Grid.Column="1" Classes="kbd" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ShownKeys, Converter={x:Static views:ShortcutText.Converter}}" />
+                                                </Border>
+                                                <Button Grid.Column="2" Classes="subtleButton" Margin="8,0,0,0" Content="Record" VerticalAlignment="Center"
+                                                        Command="{Binding RecordCommand}" IsEnabled="{Binding CanRebind}"
+                                                        ToolTip.Tip="{Binding RecordTip}" ToolTip.ShowOnDisabled="True"
+                                                        AutomationProperties.Name="{Binding Action, StringFormat='Record keys for {0}'}" />
+                                                <Button Grid.Column="3" Classes="iconButton" VerticalAlignment="Center"
+                                                        Command="{Binding ResetCommand}" IsEnabled="{Binding IsOverridden}"
+                                                        ToolTip.Tip="{Binding ResetTip, Converter={x:Static views:ShortcutText.Converter}}"
+                                                        AutomationProperties.Name="{Binding Action, StringFormat='Reset {0}'}">
+                                                    <ic:SymbolIcon Symbol="ArrowUndo" Classes="inlineIcon" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="hintText" Margin="0,12,0,0" Text="No shortcuts match the search."
+                           IsVisible="{Binding !Groups.Count}" />
+            </Panel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

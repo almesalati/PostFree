@@ -1,0 +1,482 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:sys="using:System"
+                  x:Class="PostFree.Desktop.Views.PreferencesWindow"
+                  x:DataType="vm:PreferencesViewModel"
+                  Title="Preferences" Width="920" Height="680" MinWidth="680" MinHeight="420">
+    <!--
+        Preferences: sections in a left rail (code-behind shows the page whose Tag matches the selected item). Each page is a
+        column of cards; a row is a label and description on the left and its control on the right (Grid.settingRow,
+        Controls.axaml). Everything applies as it changes and is saved shortly after (PreferencesViewModel).
+    -->
+    <views:ToolWindow.Resources>
+        <!-- A miniature window in the surrounding theme variant: put it in a ThemeVariantScope to preview Light or Dark. -->
+        <ControlTemplate x:Key="ThemeSwatch">
+            <Grid ColumnDefinitions="24,*" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+                <Border Background="{DynamicResource LayerFillColorDefaultBrush}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="0,0,1,0" />
+                <StackPanel Grid.Column="1" Margin="{StaticResource Space8}" Spacing="{StaticResource Spacing6}">
+                    <Border Height="6" Width="40" HorizontalAlignment="Left" CornerRadius="3" Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <Border Height="4" CornerRadius="2" Background="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <Border Height="4" Width="44" HorizontalAlignment="Left" CornerRadius="2" Background="{DynamicResource TextFillColorTertiaryBrush}" />
+                    <Border Height="16" CornerRadius="{StaticResource RadiusSmall}" BorderThickness="1"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" />
+                </StackPanel>
+            </Grid>
+        </ControlTemplate>
+    </views:ToolWindow.Resources>
+
+    <views:ToolWindow.Styles>
+        <Style Selector="ScrollViewer.prefsPage > StackPanel">
+            <Setter Property="Margin" Value="24,0,24,24" />
+            <Setter Property="MaxWidth" Value="760" />
+        </Style>
+        <Style Selector="Border.swatchFrame">
+            <Setter Property="Width" Value="128" />
+            <Setter Property="Height" Value="80" />
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+        </Style>
+        <Style Selector="RadioButton.swatch">
+            <Setter Property="Margin" Value="0,0,16,0" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+    </views:ToolWindow.Styles>
+
+    <ui:FANavigationView x:Name="Nav" PaneDisplayMode="Left" OpenPaneLength="200"
+                         IsSettingsVisible="False" IsBackButtonVisible="False" IsPaneToggleButtonVisible="False">
+        <ui:FANavigationView.MenuItems>
+            <ui:FANavigationViewItem Content="General" Tag="General">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Settings" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Proxy" Tag="Proxy">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Globe" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Data" Tag="Data">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Folder" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Themes" Tag="Themes">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="DarkTheme" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Scripting" Tag="Scripting">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Code" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Keyboard" Tag="Keyboard">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Keyboard" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+        </ui:FANavigationView.MenuItems>
+
+        <Panel x:Name="Pages">
+            <!-- ===== General ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="General">
+                <StackPanel>
+                    <TextBlock Classes="settingsSection" Text="Application" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Bulk editor for headers" />
+                                    <TextBlock Classes="hintText" Text="Header tables open as key: value text instead of rows." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" x:Name="FirstField" IsChecked="{Binding BulkHeaderEditor}" AutomationProperties.Name="Bulk editor for headers" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Reveal passwords" />
+                                    <TextBlock Classes="hintText" Text="Show auth passwords, client secrets and secret variable values in clear." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding RevealPasswords}" AutomationProperties.Name="Reveal passwords" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Response beside the request" />
+                                    <TextBlock Classes="hintText" Text="Request tabs show the response on the right instead of below (Ctrl+Alt+L)." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResponseBesideRequest}" AutomationProperties.Name="Response beside the request" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Sidebar follows the active tab" />
+                                    <TextBlock Classes="hintText" Text="Switching to a tab from another collection switches the sidebar to that collection." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding SidebarFollowsTab}" AutomationProperties.Name="Sidebar follows the active tab" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Autocomplete delay (ms)" />
+                                    <TextBlock Classes="hintText" Text="Wait before code completion opens while typing in scripts and gRPC messages. Ctrl+Space opens it at once." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding AutocompleteDelayMs}" AutomationProperties.Name="Autocomplete delay in milliseconds" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Classes="settingsSection" Text="Font" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Interface font" />
+                                    <TextBlock Classes="hintText" Text="Menus, buttons, lists and dialogs. Default: JetBrains Mono (bundled)." />
+                                </StackPanel>
+                                <views:FontPicker Grid.Column="1" VerticalAlignment="Center" Value="{Binding InterfaceFont}" AutomationProperties.Name="Interface font" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Interface font size" />
+                                    <TextBlock Classes="hintText" Text="Default follows the density (13 compact, 14 comfortable)." />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.InterfaceFontSizes}" SelectedItem="{Binding InterfaceFontSize}"
+                                          AutomationProperties.Name="Interface font size">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="sys:Double">
+                                            <TextBlock Text="{Binding Converter={x:Static views:PreferencesWindow.FontSizeLabel}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Editor font" />
+                                    <TextBlock Classes="hintText" Text="Code: bodies, scripts, responses, the URL and key-value cells. Default: JetBrains Mono (bundled)." />
+                                </StackPanel>
+                                <views:FontPicker Grid.Column="1" VerticalAlignment="Center" Value="{Binding EditorFont}" MonospaceOnly="True" AutomationProperties.Name="Editor font" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Ligatures" />
+                                    <TextBlock Classes="hintText" Text="JetBrains Mono joins sequences such as =&gt;, != and &lt;= into one glyph. Off, every character shows as typed." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding FontLigatures}" AutomationProperties.Name="Ligatures" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Editor font size" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.EditorFontSizes}" SelectedItem="{Binding EditorFontSize}"
+                                          AutomationProperties.Name="Editor font size">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="sys:Double">
+                                            <TextBlock Text="{Binding Converter={x:Static views:PreferencesWindow.FontSizeLabel}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Indent with tabs" />
+                                    <TextBlock Classes="hintText" Text="Tab inserts a tab character; off, it inserts spaces." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IndentWithTabs}" AutomationProperties.Name="Indent with tabs" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Indent size" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.IndentSizes}" SelectedItem="{Binding IndentSize}"
+                                          AutomationProperties.Name="Indent size" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Wrap lines" />
+                                    <TextBlock Classes="hintText" Text="Long lines wrap in every editor; an editor's own Word wrap toggle still wins." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding WrapLines}" AutomationProperties.Name="Wrap lines" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Classes="settingsSection" Text="Request / Response" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Validate certificates" />
+                                    <TextBlock Classes="hintText" Text="Off: self-signed and expired TLS certificates are accepted (HTTP, WebSocket, gRPC)." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding ValidateCertificates}" AutomationProperties.Name="Validate certificates" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Follow redirects" VerticalAlignment="Center" />
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding FollowRedirects}" AutomationProperties.Name="Follow redirects" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Maximum redirects" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding MaxRedirects}" IsEnabled="{Binding FollowRedirects}"
+                                         AutomationProperties.Name="Maximum redirects" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Request timeout (ms)" />
+                                    <TextBlock Classes="hintText" Text="0 means no timeout. A gRPC request with its own deadline uses that." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding TimeoutMs}" AutomationProperties.Name="Request timeout in milliseconds" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Preferred HTTP version" />
+                                    <TextBlock Classes="hintText" Text="HTTP/2 and HTTP/3 fall back to an older version when the server doesn't offer them." />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.HttpVersions}" SelectedItem="{Binding HttpVersion}"
+                                          AutomationProperties.Name="Preferred HTTP version">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="sys:String">
+                                            <TextBlock Text="{Binding Converter={x:Static views:PreferencesWindow.HttpVersionLabel}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Response history limit" />
+                                    <TextBlock Classes="hintText" Text="Saved responses kept per request (on this machine, in .postfree/)." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding ResponseHistoryLimit}" AutomationProperties.Name="Response history limit" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Proxy ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Proxy" IsVisible="False">
+                <StackPanel>
+                    <TextBlock Classes="settingsSection" Text="Proxy" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Mode" />
+                                    <TextBlock Classes="hintText" Text="System uses the operating system's proxy settings; None connects directly; Manual uses the addresses below." />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.ProxyModes}" SelectedItem="{Binding ProxyMode}"
+                                          AutomationProperties.Name="Proxy mode" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="HTTP proxy" />
+                                    <TextBlock Classes="hintText" Text="For http:// and ws:// requests. Empty: direct." />
+                                    <TextBlock Classes="errorText" Text="{Binding HttpProxyError}" IsVisible="{Binding HttpProxyError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Text="{Binding HttpProxy}" Width="260" PlaceholderText="proxy.local:8080" IsEnabled="{Binding IsManualProxy}"
+                                         AutomationProperties.Name="HTTP proxy" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="HTTPS proxy" />
+                                    <TextBlock Classes="hintText" Text="For https:// and wss:// requests and gRPC. Empty: direct." />
+                                    <TextBlock Classes="errorText" Text="{Binding HttpsProxyError}" IsVisible="{Binding HttpsProxyError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Text="{Binding HttpsProxy}" Width="260" PlaceholderText="proxy.local:8080" IsEnabled="{Binding IsManualProxy}"
+                                         AutomationProperties.Name="HTTPS proxy" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="No proxy for" />
+                                    <TextBlock Classes="hintText" Text="Comma-separated hosts that connect directly; *.internal matches a domain and its subdomains." />
+                                    <TextBlock Classes="errorText" Text="{Binding NoProxyError}" IsVisible="{Binding NoProxyError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Text="{Binding NoProxy}" Width="260" PlaceholderText="localhost, 127.0.0.1" IsEnabled="{Binding IsManualProxy}"
+                                         AutomationProperties.Name="No proxy for" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Data ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Data" IsVisible="False">
+                <StackPanel>
+                    <TextBlock Classes="settingsSection" Text="Preferences" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Settings folder" />
+                                    <TextBlock Classes="hintText" Text="{Binding SettingsFolder}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Open folder" Command="{Binding OpenSettingsFolderCommand}" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Export / import" />
+                                    <TextBlock Classes="hintText" Text="Every value on these pages as one JSON file. Importing replaces them all." />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Classes="buttonRow">
+                                    <Button Content="Export…" Command="{Binding ExportCommand}" />
+                                    <Button Content="Import…" Command="{Binding ImportCommand}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Classes="settingsSection" Text="Open workspace" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <TextBlock Classes="hintText" Margin="0,10" IsVisible="{Binding !HasWorkspace}" Text="Open a workspace to clear its local data." />
+                            <StackPanel IsVisible="{Binding HasWorkspace}">
+                                <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="Response history" />
+                                        <TextBlock Classes="hintText" Text="Saved responses of every request (.postfree/responses)." />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Clear…" Command="{Binding ClearResponseHistoryCommand}" />
+                                </Grid>
+                                <Border Classes="settingDivider" />
+                                <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="Cookies" />
+                                        <TextBlock Classes="hintText" Text="The cookie jar sent with requests (.postfree/cookies.json)." />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Clear…" Command="{Binding ClearCookiesCommand}" />
+                                </Grid>
+                                <Border Classes="settingDivider" />
+                                <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="Drafts" />
+                                        <TextBlock Classes="hintText" Text="Unsaved edits in open tabs, kept between sessions (.postfree/session.json)." />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Discard…" Command="{Binding ClearDraftsCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Classes="hintText" Margin="0,8,0,0" Text="{Binding DataStatus}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Themes ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Themes" IsVisible="False">
+                <StackPanel>
+                    <TextBlock Classes="settingsSection" Text="Theme" />
+                    <Border Classes="settingsCard">
+                        <WrapPanel Margin="0,12">
+                            <RadioButton Classes="swatch" GroupName="Theme" IsChecked="{Binding IsSystemTheme}" AutomationProperties.Name="System theme">
+                                <StackPanel>
+                                    <Border Classes="swatchFrame">
+                                        <Grid ColumnDefinitions="*,*">
+                                            <ThemeVariantScope RequestedThemeVariant="Light">
+                                                <ContentControl Template="{StaticResource ThemeSwatch}" />
+                                            </ThemeVariantScope>
+                                            <ThemeVariantScope Grid.Column="1" RequestedThemeVariant="Dark">
+                                                <ContentControl Template="{StaticResource ThemeSwatch}" />
+                                            </ThemeVariantScope>
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Text="System" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Classes="swatch" GroupName="Theme" IsChecked="{Binding IsLightTheme}" AutomationProperties.Name="Light theme">
+                                <StackPanel>
+                                    <Border Classes="swatchFrame">
+                                        <ThemeVariantScope RequestedThemeVariant="Light">
+                                            <ContentControl Template="{StaticResource ThemeSwatch}" />
+                                        </ThemeVariantScope>
+                                    </Border>
+                                    <TextBlock Text="Light" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Classes="swatch" GroupName="Theme" IsChecked="{Binding IsDarkTheme}" AutomationProperties.Name="Dark theme">
+                                <StackPanel>
+                                    <Border Classes="swatchFrame">
+                                        <ThemeVariantScope RequestedThemeVariant="Dark">
+                                            <ContentControl Template="{StaticResource ThemeSwatch}" />
+                                        </ThemeVariantScope>
+                                    </Border>
+                                    <TextBlock Text="Dark" />
+                                </StackPanel>
+                            </RadioButton>
+                        </WrapPanel>
+                    </Border>
+
+                    <TextBlock Classes="settingsSection" Text="Layout" />
+                    <Border Classes="settingsCard">
+                        <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Density" />
+                                <TextBlock Classes="hintText" Text="Compact: 28 px rows and 13 px text. Comfortable: larger controls and 14 px text." />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.Densities}" SelectedItem="{Binding Density}"
+                                      AutomationProperties.Name="Density" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Scripting ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Scripting" IsVisible="False">
+                <StackPanel>
+                    <TextBlock Classes="settingsSection" Text="Sandbox" />
+                    <Border Classes="settingsCard">
+                        <StackPanel>
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Script timeout (ms)" />
+                                    <TextBlock Classes="hintText" Text="A pre-request or test script running longer is stopped." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding ScriptTimeoutMs}" AutomationProperties.Name="Script timeout in milliseconds" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Memory limit (MB)" />
+                                    <TextBlock Classes="hintText" Text="A script allocating more is stopped." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding ScriptMemoryMb}" AutomationProperties.Name="Memory limit in megabytes" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Recursion limit" />
+                                    <TextBlock Classes="hintText" Text="Deepest call stack a script may build." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Classes="numberField" Text="{Binding ScriptRecursionLimit}" AutomationProperties.Name="Recursion limit" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Allow pm.sendRequest" />
+                                    <TextBlock Classes="hintText" Text="Scripts may send their own HTTP requests." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowSendRequest}" AutomationProperties.Name="Allow pm.sendRequest" />
+                            </Grid>
+                            <Border Classes="settingDivider" />
+                            <Grid Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Strict mode" />
+                                    <TextBlock Classes="hintText" Text="Run scripts as &quot;use strict&quot; JavaScript (undeclared variables are errors)." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding ScriptStrictMode}" AutomationProperties.Name="Strict mode" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Keyboard (its own view-model over AppSettings.Current) ===== -->
+            <views:KeyboardPreferencesView x:Name="KeyboardPage" Tag="Keyboard" IsVisible="False" Margin="24,16,24,16" />
+        </Panel>
+    </ui:FANavigationView>
+</views:ToolWindow>

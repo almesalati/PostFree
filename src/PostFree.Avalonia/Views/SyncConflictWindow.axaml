@@ -1,0 +1,88 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.SyncConflictWindow"
+                  x:DataType="vm:SyncConflictViewModel"
+                  Title="Sync conflicts" Width="1200" Height="720" MinWidth="800" MinHeight="420" CanMinimize="False">
+    <!-- Enter = Complete merge (once every file is resolved), Esc = Later. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <TextBlock Classes="hintText" Margin="16,0,16,8"
+                   Text="These files were changed both here and on the server. Pick a version for each file (or merge it by hand), then complete the merge (or abort it to keep your local state unsynced)." />
+
+        <Grid Grid.Row="1" ColumnDefinitions="260,*,*" RowDefinitions="Auto,*,Auto" Margin="16,4,16,16">
+            <TextBlock Classes="fieldLabel bodyStrongText" Text="Conflicted files" />
+            <Border Grid.Row="1" Grid.RowSpan="2" Classes="pane" Margin="{DynamicResource Gap8R}">
+                <Panel>
+                    <ListBox x:Name="FirstField" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" Background="Transparent" />
+                    <TextBlock Classes="emptyState" IsVisible="{Binding !Files.Count}" Text="All files resolved. Complete the merge to sync." />
+                </Panel>
+            </Border>
+
+            <TextBlock Grid.Column="1" Classes="fieldLabel bodyStrongText" Text="Mine (local)" />
+            <Border Grid.Column="1" Grid.Row="1" Classes="pane" Margin="{DynamicResource Gap4R}">
+                <Panel>
+                    <views:CodeEditor Code="{Binding Mine, Mode=OneWay}" Syntax="Json" IsReadOnly="True"
+                                      IsVisible="{Binding SelectedFile, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Classes="emptyState" Text="Select a file to compare the two versions."
+                               IsVisible="{Binding SelectedFile, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+                </Panel>
+            </Border>
+            <StackPanel Grid.Column="1" Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                <Button Command="{Binding KeepMineCommand}">
+                    <StackPanel Classes="iconLabel">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Checkmark" />
+                        <TextBlock Text="Keep mine" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding MergeManuallyCommand}" ToolTip.Tip="Combine both versions hunk by hunk, then edit the result">
+                    <StackPanel Classes="iconLabel">
+                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Merge" />
+                        <TextBlock Text="Merge manually…" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <TextBlock Grid.Column="2" Classes="fieldLabel bodyStrongText" Text="Theirs (server)" Margin="4,0,0,4" />
+            <Border Grid.Column="2" Grid.Row="1" Classes="pane" Margin="4,0,0,0">
+                <views:CodeEditor Code="{Binding Theirs, Mode=OneWay}" Syntax="Json" IsReadOnly="True"
+                                  IsVisible="{Binding SelectedFile, Converter={StaticResource NullToBool}}" />
+            </Border>
+            <Button Grid.Column="2" Grid.Row="2" Command="{Binding TakeTheirsCommand}" Margin="4,8,0,0">
+                <StackPanel Classes="iconLabel">
+                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Checkmark" />
+                    <TextBlock Text="Take theirs" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Classes="buttonRow" Margin="16,0,0,0">
+                    <Button Classes="danger" Command="{Binding AbortCommand}" ToolTip.Tip="Drop the merge and keep your local state unsynced">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowUndo" />
+                            <TextBlock Text="Abort merge" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="accent primaryButton" IsDefault="True" Command="{Binding CompleteMergeCommand}">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowSync" />
+                            <TextBlock Text="Complete merge" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="secondaryButton" Content="Later" Click="OnCloseClick" ToolTip.Tip="Close; the merge stays pending until the next Sync" />
+                </StackPanel>
+                <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
+                                   Margin="{DynamicResource Gap8R}" IsVisible="{Binding IsBusy}" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Classes="errorText" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Classes="hintText" IsVisible="{Binding !!Files.Count}"
+                               Text="Keep mine, take theirs or merge each file manually to enable Complete merge." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

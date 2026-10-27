@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.AuthEditor"
+             x:DataType="vm:AuthViewModel">
+    <!-- DataContext: AuthViewModel. Field keys match PostFree.Core.Model.AuthKeys. -->
+    <UserControl.Styles>
+        <Style Selector="TextBox, ComboBox">
+            <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="520" /></Grid.ColumnDefinitions>
+            <StackPanel Margin="{StaticResource Space4}">
+            <TextBlock Text="Type" Classes="fieldLabel" />
+            <ComboBox ItemsSource="{x:Static vm:AuthViewModel.Types}" SelectedItem="{Binding Type}" Width="240" HorizontalAlignment="Left"
+                      AutomationProperties.Name="Auth type" />
+
+            <TextBlock Text="{Binding InheritedFrom}" Classes="hintText"
+                       IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Inherit}" />
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Basic|Digest|Ntlm}">
+                <TextBlock Text="Username" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Username" Text="{Binding [username]}" />
+                <TextBlock Text="Password" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" AutomationProperties.Name="Password" Text="{Binding [password]}" />
+                <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Ntlm}">
+                    <TextBlock Text="Domain" Classes="fieldLabel" />
+                    <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Domain" Text="{Binding [domain]}" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=Bearer}">
+                <TextBlock Text="Token" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Token" Text="{Binding [token]}" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=ApiKey}">
+                <TextBlock Text="Key" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Key" Text="{Binding [key]}" />
+                <TextBlock Text="Value" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Value" Text="{Binding [value]}" />
+                <TextBlock Text="Add to" Classes="fieldLabel" />
+                <ComboBox ItemsSource="{x:Static vm:AuthViewModel.ApiKeyLocations}" SelectedItem="{Binding [in]}" Width="160" HorizontalAlignment="Left"
+                          AutomationProperties.Name="Add API key to" />
+            </StackPanel>
+
+            <StackPanel IsVisible="{Binding Type, Converter={StaticResource EqualsToBool}, ConverterParameter=OAuth2}">
+                <TextBlock Text="Grant type" Classes="fieldLabel" />
+                <ComboBox ItemsSource="{x:Static vm:AuthViewModel.GrantTypes}" SelectedItem="{Binding [grantType]}" Width="240" HorizontalAlignment="Left"
+                          AutomationProperties.Name="Grant type" />
+                <TextBlock Text="Auth URL" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Auth URL" Text="{Binding [authUrl]}" />
+                <TextBlock Text="Access token URL" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Access token URL" Text="{Binding [tokenUrl]}" />
+                <TextBlock Text="Client ID" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Client ID" Text="{Binding [clientId]}" />
+                <TextBlock Text="Client secret" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" Classes="password revealPasswordButton" AutomationProperties.Name="Client secret" Text="{Binding [clientSecret]}" />
+                <TextBlock Text="Scope" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Scope" Text="{Binding [scope]}" />
+                <TextBlock Text="Callback URL" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Callback URL" Text="{Binding [redirectUri]}" />
+                <TextBlock Text="Access token" Classes="fieldLabel" />
+                <TextBox views:VariableHighlight.IsEnabled="True" AutomationProperties.Name="Access token" Text="{Binding [accessToken]}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Command="{Binding GetAccessTokenCommand}"
+                            ToolTip.Tip="Requests a token from the access token URL (authorization code opens the browser)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Symbol="Key" Classes="inlineIcon" />
+                            <TextBlock Text="Get new access token" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding GetAccessTokenCancelCommand}" IsVisible="{Binding GetAccessTokenCommand.IsRunning}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Symbol="Dismiss" Classes="inlineIcon" />
+                            <TextBlock Text="Cancel" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

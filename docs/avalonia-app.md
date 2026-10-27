@@ -1,8 +1,16 @@
 # Plan: an Avalonia desktop app alongside the WPF one
 
+> **Decision, 2026-10-27: the WPF app is deprecated.** All desktop work now happens in `src/PostFree.Avalonia`.
+> `src/PostFree.Desktop` is out of `PostFree.slnx` and no longer has to build. It stays as a porting reference, and its
+> `ViewModels/`, `Shortcuts/` and `AppSettings.cs` remain the linked view-model source until they move into the Avalonia project
+> after the view port. Where this document says "both apps" (parity in both, CI builds both, WPF keeps shipping), read
+> "the Avalonia app". The side-by-side identity (`PostFree.Avalonia`, its own AppData folder and installer `AppId`) stays.
+> Tests run once at the end of the port, not per phase.
+
 Goal: add `src/PostFree.Avalonia`, a second desktop app with the same features and look that
 runs on Windows, macOS and Linux. The WPF app (`src/PostFree.Desktop`) stays the shipping Windows
-client and keeps getting features. Both apps open the same workspaces and talk to the same server.
+client but is feature-frozen (tag `wpf-feature-freeze`): it only gets bug fixes and the
+behaviour-preserving refactors this plan needs (Phase 0). Both apps open the same workspaces and talk to the same server.
 Both keep the same performance budget: no UI-thread step over ~50 ms, Dispatcher work only through
 `InvokeAsync`/`Post`.
 
@@ -68,7 +76,7 @@ October 2026. Everything below is MIT except where noted; nothing in the shipped
 | Dispatcher | `System.Windows.Threading.Dispatcher` | `Avalonia.Threading.Dispatcher.UIThread` (`InvokeAsync`, `Post`, `DispatcherTimer`) | built in | Behind `Ui.cs` in both apps; check each `Background`/`ApplicationIdle` priority. In 12, `InvokeAsync` flows the execution context |
 | Clipboard | `Clipboard` (static, sync) | `TopLevel.Clipboard` (async; `TryGetTextAsync`/`SetTextAsync` extensions in 12) | built in | Behind `Ui.cs` |
 | File dialogs | `Microsoft.Win32` file dialogs | `TopLevel.StorageProvider` (async) | built in | Behind `Ui.cs` |
-| Fonts | Segoe UI, Cascadia Mono | system UI font on Windows/macOS; `Avalonia.Fonts.Inter` on Linux; Cascadia Mono as an `avares://` asset | 12.1.4 | Inter and Cascadia Mono are OFL fonts |
+| Fonts | Segoe UI, Cascadia Mono | JetBrains Mono 2.304 (NL and ligature families) as `avares://` assets, the default for the interface and code; OS UI font (Segoe UI, system, `Avalonia.Fonts.Inter` on Linux) as fallback | 12.1.4 | JetBrains Mono and Inter are OFL fonts |
 | Headless UI tests | – | `Avalonia.Headless` + `Avalonia.Skia`, driven by our own runner (`HeadlessUnitTestSession`) | 12.1.4 | See Phase 6 |
 | UI inspector | – | none | – | `Avalonia.Diagnostics` was removed in 12; its replacement (Developer Tools) is in Avalonia's paid Plus tier (€299/seat/year). Not needed: we have the `--perf` log |
 | Packaging | Inno Setup (`installer/`) | Windows: same `.iss`; macOS: `dotnet publish` + script (`Info.plist`, `codesign`, `xcrun notarytool`, `hdiutil`); Linux: `appimagetool` + tarball | tools only | No packaging package in the app. `appimagetool` is MIT; the macOS steps use Xcode command-line tools |
@@ -104,7 +112,7 @@ The Avalonia app must look like the WPF app, not like a generic Avalonia app.
 | Backdrop | Mica (`WindowBackdropType="Mica"`) | `TransparencyLevelHint` per OS + transparent window background. Windows: `Mica, None` (Windows 11 Mica, Windows 10 solid, as WPF-UI does); macOS: `AcrylicBlur, None` (vibrancy); Linux: `None`, solid `SolidBackgroundFillColorBaseBrush`. Panes keep their own solid layer brushes, so text contrast does not depend on the backdrop |
 | Title bar | 34 px WPF-UI `TitleBar`, logo, menu, caption buttons | 34 px row in the extended client area: logo + `Menu`; caption buttons drawn by Avalonia on Windows/Linux, native traffic lights on macOS (menu moves to `NativeMenu`) |
 | Icons | Fluent System Icons, regular, 16 / 14 / 48 px (`IconSize*` tokens) | Same set and variant; sizes from the same tokens |
-| Typography | WPF-UI's Segoe UI family, 13 px compact (`ControlContentThemeFontSize`); Cascadia Mono | Windows: the same Segoe family (pin `ContentControlThemeFontFamily` to what WPF-UI uses rather than FA's `UseSystemFontOnWindows` default); macOS: system font; Linux: Inter. Same sizes from the density dictionaries; Cascadia Mono bundled everywhere |
+| Typography | WPF-UI's Segoe UI family, 13 px compact (`ControlContentThemeFontSize`); Cascadia Mono | Bundled JetBrains Mono NL for the interface (`ContentControlThemeFontFamily`) and code (`MonoFont`), same on every OS; chain chosen font → bundled → OS UI font (`Fonts.Chain`); Preferences font pickers and a Ligatures toggle (JetBrains Mono family). Same sizes from the density dictionaries |
 | Tokens + density | `Tokens.xaml`, `Density.Compact/Comfortable.xaml` | Copied with the same keys. FA reads the same WinUI size keys (`ControlContentThemeFontSize`, `TextControlThemeMinHeight`, `TextControlThemePadding`, `ListViewItemMinHeight`, `TreeViewItemMinHeight`), so density swaps one merged dictionary as in WPF. WPF-UI keyed `BasedOn` styles become selector styles |
 | Shared styles | `MethodBadge`, `IconButton`, text styles in `Controls.xaml` | Ported as style classes (`Button.icon`, `TextBlock.caption`, …) |
 | Check | – | Side-by-side screenshots per view on Windows in light and dark, compact and comfortable (Risks)
@@ -120,7 +128,7 @@ The Avalonia views are written fresh from the WPF ones. Apply these rules mechan
 - `RelativeSource AncestorType` → `$parent[Type]`; `ElementName` → `#name`.
 - `DependencyProperty` / attached properties → `StyledProperty` / `AttachedProperty`; change callbacks via `Changed.AddClassHandler` in a static constructor.
 - `FrameworkElementFactory` (`TabIcon`) → `FuncDataTemplate`.
-- `InputBindings`/`KeyBinding` → `Window.KeyBindings`, built from the shared `Shortcuts/` table. Ctrl maps to `PlatformHotkeyConfiguration.CommandModifiers`, so macOS gets Cmd.
+- `InputBindings`/`KeyBinding` → `Window.KeyBindings`, built from the shared `Shortcuts/` table. Ctrl maps to `PlatformHotkeyConfiguration.CommandModifiers`, so macOS gets Cmd. Shortcuts are user-rebindable (Preferences → Keyboard, `Preferences.KeyOverrides`): bind gestures, menu gestures and tooltips with `{views:Keys {x:Static sc:AppShortcuts.X}}` (or `ShortcutKeys.Bind` / `ShortcutKeys.Matches` in code) instead of literal keys, so a rebind applies live; entries handled by a control or a key pattern are `Fixed`.
 - `GroupStyle` (`UnsavedChangesView`) → flatten groups into header rows in the view-model (shared, so WPF can use the same rows).
 - `Adorner` in `UrlBox` → Avalonia `AdornerLayer`, or an overlay in the same `Panel`.
 - `po:Freeze` → drop.
@@ -147,7 +155,7 @@ Exit: `grep "System.Windows" ViewModels/` hits only the AvalonEdit `TextDocument
 
 - `src/PostFree.Avalonia` (net10.0; Avalonia 12.1, FluentAvaloniaUI, FluentIcons.Avalonia, Avalonia.AvaloniaEdit, Dock.Avalonia + Fluent theme + System.Text.Json serializer; DataGrid comes through FluentAvaloniaUI) in `PostFree.slnx`. It links `ViewModels/**`, `Shortcuts/**` (minus the key parser) and `AppSettings.cs` from the WPF project, and has its own `Ui.cs`. Package versions go in `Directory.Packages.props`.
 - Theme: `FluentAvaloniaTheme`, then port `Tokens.xaml`, the density dictionaries, `Colors.Light/Dark` as `ThemeDictionaries`, shared styles (`MethodBadge`, `IconButton`, text styles), and the logo (`Assets/Logo.xaml`; the DrawingImage syntax is the same).
-- Mono font: ship Cascadia Mono as an `avares://` font asset rather than relying on Consolas.
+- Fonts: JetBrains Mono ships as `avares://` assets, one folder per family so the default NL family loads only its five files; installed families are listed on the pool, once, when Preferences opens.
 - `Perf.cs` equivalent: `TopLevel.RequestAnimationFrame` instead of `CompositionTarget.Rendering`, the same stall watchdog (a background thread timing `Dispatcher.UIThread.Post` round-trips), and the same `--perf` log format so numbers compare directly with WPF.
 
 ### Phase 2: shell

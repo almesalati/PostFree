@@ -10,7 +10,7 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public static class Splits
 {
-    public static AppSettings? Settings { get; set; }
+    static AppSettings? Settings => AppSettings.Current;
 
     public static readonly DependencyProperty KeyProperty = DependencyProperty.RegisterAttached(
         "Key", typeof(string), typeof(Splits), new PropertyMetadata(null, OnKeyChanged));

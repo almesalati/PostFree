@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        Comfortable density: the WinUI / FluentAvalonia default sizes (32-40px controls and rows, 14px text, touch-friendly hit
+        targets). Same keys as Density.Compact.axaml, all of them: once Compact has been loaded, FluentAvalonia's own lookup
+        of a missing key returns the Compact value, so every key is spelled out here with its WinUI default.
+    -->
+
+    <!-- ===== App tokens ===== -->
+    <sys:Double x:Key="ControlHeight">32</sys:Double>
+    <sys:Double x:Key="RowHeight">32</sys:Double>
+    <Thickness x:Key="ListBoxItemPadding">12,6</Thickness>
+    <!-- FluentAvalonia's TabItem is the 48px WinUI pivot header; WPF-UI's tab is 36px. -->
+    <Thickness x:Key="TabItemHeaderPadding">12,4</Thickness>
+    <sys:Double x:Key="DataGridCellMinHeight">32</sys:Double>
+    <Thickness x:Key="DataGridCellPadding">12,0</Thickness>
+    <Thickness x:Key="DataGridColumnHeaderPadding">12,4</Thickness>
+
+    <!-- ===== WinUI size keys (FluentAvalonia defaults) ===== -->
+    <sys:Double x:Key="ControlContentThemeFontSize">14</sys:Double>
+    <sys:Double x:Key="TextControlThemeMinHeight">32</sys:Double>
+    <Thickness x:Key="TextControlThemePadding">10,5,6,6</Thickness>
+    <sys:Double x:Key="ComboBoxMinHeight">32</sys:Double>
+    <Thickness x:Key="ComboBoxPadding">12,5,0,7</Thickness>
+    <Thickness x:Key="ComboBoxItemThemePadding">11,5,11,7</Thickness>
+    <sys:Double x:Key="ListViewItemMinHeight">40</sys:Double>
+    <sys:Double x:Key="TreeViewItemMinHeight">32</sys:Double>
+    <Thickness x:Key="ButtonPadding">11,5,11,6</Thickness>
+    <Thickness x:Key="MenuBarItemButtonPadding">10,0</Thickness>
+    <Thickness x:Key="MenuFlyoutItemThemePadding">11,8,11,9</Thickness>
+    <sys:Double x:Key="TabItemMinHeight">36</sys:Double>
+    <sys:Double x:Key="TabItemHeaderFontSize">14</sys:Double>
+    <sys:Double x:Key="CheckBoxHeight">32</sys:Double>
+</ResourceDictionary>

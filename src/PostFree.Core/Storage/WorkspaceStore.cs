@@ -48,7 +48,13 @@ public sealed class WorkspaceStore(string root)
         return store.Load();
     }
 
-    public Workspace Load()
+    public Workspace Load() => Load(null);
+
+    /// <summary>
+    /// Reads the workspace. <paramref name="reuse"/>: a request already in memory for a request file (full path) known to be unchanged,
+    /// used instead of reading and parsing it (null: read it); its Path and Parent are set here like a read one's.
+    /// </summary>
+    public Workspace Load(Func<string, RequestItem?>? reuse)
     {
         var ws = new Workspace { Root = Root, Info = Read<WorkspaceInfo>(System.IO.Path.Combine(Root, WorkspaceFile)) };
         List<Folder> folders = [];
@@ -61,7 +67,7 @@ public sealed class WorkspaceStore(string root)
 
         // Requests are ~all of the files: deserialize them in parallel, then attach in enumeration order (deterministic).
         var requests = new RequestItem[requestFiles.Count];
-        try { Parallel.For(0, requests.Length, i => requests[i] = Read<RequestItem>(requestFiles[i].File)); }
+        try { Parallel.For(0, requests.Length, i => requests[i] = reuse?.Invoke(requestFiles[i].File) ?? Read<RequestItem>(requestFiles[i].File)); }
         catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]); } // callers catch JsonException/IOException
         for (var i = 0; i < requests.Length; i++)
         {
@@ -278,7 +284,7 @@ public sealed class WorkspaceStore(string root)
             path = System.IO.Path.Combine(dir, $"{safe} ({n}){ext}");
         return path;
 
-        static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
+        static bool Exists(string p) => File.Exists(p) || Directory.Exists(p) || Pending.Value?.ContainsKey(p) == true;
         static bool SamePath(string p, string? other) =>
             other is not null && string.Equals(System.IO.Path.GetFullPath(p), System.IO.Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
     }
@@ -312,7 +318,32 @@ public sealed class WorkspaceStore(string root)
 
     void Write<T>(string path, T value)
     {
-        if (WriteAtomic(path, [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n'])) Mutated?.Invoke(StoreMutation.Written, path, null);
+        byte[] bytes = [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n'];
+        if (Pending.Value is { } batch) batch[path] = bytes; // the last write of a path wins: each file hits the disk once
+        else if (WriteAtomic(path, bytes)) Mutated?.Invoke(StoreMutation.Written, path, null);
+    }
+
+    /// <summary>File writes held back by <see cref="WriteBatched"/> for this logical call only (other threads write as usual).</summary>
+    static readonly AsyncLocal<Dictionary<string, byte[]>?> Pending = new();
+
+    static readonly StringComparer PathComparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>
+    /// Runs <paramref name="build"/> (creates and saves many items, e.g. an import) with its file writes held back, then writes
+    /// each touched file once, in parallel, with the same atomic write and unchanged-bytes skip. If <paramref name="build"/>
+    /// throws, no file is written (directories it created stay). Nested calls join the outer batch.
+    /// </summary>
+    public void WriteBatched(Action build)
+    {
+        if (Pending.Value is not null) { build(); return; }
+        var batch = new Dictionary<string, byte[]>(PathComparer);
+        Pending.Value = batch;
+        try { build(); }
+        finally { Pending.Value = null; }
+        var written = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        try { Parallel.ForEach(batch, file => { if (WriteAtomic(file.Key, file.Value)) written.Enqueue(file.Key); }); }
+        catch (AggregateException ex) { ExceptionDispatchInfo.Throw(ex.InnerExceptions[0]); }
+        finally { foreach (var path in written) Mutated?.Invoke(StoreMutation.Written, path, null); }
     }
 
     /// <summary>Crash-safe: writes path.tmp then renames over the target. Skipped when the file already has these bytes

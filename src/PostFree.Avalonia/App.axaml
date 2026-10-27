@@ -1,0 +1,72 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fa="using:FluentAvalonia.Styling"
+             xmlns:dock="using:Dock.Avalonia.Themes.Fluent"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.App"
+             Name="PostFree (Avalonia)">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Light/Dark palette as ThemeDictionaries: follows RequestedThemeVariant. -->
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Colors.axaml" />
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Variables.axaml" />
+                <!-- Swapped for Density.Comfortable.axaml (same keys) to change density. -->
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Density.Compact.axaml" />
+                <ResourceInclude Source="avares://PostFree.Avalonia/Assets/Logo.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- AvaloniaEdit's completion tooltip resolves Avalonia Fluent's tooltip keys, which FluentAvalonia names …Brush:
+                 without these aliases opening script completion threw. Views/ScriptCompletion.axaml styles the popup itself. -->
+            <StaticResource x:Key="ToolTipBackground" ResourceKey="ToolTipBackgroundBrush" />
+            <StaticResource x:Key="ToolTipForeground" ResourceKey="ToolTipForegroundBrush" />
+            <!-- FluentAvalonia ships no ContextMenu theme (it styles MenuFlyout), so every context menu and toolbar dropdown opened
+                 as an empty 0×0 popup. The flyout presenter's look, with the menu items FluentAvalonia already styles. -->
+            <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+                <Setter Property="Background" Value="{DynamicResource MenuFlyoutPresenterBackground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource MenuFlyoutPresenterBorderBrush}" />
+                <Setter Property="BorderThickness" Value="{DynamicResource MenuFlyoutPresenterBorderThemeThickness}" />
+                <Setter Property="Padding" Value="{DynamicResource MenuFlyoutPresenterThemePadding}" />
+                <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="TextBlock.FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+                <Setter Property="TextBlock.FontWeight" Value="Normal" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalAlignment}">
+                            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <ItemsPresenter Name="PART_ItemsPresenter" Margin="{DynamicResource MenuFlyoutScrollerMargin}"
+                                                ItemsPanel="{TemplateBinding ItemsPanel}" KeyboardNavigation.TabNavigation="Continue"
+                                                Grid.IsSharedSizeScope="True" />
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+            <conv:NullToBoolConverter x:Key="NullToBool" />
+            <conv:EqualsToBoolConverter x:Key="EqualsToBool" />
+            <conv:MethodBrushConverter x:Key="MethodBrush" />
+            <conv:StatusBrushConverter x:Key="StatusBrush" />
+            <conv:LeftMarginConverter x:Key="LeftMargin" />
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.DataTemplates>
+        <!-- View-model → view (Views/ViewMap.cs). -->
+        <views:ViewMap />
+    </Application.DataTemplates>
+    <Application.Styles>
+        <!-- Replaces the built-in FluentTheme: WinUI 3 control styles and resource keys, as WPF-UI. Fonts are pinned per OS in App.axaml.cs. -->
+        <fa:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" UseSystemFontOnWindows="False" />
+        <dock:DockFluentTheme CacheDocumentTabContent="True" />
+        <!-- Design system: tokens, Dock brushes, density bindings, focus ring, typography, button/badge/surface classes.
+             Before the editor and view styles, so their more specific styles win over its control-wide ones. -->
+        <StyleInclude Source="avares://PostFree.Avalonia/Themes/Controls.axaml" />
+        <!-- Shell chrome: title bar, toolbar, status bar, tab headers, panes, start page. -->
+        <StyleInclude Source="avares://PostFree.Avalonia/Themes/Shell.axaml" />
+        <!-- Code editor (TextEditor template, search panel) and the request editor styles. -->
+        <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <StyleInclude Source="avares://PostFree.Avalonia/Views/EditorStyles.axaml" />
+    </Application.Styles>
+</Application>

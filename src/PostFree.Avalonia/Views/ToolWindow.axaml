@@ -1,0 +1,7 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        Window-only styles of the secondary windows (ToolWindow) and the confirm dialog. The shared ones (danger, form,
+        buttonRow, iconLabel, numberField, pane, emptyState, passFail, runCard, muted) live in Themes/Controls.axaml.
+    -->
+</Styles>

@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.CommandPalette"
+             x:DataType="vm:CommandPaletteViewModel"
+             x:Name="Root"
+             IsVisible="{Binding IsOpen}">
+    <!-- Quick open (Ctrl+P), command palette (Ctrl+Shift+P) and environment switcher (Ctrl+E) as an overlay over the shell.
+         DataContext: CommandPaletteViewModel (MainViewModel.Palette). A click outside the card closes it. -->
+    <UserControl.Styles>
+        <!-- Rows are not focusable: focus stays in the query box, which drives the selection. -->
+        <Style Selector="ListBox#List ListBoxItem">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid x:Name="Backdrop" Background="Transparent">
+        <Border x:Name="Card" Classes="paletteCard" Width="640" MaxHeight="460" VerticalAlignment="Top" HorizontalAlignment="Center"
+                Margin="0,8,0,0" Padding="{StaticResource Space8}">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <TextBox x:Name="QueryBox" Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{Binding Placeholder}"
+                         AutomationProperties.Name="Search">
+                    <TextBox.InnerLeftContent>
+                        <ic:SymbolIcon Symbol="Search" Classes="inlineIcon" Margin="8,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </TextBox.InnerLeftContent>
+                </TextBox>
+                <ListBox x:Name="List" Grid.Row="1" Margin="0,6,0,0" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0" Focusable="False"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PaletteItem">
+                            <Grid Height="34" ColumnDefinitions="44,*,Auto">
+                                <ContentControl Classes="methodBadge" Content="{Binding Badge}" HorizontalAlignment="Left"
+                                                IsVisible="{Binding Badge, Converter={StaticResource NullToBool}}" />
+                                <ic:SymbolIcon Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" Classes="inlineIcon"
+                                               HorizontalAlignment="Left" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               IsVisible="{Binding Icon, Converter={StaticResource NullToBool}}" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock TextTrimming="CharacterEllipsis"
+                                               views:FuzzyHighlight.Text="{Binding Title}"
+                                               views:FuzzyHighlight.Query="{Binding #Root.((vm:CommandPaletteViewModel)DataContext).Query}" />
+                                    <TextBlock Text="{Binding Detail}" Classes="captionText" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                                </StackPanel>
+                                <!-- Shortcut (commands, Cmd on macOS), URL (requests) or "active" (environments). -->
+                                <TextBlock Grid.Column="2" Text="{Binding Converter={x:Static views:PaletteConverters.Hint}}" MaxWidth="240" Margin="12,0,0,0"
+                                           Classes="captionText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="1" Margin="8,12" Classes="hintText" Text="No matches" IsVisible="{Binding !Items.Count}" />
+                <TextBlock Grid.Row="2" Margin="6,6,6,0" Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="{Binding Footer, Converter={x:Static views:ShortcutText.Converter}}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

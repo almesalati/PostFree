@@ -16,6 +16,22 @@ public sealed class KeyValue
     /// <summary>FormData only: Value is a file path.</summary>
     public bool IsFile { get; set; }
     public string? Description { get; set; }
+    /// <summary>FormData only: this part's Content-Type (default: text/plain for text, guessed from the extension for files).</summary>
+    public string? ContentType { get; set; }
+    /// <summary>DisabledParams only: the row's position among all params, so it comes back in place.</summary>
+    public int? Index { get; set; }
+
+    /// <summary>
+    /// <paramref name="enabled"/> in order with each disabled item put back at its index (clamped; ascending, so earlier
+    /// inserts make room for later ones). Disabled items without an index go to the end.
+    /// </summary>
+    public static List<T> Interleave<T>(IEnumerable<T> enabled, IEnumerable<(int? Index, T Item)> disabled)
+    {
+        List<T> all = [.. enabled];
+        foreach (var (index, item) in disabled.OrderBy(d => d.Index ?? int.MaxValue))
+            all.Insert(Math.Clamp(index ?? all.Count, 0, all.Count), item);
+        return all;
+    }
 }
 
 public sealed class RequestBody
@@ -53,10 +69,65 @@ public static class AuthKeys
         ClientSecret = "clientSecret", Scope = "scope", RedirectUri = "redirectUri", AccessToken = "accessToken";
 }
 
-public sealed class ScriptSet
+public enum ScriptStage { PreRequest, PostResponse }
+
+/// <summary>One script of a stage. Runs in list order; disabled steps are skipped.</summary>
+public sealed class ScriptStep
+{
+    public string Name { get; set; } = "";
+    public string Code { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>The name, or "Step n" (1-based) for an unnamed step.</summary>
+    public string Label(int index) => string.IsNullOrEmpty(Name) ? $"Step {index + 1}" : Name;
+}
+
+/// <summary>
+/// Pre-request and post-response scripts. A stage that is one plain, enabled, unnamed script is stored as the string
+/// (<see cref="PreRequest"/> / <see cref="Test"/>, the original format); anything else as a step list. <see cref="Normalize"/>
+/// keeps exactly one of the two per stage and runs on every load and save, so untouched files keep their bytes.
+/// </summary>
+public sealed class ScriptSet : IJsonOnSerializing, IJsonOnDeserialized
 {
     public string? PreRequest { get; set; }
+    /// <summary>Post-response script ("test", as in Postman).</summary>
     public string? Test { get; set; }
+    public List<ScriptStep>? PreRequestSteps { get; set; }
+    public List<ScriptStep>? PostResponseSteps { get; set; }
+
+    /// <summary>The stage as steps (a plain script is one unnamed step). Read-only view: change it through <see cref="SetSteps"/>.</summary>
+    public IReadOnlyList<ScriptStep> Steps(ScriptStage stage)
+    {
+        var (code, steps) = stage == ScriptStage.PreRequest ? (PreRequest, PreRequestSteps) : (Test, PostResponseSteps);
+        return steps ?? (string.IsNullOrEmpty(code) ? [] : [new ScriptStep { Code = code }]);
+    }
+
+    public void SetSteps(ScriptStage stage, IEnumerable<ScriptStep> steps)
+    {
+        if (stage == ScriptStage.PreRequest) (PreRequest, PreRequestSteps) = Fold(null, [.. steps]);
+        else (Test, PostResponseSteps) = Fold(null, [.. steps]);
+    }
+
+    public void Normalize()
+    {
+        (PreRequest, PreRequestSteps) = Fold(PreRequest, PreRequestSteps);
+        (Test, PostResponseSteps) = Fold(Test, PostResponseSteps);
+    }
+
+    static (string?, List<ScriptStep>?) Fold(string? code, List<ScriptStep>? steps)
+    {
+        if (steps is null) return (code, null); // the original format: left exactly as read
+        if (!string.IsNullOrEmpty(code)) steps = [new ScriptStep { Code = code }, .. steps]; // hand-merged file with both
+        return steps switch
+        {
+            [] => (null, null),
+            [{ Enabled: true } only] when string.IsNullOrEmpty(only.Name) => (string.IsNullOrEmpty(only.Code) ? null : only.Code, null),
+            _ => (null, steps),
+        };
+    }
+
+    void IJsonOnSerializing.OnSerializing() => Normalize();
+    void IJsonOnDeserialized.OnDeserialized() => Normalize();
 }
 
 /// <summary>Saved response; also what mock servers return.</summary>
@@ -87,6 +158,13 @@ public sealed class GrpcSettings
     /// <summary>Request message as JSON (streaming: one JSON message per line).</summary>
     public string Message { get; set; } = "{}";
     public bool Plaintext { get; set; }
+    /// <summary>Extra directories .proto imports resolve against, relative to the workspace root or absolute. Null when none.</summary>
+    public List<string>? ImportPaths { get; set; }
+    /// <summary>Deadline in seconds for unary and server-streaming calls: null = 30, 0 = none.</summary>
+    public int? TimeoutSeconds { get; set; }
+    /// <summary>Accept any server certificate (local development). Written only when set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SkipTlsVerify { get; set; }
 }
 
 public abstract class TreeItem
@@ -138,6 +216,8 @@ public sealed class RequestItem : TreeItem
     public string Method { get; set; } = "GET";
     /// <summary>Http/GraphQL: URL. WebSocket: ws(s):// URL. Grpc: host address, e.g. https://localhost:5001.</summary>
     public string Url { get; set; } = "";
+    /// <summary>Disabled query params: kept here because the URL holds only the enabled ones. Null when there are none.</summary>
+    public List<KeyValue>? DisabledParams { get; set; }
     /// <summary>Http headers, WebSocket handshake headers, or gRPC metadata.</summary>
     public List<KeyValue> Headers { get; set; } = [];
     public RequestBody Body { get; set; } = new();

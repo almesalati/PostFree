@@ -10,7 +10,7 @@ namespace PostFree.Core.Server;
 /// when it is within a minute of expiry or a call returns 401. Failures throw <see cref="HttpRequestException"/>
 /// with <see cref="HttpRequestException.StatusCode"/> set and the ProblemDetails title/detail as the message.
 /// </summary>
-public sealed class PostFreeClient(HttpClient http)
+public sealed partial class PostFreeClient(HttpClient http)
 {
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     static readonly TimeSpan RefreshSkew = TimeSpan.FromMinutes(1);
@@ -119,6 +119,48 @@ public sealed class PostFreeClient(HttpClient http)
     /// <summary>Runs a monitor (as pushed to the server) now and returns the persisted run.</summary>
     public Task<MonitorRunDto> RunMonitorAsync(Guid workspaceId, Guid monitorId, CancellationToken ct = default) =>
         CallAsync<MonitorRunDto>(HttpMethod.Post, $"workspaces/{workspaceId}/monitors/{monitorId}/run", null, ct);
+
+    // Server administration (403 unless the signed-in user is an admin)
+
+    public Task<ServerStatsDto> AdminStatsAsync(CancellationToken ct = default) => GetAsync<ServerStatsDto>("admin/stats", ct);
+
+    public Task<AdminUserPage> AdminListUsersAsync(string? search = null, int skip = 0, int take = 50, CancellationToken ct = default) =>
+        GetAsync<AdminUserPage>($"admin/users?search={Uri.EscapeDataString(search ?? "")}&skip={skip}&take={take}", ct);
+
+    public Task<AdminUserDto> AdminCreateUserAsync(CreateUserRequest request, CancellationToken ct = default) =>
+        CallAsync<AdminUserDto>(HttpMethod.Post, "admin/users", request, ct);
+
+    public Task<AdminUserDto> AdminUpdateUserAsync(string userId, UpdateUserRequest request, CancellationToken ct = default) =>
+        CallAsync<AdminUserDto>(HttpMethod.Patch, $"admin/users/{Uri.EscapeDataString(userId)}", request, ct);
+
+    public Task AdminResetPasswordAsync(string userId, string newPassword, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Post, $"admin/users/{Uri.EscapeDataString(userId)}/password", new ResetPasswordRequest(newPassword), ct);
+
+    public Task AdminDeleteUserAsync(string userId, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Delete, $"admin/users/{Uri.EscapeDataString(userId)}", null, ct);
+
+    public Task<List<AdminWorkspaceDto>> AdminListWorkspacesAsync(CancellationToken ct = default) =>
+        GetAsync<List<AdminWorkspaceDto>>("admin/workspaces", ct);
+
+    public Task<List<MemberDto>> AdminListMembersAsync(Guid workspaceId, CancellationToken ct = default) =>
+        GetAsync<List<MemberDto>>($"admin/workspaces/{workspaceId}/members", ct);
+
+    public Task AdminAddMemberAsync(Guid workspaceId, string email, WorkspaceRole role, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Post, $"admin/workspaces/{workspaceId}/members", new AdminAddMemberRequest(email, role), ct);
+
+    public Task AdminSetMemberRoleAsync(Guid workspaceId, string userId, WorkspaceRole role, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Put, $"admin/workspaces/{workspaceId}/members/{Uri.EscapeDataString(userId)}", new RoleRequest(role), ct);
+
+    public Task AdminRemoveMemberAsync(Guid workspaceId, string userId, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Delete, $"admin/workspaces/{workspaceId}/members/{Uri.EscapeDataString(userId)}", null, ct);
+
+    public Task AdminDeleteWorkspaceAsync(Guid workspaceId, CancellationToken ct = default) =>
+        CallAsync(HttpMethod.Delete, $"admin/workspaces/{workspaceId}", null, ct);
+
+    public Task<ServerSettingsDto> AdminGetSettingsAsync(CancellationToken ct = default) => GetAsync<ServerSettingsDto>("admin/settings", ct);
+
+    public Task<ServerSettingsDto> AdminSetSettingsAsync(ServerSettingsDto settings, CancellationToken ct = default) =>
+        CallAsync<ServerSettingsDto>(HttpMethod.Put, "admin/settings", settings, ct);
 
     // Plumbing
 

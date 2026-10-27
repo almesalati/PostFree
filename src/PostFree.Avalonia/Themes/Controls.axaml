@@ -1,0 +1,1016 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia">
+    <!--
+        Design system: shared styles, ported from the WPF app's Themes/Controls.xaml. A WPF keyed style becomes a style class in
+        lower camel case: Style="{StaticResource IconButton}" → Classes="iconButton". Colours come from FluentAvalonia's WinUI
+        brushes or Colors.axaml (DynamicResource), sizes from Tokens.axaml and the density dictionaries, so light/dark and
+        compact/comfortable follow live. See every class rendered: run the app with the theme-gallery flag (Themes/ThemeGallery).
+
+        Class catalogue
+          Text       TextBlock.titleText / subtitleText    page and section titles (WinUI ramp, semibold)
+                     TextBlock.bodyText / bodyStrongText   body text at the density size (13 / 14), regular / semibold
+                     TextBlock.captionText                 small print (12)
+                     TextBlock.fieldLabel                  label above a field or list (body size, 4px below)
+                     TextBlock.hintText                    secondary explanation (caption, secondary colour, wraps)
+                     TextBlock.errorText                   inline error (critical colour, wraps)
+                     TextBlock.monoText, TextBox.monoText, SelectableTextBlock.monoText   JetBrains Mono, or the editor font (code, ids, values)
+          Icons      ic|SymbolIcon.inlineIcon              16px icon in buttons and rows (IconVariant="Filled" when active)
+          Buttons    Button.accent                         FluentAvalonia's accent look; with primaryButton for the one main action
+                     Button.primaryButton / secondaryButton  dialog actions, 88px minimum ("accent primaryButton" for the main one)
+                     Button.danger                         destructive action (critical fill)
+                     Button.subtleButton                   transparent toolbar / chrome action with a label
+                     Button.iconButton, ToggleButton.iconButton  square transparent icon action (ControlHeight); a checked
+                                                           toggle shows a subtle fill and an accent icon. Set ToolTip.Tip.
+                     Button.rowIconButton                  icon action inside list / grid rows (RowHeight square, no transitions)
+                     Border.toolbarSeparator               1px vertical divider between toolbar groups
+          Inputs     TextBox.search                        filter / search box with a leading search icon
+                     TextBox.password                      masked (•) unless Preferences → Reveal passwords (Window.revealPasswords,
+                                                           set by Ui.ApplyPreferences); add revealPasswordButton for the eye toggle
+          Lists      ListBox.flat                          list without its own background or border (sidebar, history, console)
+          Badges     ContentControl.methodBadge            tinted method pill; Content GET, POST, PUT, PATCH, DELETE/DEL, WS, GQL, gRPC
+                     ContentControl.statusPill             tinted status pill; add success / info / warning / error, or set
+                                                           Foreground (conv:ThemeBrush.Foreground + StatusBrush) and the tint follows
+                     Border.badge, Border.badge.accent     count badge around a TextBlock (neutral / accent)
+                     Border.kbd                            keyboard shortcut keycap around a TextBlock
+          Surfaces   Border.card                           card layer (radius 8, 16 padding, card stroke)
+                     Border.paneHeader                     header strip of a pane or panel (divider below)
+                     Border.dialogFooter                   bottom button bar of dialogs and tool windows (primary first, right)
+                     StackPanel.emptyState                 empty pane: ic:SymbolIcon, a title TextBlock, a TextBlock.hintText, an
+                                                           optional Button, centred
+          Layout     StackPanel.iconLabel / buttonRow / form   icon + label in a button / row of buttons / stacked fields
+                     TextBox.numberField                   short numeric field (120px); StackPanel.muted: dimmed item
+          Views      Border.pane                           card without padding around a grid, list or editor (clips)
+                     Border.paletteCard                    overlay card with ShadowFlyout (command palette)
+                     TextBlock.emptyState                  one-line message in place of an empty list
+                     TextBlock.passFail(.failed), Border.runCard(.failed)   monitor / runner results
+                     TextBlock.metric, Button.errorBar, ComboBox.methodBox, TextBlock Run.match   request / response bars
+                     Grid.row + Border.rowHover / rowDivider, TextBlock.grip, CheckBox.rowCheck, Button.rowDelete,
+                     ToggleButton.secretToggle / bulkToggle   editable grid rows (hover and focus reveal grip and delete)
+                     ListBox.compact, ListBox.treeRows, ToggleButton.treeChevron(.leaf)   dense log rows, tree rows
+                     TextBlock.historyCell / lineNo, Border.diffRemoved / diffAdded   response history and diffs
+                     Button.diffFold, Border.diffHunk, Border.blameTint1…3      diff view folds (DiffView; its
+                                                           lines are drawn by DiffLines with the same tokens), merge hunk bars, blame;
+                                                           changed-file rows are drawn by ChangedFileList (sidebarList look)
+                     Button.sidebarButton(.filtered), ToggleButton.sectionToggle, Thumb.sectionGrip, Border.sectionDivider,
+                     ListBox.sidebarList (rows; items .dropBefore / .dropInto), TextBox.renameBox, TextBlock.countText   sidebar
+                     Button.actionCard / recentCard        start page cards
+                     TextBlock.disabledStep, Border.pipelineRule   script pipeline
+                     Border.conflictPill(.deleted)         remote-conflict pill
+                     Grid.page / StackPanel.page, TextBlock.columnHeader, ProgressBar.sectionBusy, Border.sheetScrim /
+                     sheetSurface                          settings-like pages and in-window modal sheets
+                     TextBlock.settingsSection, Border.settingsCard > StackPanel > Grid.settingRow (StackPanel label + hintText,
+                     control with Grid.Column="1"), Border.settingDivider between rows   Preferences window
+        Shell chrome (title bar, toolbar, status bar, tab headers) is in Themes/Shell.axaml; the code-completion popup in
+        Themes/Completion.axaml.
+        Global behaviour: keyboard focus ring (focus-visible only) on every focusable control, tooltips after Avalonia's 400 ms everywhere (FluentAvalonia's style), controls
+        follow the density keys, FluentAvalonia's thin auto-expanding scrollbars. No transitions in list rows.
+    -->
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Tokens.axaml" />
+                <ResourceInclude Source="avares://PostFree.Avalonia/Themes/Dock.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- DataGrid text cells: FluentAvalonia's theme adds a 12px margin on each side on top of the cell padding
+                 (DataGridCellPadding), which clipped short columns; the padding alone is the inset. Its sort-icon column
+                 keeps its minimum width even when unsorted, which clipped short headers. -->
+            <ControlTheme x:Key="DataGridCellTextBlockTheme" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </ControlTheme>
+            <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <!-- ===== Density =====
+         FluentAvalonia resolves its size keys once, at startup. These setters read the same keys with DynamicResource, so a
+         density switch (Ui.SetDensity) re-sizes open windows. They come first: the classes below override them. -->
+    <Style Selector=":is(Window)">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <!-- Inherited by the window's text; Preferences → Interface font overrides the key (Ui.ApplyPreferences). -->
+        <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+    </Style>
+    <Style Selector="Button, ToggleButton, RepeatButton, DropDownButton, SplitButton, ToggleSplitButton">
+        <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="TextBox, AutoCompleteBox">
+        <Setter Property="MinHeight" Value="{DynamicResource TextControlThemeMinHeight}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="TextBox">
+        <Setter Property="Padding" Value="{DynamicResource TextControlThemePadding}" />
+    </Style>
+    <Style Selector="ComboBox">
+        <Setter Property="MinHeight" Value="{DynamicResource ComboBoxMinHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource ComboBoxPadding}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="ComboBoxItem">
+        <Setter Property="Padding" Value="{DynamicResource ComboBoxItemThemePadding}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+        <Setter Property="MinHeight" Value="{DynamicResource ListViewItemMinHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource ListBoxItemPadding}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="TreeViewItem">
+        <Setter Property="MinHeight" Value="{DynamicResource TreeViewItemMinHeight}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="MenuItem">
+        <Setter Property="Padding" Value="{DynamicResource MenuFlyoutItemThemePadding}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="Menu > MenuItem">
+        <Setter Property="Padding" Value="{DynamicResource MenuBarItemButtonPadding}" />
+    </Style>
+    <!-- FluentAvalonia's TabItem is the WinUI pivot header (24px text, 48px high); the app's tabs (request, response, folder,
+         environments, gRPC) are WPF's compact tabs: body-size text. Unselected headers use the secondary text colour, which
+         is AA in both themes (FluentAvalonia's is fainter). -->
+    <Style Selector="TabItem">
+        <Setter Property="MinHeight" Value="{DynamicResource TabItemMinHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource TabItemHeaderPadding}" />
+        <Setter Property="FontSize" Value="{DynamicResource TabItemHeaderFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="TabItem:pointerover, TabItem:selected">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <!-- The selection pipe sits at the bottom of the header padding; keep the text and icon clear of it. -->
+    <Style Selector="TabItem /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Margin" Value="0,0,0,5" />
+    </Style>
+    <Style Selector="CheckBox">
+        <Setter Property="MinHeight" Value="{DynamicResource CheckBoxHeight}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="RadioButton, ToggleSwitch">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="DataGrid">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="DataGridCell">
+        <Setter Property="MinHeight" Value="{DynamicResource DataGridCellMinHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource DataGridCellPadding}" />
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+        <Setter Property="MinHeight" Value="{DynamicResource RowHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource DataGridColumnHeaderPadding}" />
+    </Style>
+
+    <!-- ===== Keyboard focus =====
+         WinUI's two-tone focus rectangle, shown only for keyboard focus (focus-visible). TextBox, ComboBox's text and the code
+         editor show focus with their own accent border instead. -->
+    <Style Selector="Button, ToggleButton, RepeatButton, DropDownButton, SplitButton, ToggleSplitButton, CheckBox, RadioButton, ToggleSwitch, ComboBox, ListBoxItem, TreeViewItem, TabItem, Slider, Expander, HyperlinkButton, DataGridCell">
+        <Setter Property="FocusAdorner">
+            <FocusAdornerTemplate>
+                <Border Margin="-3" BorderThickness="2" CornerRadius="6" BorderBrush="{DynamicResource FocusStrokeColorOuterBrush}">
+                    <Border BorderThickness="1" CornerRadius="4" BorderBrush="{DynamicResource FocusStrokeColorInnerBrush}" />
+                </Border>
+            </FocusAdornerTemplate>
+        </Setter>
+    </Style>
+
+    <!-- ===== Typography (WinUI text ramp) ===== -->
+    <Style Selector="TextBlock.titleText">
+        <Setter Property="FontSize" Value="{DynamicResource TitleTextBlockFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.subtitleText">
+        <Setter Property="FontSize" Value="{DynamicResource SubtitleTextBlockFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- Body sizes follow the density (13px compact, 14px comfortable). -->
+    <Style Selector="TextBlock.bodyText, TextBlock.fieldLabel, TextBlock.errorText">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <Style Selector="TextBlock.bodyStrongText">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.captionText, TextBlock.hintText">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+    </Style>
+    <!-- Section label above a field or list. -->
+    <Style Selector="TextBlock.fieldLabel">
+        <Setter Property="Margin" Value="{StaticResource Gap4B}" />
+    </Style>
+    <!-- Secondary explanatory text. -->
+    <Style Selector="TextBlock.hintText">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.errorText">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.monoText, SelectableTextBlock.monoText">
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+    </Style>
+    <Style Selector="TextBox.monoText">
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+    </Style>
+
+    <!-- ===== Icons ===== -->
+    <!-- Default size for inline icons; set IconVariant="Filled" for active / selected states. -->
+    <Style Selector="ic|SymbolIcon.inlineIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- ===== Buttons ===== -->
+    <!-- Main call to action of a view or dialog (one per surface): Classes="accent primaryButton" (FluentAvalonia's accent look). -->
+    <Style Selector="Button.primaryButton, Button.secondaryButton, Button.danger">
+        <Setter Property="MinWidth" Value="88" />
+    </Style>
+
+    <!-- Destructive action (WPF-UI Appearance="Danger"; Send turning into Cancel): critical fill with on-accent text, which is
+         white on the light theme's dark red and black on the dark theme's light red, AA in both. -->
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorOnAccentDefaultBrush}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorOnAccentDefaultBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorSecondaryBrush}" />
+        <Setter Property="Opacity" Value="0.8" />
+    </Style>
+
+    <!-- Chrome / toolbar action with a label; icon-only action; small icon action inside list / grid rows. -->
+    <Style Selector="Button.subtleButton, Button.iconButton, ToggleButton.iconButton, Button.rowIconButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.subtleButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.iconButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.iconButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.rowIconButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.subtleButton:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.iconButton:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.iconButton:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.rowIconButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Button.subtleButton:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.iconButton:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.iconButton:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.rowIconButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <!-- A checked icon toggle (word wrap, filter on): subtle fill and an accent icon rather than WinUI's solid accent square. -->
+    <Style Selector="ToggleButton.iconButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.iconButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.iconButton:checked:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Short hover fade on toolbar buttons (not on row buttons: lists are virtualized and recycled). -->
+    <Style Selector="Button.subtleButton /template/ ContentPresenter#PART_ContentPresenter, Button.iconButton /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.iconButton /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.083" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.subtleButton">
+        <Setter Property="Height" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <!-- Icon-only: square; set ToolTip.Tip (or AutomationProperties.Name) for screen readers. -->
+    <Style Selector="Button.iconButton, ToggleButton.iconButton">
+        <Setter Property="Width" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.rowIconButton">
+        <Setter Property="Width" Value="{DynamicResource RowHeight}" />
+        <Setter Property="Height" Value="{DynamicResource RowHeight}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- Thin vertical divider between toolbar groups. -->
+    <Style Selector="Border.toolbarSeparator">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Margin" Value="6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- ===== Inputs ===== -->
+    <!-- Search / filter box: a leading search icon; the placeholder says what it filters. -->
+    <Style Selector="TextBox.search">
+        <Setter Property="InnerLeftContent">
+            <Template>
+                <ic:SymbolIcon Symbol="Search" FontSize="{StaticResource IconSizeSmall}" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" IsHitTestVisible="False" />
+            </Template>
+        </Setter>
+    </Style>
+
+    <!-- Password / secret field: masked unless the window has revealPasswords (Preferences → Reveal passwords). -->
+    <Style Selector="TextBox.password">
+        <Setter Property="PasswordChar" Value="•" />
+    </Style>
+    <Style Selector="Window.revealPasswords TextBox.password">
+        <Setter Property="RevealPassword" Value="True" />
+    </Style>
+
+    <!-- ===== Lists ===== -->
+    <!-- A list that sits directly on its pane: no background, border or padding of its own; rows keep FluentAvalonia's
+         hover / selected / accent-pill states. -->
+    <Style Selector="ListBox.flat">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <!-- ===== Surfaces ===== -->
+    <Style Selector="Border.card">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Padding" Value="{StaticResource Space16}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Header strip of a pane (title, counts, a few icon buttons). -->
+    <Style Selector="Border.paneHeader">
+        <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Padding" Value="12,4,4,4" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Bottom button bar of dialogs and tool windows: buttons right-aligned, primary first. -->
+    <Style Selector="Border.dialogFooter">
+        <Setter Property="Padding" Value="{StaticResource FooterPadding}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+    </Style>
+
+    <!-- Empty pane:
+         <StackPanel Classes="emptyState">
+             <ic:SymbolIcon Symbol="DocumentSearch" />
+             <TextBlock Text="No responses yet" />
+             <TextBlock Classes="hintText" Text="Send a request to see the response here." />
+             <Button Classes="accent primaryButton" Content="Send" />   (optional)
+         </StackPanel> -->
+    <Style Selector="StackPanel.emptyState">
+        <Setter Property="Spacing" Value="8" />
+        <Setter Property="MaxWidth" Value="360" />
+        <Setter Property="Margin" Value="{StaticResource Space24}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.emptyState > ic|SymbolIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSizeHero}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+    </Style>
+    <Style Selector="StackPanel.emptyState > TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource BodyTextBlockFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="StackPanel.emptyState > TextBlock.hintText">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+    <Style Selector="StackPanel.emptyState > Button">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+
+    <!-- ===== Badges ===== -->
+    <!-- Tinted pill: the Foreground colour at low opacity behind the text, so one brush serves text and fill (AA on both).
+         <ContentControl Classes="methodBadge" Content="{Binding Badge}" />
+         Content: GET, POST, PUT, PATCH, DELETE/DEL, HEAD, OPTIONS, WS, GQL, gRPC (anything else is gray). -->
+    <Style Selector="ContentControl.methodBadge, ContentControl.statusPill">
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel MinWidth="{TemplateBinding MinWidth}">
+                    <Border Background="{TemplateBinding Foreground}" Opacity="0.14" CornerRadius="{TemplateBinding CornerRadius}" />
+                    <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalAlignment="Center" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ContentControl.methodBadge">
+        <Setter Property="Foreground" Value="{DynamicResource MethodOtherBrush}" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="MinWidth" Value="38" />
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    </Style>
+    <Style Selector="ContentControl.methodBadge[Content=GET]"><Setter Property="Foreground" Value="{DynamicResource MethodGetBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=POST]"><Setter Property="Foreground" Value="{DynamicResource MethodPostBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=PUT]"><Setter Property="Foreground" Value="{DynamicResource MethodPutBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=PATCH]"><Setter Property="Foreground" Value="{DynamicResource MethodPatchBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=DELETE]"><Setter Property="Foreground" Value="{DynamicResource MethodDeleteBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=DEL]"><Setter Property="Foreground" Value="{DynamicResource MethodDeleteBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=WS]"><Setter Property="Foreground" Value="{DynamicResource MethodWsBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=GQL]"><Setter Property="Foreground" Value="{DynamicResource MethodGqlBrush}" /></Style>
+    <Style Selector="ContentControl.methodBadge[Content=gRPC]"><Setter Property="Foreground" Value="{DynamicResource MethodGrpcBrush}" /></Style>
+
+    <!-- Response status, test result, sync state: <ContentControl Classes="statusPill success" Content="200 OK" />. -->
+    <Style Selector="ContentControl.statusPill">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    </Style>
+    <Style Selector="ContentControl.statusPill.success"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" /></Style>
+    <Style Selector="ContentControl.statusPill.info"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorAttentionBrush}" /></Style>
+    <Style Selector="ContentControl.statusPill.warning"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" /></Style>
+    <Style Selector="ContentControl.statusPill.error"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" /></Style>
+
+    <!-- Count badge: <Border Classes="badge"><TextBlock Text="{Binding Count}" /></Border>. -->
+    <Style Selector="Border.badge">
+        <Setter Property="MinWidth" Value="18" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge.accent">
+        <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.badge.accent > TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+    </Style>
+
+    <!-- Keyboard shortcut: <Border Classes="kbd"><TextBlock Text="Ctrl+Enter" /></Border> (cheat sheet, palette, empty states). -->
+    <Style Selector="Border.kbd">
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="BorderThickness" Value="1,1,1,2" />
+        <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.kbd > TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Layout helpers ===== -->
+    <!-- Icon + label inside a button. -->
+    <Style Selector="StackPanel.iconLabel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="{StaticResource Spacing6}" />
+    </Style>
+    <!-- A row of buttons (footers, toolbars inside windows). -->
+    <Style Selector="StackPanel.buttonRow">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="{StaticResource Spacing8}" />
+    </Style>
+    <!-- Stacked form fields: fieldLabel + input pairs, 8px between fields. -->
+    <Style Selector="StackPanel.form">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="StackPanel.form > TextBox, StackPanel.form > ComboBox, StackPanel.form > CheckBox">
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+    </Style>
+    <Style Selector="StackPanel.form > ComboBox">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <!-- Short numeric field (ports, counts, intervals). -->
+    <Style Selector="TextBox.numberField">
+        <Setter Property="Width" Value="120" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <!-- Dimmed item (a disabled monitor in its list). -->
+    <Style Selector="StackPanel.muted">
+        <Setter Property="Opacity" Value="0.7" />
+    </Style>
+
+    <!-- ===== More surfaces ===== -->
+    <!-- Bordered surface around a grid, list or editor: a card without padding, content clipped to the corners. -->
+    <Style Selector="Border.pane">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Overlay card (command palette, quick open): flyout surface with the flyout shadow. -->
+    <Style Selector="Border.paletteCard">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource ShadowFlyout}" />
+    </Style>
+    <!-- One-line message in place of an empty list or grid (StackPanel.emptyState is the icon + title + hint version). -->
+    <Style Selector="TextBlock.emptyState">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxWidth" Value="420" />
+        <Setter Property="Margin" Value="{StaticResource Space24}" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Results and status ===== -->
+    <!-- Pass / fail text (monitor status): Classes="passFail" plus Classes.failed. -->
+    <Style Selector="TextBlock.passFail">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+    </Style>
+    <Style Selector="TextBlock.passFail.failed">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <!-- A run card (collection runner, monitors); failed runs get the critical stroke and background. -->
+    <Style Selector="Border.runCard">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.runCard.failed">
+        <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <!-- Response metric (time, size) next to the status pill; its breakdown tooltip opens quickly. -->
+    <Style Selector="TextBlock.metric">
+        <Setter Property="Margin" Value="12,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="ToolTip.ShowDelay" Value="200" />
+    </Style>
+    <!-- Clickable error bar under an editor (JSON parse error; Enter or click jumps to it). -->
+    <Style Selector="Button.errorBar">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <Style Selector="Button.errorBar:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.errorBar:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <!-- Characters of a title that the query matched (quick open, command palette). -->
+    <Style Selector="TextBlock Run.match">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- ===== Request bar ===== -->
+    <!-- Method box: borderless over its tinted pill (a 14% Border behind it), text in the method colour. -->
+    <Style Selector="ComboBox.methodBox">
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- ===== Editable grid rows (KeyValueGrid, environment variables) =====
+         Row container: a Grid with Classes="row". Hover and keyboard focus reveal the hover fill, the drag grip and the delete button. -->
+    <!-- Compact check box for grid cells (FluentAvalonia's CheckBox has MinWidth 120). -->
+    <Style Selector="CheckBox.rowCheck">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.rowHover">
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Border.rowDivider">
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="TextBlock.grip">
+        <Setter Property="Text" Value="&#x283F;" />
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Cursor" Value="SizeAll" />
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Button.rowDelete">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.row:pointerover Border.rowHover, Grid.row:focus-within Border.rowHover">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Grid.row:pointerover TextBlock.grip">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <!-- Shown on hover and while the row has keyboard focus, so the keyboard reaches it too. -->
+    <Style Selector="Grid.row:pointerover Button.rowDelete, Grid.row:focus-within Button.rowDelete">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- Show / hide a secret value: borderless icon toggle; checked shows the filled lock instead of the accent fill. -->
+    <Style Selector="ToggleButton.secretToggle">
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.secretToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.secretToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.secretToggle:checked ic|SymbolIcon">
+        <Setter Property="Symbol" Value="LockClosed" />
+        <Setter Property="IconVariant" Value="Filled" />
+    </Style>
+    <!-- Small text toggle in a pane header (Bulk edit). -->
+    <Style Selector="ToggleButton.bulkToggle">
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="Height" Value="26" />
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- ===== Dense and tree lists ===== -->
+    <!-- Dense rows for log-like lists (tests, console). -->
+    <Style Selector="ListBox.compact > ListBoxItem">
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <!-- Tree rows (JSON tree): one fixed height, the density's tree row, and no item margin. -->
+    <Style Selector="ListBox.treeRows > ListBoxItem">
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Height" Value="{DynamicResource TreeViewItemMinHeight}" />
+    </Style>
+    <!-- Tree expander: a bare chevron (right / down); leaves keep its space but hide it (Classes.leaf). -->
+    <Style Selector="ToggleButton.treeChevron">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent">
+                    <ic:SymbolIcon x:Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.treeChevron:checked /template/ ic|SymbolIcon#Chevron">
+        <Setter Property="Symbol" Value="ChevronDown" />
+    </Style>
+    <Style Selector="ToggleButton.treeChevron:pointerover /template/ ic|SymbolIcon#Chevron">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.treeChevron.leaf">
+        <Setter Property="Opacity" Value="0" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- ===== Response history and diffs ===== -->
+    <!-- Secondary cell text of a history row. -->
+    <Style Selector="TextBlock.historyCell">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Diff cells: removed / changed lines tinted on the left, added / changed on the right. -->
+    <Style Selector="Border.diffRemoved">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.diffAdded">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+    </Style>
+    <!-- A collapsed run of unchanged lines: a full-width row, click to expand. -->
+    <Style Selector="Button.diffFold">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="52,1,8,1" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <!-- Merge editor: the action bar above each differing block. -->
+    <Style Selector="Border.diffHunk">
+        <Setter Property="Padding" Value="8,4" />
+        <!-- The UI font, not the line list's mono caption text. -->
+        <Setter Property="TextElement.FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+        <Setter Property="TextElement.FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="0,1" />
+    </Style>
+    <!-- Blame: one tint per commit (cycling), so neighbouring commits read apart. -->
+    <Style Selector="Border.blameTint1">
+        <Setter Property="Background" Value="{DynamicResource BlameTint1Brush}" />
+    </Style>
+    <Style Selector="Border.blameTint2">
+        <Setter Property="Background" Value="{DynamicResource BlameTint2Brush}" />
+    </Style>
+    <Style Selector="Border.blameTint3">
+        <Setter Property="Background" Value="{DynamicResource BlameTint3Brush}" />
+    </Style>
+    <!-- Line number gutter of a diff. -->
+    <Style Selector="TextBlock.lineNo">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Padding" Value="0,0,8,0" />
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+    </Style>
+
+    <!-- ===== Sidebar ===== -->
+    <!-- Small icon button in the sidebar chrome (WPF SidebarButton); .filtered while a filter is on. -->
+    <Style Selector="Button.sidebarButton">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.sidebarButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.sidebarButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+    </Style>
+    <Style Selector="Button.sidebarButton ic|SymbolIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+    </Style>
+    <Style Selector="Button.sidebarButton.filtered">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <!-- Section header: chevron + caption; the whole strip toggles the section (WPF SectionToggle). -->
+    <Style Selector="ToggleButton.sectionToggle">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="Strip" Background="Transparent" Padding="2,0" CornerRadius="{StaticResource RadiusSmall}"
+                        BorderThickness="1" BorderBrush="Transparent">
+                    <!-- A DockPanel (not a StackPanel) so a narrow sidebar trims the caption instead of clipping it. -->
+                    <DockPanel VerticalAlignment="Center">
+                        <ic:SymbolIcon Name="Chevron" Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{TemplateBinding Content}" FontSize="{DynamicResource CaptionTextBlockFontSize}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.sectionToggle:checked /template/ ic|SymbolIcon#Chevron">
+        <Setter Property="Symbol" Value="ChevronDown" />
+    </Style>
+    <Style Selector="ToggleButton.sectionToggle:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.sectionToggle:focus-visible /template/ Border#Strip">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+    </Style>
+    <!-- Drag handle on top of a section: drag up / down to resize it (WPF SectionGrip). -->
+    <Style Selector="Thumb.sectionGrip">
+        <Setter Property="Height" Value="5" />
+        <Setter Property="Cursor" Value="SizeNorthSouth" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <!-- Divider strip above Environments / History / Monitors. -->
+    <Style Selector="Border.sectionDivider">
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <Setter Property="Height" Value="26" />
+    </Style>
+    <!-- Compact sidebar rows (WPF SidebarItem): RowHeight, hover / selected fill, accent pill, focus ring, drop indicators
+         (.dropBefore: a line above, .dropInto: an accent outline). -->
+    <Style Selector="ListBox.sidebarList">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Height="{DynamicResource RowHeight}" Background="Transparent">
+                    <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                    <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                               Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                    <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                    <!-- Right margin keeps counts and dots clear of the overlay scrollbar. -->
+                    <ContentPresenter Name="Presenter" Margin="6,0,12,0" VerticalAlignment="Center"
+                                      HorizontalContentAlignment="Stretch"
+                                      Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:pointerover /template/ Border#Fill">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Border#Fill">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:selected /template/ Rectangle#Pill">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem:focus-visible /template/ Border#Fill">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem.dropBefore /template/ Border#DropLine">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.sidebarList ListBoxItem.dropInto /template/ Border#Fill">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <!-- Inline rename box inside a row (WPF RenameBox). -->
+    <Style Selector="TextBox.renameBox">
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- Small count / time text at the end of a row (WPF CountText). -->
+    <Style Selector="TextBlock.countText">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- ===== Start page ===== -->
+    <!-- Start action card (WPF ActionCard) with a 24px accent icon; recent workspace card. -->
+    <!-- MinHeight, not Height: room for a two-line description in either density, and a longer one grows the card instead of clipping. -->
+    <Style Selector="Button.actionCard">
+        <Setter Property="Width" Value="196" />
+        <Setter Property="MinHeight" Value="116" />
+        <Setter Property="Margin" Value="0,0,12,12" />
+        <Setter Property="Padding" Value="16,12" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Button.actionCard ic|SymbolIcon">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.recentCard">
+        <Setter Property="Width" Value="268" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="Margin" Value="0,0,12,12" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- ===== Scripts, conflicts, admin ===== -->
+    <!-- Disabled script step, dimmed in the pipeline; the "Send" rule between pre-request and post-response steps. -->
+    <Style Selector="TextBlock.disabledStep">
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="Border.pipelineRule">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+    <!-- Remote-conflict pill next to a row title (WPF ConflictPill): caution, or critical with .deleted. -->
+    <Style Selector="Border.conflictPill">
+        <Setter Property="Margin" Value="6,0,0,0" />
+        <Setter Property="Padding" Value="6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.conflictPill.deleted">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.conflictPill > TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+    </Style>
+    <Style Selector="Border.conflictPill.deleted > TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+    </Style>
+    <!-- Settings-like page body (server admin sections) and the caption above a column of values. -->
+    <Style Selector="Grid.page, StackPanel.page">
+        <Setter Property="Margin" Value="24,16,24,16" />
+    </Style>
+    <Style Selector="TextBlock.columnHeader">
+        <Setter Property="FontSize" Value="{DynamicResource CaptionTextBlockFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- Preferences: a section title, then a card of rows (label and description left, control right), divided by rules. -->
+    <Style Selector="TextBlock.settingsSection">
+        <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,16,0,8" />
+    </Style>
+    <Style Selector="Border.settingsCard">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Padding" Value="16,4" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Grid.settingRow">
+        <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
+        <Setter Property="Margin" Value="0,10" />
+        <Setter Property="ColumnSpacing" Value="{StaticResource Spacing24}" />
+    </Style>
+    <Style Selector="Grid.settingRow > Control">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.settingRow > StackPanel:not(.buttonRow)">
+        <Setter Property="Spacing" Value="2" />
+    </Style>
+    <Style Selector="Grid.settingRow ComboBox, Grid.settingRow AutoCompleteBox">
+        <Setter Property="MinWidth" Value="200" />
+    </Style>
+    <!-- A bare switch on the right: no WinUI minimum width, no On / Off text (the row's label says what it does). -->
+    <Style Selector="Grid.settingRow ToggleSwitch">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="OnContent" Value="{x:Null}" />
+        <Setter Property="OffContent" Value="{x:Null}" />
+    </Style>
+    <Style Selector="Border.settingDivider">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- Thin indeterminate bar while a section loads. -->
+    <Style Selector="ProgressBar.sectionBusy">
+        <Setter Property="IsIndeterminate" Value="True" />
+        <Setter Property="MinHeight" Value="3" />
+        <Setter Property="Margin" Value="{StaticResource Gap8B}" />
+    </Style>
+    <!-- In-window modal sheet: a smoke layer over the window and a solid surface card on it. -->
+    <Style Selector="Border.sheetScrim">
+        <Setter Property="Background" Value="{DynamicResource SmokeFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="Border.sheetSurface">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
+        <Setter Property="BoxShadow" Value="{DynamicResource ShadowFlyout}" />
+    </Style>
+
+    <!-- NOTE: the AvalonEdit find bar (SearchPanel) template is not ported here; it belongs to the editor port (Phase 3). -->
+</Styles>

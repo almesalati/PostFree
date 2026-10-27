@@ -9,6 +9,7 @@ using PostFree.Core.Mocks;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
 using PostFree.Core.Storage;
+using PostFree.Core.Text;
 
 namespace PostFree.Core.Tests;
 
@@ -76,7 +77,9 @@ public sealed class PerfTests : IDisposable
     };
 
     /// <summary>5,000 requests in 200 folders (4 collections, each a 50-folder tree), 25 requests per folder.</summary>
-    static void Generate(string root)
+    static void Generate(string root) => Generate(root, 50, 25, rename: true);
+
+    static void Generate(string root, int foldersPerCollection, int requestsPerFolder, bool rename)
     {
         Directory.CreateDirectory(Path.Combine(root, "collections"));
         File.WriteAllText(Path.Combine(root, ".gitignore"), WorkspaceStore.LocalDir + "/\n");
@@ -88,14 +91,14 @@ public sealed class PerfTests : IDisposable
             col.Variables.Add(new KeyValue { Key = "baseUrl", Value = "http://api.test" });
             Put(Path.Combine(col.Path, WorkspaceStore.FolderFile), col);
             List<Folder> folders = [];
-            for (var f = 0; f < 50; f++)
+            for (var f = 0; f < foldersPerCollection; f++)
             {
                 var parent = f == 0 ? col : folders[(f - 1) / 3]; // ~4 levels deep
                 var folder = NewFolder(parent.Path, $"Folder {c}-{f}", f);
                 folders.Add(folder);
-                AddRequests(folder, 25, ref n);
+                AddRequests(folder, requestsPerFolder, ref n);
             }
-            if (c == 0) AddRequests(NewFolder(col.Path, "Rename me", 99), 100, ref n);
+            if (c == 0 && rename) AddRequests(NewFolder(col.Path, "Rename me", 99), 100, ref n);
         }
         // Back-date so git sees settled (non-racy) files, like a real workspace.
         var past = DateTime.UtcNow.AddHours(-1);
@@ -165,6 +168,75 @@ public sealed class PerfTests : IDisposable
         Report("GitSync.History(path)", Time(() => Assert.Equal(4, git.History(rel).Count))); // initial + 3 edits
     }
 
+    /// <summary>2,000 requests in 100 folders: the first commit of a workspace, a later one, and a clone of it.</summary>
+    [Fact(Explicit = true)]
+    public void Git_init_commit_and_clone_2000()
+    {
+        var ws = Path.Combine(_root, "ws");
+        Generate(ws, 25, 20, rename: false);
+        var author = new GitAuthor("Perf", "perf@example.com");
+        GitSync git = null!;
+        Report("GitSync.Init, 2,000 requests (initial commit)", Time(() => git = GitSync.Init(ws, author)));
+        using (var repo = new LibGit2Sharp.Repository(ws))
+        {
+            Assert.Equal(2000, repo.Index.Count(e => e.Path.EndsWith(WorkspaceStore.RequestExt, StringComparison.Ordinal)));
+            Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+        }
+        var store = new WorkspaceStore(ws);
+        var one = store.Load().Collections[1].Folders[0].Requests[3];
+        Report("GitSync.CommitAll after one-file change (best of 3)", Enumerable.Range(0, 3).Min(i =>
+        {
+            one.Url += "&v=" + i;
+            store.Save(one);
+            return Time(() => Assert.NotNull(git.CommitAll("one change", author)));
+        }));
+        Report("GitSync.CommitAll with nothing changed", Time(() => Assert.Null(git.CommitAll("noop", author))));
+
+        var remote = Path.Combine(_root, "remote.git");
+        LibGit2Sharp.Repository.Init(remote, isBare: true);
+        using (var bare = new LibGit2Sharp.Repository(remote)) bare.Refs.UpdateTarget("HEAD", "refs/heads/main");
+        git.SetRemote(remote);
+        Report("GitSync.Sync (first push, 2,000 requests)", Time(() => Assert.True(git.Sync(author).Pushed)));
+        var clone = Path.Combine(_root, "clone");
+        Report("GitSync.Clone, 2,000 requests", Time(() => GitSync.Clone(remote, clone)));
+        using (var repo = new LibGit2Sharp.Repository(clone))
+            Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+        Assert.Equal(File.ReadAllBytes(one.Path), File.ReadAllBytes(Path.Combine(clone, Path.GetRelativePath(ws, one.Path))));
+    }
+
+    /// <summary>Switching between branches that differ in 340 of 2,000 requests (300 changed, 20 deleted, 20 added).</summary>
+    [Fact(Explicit = true)]
+    public void Git_branch_switch_2000()
+    {
+        var ws = Path.Combine(_root, "ws");
+        Generate(ws, 25, 20, rename: false);
+        var author = new GitAuthor("Perf", "perf@example.com");
+        var git = GitSync.Init(ws, author);
+        git.CreateBranch("feature");
+        var store = new WorkspaceStore(ws);
+        var requests = store.Load().AllItems().OfType<RequestItem>().ToList();
+        foreach (var r in requests.Take(300)) { r.Url += "&feature=1"; store.Save(r); }
+        foreach (var r in requests.Skip(300).Take(20)) File.Delete(r.Path);
+        var folder = requests[0].Parent!;
+        for (var i = 0; i < 20; i++) store.CreateRequest(folder, "Feature " + i);
+        Assert.NotNull(git.CommitAll("feature work", author));
+        var featureBytes = File.ReadAllBytes(requests[0].Path);
+
+        Report("GitSync.Checkout main (first)", Time(() => git.Checkout("main")));
+        Assert.False(File.Exists(Path.Combine(folder.Path, "Feature 0" + WorkspaceStore.RequestExt)));
+        Report("GitSync.Checkout feature", Time(() => git.Checkout("feature")));
+        Report("GitSync.Checkout main / feature (best of 3)", Enumerable.Range(0, 6).Min(i => Time(() => git.Checkout(i % 2 == 0 ? "main" : "feature"))));
+        Assert.Equal("feature", git.CurrentBranch);
+        Assert.Equal(featureBytes, File.ReadAllBytes(requests[0].Path));
+        Assert.True(File.Exists(Path.Combine(folder.Path, "Feature 0" + WorkspaceStore.RequestExt)));
+        Assert.False(File.Exists(requests[300].Path));
+        requests[5].Url += "&after=1";
+        store.Save(requests[5]);
+        Report("GitSync.CommitAll after the switch (one change)", Time(() => Assert.NotNull(git.CommitAll("after", author))));
+        using var repo = new LibGit2Sharp.Repository(ws);
+        Assert.DoesNotContain(repo.RetrieveStatus(new LibGit2Sharp.StatusOptions()), e => e.State != LibGit2Sharp.FileStatus.Ignored);
+    }
+
     sealed class FakeHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
@@ -208,6 +280,25 @@ public sealed class PerfTests : IDisposable
     }
 
     [Fact(Explicit = true)]
+    public void Prompt_scan_100k_without_prompts()
+    {
+        var col = new Folder { Name = "C" };
+        var req = RealisticRequest(col, 1);
+        req.Body.Mode = BodyMode.Json;
+        req.Body.Raw = string.Concat(Enumerable.Repeat("""{"name": "{{$randomFullName}}", "tags": ["a", "b"]},""", 300)); // ~15 KB
+        var vars = new VariableContext { Collection = { ["baseUrl"] = "http://api.test", ["userId"] = "7", ["token"] = "t" } };
+        for (var i = 0; i < 1000; i++) Prompts.Find(req, vars);
+        long allocated = 0;
+        Report("Prompts.Find x100k (no prompts, 15 KB body)", Time(() =>
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100_000; i++) Prompts.Find(req, vars);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }), 100_000);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact(Explicit = true)]
     public void Variable_resolve_100k()
     {
         var vars = new VariableContext();
@@ -244,5 +335,52 @@ public sealed class PerfTests : IDisposable
             for (var i = 0; i < 100_000; i++) matcher.Match("GET", $"/api/res{i % 1000}/7/items?x=1", noHeaders);
         });
         Report("MockMatcher x100k (2,000 examples)", elapsed, 100_000);
+    }
+
+    [Fact(Explicit = true)]
+    public void Git_diff_of_a_2000_file_change_set()
+    {
+        Generate(_root);
+        var author = new GitAuthor("Perf", "perf@example.com");
+        GitSync git = null!;
+        Report("(setup) Init 5,100-request workspace", Time(() => git = GitSync.Init(_root, author)));
+        git.CreateBranch("feature");
+        var files = Directory.EnumerateFiles(Path.Combine(_root, "collections"), "*" + WorkspaceStore.RequestExt, SearchOption.AllDirectories).ToList();
+        for (var i = 0; i < 1800; i++) File.AppendAllText(files[i], " \n");
+        for (var i = 1800; i < 2000; i++) File.Move(files[i], files[i].Replace(WorkspaceStore.RequestExt, " moved" + WorkspaceStore.RequestExt));
+        IReadOnlyList<FileChange> working = [];
+        Report("Diff(main, working tree) 2,000 changes", Time(() => working = git.Diff("main")));
+        Report($"  ({working.Count} entries, {working.Count(c => c.Kind == FileChangeKind.Renamed)} renames)", TimeSpan.Zero);
+        git.CommitAll("2,000 changes", author);
+        Report("Diff(main, feature) 2,000 changes (first)", Time(() => Assert.Equal(2000, git.Diff("main", "feature").Count)));
+        var changes = git.Diff("main", "feature", mergeBase: true);
+        Assert.Equal(200, changes.Count(c => c.Kind == FileChangeKind.Renamed));
+        Report("Diff(main, feature, mergeBase) 2,000 changes (best of 3)",
+            Enumerable.Range(0, 3).Min(_ => Time(() => git.Diff("main", "feature", mergeBase: true))));
+        Report("PreviewMerge 2,000 changes", Time(() => Assert.True(git.PreviewMerge("feature", "main").CanFastForward)));
+    }
+
+    [Fact(Explicit = true)]
+    public void Text_diff_of_a_1MB_file()
+    {
+        var random = new Random(1);
+        var lines = Enumerable.Range(0, 22_000).Select(i => $"    \"field{i}\": \"{new string((char)('a' + i % 26), random.Next(10, 50))}\",").ToList();
+        var oldText = string.Join("\n", lines);
+        for (var i = 0; i < 200; i++) lines[random.Next(lines.Count)] = $"    \"changed{i}\": {i},";
+        for (var i = 0; i < 50; i++) lines.Insert(random.Next(lines.Count), "    \"inserted\": true,");
+        var newText = string.Join("\n", lines);
+        Assert.InRange(oldText.Length, 1_000_000, 1_500_000);
+        TextDiff.Lines("a\nb", "a\nc");
+
+        IReadOnlyList<DiffHunk> hunks = [];
+        Report("TextDiff.Lines 1 MB, 250 scattered edits (best of 5)", Enumerable.Range(0, 5).Min(_ => Time(() => hunks = TextDiff.Lines(oldText, newText))));
+        var addedLines = hunks.Sum(h => h.Lines.Count(l => l.Kind == DiffLineKind.Added));
+        Report($"  ({hunks.Count} hunks, {addedLines} added lines)", TimeSpan.Zero);
+        Assert.InRange(addedLines, 200, 250);
+        Report("TextDiff.Lines 1 MB, identical", Time(() => Assert.Empty(TextDiff.Lines(oldText, oldText))));
+        var other = string.Join("\n", Enumerable.Range(0, 22_000).Select(i => $"    \"other{i}\": {i},"));
+        Report("TextDiff.Lines 1 MB vs completely different", Time(() => TextDiff.Lines(oldText, other)));
+        var pair = hunks.SelectMany(h => h.Rows()).First(r => r.IsModified);
+        Report("TextDiff.Words x10k", Time(() => { for (var i = 0; i < 10_000; i++) TextDiff.Words(pair.Old!.Text, pair.New!.Text); }), 10_000);
     }
 }

@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PostFree.Desktop.Views.ChangesView"
+             x:DataType="vm:ChangesViewModel">
+    <!-- Changed files (left) and the selected file's diff (right). Embedded by the changes window, workspace history and pull requests. -->
+    <Grid ColumnDefinitions="300,8,*">
+        <DockPanel>
+            <!-- Compare branches: source → target pickers. -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,*" Margin="{StaticResource Gap8B}"
+                  IsVisible="{Binding BranchChoices, Converter={StaticResource NullToBool}}">
+                <ComboBox ItemsSource="{Binding BranchChoices}" SelectedItem="{Binding SourceBranch}" HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Branch with the changes" />
+                <ic:SymbolIcon Grid.Column="1" Classes="inlineIcon" Symbol="ArrowRight" Margin="6,0" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding BranchChoices}" SelectedItem="{Binding TargetBranch}" HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Branch they would merge into" />
+            </Grid>
+            <TextBlock DockPanel.Dock="Bottom" Classes="hintText" Text="{Binding Status}" Margin="0,6,0,0" />
+            <Border Classes="pane">
+                <!-- Drawn rows (ChangedFileList): hundreds of files show in one paint, no item containers. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <views:ChangedFileList Items="{Binding Files}" SelectedItem="{Binding SelectedFile}" />
+                </ScrollViewer>
+            </Border>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+        <Border Grid.Column="2" Classes="pane">
+            <Panel>
+                <views:DiffView DataContext="{Binding Diff}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
+                <TextBlock Classes="emptyState" Text="Select a file to see its changes."
+                           IsVisible="{Binding Diff, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>

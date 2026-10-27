@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        Compact density (default): ~28px controls and rows, 13px body text, as the WPF app's Density.Compact.xaml.
+        Ui.SetDensity swaps this dictionary for Density.Comfortable.axaml (same keys). Keys only: FluentAvalonia reads its WinUI
+        size keys once (StaticResource), so the "Density" section of Controls.axaml re-binds each of them with DynamicResource;
+        that is what makes the switch live. Adding a key: add it to both dictionaries, and to Controls.axaml's density section
+        if FluentAvalonia is its only reader.
+    -->
+
+    <!-- ===== App tokens (Controls.axaml and views) ===== -->
+    <sys:Double x:Key="ControlHeight">28</sys:Double>
+    <sys:Double x:Key="RowHeight">28</sys:Double>
+    <Thickness x:Key="ListBoxItemPadding">8,4</Thickness>
+    <Thickness x:Key="TabItemHeaderPadding">8,3</Thickness>
+    <!-- DataGrid (KeyValueGrid): WPF's compact grid has 26px cells and 28px headers. -->
+    <sys:Double x:Key="DataGridCellMinHeight">26</sys:Double>
+    <Thickness x:Key="DataGridCellPadding">6,0</Thickness>
+    <Thickness x:Key="DataGridColumnHeaderPadding">8,2</Thickness>
+
+    <!-- ===== WinUI size keys (FluentAvalonia) ===== -->
+    <sys:Double x:Key="ControlContentThemeFontSize">13</sys:Double>
+    <sys:Double x:Key="TextControlThemeMinHeight">28</sys:Double>
+    <Thickness x:Key="TextControlThemePadding">8,5,8,4</Thickness>
+    <sys:Double x:Key="ComboBoxMinHeight">28</sys:Double>
+    <Thickness x:Key="ComboBoxPadding">8,4,8,4</Thickness>
+    <Thickness x:Key="ComboBoxItemThemePadding">8,4,8,4</Thickness>
+    <sys:Double x:Key="ListViewItemMinHeight">28</sys:Double>
+    <sys:Double x:Key="TreeViewItemMinHeight">24</sys:Double>
+    <Thickness x:Key="ButtonPadding">10,4,10,5</Thickness>
+    <Thickness x:Key="MenuBarItemButtonPadding">8,0</Thickness>
+    <Thickness x:Key="MenuFlyoutItemThemePadding">11,5,11,6</Thickness>
+    <sys:Double x:Key="TabItemMinHeight">28</sys:Double>
+    <sys:Double x:Key="TabItemHeaderFontSize">13</sys:Double>
+    <sys:Double x:Key="CheckBoxHeight">28</sys:Double>
+</ResourceDictionary>

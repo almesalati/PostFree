@@ -10,7 +10,8 @@ public sealed record Credentials(string Email, string Password);
 public sealed record RefreshRequest(string RefreshToken);
 public sealed record AuthTokens(string TokenType, string AccessToken, long ExpiresIn, string RefreshToken);
 
-public sealed record MeResponse(string Id, string Email, string? DisplayName);
+/// <summary><paramref name="IsAdmin"/>: server administrator (role "Admin"); defaults to false for older servers.</summary>
+public sealed record MeResponse(string Id, string Email, string? DisplayName, bool IsAdmin = false);
 public sealed record UpdateMeRequest(string? DisplayName);
 
 public sealed record WorkspaceDto(Guid Id, string Name, DateTimeOffset CreatedAt, string CreatedBy, WorkspaceRole Role);
@@ -51,7 +52,11 @@ public static class WorkspaceHubContract
     public const string ItemChanged = nameof(ItemChanged), ItemDeleted = nameof(ItemDeleted), ItemMoved = nameof(ItemMoved);
 
     // Server -> client
-    public const string PresenceChanged = nameof(PresenceChanged);
+    public const string PresenceChanged = nameof(PresenceChanged), Pushed = nameof(Pushed);
+    /// <summary>Payload <see cref="PullRequestDto"/>: created, edited, commented, merged, closed or reopened.</summary>
+    public const string PullRequestChanged = nameof(PullRequestChanged);
+    /// <summary>Payload <see cref="BranchesChangedDto"/>: a branch was created, moved, deleted or merged into on the server.</summary>
+    public const string BranchesChanged = nameof(BranchesChanged);
 }
 
 /// <summary>Who is in a workspace and what they're looking at. <c>Online</c> false: that connection left.</summary>
@@ -61,3 +66,63 @@ public sealed record PresenceDto(Guid WorkspaceId, string UserId, string Display
 public sealed record ItemChangedDto(Guid WorkspaceId, string RelativePath, string Json, string UserId);
 public sealed record ItemDeletedDto(Guid WorkspaceId, string RelativePath, string UserId);
 public sealed record ItemMovedDto(Guid WorkspaceId, string OldPath, string NewPath, string UserId);
+
+/// <summary>Someone pushed: <paramref name="Branch"/> is now at <paramref name="Sha"/>; one per branch the push moved or created.
+/// Sent to the whole workspace group, pusher included.</summary>
+public sealed record PushedDto(Guid WorkspaceId, string Sha, string UserId, string Branch = "main");
+
+// Branches and pull requests. A branch belongs to whoever created it (first push); only its owner pushes to, renames or deletes
+// it. The default branch belongs to the workspace's Owners; with RequirePullRequests, Editors reach it through pull requests only.
+// A pull request is merged by the owner of its target branch.
+
+public sealed record BranchDto(string Name, string OwnerId, string OwnerName, bool IsDefault, DateTimeOffset CreatedAt);
+public sealed record BranchesChangedDto(Guid WorkspaceId, string UserId);
+
+public sealed record WorkspaceSettingsDto(bool RequirePullRequests);
+
+[JsonConverter(typeof(JsonStringEnumConverter<PullRequestState>))]
+public enum PullRequestState { Open, Merged, Closed }
+
+/// <param name="Number">Per workspace, from 1.</param>
+/// <param name="AuthorId">Server user id, or the git email in local mode.</param>
+public sealed record PullRequestDto(
+    Guid WorkspaceId, int Number, string Title, string? Description, string SourceBranch, string TargetBranch,
+    string AuthorId, string AuthorName, PullRequestState State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    string? MergedById = null, string? MergedByName = null, DateTimeOffset? MergedAt = null, string? MergeSha = null, int CommentCount = 0);
+
+public sealed record PullRequestCommentDto(Guid Id, int Number, string AuthorId, string AuthorName, string Body, DateTimeOffset At);
+
+public sealed record CreatePullRequestRequest(string Title, string? Description, string SourceBranch, string TargetBranch);
+/// <summary>Null fields stay as they are; State: Closed or Open (reopen).</summary>
+public sealed record UpdatePullRequestRequest(string? Title = null, string? Description = null, PullRequestState? State = null);
+public sealed record AddCommentRequest(string Body);
+public sealed record MergePullRequestRequest(Git.MergeStrategy Strategy = Git.MergeStrategy.MergeCommit, bool DeleteSourceBranch = false);
+public sealed record MergeConflictDto(IReadOnlyList<string> Conflicts);
+
+// Server administration (role "Admin"; the first admin is provisioned from the Admin__Email / Admin__Password settings).
+
+/// <summary>Who may create accounts through <c>/auth/register</c>. Admins can always create users.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<RegistrationMode>))]
+public enum RegistrationMode { Open, AdminOnly }
+
+public sealed record AdminUserDto(
+    string Id, string Email, string? DisplayName, bool IsAdmin, bool IsDisabled, DateTimeOffset? LastSeenAt, int WorkspaceCount);
+
+public sealed record AdminUserPage(IReadOnlyList<AdminUserDto> Items, int Total);
+
+public sealed record CreateUserRequest(string Email, string Password, string? DisplayName, bool IsAdmin);
+
+/// <summary>Null fields are left unchanged.</summary>
+public sealed record UpdateUserRequest(string? DisplayName, bool? IsAdmin, bool? IsDisabled);
+
+public sealed record ResetPasswordRequest(string NewPassword);
+
+public sealed record AdminWorkspaceDto(
+    Guid Id, string Name, DateTimeOffset CreatedAt, string OwnerEmail, int MemberCount, long RepoSizeBytes);
+
+public sealed record AdminAddMemberRequest(string Email, WorkspaceRole Role);
+
+public sealed record ServerSettingsDto(RegistrationMode Registration);
+
+public sealed record ServerStatsDto(
+    int Users, int Admins, int DisabledUsers, int Workspaces, int Monitors, int PublicMocks, string Version, DateTimeOffset StartedAt);

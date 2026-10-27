@@ -31,10 +31,10 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public partial class DockShell : UserControl
 {
-    public const string SidebarId = "sidebar", ConsoleId = "console";
+    public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel;
 
     static readonly string LayoutPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "layout.xml");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Ui.AppDataFolder, "layout.xml");
 
     public static IReadOnlyList<Shortcut> EmptyHints { get; } =
         [AppShortcuts.NewRequest, AppShortcuts.QuickOpen, AppShortcuts.CommandPalette, AppShortcuts.ToggleSidebar, AppShortcuts.CheatSheet];
@@ -462,15 +462,7 @@ public sealed class ActiveTabConverter : IValueConverter
 public sealed class TabBadgeConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture) =>
-        values is [RequestKind kind, string method] ? Badge(kind, method) : "";
-
-    public static string Badge(RequestKind kind, string method) => kind switch
-    {
-        RequestKind.WebSocket => "WS",
-        RequestKind.GraphQL => "GQL",
-        RequestKind.Grpc => "gRPC",
-        _ => method.Equals("DELETE", StringComparison.OrdinalIgnoreCase) ? "DEL" : method.ToUpperInvariant(),
-    };
+        values is [RequestKind kind, string method] ? CommandPaletteViewModel.Badge(kind, method) : "";
 
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

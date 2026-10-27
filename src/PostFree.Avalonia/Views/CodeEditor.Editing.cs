@@ -1,0 +1,110 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using PostFree.Desktop.Shortcuts;
+using PostFree.Desktop.ViewModels;
+
+namespace PostFree.Desktop.Views;
+
+/// <summary>
+/// Editing extras for every <see cref="CodeEditor"/>: a context menu (clipboard, Beautify / Minify, Find, Replace, word wrap,
+/// Insert variable ▸) and auto-closing brackets/quotes in JSON and JavaScript editors. A view that sets its own ContextMenu keeps it.
+/// Replace is AvaloniaEdit's search panel in replace mode (the WPF app has its own popup: AvalonEdit's panel can't replace).
+/// </summary>
+public sealed partial class CodeEditor
+{
+    ContextMenu? _menu;
+
+    static readonly Dictionary<char, char> Pairs = new() { ['{'] = '}', ['['] = ']', ['('] = ')', ['"'] = '"' };
+
+    void InitEditing()
+    {
+        ContextMenu = _menu = new ContextMenu();
+        // UI font, not the editor's monospace one it would inherit.
+        Resource(_menu, FontFamilyProperty, "ContentControlThemeFontFamily");
+        Resource(_menu, FontSizeProperty, "ControlContentThemeFontSize");
+        _menu.Opening += (_, _) => { if (ContextMenu == _menu) BuildMenu(_menu); };
+        TextArea.TextEntering += OnTextEntering;
+        TextArea.TextEntered += OnTextEntered;
+    }
+
+    bool AutoPairs => !IsReadOnly && Syntax is "Json" or "JavaScript";
+    bool LooksLikeJson => Syntax == "Json" || Document.TextLength > 0 && Document.GetCharAt(0) is '{' or '[';
+
+    // ---- Menu ----
+
+    /// <summary>Rebuilt on each open (public for the visual check harness).</summary>
+    public void BuildMenu(ItemsControl menu)
+    {
+        menu.Items.Clear();
+        var editable = !IsReadOnly;
+        MenuItem Action(string header, Action action, KeyGesture? gesture = null, bool enabled = true)
+        {
+            var item = new MenuItem { Header = header, InputGesture = gesture, IsEnabled = enabled };
+            item.Click += (_, _) => action();
+            return item;
+        }
+
+        menu.Items.Add(Action("Cut", Cut, AvaloniaEdit.ApplicationCommands.Cut.Gesture, editable && CanCut));
+        menu.Items.Add(Action("Copy", Copy, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy));
+        menu.Items.Add(Action("Paste", Paste, AvaloniaEdit.ApplicationCommands.Paste.Gesture, editable));
+        menu.Items.Add(Action("Select all", SelectAll, AvaloniaEdit.ApplicationCommands.SelectAll.Gesture));
+        if (editable && LooksLikeJson)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Action("Beautify", () => Reformat(RequestTabViewModel.PrettyJson), ShortcutKeys.Gesture(AppShortcuts.Beautify)));
+            menu.Items.Add(Action("Minify", () => Reformat(RequestTabViewModel.MinifyJson)));
+        }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Action("Find", () => AvaloniaEdit.ApplicationCommands.Find.Execute(null, TextArea), AvaloniaEdit.ApplicationCommands.Find.Gesture));
+        menu.Items.Add(Action("Replace", () => AvaloniaEdit.ApplicationCommands.Replace.Execute(null, TextArea),
+            AvaloniaEdit.ApplicationCommands.Replace.Gesture, editable));
+        var wrap = Action("Word wrap", () => WordWrap = !WordWrap);
+        (wrap.ToggleType, wrap.IsChecked) = (MenuItemToggleType.CheckBox, WordWrap);
+        menu.Items.Add(wrap);
+        if (editable)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(VariableMenu.Build(this, Insert));
+        }
+    }
+
+    /// <summary>Formats on the pool (multi-MB bodies take a while); skipped if the text changed meanwhile.</summary>
+    async void Reformat(Func<string, string?> format)
+    {
+        var text = Text;
+        var formatted = await Task.Run(() => format(text));
+        if (formatted is null || formatted == text || Text != text) return;
+        Document.Replace(0, Document.TextLength, formatted); // one undo step
+    }
+
+    void Insert(string text)
+    {
+        Document.Replace(SelectionStart, SelectionLength, text);
+        TextArea.Focus();
+    }
+
+    // ---- Auto-closing brackets and quotes ----
+
+    void OnTextEntering(object? sender, TextInputEventArgs e)
+    {
+        if (!AutoPairs || e.Text is not [var c] || SelectionLength > 0) return;
+        var offset = CaretOffset;
+        // Typing a closer just before the same closer steps over it.
+        if (c is '}' or ']' or ')' or '"' && offset < Document.TextLength && Document.GetCharAt(offset) == c)
+        {
+            CaretOffset = offset + 1;
+            e.Handled = true;
+        }
+    }
+
+    void OnTextEntered(object? sender, TextInputEventArgs e)
+    {
+        if (!AutoPairs || e.Text is not [var c] || !Pairs.TryGetValue(c, out var close)) return;
+        var offset = CaretOffset;
+        var next = offset < Document.TextLength ? Document.GetCharAt(offset) : '\0';
+        if (char.IsLetterOrDigit(next)) return;
+        if (close == '"' && offset >= 2 && Document.GetCharAt(offset - 2) is var prev && (char.IsLetterOrDigit(prev) || prev == '\\')) return;
+        Document.Insert(offset, close.ToString());
+        CaretOffset = offset;
+    }
+}

@@ -1,4 +1,5 @@
 using LibGit2Sharp;
+using PostFree.Core.Storage;
 
 namespace PostFree.Core.Git;
 
@@ -12,6 +13,22 @@ public sealed record SyncResult(IReadOnlyList<string> Conflicts, bool Pulled, bo
     public bool HasConflicts => Conflicts.Count > 0;
 }
 
+/// <summary>
+/// The remote refused the credentials: an expired or revoked sign-in, or a wrong password. Derives from
+/// <see cref="LibGit2SharpException"/> so existing handlers still catch it; they now show a readable message instead of
+/// libgit2's "too many redirects or authentication replays".
+/// </summary>
+public sealed class GitAuthenticationException(Exception inner)
+    : LibGit2SharpException("The server didn't accept your sign-in (it expired or was revoked). Sign in again to sync.", inner);
+
+/// <summary>The server refused a ref update for a policy reason (another member's branch, main requires pull requests…);
+/// <see cref="Exception.Message"/> carries the server's explanation.</summary>
+public sealed class GitPushRejectedException(string reason)
+    : LibGit2SharpException("The server refused the push: " + reason)
+{
+    public string Reason { get; } = reason;
+}
+
 /// <summary>Returns (user, password) for the remote; the PostFree server takes the access token as the password.</summary>
 public delegate (string User, string Password) GitCredentials();
 
@@ -19,7 +36,7 @@ public delegate (string User, string Password) GitCredentials();
 /// All git access for a workspace. Each call opens the repo briefly (no long-lived handles/locks).
 /// Paths are workspace-relative; either slash works.
 /// </summary>
-public sealed class GitSync(string root)
+public sealed partial class GitSync(string root)
 {
     const string Origin = "origin";
 
@@ -28,28 +45,91 @@ public sealed class GitSync(string root)
     public static bool IsRepo(string root) => Repository.IsValid(root);
 
     /// <summary>Creates the repo and an initial commit of everything present. No-op if already a repo.</summary>
+    /// <remarks>
+    /// Staged on several handles at once (<see cref="ParallelIndex"/>), with blob ids hashed up front and every object kept in memory,
+    /// then written as one pack: as loose objects the first commit is one new file per object, each scanned by real-time antivirus.
+    /// 2,000 requests: ~9.5 s → see PerfTests.Git_init_commit_and_clone_2000.
+    /// </remarks>
     public static GitSync Init(string root, GitAuthor author)
     {
         var git = new GitSync(root);
         if (IsRepo(git.Root)) return git;
         Repository.Init(git.Root);
-        using var repo = new Repository(git.Root);
-        repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // server repos use main
-        Commands.Stage(repo, "*");
-        var sig = Sig(author);
-        repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
-        PersistTreeCache(repo);
+        List<string> files;
+        using (var repo = new Repository(git.Root))
+        {
+            repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // server repos use main
+            Configure(repo);
+            files = [.. repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true, RecurseUntrackedDirs = true })
+                .Where(e => e.State == FileStatus.NewInWorkdir).Select(e => e.FilePath)];
+        }
+        var objects = new MemoryObjects();
+        objects.AddBlobs(files.Select(f => Path.Combine(git.Root, f)));
+        ParallelIndex.Run(git.Root, files, objects, (repo, share) => { foreach (var file in share) repo.Index.Add(file); });
+        using (var repo = new Repository(git.Root))
+        {
+            repo.ObjectDatabase.AddBackend(objects, priority: 10);
+            Commands.Stage(repo, "*"); // anything the list missed; otherwise a stat check per file
+            var sig = Sig(author);
+            var commit = repo.Commit("Initial commit", sig, sig, new CommitOptions { AllowEmptyCommit = true });
+            repo.ObjectDatabase.Pack(new PackBuilderOptions(Path.Combine(repo.Info.Path, "objects", "pack")), pack => pack.AddRecursively(commit));
+            PersistTreeCache(repo);
+        }
         return git;
     }
 
+    /// <remarks>
+    /// Plain files are written out and indexed on several handles at once (<see cref="ParallelIndex"/>); the final checkout then
+    /// only fills in what's left. A tree with .gitattributes, executables or links is checked out by libgit2 alone, as it filters them.
+    /// </remarks>
     public static GitSync Clone(string url, string path, GitCredentials? credentials = null)
     {
-        var options = new CloneOptions();
+        // No checkout during the clone: the repo config has to be in place first (see Configure).
+        var options = new CloneOptions { Checkout = false };
         options.FetchOptions.CredentialsProvider = Provider(credentials);
-        Repository.Clone(url, path, options);
+        Remote(() => Repository.Clone(url, path, options));
+        string tip;
+        Dictionary<string, ObjectId>? files;
         using (var repo = new Repository(path))
-            if (repo.Head.Tip is null) repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // empty remote: first commit goes to main
+        {
+            Configure(repo);
+            if (repo.Head.Tip is null)
+            {
+                repo.Refs.UpdateTarget("HEAD", "refs/heads/main"); // empty remote: first commit goes to main
+                return new GitSync(path);
+            }
+            tip = repo.Head.Tip.Sha;
+            files = [];
+            if (!PlainFiles(repo.Head.Tip.Tree, files)) files = null;
+        }
+        if (files is not null)
+            ParallelIndex.Run(path, [.. files.Keys], null, (repo, share) =>
+            {
+                foreach (var file in share)
+                {
+                    var full = Path.Combine(path, file);
+                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    using (var content = repo.Lookup<Blob>(files[file]).GetContentStream())
+                    using (var target = File.Create(full)) content.CopyTo(target);
+                    repo.Index.Add(file);
+                }
+            });
+        using (var repo = new Repository(path))
+            repo.CheckoutPaths(tip, ["*"], new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
         return new GitSync(path);
+    }
+
+    /// <summary>Collects the tree's files by path; false if it has anything checkout would not write as the plain blob bytes.</summary>
+    static bool PlainFiles(Tree tree, Dictionary<string, ObjectId> into)
+    {
+        foreach (var entry in tree)
+        {
+            if (entry.Name == ".gitattributes") return false;
+            if (entry.Mode == Mode.Directory) { if (!PlainFiles((Tree)entry.Target, into)) return false; }
+            else if (entry.Mode == Mode.NonExecutableFile) into[Rel(entry.Path)] = entry.Target.Id;
+            else return false;
+        }
+        return true;
     }
 
     /// <summary>Stages everything and commits; null (no commit) when nothing changed or a merge is in progress.</summary>
@@ -58,6 +138,7 @@ public sealed class GitSync(string root)
         using var repo = Open();
         // Never auto-commit over an unfinished merge: staging would bake conflict markers in.
         if (repo.Info.CurrentOperation != CurrentOperation.None) return null;
+        ExcludeLocalState(repo);
         // Stage("*") measured faster than RetrieveStatus + staging only the changed paths.
         Commands.Stage(repo, "*");
         var sig = Sig(author);
@@ -69,6 +150,29 @@ public sealed class GitSync(string root)
     /// <summary>Commit computes the index's tree cache but libgit2 keeps it in memory only. Writing the index saves it,
     /// so the next commit rebuilds just the changed directories instead of every tree (~300 ms → ~40 ms at 5,000 files).</summary>
     static void PersistTreeCache(Repository repo) => repo.Index.Write();
+
+    /// <summary>
+    /// Repo-local settings every PostFree repo needs. core.autocrlf off: workspace files are LF on every OS and the bytes on disk
+    /// must be the committed bytes (Git for Windows' system config turns autocrlf on, and libgit2 reads it).
+    /// NOTE: only repos created by Init/Clone get it; an older clone already checked out with CRLF keeps its config
+    /// (switching it there would commit every file as CRLF). Re-clone such a workspace to fix it.
+    /// </summary>
+    static void Configure(Repository repo)
+    {
+        repo.Config.Set("core.autocrlf", false);
+        ExcludeLocalState(repo);
+    }
+
+    /// <summary>Local state (secrets, drafts, history, cookies) must never be staged, whatever the committed .gitignore says.</summary>
+    static void ExcludeLocalState(Repository repo)
+    {
+        const string rule = WorkspaceStore.LocalDir + "/";
+        var exclude = Path.Combine(repo.Info.Path, "info", "exclude");
+        if (File.Exists(exclude) && File.ReadLines(exclude).Any(l => l.Trim() == rule)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(exclude)!);
+        var text = File.Exists(exclude) ? File.ReadAllText(exclude) : "";
+        File.WriteAllText(exclude, text + (text.Length == 0 || text.EndsWith('\n') ? "" : "\n") + rule + "\n");
+    }
 
     /// <summary>Newest first. With a path, only commits touching it (following renames).</summary>
     public IReadOnlyList<GitCommitInfo> History(string? relativePath = null, int max = 100)
@@ -159,6 +263,19 @@ public sealed class GitSync(string root)
         repo.Index.Write();
     }
 
+    /// <summary>Manual merge: writes <paramref name="mergedContent"/> (both sides via <see cref="FileAt"/> with HEAD / MERGE_HEAD) and marks the file resolved.</summary>
+    public void ResolveConflict(string relativePath, string mergedContent)
+    {
+        using var repo = Open();
+        var path = Rel(relativePath);
+        if (repo.Index.Conflicts[path] is null) throw new InvalidOperationException($"{path} is not in conflict.");
+        var full = Full(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, mergedContent);
+        repo.Index.Add(path);
+        repo.Index.Write();
+    }
+
     /// <summary>Commits the merge and pushes. Returns the remaining conflicts instead if any are unresolved.</summary>
     public SyncResult CompleteMerge(GitAuthor author, GitCredentials? credentials = null)
     {
@@ -190,7 +307,7 @@ public sealed class GitSync(string root)
     SyncResult FetchAndMerge(Repository repo, GitAuthor author, GitCredentials? credentials)
     {
         var fetch = new FetchOptions { CredentialsProvider = Provider(credentials) };
-        Commands.Fetch(repo, Origin, [], fetch, null);
+        Remote(() => Commands.Fetch(repo, Origin, [], fetch, null));
         var remote = RemoteBranch(repo);
         if (remote?.Tip is null) return new([], false, false); // empty remote / branch not published yet
         var result = repo.Merge(remote.Tip, Sig(author), new MergeOptions
@@ -209,18 +326,24 @@ public sealed class GitSync(string root)
 
     static bool TryPush(Repository repo, GitCredentials? credentials)
     {
-        var rejected = false;
+        string? rejected = null;
         var options = new PushOptions
         {
             CredentialsProvider = Provider(credentials),
-            OnPushStatusError = _ => rejected = true,
+            OnPushStatusError = e => rejected = e.Message,
         };
         try
         {
-            repo.Network.Push(repo.Network.Remotes[Origin], $"{repo.Head.CanonicalName}:{repo.Head.CanonicalName}", options);
+            Remote(() => repo.Network.Push(repo.Network.Remotes[Origin], $"{repo.Head.CanonicalName}:{repo.Head.CanonicalName}", options));
         }
         catch (NonFastForwardException) { return false; }
-        if (rejected) return false;
+        if (rejected is not null)
+        {
+            // Someone pushed in between: merge again and retry. Anything else is a rule the server enforces; retrying can't help.
+            if (rejected.Contains("non-fast-forward", StringComparison.OrdinalIgnoreCase) || rejected.Contains("fetch first", StringComparison.OrdinalIgnoreCase))
+                return false;
+            throw new GitPushRejectedException(rejected);
+        }
         SetUpstream(repo);
         return true;
     }
@@ -250,6 +373,23 @@ public sealed class GitSync(string root)
     string Full(string relativePath) => Path.Combine(Root, Rel(relativePath));
 
     static string Rel(string path) => path.Replace('\\', '/').TrimStart('/');
+
+    /// <summary>Runs a network operation (clone, fetch, push), turning a refused sign-in into <see cref="GitAuthenticationException"/>.
+    /// libgit2 retries rejected credentials and then reports "too many redirects or authentication replays" (or a bare 401).</summary>
+    internal static void Remote(Action op)
+    {
+        try { op(); }
+        catch (LibGit2SharpException ex) when (ex is not GitAuthenticationException && IsAuthFailure(ex.Message))
+        {
+            throw new GitAuthenticationException(ex);
+        }
+    }
+
+    static bool IsAuthFailure(string message) =>
+        message.Contains("authentication replays", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("401", StringComparison.Ordinal)
+        || message.Contains("authentication required", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase);
 
     static Signature Sig(GitAuthor a) => new(a.Name, a.Email, DateTimeOffset.Now);
 

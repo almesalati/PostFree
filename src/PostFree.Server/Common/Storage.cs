@@ -33,6 +33,14 @@ public static class Repos
         File.WriteAllText(Path.Combine(path, "HEAD"), $"ref: refs/heads/{DefaultBranch}\n");
     }
 
+    /// <summary>Sha of <c>main</c> in a bare repo; null before the first push.</summary>
+    public static string? Tip(string path)
+    {
+        if (!Directory.Exists(path)) return null;
+        using var repo = new Repository(path);
+        return repo.Branches[DefaultBranch]?.Tip?.Sha;
+    }
+
     public static void Delete(string path)
     {
         if (!Directory.Exists(path)) return;
@@ -40,5 +48,27 @@ public static class Repos
         foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
             File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(path, recursive: true);
+    }
+}
+
+/// <summary>
+/// One writer at a time per workspace repo: a push (receive-pack plus its ownership check and bookkeeping), a pull request
+/// merge and a branch delete never interleave.
+/// NOTE: in-process and never evicted (one semaphore per workspace touched); scaling out needs a distributed lock.
+/// </summary>
+public sealed class RepoLocks
+{
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> _locks = new();
+
+    public async Task<IDisposable> AcquireAsync(Guid workspaceId, CancellationToken ct)
+    {
+        var s = _locks.GetOrAdd(workspaceId, _ => new(1, 1));
+        await s.WaitAsync(ct);
+        return new Held(s);
+    }
+
+    sealed class Held(SemaphoreSlim s) : IDisposable
+    {
+        public void Dispose() => s.Release();
     }
 }

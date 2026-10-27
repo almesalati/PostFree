@@ -1,0 +1,17 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PullRequestChangesView"
+             x:DataType="vm:PullRequestDetailViewModel">
+    <!-- Files changed: the shared changes browser (file list + field/text diff) over the pull request's range. -->
+    <Border Classes="pane">
+        <ContentControl Content="{Binding Changes}">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:ChangesViewModel">
+                    <views:ChangesView />
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+    </Border>
+</UserControl>

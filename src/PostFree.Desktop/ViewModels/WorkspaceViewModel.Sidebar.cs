@@ -1,5 +1,4 @@
 using PostFree.Core.Model;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -118,7 +117,7 @@ public sealed partial class WorkspaceViewModel
 
     public async Task DeleteEnvironmentAsync(EnvironmentModel env)
     {
-        if (!await Dialogs.ConfirmAsync("Delete environment", $"Delete \"{env.Name}\"?", "Delete")) return;
+        if (!await Ui.ConfirmAsync("Delete environment", $"Delete \"{env.Name}\"?", "Delete", danger: true)) return;
         Try(() =>
         {
             Store.Delete(Workspace, env);

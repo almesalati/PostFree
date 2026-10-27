@@ -1,17 +1,28 @@
 ; PostFree desktop installer (Inno Setup 6). Build with installer/build.ps1, which publishes
-; a self-contained win-x64 app to artifacts/publish/desktop and then compiles this script.
+; a self-contained win-x64 app to artifacts/publish/desktop (or avalonia) and then compiles this script.
 ; Wizard bitmaps and the icon come from art/render.ps1.
 
-#define AppName "PostFree"
-#define AppExe "PostFree.Desktop.exe"
+; build.ps1 -App Avalonia overrides AppName, AppExe, AppId, SetupName and PublishDir with /D; the defaults are the WPF app.
+#ifndef AppName
+  #define AppName "PostFree"
+#endif
+#ifndef AppExe
+  #define AppExe "PostFree.Desktop.exe"
+#endif
+; Never change an AppId: upgrades and uninstall find the existing install by it.
+#ifndef AppId
+  #define AppId "{{6B1E2F4A-3C7D-4E59-9A2B-8F0D61C4A7E3}"
+#endif
+#ifndef SetupName
+  #define SetupName AppName
+#endif
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish\desktop"
 #endif
 #define AppVersion GetVersionNumbersString(PublishDir + "\" + AppExe)
 
 [Setup]
-; Never change AppId: upgrades and uninstall find the existing install by it.
-AppId={{6B1E2F4A-3C7D-4E59-9A2B-8F0D61C4A7E3}
+AppId={#AppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -27,7 +38,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\artifacts\installer
-OutputBaseFilename={#AppName}-{#AppVersion}-win-x64-setup
+OutputBaseFilename={#SetupName}-{#AppVersion}-win-x64-setup
 SetupIconFile=..\src\PostFree.Desktop\Assets\PostFree.ico
 UninstallDisplayIcon={app}\{#AppExe}
 WizardStyle=modern

@@ -1,0 +1,178 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:model="using:PostFree.Core.Model"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.ShellToolbar"
+             x:DataType="vm:MainViewModel"
+             Classes="shellToolbar">
+    <!-- Main toolbar (one row). Responsive: ShellToolbar.MeasureOverride adds "tight", "noLabels", then "narrow" until the groups
+         fit; Themes/Shell.axaml shortens the boxes, hides the labels and moves the low-priority group into the "…" menu from those classes. -->
+    <Grid x:Name="Row" Classes="toolbarRow" ColumnDefinitions="*,Auto">
+        <!-- Right: environment, cookies, account, settings. -->
+        <StackPanel x:Name="RightGroup" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasWorkspace}">
+                <ComboBox x:Name="EnvCombo" Classes="toolCombo envCombo" ItemsSource="{Binding Workspace.EnvironmentOptions, FallbackValue={x:Null}}"
+                          SelectedItem="{Binding Workspace.SelectedEnvironment, FallbackValue={x:Null}}"
+                          ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SwitchEnvironment}, Label='Active environment; switch'}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="model:EnvironmentModel">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button x:Name="PeekButton" Classes="subtleButton tool" ToolTip.Tip="Peek at the environment's variables" Click="Peek_Click">
+                    <ic:SymbolIcon Symbol="Eye" Classes="inlineIcon" />
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <DockPanel Classes="peekPanel">
+                                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="{StaticResource Gap8B}">
+                                    <TextBlock Classes="bodyStrongText" Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" VerticalAlignment="Center" />
+                                    <HyperlinkButton Grid.Column="1" Content="Edit" Click="PeekEdit_Click" />
+                                </Grid>
+                                <TextBlock x:Name="PeekEmpty" DockPanel.Dock="Top" Classes="hintText" Text="No variables. Pick an environment, or Edit to add some." />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="PeekRows">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:EnvPeekRow">
+                                                <Grid ColumnDefinitions="2*,3*" Classes="peekRow">
+                                                    <TextBlock Classes="monoText captionText peekKey" Text="{Binding Key}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}" />
+                                                    <TextBlock Grid.Column="1" Classes="monoText captionText" Text="{Binding Value}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Value}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Classes="subtleButton tool" ToolTip.Tip="Cookies" Command="{Binding OpenCookiesCommand}">
+                    <ic:SymbolIcon Symbol="Cookies" Classes="inlineIcon" />
+                </Button>
+                <Border Classes="toolbarSeparator" />
+            </StackPanel>
+            <!-- Teammates on this workspace (realtime session). -->
+            <views:PresenceBar Classes="toolbarPresence" DataContext="{Binding Realtime}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
+            <Button x:Name="AccountButton" Classes="subtleButton tool" ToolTip.Tip="{Binding AccountTip}" Click="Account_Click">
+                <Panel>
+                    <Border Classes="avatar" IsVisible="{Binding Session.IsSignedIn}">
+                        <TextBlock Text="{Binding Initials}" />
+                    </Border>
+                    <ic:SymbolIcon Symbol="PersonCircle" Classes="inlineIcon" IsVisible="{Binding Session.IsSignedOut}" />
+                </Panel>
+            </Button>
+            <Button x:Name="SettingsButton" Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Preferences}, Label='Settings'}" Click="Settings_Click">
+                <ic:SymbolIcon Symbol="Settings" Classes="inlineIcon" />
+            </Button>
+        </StackPanel>
+
+        <!-- Clipped: if even the narrow layout doesn't fit (minimum width, large zoom) it can't paint over the right group. -->
+        <StackPanel x:Name="LeftGroup" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
+            <!-- Workspace switcher -->
+            <Button x:Name="WorkspaceButton" Classes="subtleButton tool" Click="Workspace_Click" ToolTip.Tip="Switch workspace">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="FolderOpen" Classes="inlineIcon" />
+                    <TextBlock Classes="bodyStrongText workspaceName" Text="{Binding Workspace.Name, FallbackValue='No workspace', TargetNullValue='No workspace'}"
+                               ToolTip.Tip="{Binding $self.Text}" />
+                    <ic:SymbolIcon Symbol="ChevronDown" Classes="chevron" />
+                </StackPanel>
+            </Button>
+
+            <!-- Workspace actions: hidden on the welcome screen. -->
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasWorkspace}">
+                <Border Classes="toolbarSeparator" />
+                <!-- New: split button (HTTP request | more) -->
+                <Button Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewRequest}, Label='New HTTP request'}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="Add" Classes="inlineIcon" />
+                        <TextBlock Classes="toolLabel" Text="New" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NewMoreButton" Classes="subtleButton tool chevronButton" ToolTip.Tip="New…" Click="NewMore_Click">
+                    <ic:SymbolIcon Symbol="ChevronDown" Classes="chevron" />
+                </Button>
+                <Border Classes="toolbarSeparator" />
+
+                <!-- Search: opens quick open. -->
+                <Button Classes="searchBox" Focusable="False" Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static vm:PaletteMode.Requests}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label='Quick open a request; type &gt; for commands'}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <ic:SymbolIcon Symbol="Search" Classes="searchIcon" />
+                        <TextBlock Grid.Column="1" Classes="searchPlaceholder" Text="Search requests…" />
+                        <TextBlock Grid.Column="2" Classes="searchKeys" Text="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label=''}" />
+                    </Grid>
+                </Button>
+                <Border Classes="toolbarSeparator" />
+
+                <!-- Run, monitors, mocks, pull requests -->
+                <StackPanel Orientation="Horizontal" Classes="lowPriority">
+                    <Button Classes="subtleButton tool" ToolTip.Tip="Run collection…" Command="{Binding RunCollectionCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <ic:SymbolIcon Symbol="Play" Classes="inlineIcon" />
+                            <TextBlock Classes="toolLabel" Text="Run" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="subtleButton tool" ToolTip.Tip="Monitors: scheduled collection runs" Command="{Binding OpenMonitorsCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <Panel>
+                                <ic:SymbolIcon Symbol="Pulse" Classes="inlineIcon" />
+                                <Border Classes="countBadge" IsVisible="{Binding FailingMonitors, Converter={x:Static views:ShellToolbar.NonZero}}" ToolTip.Tip="{Binding FailingMonitors, StringFormat='{}{0} monitor(s) failing'}">
+                                    <TextBlock Text="{Binding FailingMonitors}" />
+                                </Border>
+                            </Panel>
+                            <TextBlock Classes="toolLabel" Text="Monitors" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="subtleButton tool" ToolTip.Tip="{Binding MocksTip}" Command="{Binding OpenMocksCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <Panel>
+                                <ic:SymbolIcon Symbol="Server" Classes="inlineIcon" />
+                                <Ellipse Classes="runningDot" IsVisible="{Binding MocksRunning}" />
+                            </Panel>
+                            <TextBlock Classes="toolLabel" Text="Mocks" />
+                            <TextBlock Classes="captionText secondaryText" Text="{Binding MocksPort}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="subtleButton tool" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PullRequests}, Label='Pull requests'}"
+                            Command="{Binding OpenPullRequestsCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <ic:SymbolIcon Symbol="BranchCompare" Classes="inlineIcon" />
+                            <TextBlock Classes="toolLabel" Text="Pull requests" />
+                        </StackPanel>
+                    </Button>
+                    <Border Classes="toolbarSeparator" />
+                </StackPanel>
+
+                <!-- Sync, history -->
+                <Button Classes="subtleButton tool" ToolTip.Tip="{Binding SyncTip}" Command="{Binding SyncNowCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <Panel Classes="syncState">
+                            <ui:FAProgressRing IsIndeterminate="True" IsVisible="{Binding SyncState, Converter={StaticResource EqualsToBool}, ConverterParameter=Syncing}" />
+                            <ic:SymbolIcon Symbol="ArrowSync" Classes="inlineIcon" IsVisible="{Binding SyncState, Converter={StaticResource EqualsToBool}, ConverterParameter=Idle}" />
+                            <ic:SymbolIcon Symbol="ArrowSync" Classes="inlineIcon tertiary" IsVisible="{Binding SyncState, Converter={StaticResource EqualsToBool}, ConverterParameter=LocalOnly}" />
+                            <ic:SymbolIcon Symbol="CloudCheckmark" Classes="inlineIcon success" IsVisible="{Binding SyncState, Converter={StaticResource EqualsToBool}, ConverterParameter=Synced}" />
+                            <ic:SymbolIcon Symbol="Warning" Classes="inlineIcon caution" IsVisible="{Binding SyncState, Converter={StaticResource EqualsToBool}, ConverterParameter=Error}" />
+                            <ic:SymbolIcon Symbol="BranchCompare" Classes="inlineIcon critical" IsVisible="{Binding SyncState, Converter={StaticResource EqualsToBool}, ConverterParameter=Conflict}" />
+                        </Panel>
+                        <TextBlock Classes="toolLabel" Text="Sync" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="subtleButton tool" ToolTip.Tip="Workspace history" Command="{Binding ShowWorkspaceHistoryCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <ic:SymbolIcon Symbol="History" Classes="inlineIcon" />
+                        <TextBlock Classes="toolLabel" Text="History" />
+                    </StackPanel>
+                </Button>
+
+                <!-- Narrow window: run / monitors / mocks / pull requests / cookies live here. -->
+                <Button x:Name="OverflowButton" Classes="subtleButton tool overflow" ToolTip.Tip="More" Click="Overflow_Click">
+                    <ic:SymbolIcon Symbol="MoreHorizontal" Classes="inlineIcon" />
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

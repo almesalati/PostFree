@@ -20,13 +20,15 @@ public sealed class MemberEndpoints : IEndpointGroup
     static async Task<Results<Ok<List<MemberDto>>, NotFound>> List(Guid id, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
     {
         if (await db.RoleOfAsync(id, user.Id(), ct) is null) return TypedResults.NotFound();
-        return TypedResults.Ok(await (
-            from m in db.Members
-            where m.WorkspaceId == id
-            join u in db.Users on m.UserId equals u.Id
-            orderby u.Email
-            select new MemberDto(u.Id, u.Email!, u.DisplayName, m.Role)).ToListAsync(ct));
+        return TypedResults.Ok(await MembersOf(db, id).ToListAsync(ct));
     }
+
+    internal static IQueryable<MemberDto> MembersOf(AppDbContext db, Guid workspaceId) =>
+        from m in db.Members
+        where m.WorkspaceId == workspaceId
+        join u in db.Users on m.UserId equals u.Id
+        orderby u.Email
+        select new MemberDto(u.Id, u.Email!, u.DisplayName, m.Role);
 
     static async Task<Results<NoContent, NotFound, ProblemHttpResult>> SetRole(
         Guid id, string userId, RoleRequest req, ClaimsPrincipal user, AppDbContext db, CancellationToken ct)
@@ -58,7 +60,7 @@ public sealed class MemberEndpoints : IEndpointGroup
 
     // NOTE: check-then-act; two owners demoting each other concurrently could both pass. Add a serializable
     // transaction or row lock if that ever matters.
-    static async Task<bool> IsLastOwner(AppDbContext db, WorkspaceMember target, CancellationToken ct) =>
+    internal static async Task<bool> IsLastOwner(AppDbContext db, WorkspaceMember target, CancellationToken ct) =>
         target.Role == WorkspaceRole.Owner &&
         await db.Members.CountAsync(m => m.WorkspaceId == target.WorkspaceId && m.Role == WorkspaceRole.Owner, ct) == 1;
 }

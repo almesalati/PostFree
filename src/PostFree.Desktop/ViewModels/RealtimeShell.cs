@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.IO;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace PostFree.Desktop.ViewModels;
@@ -22,9 +21,14 @@ public sealed partial class MainViewModel
             _realtimeHooked = true;
             session.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ServerSession.Me)) UpdateRealtime(); };
             // The process exit closes the socket anyway; leaving first just tells teammates sooner.
-            if (Application.Current is { } app) app.Exit += (_, _) => _ = Realtime?.DisposeAsync();
+            Ui.OnExit(() => _ = Realtime?.DisposeAsync());
         }
-        if (oldValue is not null) oldValue.PropertyChanged -= OnRealtimeWorkspaceChanged;
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnRealtimeWorkspaceChanged;
+            (oldValue.PullRequests as IDisposable)?.Dispose();
+            ClosePullRequests();
+        }
         if (newValue is not null) newValue.PropertyChanged += OnRealtimeWorkspaceChanged;
         UpdateRealtime();
     }
@@ -37,6 +41,12 @@ public sealed partial class MainViewModel
 
     void UpdateRealtime()
     {
+        UpdateRealtimeSession();
+        UpdatePullRequestSource();
+    }
+
+    void UpdateRealtimeSession()
+    {
         var ws = Workspace;
         Guid? id = ws is not null && session.IsSignedIn
             && settings.ServerWorkspaces.TryGetValue(Path.GetFullPath(ws.Workspace.Root), out var linked) ? linked : null;
@@ -48,6 +58,6 @@ public sealed partial class MainViewModel
         }
         if (ws is not null && id is { } workspaceId && session.Client is { } client)
             Realtime = new RealtimeSession(ws, client, new Uri(session.ServerUrl.TrimEnd('/') + "/"), workspaceId,
-                a => Application.Current?.Dispatcher.InvokeAsync(a));
+                a => Ui.Post(a));
     }
 }

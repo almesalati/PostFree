@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -18,13 +17,13 @@ public sealed partial class RequestLayout : ObservableObject
     /// <summary>Ctrl+Alt+L, the request header's layout button and the View menu.</summary>
     public static IRelayCommand ToggleCommand { get; } = new RelayCommand(() => Current.IsSideBySide = !Current.IsSideBySide);
 
-    RequestLayout() => IsSideBySide = Splits.Settings?.RequestLayout == SideBySide;
+    RequestLayout() => IsSideBySide = AppSettings.Current?.RequestLayout == SideBySide;
 
     [ObservableProperty] public partial bool IsSideBySide { get; set; }
 
     partial void OnIsSideBySideChanged(bool value)
     {
         _ = Perf.Rendered("request layout toggle → rendered", Perf.Now);
-        if (Splits.Settings is { } settings) settings.RequestLayout = value ? SideBySide : Stacked;
+        if (AppSettings.Current is { } settings) settings.RequestLayout = value ? SideBySide : Stacked;
     }
 }

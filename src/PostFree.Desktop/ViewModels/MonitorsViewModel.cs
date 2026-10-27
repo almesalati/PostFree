@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
 using PostFree.Core.Server;
-using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -70,6 +69,32 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
     }
 
     public void Dispose() => _scheduler.RunCompleted -= OnRunCompleted;
+
+    static readonly Dictionary<WorkspaceViewModel, MonitorsViewModel> Shown = [];
+
+    /// <summary>Shows (or brings forward) the workspace's modeless Monitors window; <paramref name="collection"/> focuses its monitor.</summary>
+    public static void Open(WorkspaceViewModel workspace, Folder? collection)
+    {
+        if (Shown.TryGetValue(workspace, out var open))
+        {
+            open.Refresh();
+            open.Focus(collection);
+            Ui.Show(open);
+            return;
+        }
+        if (MonitorScheduler.For(workspace) is not { } scheduler) return;
+        var vm = Shown[workspace] = new MonitorsViewModel(scheduler, collection);
+        Ui.Show(vm, () =>
+        {
+            vm.Dispose();
+            Shown.Remove(workspace);
+        });
+    }
+
+    public static void CloseFor(WorkspaceViewModel workspace)
+    {
+        if (Shown.TryGetValue(workspace, out var open)) Ui.Close(open);
+    }
 
     public ObservableCollection<MonitorItemViewModel> Items { get; } = [];
     public ObservableCollection<MonitorRunViewModel> Runs { get; } = [];
@@ -242,7 +267,7 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
     async Task Delete()
     {
         if (Current is not { } m) return;
-        if (!await Dialogs.ConfirmAsync("Delete monitor", $"Delete monitor \"{m.Name}\"? Its server run history stays on the server.", "Delete")) return;
+        if (!await Ui.ConfirmAsync("Delete monitor", $"Delete monitor \"{m.Name}\"? Its server run history stays on the server.", "Delete", danger: true)) return;
         try
         {
             _ws.Store.Delete(_ws.Workspace, m);

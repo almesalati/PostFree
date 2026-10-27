@@ -45,7 +45,7 @@ public sealed class SplitPane : Grid
     void Arrange()
     {
         if (Children.Count < 3) return;
-        var saved = Splits.Settings?.Splits.GetValueOrDefault(SettingsKey);
+        var saved = AppSettings.Current?.Splits.GetValueOrDefault(SettingsKey);
         var (a, b) = saved is [> 0 and var x, > 0 and var y] ? (x, y) : (1.0, 1.0);
         RowDefinitions.Clear();
         ColumnDefinitions.Clear();
@@ -77,7 +77,7 @@ public sealed class SplitPane : Grid
 
     void SaveRatio()
     {
-        if (Splits.Settings is not { } settings) return;
+        if (AppSettings.Current is not { } settings) return;
         settings.Splits[SettingsKey] = IsHorizontal
             ? [ColumnDefinitions[0].ActualWidth, ColumnDefinitions[2].ActualWidth]
             : [RowDefinitions[0].ActualHeight, RowDefinitions[2].ActualHeight];

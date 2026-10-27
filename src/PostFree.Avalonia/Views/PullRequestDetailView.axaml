@@ -1,0 +1,163 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:git="using:PostFree.Core.Git"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PostFree.Desktop.Views.PullRequestDetailView"
+             x:DataType="vm:PullRequestDetailViewModel">
+    <!-- One pull request: header, then Conversation (description, comments, merge panel), Commits and Files changed. -->
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="{DynamicResource Gap8B}">
+            <DockPanel>
+                <ContentControl DockPanel.Dock="Left" Classes="statusPill" Classes.success="{Binding Row.IsOpen}" Classes.info="{Binding Row.IsMerged}"
+                                Classes.error="{Binding Row.IsClosed}" Content="{Binding Row.StateText}" VerticalAlignment="Center" Margin="{DynamicResource Gap8R}" />
+                <StackPanel DockPanel.Dock="Right" Classes="buttonRow">
+                    <Button Command="{Binding CloseCommand}" IsVisible="{Binding IsOpen}" ToolTip.Tip="Close without merging (author or target owner)">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="DismissCircle" />
+                            <TextBlock Text="Close" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding ReopenCommand}" IsVisible="{Binding Row.IsClosed}">
+                        <StackPanel Classes="iconLabel">
+                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowUndo" />
+                            <TextBlock Text="Reopen" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <SelectableTextBlock Classes="subtitleText" Text="{Binding Pr.Title}" TextWrapping="Wrap" />
+            </DockPanel>
+            <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
+                <Run Text="{Binding Pr.AuthorName}" FontWeight="SemiBold" />
+                <Run Text=" wants to merge " />
+                <Run Text="{Binding Pr.SourceBranch}" FontFamily="{DynamicResource MonoFont}" />
+                <Run Text=" into " />
+                <Run Text="{Binding Pr.TargetBranch}" FontFamily="{DynamicResource MonoFont}" />
+                <Run Text="{Binding Row.Meta, StringFormat=' · {0}'}" />
+            </TextBlock>
+        </StackPanel>
+
+        <TabControl SelectedIndex="{Binding Tab}">
+            <TabItem Header="Conversation">
+                <ScrollViewer>
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,8,8,0">
+                        <Border Classes="card">
+                            <SelectableTextBlock Text="{Binding Pr.Description, TargetNullValue='No description.', FallbackValue=''}" TextWrapping="Wrap"
+                                                 Classes.hintText="{Binding !HasDescription}" />
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Comments}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PullRequestCommentRow">
+                                    <Grid ColumnDefinitions="Auto,*" Margin="{DynamicResource Gap8B}">
+                                        <Border Classes="avatar" Margin="{DynamicResource Gap8R}" VerticalAlignment="Top"
+                                                Background="{Binding Color, Converter={x:Static views:PresenceAvatars.PeerBrushConverter}}">
+                                            <TextBlock Text="{Binding Initials}" />
+                                        </Border>
+                                        <Border Grid.Column="1" Classes="card">
+                                            <StackPanel>
+                                                <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="{DynamicResource Gap4B}">
+                                                    <Run Text="{Binding AuthorName}" FontWeight="SemiBold" />
+                                                    <Run Text="{Binding When, StringFormat=' · {0}'}" />
+                                                </TextBlock>
+                                                <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Classes="form">
+                            <TextBox Text="{Binding NewComment}" PlaceholderText="Leave a comment" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
+                            <Button Command="{Binding AddCommentCommand}" HorizontalAlignment="Right">
+                                <StackPanel Classes="iconLabel">
+                                    <ic:SymbolIcon Classes="inlineIcon" Symbol="Comment" />
+                                    <TextBlock Text="Comment" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Merge panel -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="{StaticResource Spacing8}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Classes="iconButton" ToolTip.Tip="Check again" Command="{Binding RefreshPreviewCommand}"
+                                            IsVisible="{Binding IsOpen}">
+                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowClockwise" />
+                                    </Button>
+                                    <Panel DockPanel.Dock="Left" Margin="{DynamicResource Gap8R}" VerticalAlignment="Center">
+                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="Warning" IsVisible="{Binding HasConflicts}" />
+                                        <ic:SymbolIcon Classes="inlineIcon" Symbol="BranchCompare" IsVisible="{Binding !HasConflicts}" />
+                                    </Panel>
+                                    <TextBlock Classes="bodyStrongText" Text="{Binding PreviewText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding Conflicts}" IsVisible="{Binding HasConflicts}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Classes="monoText captionText" Text="{Binding}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <WrapPanel IsVisible="{Binding IsOpen}" ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}">
+                                    <Button Classes="accent" Command="{Binding MergeCommand}" ToolTip.Tip="{Binding MergeTip}" ToolTip.ShowOnDisabled="True">
+                                        <StackPanel Classes="iconLabel">
+                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="BranchCompare" />
+                                            <TextBlock Text="Merge" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ComboBox ItemsSource="{x:Static vm:PullRequestDetailViewModel.Strategies}" SelectedIndex="{Binding StrategyIndex}"
+                                              IsEnabled="{Binding CanSquash}" ToolTip.Tip="Merge commit keeps the branch's commits; squash makes them one"
+                                              ToolTip.ShowOnDisabled="True" />
+                                    <CheckBox Content="Delete the branch" IsChecked="{Binding DeleteSource}" IsEnabled="{Binding CanDeleteSource}"
+                                              ToolTip.Tip="Only the branch's owner can delete it" ToolTip.ShowOnDisabled="True" VerticalAlignment="Center" />
+                                    <Button Command="{Binding UpdateBranchCommand}" IsVisible="{Binding CanUpdateBranch}"
+                                            ToolTip.Tip="Merge the target into this branch here (resolve the conflicts), then push it">
+                                        <StackPanel Classes="iconLabel">
+                                            <ic:SymbolIcon Classes="inlineIcon" Symbol="ArrowSync" />
+                                            <TextBlock Text="Update branch" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ui:FAProgressRing IsIndeterminate="True" Width="{DynamicResource IconSize}" Height="{DynamicResource IconSize}"
+                                                       IsVisible="{Binding IsBusy}" />
+                                </WrapPanel>
+                                <TextBlock Classes="errorText" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Commits">
+                <Border Classes="pane" Margin="0,8,0,0">
+                    <Panel>
+                        <ListBox Classes="flat" ItemsSource="{Binding Commits}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="git:GitCommitInfo">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                            <TextBlock Classes="captionText" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                                <Run Text="{Binding Author}" />
+                                                <Run Text="{Binding When, StringFormat=' · {0:g}'}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Classes="monoText captionText" VerticalAlignment="Center" Margin="8,0"
+                                                   Text="{Binding Sha, Converter={x:Static views:PullRequestDetailView.ShortSha}}" ToolTip.Tip="{Binding Sha}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Classes="emptyState" IsVisible="{Binding !Commits.Count}" Text="No commits to show." />
+                    </Panel>
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Files changed">
+                <views:PullRequestChangesView Margin="0,8,0,0" />
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

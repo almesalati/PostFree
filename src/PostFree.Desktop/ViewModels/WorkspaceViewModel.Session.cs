@@ -2,7 +2,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Windows.Threading;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
@@ -12,9 +11,11 @@ namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// Local session state in .postfree/session.json (gitignored): open tabs with their unsaved drafts, sub-tab and last response,
-/// the active tab, tree expansion/selection and the sidebar search. Written atomically ~2s after the last change and on exit.
+/// the active tab, tree expansion/selection, the sidebar search and its active collection (<paramref name="AllCollections"/>: the
+/// all-collections view). Written atomically ~2s after the last change and on exit.
 /// </summary>
-public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> Expanded, Guid? Selected, string Search)
+public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> Expanded, Guid? Selected, string Search,
+    Guid? Collection = null, bool AllCollections = false)
 {
     const string FileName = "session.json";
     public const int MaxResponseBody = 256 * 1024;
@@ -67,7 +68,7 @@ public sealed partial class WorkspaceViewModel
 {
     static readonly TimeSpan SessionDelay = TimeSpan.FromSeconds(2);
 
-    DispatcherTimer? _sessionTimer;
+    IDisposable? _sessionTimer;
     bool _restoring;
     readonly Lock _sessionWrite = new();
     int _sessionCaptured, _sessionWritten;
@@ -76,13 +77,14 @@ public sealed partial class WorkspaceViewModel
     public void SessionChanged()
     {
         if (_restoring) return;
-        if (_sessionTimer is null)
-        {
-            _sessionTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = SessionDelay };
-            _sessionTimer.Tick += (_, _) => _ = SaveSessionAsync();
-        }
-        _sessionTimer.Stop();
-        _sessionTimer.Start();
+        StopSessionTimer();
+        _sessionTimer = Ui.StartTimer(SessionDelay, () => _ = SaveSessionAsync(), UiPriority.Background);
+    }
+
+    void StopSessionTimer()
+    {
+        _sessionTimer?.Dispose();
+        _sessionTimer = null;
     }
 
     public SessionFile CaptureSession()
@@ -96,7 +98,7 @@ public sealed partial class WorkspaceViewModel
             tabs.Add(saved);
         }
         return new(tabs, active, [.. _nodes.Values.Where(n => n.IsExpanded).Select(n => n.Item.Id)],
-            _nodes.Values.FirstOrDefault(n => n.IsSelected)?.Item.Id, SearchText);
+            _nodes.Values.FirstOrDefault(n => n.IsSelected)?.Item.Id, SearchText, Sidebar.ActiveState.Id, Sidebar.ActiveState.All);
     }
 
     static SessionTab? CaptureTab(TabViewModel tab) => tab switch
@@ -114,7 +116,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Writes .postfree/session.json now (atomically), on this thread: exit and workspace switch. Failures only set a notice.</summary>
     public void SaveSessionNow()
     {
-        _sessionTimer?.Stop();
+        StopSessionTimer();
         var t = Perf.Now;
         try { WriteSession(CaptureSession(), ++_sessionCaptured); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -127,7 +129,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Debounced save: captured here (it reads the tabs), serialized and written on the pool.</summary>
     internal async Task SaveSessionAsync()
     {
-        _sessionTimer?.Stop();
+        StopSessionTimer();
         var (session, version) = (CaptureSession(), ++_sessionCaptured);
         try { await Task.Run(() => WriteSession(session, version)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -159,6 +161,8 @@ public sealed partial class WorkspaceViewModel
             foreach (var saved in session.Tabs)
                 if (RestoreTab(saved) is { } tab) Tabs.Add(tab);
             SelectedTab = session.Active >= 0 && session.Active < Tabs.Count ? Tabs[session.Active] : Tabs.FirstOrDefault();
+            // After the tabs: the remembered collection wins over the restored tab's one.
+            Sidebar.RestoreActive(session.Collection, session.AllCollections);
         }
         finally { _restoring = false; }
     }

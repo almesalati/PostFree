@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 
@@ -15,8 +14,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
     static readonly HashSet<string> ModelProperties =
     [
         nameof(Method), nameof(Url), nameof(BodyMode), nameof(BodyRaw), nameof(GraphQLVariables), nameof(ContentType), nameof(FilePath),
-        nameof(PreRequestScript), nameof(TestScript), nameof(Description), nameof(Subprotocols),
+        nameof(Description), nameof(Subprotocols),
         nameof(GrpcService), nameof(GrpcMethod), nameof(UseReflection), nameof(Plaintext), nameof(GrpcMessage),
+        nameof(SkipTlsVerify), nameof(GrpcTimeoutSeconds),
     ];
 
     RequestItem _item;
@@ -29,6 +29,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Title = item.Name;
         Kind = item.Kind;
         Auth = new AuthViewModel(item, owner);
+        Scripts = new ScriptsViewModel(owner);
         LoadFields(item);
 
         Params.Changed += OnParamsChanged;
@@ -37,7 +38,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Examples.Changed += MarkDirty;
         WsMessages.Changed += MarkDirty;
         ProtoFiles.Changed += MarkDirty;
+        ImportPaths.Changed += MarkDirty;
         Auth.PropertyChanged += MarkDirty;
+        Scripts.Changed += MarkDirty;
         InitEditor();
     }
 
@@ -52,7 +55,13 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Method = item.Method;
         _syncingParams = true;
         Url = item.Url;
-        Params.ReplaceAll(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }));
+        Params.ReplaceAll(KeyValue.Interleave(QueryString.Parse(item.Url).Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }),
+            (item.DisabledParams ?? []).Select(p =>
+            {
+                var row = KeyValueViewModel.From(p);
+                row.Enabled = false;
+                return (p.Index, row);
+            })));
         _syncingParams = false;
         Headers.ReplaceAll(item.Headers.Select(KeyValueViewModel.From));
         BodyMode = item.Body.Mode;
@@ -62,8 +71,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Form.ReplaceAll(item.Body.Form.Select(KeyValueViewModel.From));
         FilePath = item.Body.FilePath ?? "";
         Auth.Load(item.Auth);
-        PreRequestScript = item.Scripts.PreRequest ?? "";
-        TestScript = item.Scripts.Test ?? "";
+        Scripts.Load(_item, item.Scripts);
         Description = item.Description ?? "";
         var selected = SelectedExample is null ? 0 : Examples.IndexOf(SelectedExample);
         Examples.ReplaceAll(item.Examples.Select(ExampleViewModel.From));
@@ -79,13 +87,23 @@ public sealed partial class RequestTabViewModel : TabViewModel
         UseReflection = grpc.UseReflection;
         Plaintext = grpc.Plaintext;
         GrpcMessage = grpc.Message;
+        SkipTlsVerify = grpc.SkipTlsVerify;
+        GrpcTimeoutSeconds = grpc.TimeoutSeconds ?? DefaultGrpcTimeout;
         ProtoFiles.ReplaceAll(grpc.ProtoFiles.Select(p => new TextItemViewModel { Text = p }));
+        ImportPaths.ReplaceAll((grpc.ImportPaths ?? []).Select(p => new TextItemViewModel { Text = p }));
     }
 
     public override object Item => _item;
     public RequestItem ItemModel => _item;
 
     protected override void RecreateItem() => _item = Owner.Recreate(_item);
+
+    // NOTE: inherited steps refresh when a folder or collection changes; moving this request itself to another folder
+    // shows the new parents' steps after the tab reloads. Refresh on own moves too if that proves confusing.
+    protected override void OnOtherChange(WorkspaceChanged m)
+    {
+        if (m.Item is Folder || m.Kind == ChangeKind.Reloaded) Scripts.RefreshInherited(_item);
+    }
 
     public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"];
     public static BodyMode[] BodyModes { get; } = Enum.GetValues<BodyMode>();
@@ -106,8 +124,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
     public TrackedCollection<KeyValueViewModel> Form { get; } = [];
 
     public AuthViewModel Auth { get; }
-    [ObservableProperty] public partial string PreRequestScript { get; set; } = "";
-    [ObservableProperty] public partial string TestScript { get; set; } = "";
+    public ScriptsViewModel Scripts { get; }
     [ObservableProperty] public partial string Description { get; set; } = "";
 
     public TrackedCollection<ExampleViewModel> Examples { get; } = [];
@@ -131,14 +148,14 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [ObservableProperty] public partial bool UseReflection { get; set; }
     [ObservableProperty] public partial bool Plaintext { get; set; }
     [ObservableProperty] public partial string GrpcMessage { get; set; } = "{}";
+    [ObservableProperty] public partial bool SkipTlsVerify { get; set; }
     public TrackedCollection<TextItemViewModel> ProtoFiles { get; } = [];
-    /// <summary>Filled by "Load schema" from reflection or .proto files.</summary>
-    public ObservableCollection<string> GrpcServices { get; } = [];
-    public ObservableCollection<string> GrpcMethods { get; } = [];
-    /// <summary>Sent and received messages of the current / last call.</summary>
-    public ObservableCollection<string> GrpcLog { get; } = [];
+    /// <summary>Extra directories .proto imports resolve against.</summary>
+    public TrackedCollection<TextItemViewModel> ImportPaths { get; } = [];
 
     // ---- Params <-> URL ----
+    // The URL holds the enabled params; disabled ones live only in the grid and in RequestItem.DisabledParams, each with its
+    // position in the grid, so a rebuild or reload puts it back in place.
 
     partial void OnUrlChanged(string value)
     {
@@ -153,8 +170,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
         }
         else
         {
-            var disabled = Params.Where(p => !p.Enabled).ToList();
-            Params.ReplaceAll(parsed.Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }).Concat(disabled));
+            var disabled = Params.Select((p, i) => ((int?)i, p)).Where(d => !d.p.Enabled).ToList();
+            Params.ReplaceAll(KeyValue.Interleave(parsed.Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }), disabled));
         }
         _syncingParams = false;
     }
@@ -170,6 +187,22 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     // ---- Model mapping ----
 
+    /// <summary>Disabled params with their index among the params that are kept (empty rows are dropped, keyless ones aren't in the URL).</summary>
+    List<KeyValue>? DisabledParamsModel()
+    {
+        List<KeyValue> off = [];
+        var index = 0;
+        foreach (var p in Params)
+        {
+            if (p.Enabled) { if (p.Key.Length > 0) index++; continue; }
+            if (p.Key.Length == 0 && p.Value.Length == 0) continue;
+            var kv = p.ToModel();
+            kv.Index = index++;
+            off.Add(kv);
+        }
+        return off.Count > 0 ? off : null;
+    }
+
     /// <summary>A detached copy of the request as currently edited (same Id/Parent, so variables and auth resolve).</summary>
     public RequestItem BuildRequest()
     {
@@ -177,6 +210,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             Id = _item.Id, Name = _item.Name, Seq = _item.Seq, Parent = _item.Parent, Path = _item.Path,
             Kind = Kind, Method = Method.Trim().ToUpperInvariant(), Url = Url.Trim(),
+            DisabledParams = DisabledParamsModel(),
             Description = Description.Length == 0 ? null : Description,
             Headers = KeyValues.ToModel(Headers),
             Body = new RequestBody
@@ -189,11 +223,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
                 FilePath = FilePath.Length == 0 ? null : FilePath,
             },
             Auth = Auth.ToModel(),
-            Scripts = new ScriptSet
-            {
-                PreRequest = PreRequestScript.Length == 0 ? null : PreRequestScript,
-                Test = TestScript.Length == 0 ? null : TestScript,
-            },
+            Scripts = Scripts.ToModel(),
             Examples = [.. Examples.Select(e => e.ToModel())],
         };
         if (Kind == RequestKind.WebSocket)
@@ -207,6 +237,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
             {
                 Service = GrpcService.Trim(), Method = GrpcMethod.Trim(), UseReflection = UseReflection,
                 Plaintext = Plaintext, Message = GrpcMessage, ProtoFiles = [.. ProtoFiles.Select(p => p.Text)],
+                ImportPaths = ImportPaths.Count == 0 ? null : [.. ImportPaths.Select(p => p.Text)],
+                TimeoutSeconds = GrpcTimeoutSeconds == DefaultGrpcTimeout ? null : Math.Max(0, GrpcTimeoutSeconds),
+                SkipTlsVerify = SkipTlsVerify,
             };
         return r;
     }
@@ -243,10 +276,17 @@ public sealed partial class RequestTabViewModel : TabViewModel
             {
                 var result = await Owner.Runner.RunAsync(request, vars, cts.Token);
                 var received = Perf.Now;
+                // Secret {{$prompt}} answers never reach the console panel, the shown URL or the history.
+                if (Owner.HasSecretAnswers) result = result with
+                {
+                    Console = [.. result.Console.Select(Owner.MaskSecrets)],
+                    Error = result.Error is { } e ? Owner.MaskSecrets(e) : null,
+                    Response = result.Response is { RequestUrl: { } u } r ? r with { RequestUrl = Owner.MaskSecrets(u) } : result.Response,
+                };
                 return (new ResponseViewModel(result, ui), result, received);
             }, cts.Token);
             Response = response;
-            var resolvedUrl = vars.Resolve(request.Url);
+            var resolvedUrl = Owner.MaskSecrets(result.Response?.RequestUrl ?? vars.Resolve(request.Url)); // the URL as sent, not a second resolution
             Response.OnSent(request, resolvedUrl, result);
             _ = Perf.Rendered("response received → rendered", t);
             return result.Response is not null;
@@ -318,10 +358,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
     }
 
     [RelayCommand]
-    void BrowseBinary()
+    async Task BrowseBinary()
     {
-        var dlg = new OpenFileDialog { Title = "Choose body file" };
-        if (dlg.ShowDialog() == true) FilePath = dlg.FileName;
+        if (await Ui.PickOpenFileAsync("Choose body file") is { } file) FilePath = file;
     }
 
     // ---- Examples ----
@@ -370,20 +409,35 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     // ---- gRPC ----
 
+    /// <summary>Picks .proto files, switches the request to them and loads the methods.</summary>
     [RelayCommand]
-    void AddProtoFile()
+    async Task AddProtoFile()
     {
-        var dlg = new OpenFileDialog { Title = "Add .proto files", Filter = "Protocol Buffers (*.proto)|*.proto|All files|*.*", Multiselect = true };
-        if (dlg.ShowDialog() != true) return;
-        foreach (var f in dlg.FileNames)
-        {
-            // Keep paths inside the workspace relative so the workspace stays portable.
-            var rel = System.IO.Path.GetRelativePath(Owner.Workspace.Root, f);
-            ProtoFiles.Add(new TextItemViewModel { Text = rel.StartsWith("..", StringComparison.Ordinal) ? f : rel });
-        }
+        var files = await Ui.PickOpenFilesAsync("Add .proto files", "Protocol Buffers (*.proto)|*.proto|All files|*.*");
+        foreach (var f in files)
+            if (WorkspacePath(f) is var p && !ProtoFiles.Any(x => x.Text == p)) ProtoFiles.Add(new TextItemViewModel { Text = p });
+        if (files.Count == 0) return;
+        UseReflection = false;
+        await LoadSchemaAsync();
     }
 
     [RelayCommand] void RemoveProtoFile(TextItemViewModel? p) { if (p is not null) ProtoFiles.Remove(p); }
+
+    [RelayCommand]
+    async Task AddImportPath()
+    {
+        if (await Ui.PickFolderAsync("Add a .proto import path") is { } dir && WorkspacePath(dir) is var p && !ImportPaths.Any(x => x.Text == p))
+            ImportPaths.Add(new TextItemViewModel { Text = p });
+    }
+
+    [RelayCommand] void RemoveImportPath(TextItemViewModel? p) { if (p is not null) ImportPaths.Remove(p); }
+
+    /// <summary>Paths inside the workspace stay relative so the workspace stays portable.</summary>
+    string WorkspacePath(string path)
+    {
+        var rel = System.IO.Path.GetRelativePath(Owner.Workspace.Root, path);
+        return rel.StartsWith("..", StringComparison.Ordinal) || System.IO.Path.IsPathRooted(rel) ? path : rel;
+    }
 }
 
 public sealed partial class TextItemViewModel : ObservableObject

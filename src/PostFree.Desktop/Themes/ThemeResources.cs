@@ -9,9 +9,6 @@ using Wpf.Ui.Appearance;
 
 namespace PostFree.Desktop.Themes;
 
-/// <summary>Control and row sizes: Compact (~28px, 13px text) or Comfortable (WPF-UI's 32-36px, 14px text).</summary>
-public enum Density { Compact, Comfortable }
-
 /// <summary>
 /// Keeps the app palette (Colors.Light/Dark.xaml) and AvalonEdit syntax colors in step with the WPF-UI theme,
 /// swaps the density dictionary (Density.Compact/Comfortable.xaml), and sets crisp-rendering defaults for every window.

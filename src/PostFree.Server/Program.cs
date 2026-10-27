@@ -1,12 +1,14 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PostFree.Server.Common;
 using PostFree.Server.Data;
+using PostFree.Server.Features.Admin;
 using PostFree.Server.Features.Git;
 using PostFree.Server.Features.Monitors;
 using PostFree.Server.Features.Realtime;
@@ -18,9 +20,13 @@ builder.Services.AddOptions<StorageOptions>().BindConfiguration(StorageOptions.S
 // Lambda reads the connection string lazily so test hosts can override it.
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectionString("Postgres")));
 
-builder.Services.AddIdentityApiEndpoints<User>().AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddIdentityApiEndpoints<User>().AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDbContext>();
 builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, GitBasicHandler>(GitBasicHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AdminEndpoints.Policy, p => p.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
+// Rejects disabled/deleted accounts on every scheme and decides the Admin policy, with a short per-user cache.
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAuthorizationHandler, AccountStatusHandler>();
 // Browsers can't put an Authorization header on a WebSocket; SignalR then sends the bearer token as ?access_token=.
 builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, o => o.Events.OnMessageReceived = ctx =>
 {
@@ -33,6 +39,7 @@ builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, o
 builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024 * 1024);
 builder.Services.AddSingleton<PresenceTracker>();
 builder.Services.AddSingleton<WorkspaceMirrors>();
+builder.Services.AddSingleton<RepoLocks>();
 builder.Services.AddSingleton<MonitorScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MonitorScheduler>());
 
@@ -57,15 +64,27 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
+{
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    await AdminBootstrap.RunAsync(scope.ServiceProvider, config);
+}
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// SignalR closes its hub connections as soon as the app starts stopping, but Kestrel keeps listening a moment longer, and clients
+// reconnect at once: a connection opened then is never closed and holds shutdown open until the shutdown timeout. Refuse them;
+// clients retry on their reconnect schedule.
+app.Use((ctx, next) =>
+{
+    if (!app.Lifetime.ApplicationStopping.IsCancellationRequested || !ctx.Request.Path.StartsWithSegments("/hubs")) return next(ctx);
+    ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    return Task.CompletedTask;
+});
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapHealthChecks("/health");
-app.MapGroup("/auth").WithTags("Auth").MapIdentityApi<User>();
+app.MapGroup("/auth").WithTags("Auth").AddEndpointFilter(AdminEndpoints.RegistrationGate).MapIdentityApi<User>();
 app.MapEndpoints();
 
 app.Run();

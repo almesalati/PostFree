@@ -243,7 +243,7 @@
                                     </ListBox.ItemContainerStyle>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:JsonTreeNode}">
-                                            <StackPanel Orientation="Horizontal" Margin="{Binding Indent}" TextElement.FontFamily="{StaticResource MonoFont}"
+                                            <StackPanel Orientation="Horizontal" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" TextElement.FontFamily="{StaticResource MonoFont}"
                                                         TextElement.FontSize="12.5">
                                                 <ToggleButton x:Name="Expander" AutomationProperties.Name="Expand" IsChecked="{Binding IsExpanded}" Width="18" Height="18" Margin="0,0,2,0" Focusable="False"
                                                               Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0">

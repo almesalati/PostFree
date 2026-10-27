@@ -1,0 +1,58 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        Design tokens, same keys as the WPF app's Themes/Tokens.xaml.
+        Spacing scale 4 / 8 / 12 / 16 / 24; radius 4 (pills, inputs) / 8 (cards, panes).
+        Names: Space{n} = uniform margin/padding, Gap{n}R / Gap{n}B = trailing right / bottom gap between siblings,
+        Spacing{n} = the same values as doubles (6 is the icon-to-label gap). Elevation shadows are in Colors.axaml (they differ
+        per theme).
+    -->
+    <Thickness x:Key="Space4">4</Thickness>
+    <Thickness x:Key="Space8">8</Thickness>
+    <Thickness x:Key="Space12">12</Thickness>
+    <Thickness x:Key="Space16">16</Thickness>
+    <Thickness x:Key="Space24">24</Thickness>
+    <Thickness x:Key="Gap4R">0,0,4,0</Thickness>
+    <Thickness x:Key="Gap8R">0,0,8,0</Thickness>
+    <Thickness x:Key="Gap4B">0,0,0,4</Thickness>
+    <Thickness x:Key="Gap8B">0,0,0,8</Thickness>
+    <Thickness x:Key="Gap12B">0,0,0,12</Thickness>
+    <Thickness x:Key="Gap16B">0,0,0,16</Thickness>
+    <!-- The same scale as numbers, for StackPanel.Spacing, Grid row/column spacing and WrapPanel item spacing. -->
+    <sys:Double x:Key="Spacing4">4</sys:Double>
+    <sys:Double x:Key="Spacing6">6</sys:Double>
+    <sys:Double x:Key="Spacing8">8</sys:Double>
+    <sys:Double x:Key="Spacing12">12</sys:Double>
+    <sys:Double x:Key="Spacing16">16</sys:Double>
+    <sys:Double x:Key="Spacing24">24</sys:Double>
+    <!-- Window content inset under the title bar, and dialog footer padding. -->
+    <Thickness x:Key="DialogPadding">16,4,16,16</Thickness>
+    <Thickness x:Key="FooterPadding">16,12</Thickness>
+
+    <CornerRadius x:Key="RadiusSmall">4</CornerRadius>
+    <CornerRadius x:Key="RadiusMedium">8</CornerRadius>
+    <CornerRadius x:Key="RadiusPill">10</CornerRadius>
+
+    <!-- Icons: 16 in buttons and rows, 14 in dense chrome (tab headers, badges), 48 in empty states. -->
+    <sys:Double x:Key="IconSize">16</sys:Double>
+    <sys:Double x:Key="IconSizeSmall">14</sys:Double>
+    <sys:Double x:Key="IconSizeHero">48</sys:Double>
+    <!-- ControlHeight / RowHeight depend on the density: Density.Compact.axaml / Density.Comfortable.axaml (use DynamicResource). -->
+
+    <!-- Shell chrome (the WPF shell's sizes): title-bar row (MainWindow, ExtendClientAreaTitleBarHeightHint), the space left
+         free for the macOS traffic lights, toolbar row and its buttons, status bar and its items, longest document tab title. -->
+    <sys:Double x:Key="TitleBarHeight">34</sys:Double>
+    <Thickness x:Key="TitleBarMacInset">78,0,0,0</Thickness>
+    <sys:Double x:Key="ToolbarHeight">40</sys:Double>
+    <sys:Double x:Key="ToolButtonHeight">30</sys:Double>
+    <sys:Double x:Key="StatusBarHeight">24</sys:Double>
+    <sys:Double x:Key="StatusItemHeight">22</sys:Double>
+    <sys:Double x:Key="TabTitleMaxWidth">200</sys:Double>
+
+    <!-- Code (editors, URL, key-value cells, responses; use DynamicResource): the bundled JetBrains Mono NL, no ligatures, so
+         operators and markup read literally, and every OS renders the same. Preferences → Editor font and Ligatures replace it
+         in the app resources (Ui.ApplyPreferences, Fonts.Chain). The interface font (ContentControlThemeFontFamily) is set in App. -->
+    <FontFamily x:Key="MonoFont">avares://PostFree.Avalonia/Assets/Fonts/JetBrainsMonoNL#JetBrains Mono NL</FontFamily>
+    <sys:Double x:Key="EditorFontSize">13</sys:Double>
+</ResourceDictionary>

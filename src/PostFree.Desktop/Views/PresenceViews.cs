@@ -44,6 +44,20 @@ public sealed class PresenceAvatars : StackPanel
             Children.Add(new TextBlock { Text = $"+{viewers.Count - 3}", FontSize = 10, Margin = new(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
     }
 
+    static readonly Dictionary<string, Brush> PeerBrushes = [];
+
+    /// <summary>One frozen brush per peer color.</summary>
+    static Brush PeerBrush(string color)
+    {
+        if (!PeerBrushes.TryGetValue(color, out var brush))
+        {
+            brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            brush.Freeze();
+            PeerBrushes[color] = brush;
+        }
+        return brush;
+    }
+
     internal static Border Avatar(Peer p, double size, bool first)
     {
         var avatar = new Border
@@ -51,7 +65,7 @@ public sealed class PresenceAvatars : StackPanel
             Width = size,
             Height = size,
             CornerRadius = new(size / 2),
-            Background = p.Brush,
+            Background = PeerBrush(p.Color),
             BorderThickness = new(1),
             Margin = new(first ? 0 : -size / 3, 0, 0, 0),
             ToolTip = p.Tooltip,

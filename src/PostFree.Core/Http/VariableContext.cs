@@ -14,6 +14,8 @@ public sealed partial class VariableContext
     /// <summary>Per-iteration data (collection runner data files).</summary>
     public Dictionary<string, string> Data { get; } = [];
     public Dictionary<string, string> Local { get; } = [];
+    /// <summary>Answers to <c>{{$prompt "Label"}}</c> by label, filled before a send (<see cref="Prompts"/>). An unanswered prompt stays literal.</summary>
+    public Dictionary<string, string> Prompts { get; } = [];
 
     /// <param name="envValues">Local "current values" (incl. secrets) overriding the shared env values.</param>
     public static VariableContext For(Workspace ws, TreeItem item, EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues = null)
@@ -21,25 +23,35 @@ public sealed partial class VariableContext
         var ctx = new VariableContext();
         foreach (var kv in ws.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
         foreach (var kv in item.Collection.Variables.Where(k => k.Enabled)) ctx.Collection[kv.Key] = kv.Value;
-        if (env is not null)
-            foreach (var v in env.Variables.Where(v => v.Enabled)) ctx.Environment[v.Key] = v.Value;
-        if (envValues is not null)
-            foreach (var (k, v) in envValues) ctx.Environment[k] = v;
+        ctx.AddEnvironment(env, envValues);
         return ctx;
+    }
+
+    /// <summary>The environment's enabled variables, then the local current values except those of disabled variables.</summary>
+    public void AddEnvironment(EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues)
+    {
+        if (env is not null)
+            foreach (var v in env.Variables.Where(v => v.Enabled)) Environment[v.Key] = v.Value;
+        if (envValues is null) return;
+        var off = env?.Variables.Where(v => !v.Enabled).Select(v => v.Key).Except(Environment.Keys).ToHashSet() ?? [];
+        foreach (var (k, v) in envValues)
+            if (!off.Contains(k)) Environment[k] = v;
     }
 
     public string? Get(string name) =>
         Local.TryGetValue(name, out var v) || Data.TryGetValue(name, out v) || Environment.TryGetValue(name, out v)
         || Collection.TryGetValue(name, out v) || Globals.TryGetValue(name, out v) ? v : null;
 
-    /// <summary>Replaces {{name}} and dynamic {{$guid}}-style variables. Unknown names are left as-is. Resolves nested references up to 10 levels.</summary>
+    /// <summary>Replaces {{name}} and dynamic {{$guid}} / {{$randomInt 1 10}} variables (a fresh value per occurrence), and
+    /// {{$prompt "Label"}} with its answer in <see cref="Prompts"/>. Unknown names and unanswered prompts are left as-is.
+    /// Resolves nested references (values holding {{other}}, variables inside dynamic-variable arguments) up to 10 levels; a self-referencing cycle stops at once.</summary>
     public string Resolve(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
         for (var depth = 0; depth < 10 && text.Contains("{{", StringComparison.Ordinal); depth++)
         {
             var next = ResolveOnce(text);
-            if (ReferenceEquals(next, text)) break;
+            if (next == text) break; // nothing resolved, or a cycle like a = {{a}}
             text = next;
         }
         return text;
@@ -53,22 +65,20 @@ public sealed partial class VariableContext
         foreach (var m in VarPattern().EnumerateMatches(text))
         {
             var name = text.AsSpan(m.Index + 2, m.Length - 4).Trim().ToString();
-            if ((Dynamic(name) ?? Get(name)) is not { } value) continue;
+            var value = name[0] != '$' ? Get(name)
+                : Http.Prompts.Parse(name) is { } prompt ? Prompts.GetValueOrDefault(prompt.Label) // answered, or left literal
+                : FakeData.Generate(name) ?? Get(name);
+            if (value is null) continue;
             (sb ??= new StringBuilder(text.Length + 32)).Append(text, copied, m.Index - copied).Append(value);
             copied = m.Index + m.Length;
         }
         return sb is null ? text : sb.Append(text, copied, text.Length - copied).ToString();
     }
 
-    static string? Dynamic(string name) => name switch
-    {
-        "$guid" or "$randomUUID" => Guid.NewGuid().ToString(),
-        "$timestamp" => DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-        "$isoTimestamp" => DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
-        "$randomInt" => Random.Shared.Next(0, 1001).ToString(CultureInfo.InvariantCulture),
-        _ => null,
-    };
+    /// <summary>The dynamic variables <see cref="Resolve"/> understands (<see cref="FakeData"/>).</summary>
+    public static IReadOnlyList<string> DynamicNames => FakeData.Names;
 
-    [GeneratedRegex(@"\{\{\s*([^{}\s]+)\s*\}\}")]
-    private static partial Regex VarPattern();
+    /// <summary><c>{{name}}</c>, or <c>{{$name args…}}</c> (only dynamic variables take space-separated arguments).</summary>
+    [GeneratedRegex(@"\{\{\s*(\$[^{}]*?|[^{}\s]+)\s*\}\}")]
+    internal static partial Regex VarPattern();
 }

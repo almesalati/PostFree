@@ -4,13 +4,23 @@ using System.Text.Json.Serialization;
 
 namespace PostFree.Desktop;
 
-/// <summary>Per-user app settings in %AppData%/PostFree/settings.json.</summary>
+/// <summary>Control and row sizes: Compact (~28px, 13px text) or Comfortable (32-36px, 14px text).</summary>
+public enum Density { Compact, Comfortable }
+
+/// <summary>Per-user app settings in <see cref="Ui.AppDataPath"/>/settings.json (%AppData%/<see cref="Ui.AppDataFolder"/> by default).</summary>
 public sealed class AppSettings
 {
-    static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PostFree", "settings.json");
+    static readonly string DefaultPath = Path.Combine(Ui.AppDataPath, "settings.json");
+
+    /// <summary>Where this instance saves; the app's file unless a test points it elsewhere.</summary>
+    [JsonIgnore] internal string FilePath { get; set; } = DefaultPath;
+
+    /// <summary>The app's settings, for views and view-models that persist layout (splits, sidebar sections, request layout).</summary>
+    public static AppSettings? Current { get; set; }
 
     public List<string> RecentWorkspaces { get; set; } = [];
+    /// <summary>Command paths (<c>ShellCommand.Path</c>) last run from the command palette, most recent first.</summary>
+    public List<string> RecentCommands { get; set; } = [];
     /// <summary>"System", "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 
@@ -20,15 +30,24 @@ public sealed class AppSettings
     /// <summary>GridSplitter positions by <c>Splits.Key</c> (":c" columns, ":r" rows).</summary>
     public Dictionary<string, double[]> Splits { get; set; } = [];
 
-    /// <summary>Control and row sizes; switch with <see cref="Themes.ThemeResources.SetDensity"/>.</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter<Themes.Density>))]
-    public Themes.Density Density { get; set; } = Themes.Density.Compact;
+    /// <summary>Control and row sizes; switch with <see cref="Ui.SetDensity"/>.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<Density>))]
+    public Density Density { get; set; } = Density.Compact;
 
     /// <summary>Sidebar sections (Environments, History, Monitors) by name: expanded state and height.</summary>
     public Dictionary<string, SidebarSectionState> SidebarSections { get; set; } = [];
 
+    /// <summary>Opening or switching to a tab from another collection switches the sidebar to that collection.</summary>
+    public bool SidebarFollowsTab { get; set; } = true;
+
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
+
+    /// <summary>Diff views: one column (inline) instead of side by side.</summary>
+    public bool DiffInline { get; set; }
+
+    /// <summary>Preferences window values (General, Proxy, Scripting, Data, Themes, Keyboard).</summary>
+    public Preferences Preferences { get; set; } = new();
 
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
@@ -39,11 +58,15 @@ public sealed class AppSettings
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] // keeps the case-insensitive comparer
     public Dictionary<string, Guid> ServerWorkspaces { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static AppSettings Load()
+    public static AppSettings Load() => Load(DefaultPath);
+
+    internal static AppSettings Load(string path)
     {
         try
         {
-            return File.Exists(FilePath) ? JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppSettingsJson.Default.AppSettings) ?? new() : new();
+            var loaded = (File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), AppSettingsJson.Default.AppSettings) : null) ?? new();
+            loaded.FilePath = path;
+            return loaded;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -51,12 +74,51 @@ public sealed class AppSettings
         }
     }
 
-    public void Save()
+    /// <summary>Snapshots the settings here (they're only changed on the UI thread) and writes on the pool, so no caller waits on
+    /// the disk. Writes are ordered: a burst of saves writes the newest snapshot, never an older one over it.</summary>
+    public void Save() => _ = SaveAsync();
+
+    /// <inheritdoc cref="Save"/>
+    public Task SaveAsync()
+    {
+        var json = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
+        lock (_writeGate)
+        {
+            _pending = json;
+            return _writer = _writer.IsCompleted ? Task.Run(WritePending) : _writer.ContinueWith(_ => WritePending(), TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>Saves now and waits for every queued write (app exit).</summary>
+    public void Flush()
+    {
+        Task writer;
+        lock (_writeGate)
+        {
+            _pending = JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings);
+            writer = _writer;
+        }
+        writer.Wait(); // NOTE: blocks only at exit, for a write of a few KB; everything else saves without waiting.
+        WritePending();
+    }
+
+    readonly Lock _writeGate = new();
+    Task _writer = Task.CompletedTask;
+    string? _pending;
+
+    void WritePending()
+    {
+        string? json;
+        lock (_writeGate) (json, _pending) = (_pending, null);
+        if (json is not null) Write(json);
+    }
+
+    void Write(string json)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, JsonSerializer.Serialize(this, AppSettingsJson.Default.AppSettings));
+            ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, json);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* settings are best effort */ }
     }
@@ -68,6 +130,39 @@ public sealed class AppSettings
         if (RecentWorkspaces.Count > 10) RecentWorkspaces.RemoveRange(10, RecentWorkspaces.Count - 10);
         Save();
     }
+}
+
+/// <summary>Values edited in the Preferences window. Theme, density and request layout stay on <see cref="AppSettings"/>.</summary>
+public sealed class Preferences
+{
+    // General → Application
+    public bool BulkHeaderEditor { get; set; }
+    public bool RevealPasswords { get; set; }
+    public int AutocompleteDelayMs { get; set; } = 300;
+
+    // General → Font
+    /// <summary>Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
+    public string InterfaceFont { get; set; } = "";
+    /// <summary>0 = the density's size (13 compact, 14 comfortable).</summary>
+    public double InterfaceFontSize { get; set; }
+    /// <summary>Code (editors, URL, key-value cells, responses). Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
+    public string EditorFont { get; set; } = "";
+    public double EditorFontSize { get; set; } = 13;
+    /// <summary>Off: the bundled JetBrains Mono NL (operators read literally); on: JetBrains Mono, which joins => != and the like.</summary>
+    public bool FontLigatures { get; set; }
+    public bool IndentWithTabs { get; set; }
+    public int IndentSize { get; set; } = 2;
+    public bool WrapLines { get; set; }
+
+    // General → Request/Response, Proxy
+    public Core.Http.HttpOptions Http { get; set; } = new();
+    public int ResponseHistoryLimit { get; set; } = Core.Storage.ResponseHistory.MaxEntries;
+
+    // Scripting
+    public Core.Scripting.ScriptOptions Scripting { get; set; } = new();
+
+    // Keyboard: Shortcut.Action → key gesture (e.g. "Ctrl+Shift+K"); absent = default keys.
+    public Dictionary<string, string> KeyOverrides { get; set; } = [];
 }
 
 public sealed record WindowPlacement(double Left, double Top, double Width, double Height, bool Maximized);
