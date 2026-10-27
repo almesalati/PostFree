@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using PostFree.Desktop.ViewModels;
 using PostFree.Desktop.Views;
 using Avalonia.Input.Platform;
+using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -303,6 +304,19 @@ internal static class Ui
         };
         if (index >= 0) merged[index] = include;
         else merged.Add(include);
+        RelayoutAll();
+    }
+
+    /// <summary>
+    /// After a density swap or an interface-font change every control is measured again. Without it some keep their old layout although their font size
+    /// changed: the script step header kept its Compact arrange in Comfortable and clipped the "Enabled" label.
+    /// </summary>
+    // NOTE: one full re-layout per density / font switch (rare, user-initiated; the swap re-styles every control anyway). The missing
+    // invalidation is inside the framework's resource / layout path; drop this once a swap re-lays out on its own.
+    static void RelayoutAll()
+    {
+        foreach (var window in Desktop?.Windows ?? [])
+            foreach (var control in window.GetVisualDescendants().OfType<Layoutable>()) control.InvalidateMeasure();
     }
 
     public static void CloseMainWindow() => MainWindow?.Close();
@@ -330,11 +344,12 @@ internal static class Ui
             _defaultFontRead = true;
             resources.TryGetValue("ContentControlThemeFontFamily", out _defaultFont); // per OS, App.Initialize; none on macOS
         }
-        SetResource(resources, "ContentControlThemeFontFamily", p.InterfaceFont.Length > 0 ? new FontFamily(p.InterfaceFont) : _defaultFont);
+        var fontChanged = SetResource(resources, "ContentControlThemeFontFamily", p.InterfaceFont.Length > 0 ? new FontFamily(p.InterfaceFont) : _defaultFont);
         // Unset: the density dictionary's size applies again.
         object? uiSize = p.InterfaceFontSize > 0 ? p.InterfaceFontSize : null;
-        SetResource(resources, "ControlContentThemeFontSize", uiSize);
-        SetResource(resources, "TabItemHeaderFontSize", uiSize);
+        fontChanged |= SetResource(resources, "ControlContentThemeFontSize", uiSize);
+        fontChanged |= SetResource(resources, "TabItemHeaderFontSize", uiSize);
+        if (fontChanged) RelayoutAll();
         SetResource(resources, "EditorFontFamily", p.EditorFont.Length > 0 ? new FontFamily(p.EditorFont) : null);
         SetResource(resources, "EditorFontSize", p.EditorFontSize > 0 ? p.EditorFontSize : null);
         CodeEditor.ApplyPreferences(p.WrapLines, p.IndentWithTabs, p.IndentSize);
@@ -348,11 +363,13 @@ internal static class Ui
         foreach (var window in Desktop?.Windows ?? []) window.Classes.Set("revealPasswords", _revealPasswords);
     }
 
-    /// <summary>Null removes the app-level value, so the theme / token default shows through.</summary>
-    static void SetResource(IResourceDictionary resources, string key, object? value)
+    /// <summary>Null removes the app-level value, so the theme / token default shows through. True if the dictionary changed.</summary>
+    static bool SetResource(IResourceDictionary resources, string key, object? value)
     {
-        if (value is null) resources.Remove(key);
-        else if (!resources.TryGetValue(key, out var old) || !Equals(old, value)) resources[key] = value;
+        if (value is null) return resources.Remove(key);
+        if (resources.TryGetValue(key, out var old) && Equals(old, value)) return false;
+        resources[key] = value;
+        return true;
     }
 
     /// <summary>"Light", "Dark" or "System" (anything else follows the system too).</summary>

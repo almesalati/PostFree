@@ -182,12 +182,11 @@ public sealed partial class MainViewModel
         return tab as Folder ?? tab?.Parent ?? ws.Workspace.Collections.FirstOrDefault();
     }
 
-    [RelayCommand]
-    void NewRequest(RequestKind kind)
+    [RelayCommand(AllowConcurrentExecutions = true)] // creates queue behind each other (WorkspaceViewModel.CreateAsync)
+    async Task NewRequest(RequestKind kind)
     {
         if (Workspace is not { } ws) return;
-        if (TargetFolder() is null) ws.NewCollection();
-        if (TargetFolder() is { } folder) ws.NewRequest(folder, kind);
+        if ((TargetFolder() ?? await ws.NewCollectionAsync()) is { } folder) await ws.NewRequestAsync(folder, kind);
     }
 
     [RelayCommand]

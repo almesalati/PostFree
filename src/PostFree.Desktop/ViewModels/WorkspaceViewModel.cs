@@ -95,8 +95,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     // ---- Tree operations ----
-    // Creating one item writes one small file, so it stays inline. Rename, move, duplicate and delete can touch hundreds of files:
-    // their store calls run on the pool against detached stand-ins (an item's own fields, a parent's path and sibling seqs), so the
+    // Store calls run on the pool against detached stand-ins (an item's own fields, a parent's path and sibling seqs), so the
     // live model the UI reads is not touched there; the result is applied back here in one batch (one Committed: tree, messages,
     // mutation counter, auto-commit). Store.Mutated still fires per file for realtime, from the pool thread.
 
@@ -108,33 +107,65 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         node.BeginRenameCommand.Execute(null);
     }
 
-    public void NewCollection() => Try(() =>
-    {
-        var c = Store.CreateCollection(Workspace, "New Collection");
-        Committed(c, ChangeKind.Created, "Add collection");
-        RevealAndRename(c);
-    });
+    /// <summary>One create at a time: each picks its seq and unique file name after the previous one is on disk and in the model.</summary>
+    readonly SemaphoreSlim _createGate = new(1, 1);
 
-    public void NewFolder(Folder parent) => Try(() =>
+    /// <summary>
+    /// Writes the new item on the pool (into a stand-in parent / scratch workspace), then attaches it to the live model and
+    /// shows it in rename mode. Null if the write failed (the error was shown).
+    /// </summary>
+    async Task<T?> CreateAsync<T>(Folder? parent, string commitMessage, Func<Workspace, Folder?, T> create) where T : TreeItem
     {
-        var f = Store.CreateFolder(parent, "New Folder");
-        Committed(f, ChangeKind.Created, $"Add folder to {parent.Name}");
-        RevealAndRename(f);
-    });
+        await _createGate.WaitAsync();
+        try
+        {
+            var standIn = parent is null ? null : StandIn(parent);
+            var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
+            scratch.Collections.AddRange(Workspace.Collections);
+            T? created = null;
+            if (!await OffThread(() => created = create(scratch, standIn))) return null;
+            var t = Perf.Now;
+            Attach(created!, parent);
+            Committed(created, ChangeKind.Created, commitMessage);
+            RevealAndRename(created!);
+            Perf.Log("new item → tree, rename (UI thread)", t);
+            return created;
+        }
+        finally { _createGate.Release(); }
+    }
 
-    public void NewRequest(Folder parent, RequestKind kind) => Try(() =>
+    public void NewCollection() => _ = NewCollectionAsync();
+
+    internal Task<Folder?> NewCollectionAsync()
     {
-        var req = Store.CreateRequest(parent, kind switch
+        Perf.Command("new collection");
+        return CreateAsync(null, "Add collection", (ws, _) => Store.CreateCollection(ws, "New Collection"));
+    }
+
+    public void NewFolder(Folder parent) => _ = NewFolderAsync(parent);
+
+    internal Task<Folder?> NewFolderAsync(Folder parent)
+    {
+        Perf.Command("new folder");
+        return CreateAsync(parent, $"Add folder to {parent.Name}", (_, p) => Store.CreateFolder(p!, "New Folder"));
+    }
+
+    public void NewRequest(Folder parent, RequestKind kind) => _ = NewRequestAsync(parent, kind);
+
+    internal async Task<RequestItem?> NewRequestAsync(Folder parent, RequestKind kind)
+    {
+        Perf.Command("new request");
+        var name = kind switch
         {
             RequestKind.GraphQL => "New GraphQL Request",
             RequestKind.WebSocket => "New WebSocket",
             RequestKind.Grpc => "New gRPC Request",
             _ => "New Request",
-        }, kind);
-        Committed(req, ChangeKind.Created, $"Add request to {parent.Name}");
-        RevealAndRename(req);
-        Open(req);
-    });
+        };
+        var req = await CreateAsync(parent, $"Add request to {parent.Name}", (_, p) => Store.CreateRequest(p!, name, kind));
+        if (req is not null) Open(req);
+        return req;
+    }
 
     public void Rename(TreeNodeViewModel node, string name) => _ = RenameAsync(node.Item, name);
 

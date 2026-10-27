@@ -175,6 +175,15 @@
             </Style>
         </ContainerQuery>
 
+        <ContainerQuery Name="CollectionsBody" Query="max-height:260">
+            <Style Selector="StackPanel.emptyState">
+                <Setter Property="Margin" Value="{StaticResource Space8}" />
+            </Style>
+            <Style Selector="StackPanel.emptyState > ic|SymbolIcon">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ContainerQuery>
+
         <!-- "Move to ▸" entries are MoveTarget records. -->
         <Style Selector="MenuItem.moveTo > MenuItem" x:DataType="vm:MoveTarget">
             <Setter Property="Header" Value="{Binding Label}" />
@@ -370,9 +379,11 @@
                 </StackPanel>
             </Grid>
 
-            <Panel Grid.Row="1" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}">
+            <!-- Clipped, and a short list drops the empty states' icon and outer margin, so they never cover Environments. -->
+            <Panel Grid.Row="1" ClipToBounds="True" Container.Name="CollectionsBody" Container.Sizing="Height"
+                   IsVisible="{Binding Source={x:Static vm:SidebarLayout.Collections}, Path=IsExpanded}">
                 <ListBox x:Name="Tree" Classes="sidebarList" ItemsSource="{Binding Workspace.Sidebar.Rows, FallbackValue={x:Null}}"
-                         SelectionMode="Single" DragDrop.AllowDrop="True" IsTextSearchEnabled="True"
+                         SelectionMode="Single" DragDrop.AllowDrop="True" IsTextSearchEnabled="True" AutoScrollToSelectedItem="False"
                          AutomationProperties.Name="Collections">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:TreeNodeViewModel">
@@ -385,20 +396,35 @@
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsFolder}" />
                                 <ContentControl Grid.Column="1" Classes="methodBadge" Content="{Binding Badge}" Margin="0,0,6,0" IsVisible="{Binding IsRequest}"
                                                 conv:ThemeBrush.Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}" />
-                                <TextBlock Grid.Column="2" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding ToolTip}" IsVisible="{Binding !IsEditing}" />
+                                <!-- The name is measured first and keeps its width; an empty folder's hint gets what is left and trims
+                                     (gone while renaming). -->
+                                <DockPanel Grid.Column="2" IsVisible="{Binding !IsEditing}">
+                                    <TextBlock DockPanel.Dock="Left" Classes="name" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding ToolTip}" />
+                                    <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" Margin="6,0,0,0" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewRequest}, Label='Select the folder for a new request'}">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="IsFolder" />
+                                                <Binding Path="!Children.Count" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+                                </DockPanel>
                                 <TextBox Grid.Column="2" Classes="renameBox" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
                                          AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
                                          PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
                                 <Ellipse Grid.Column="3" Width="6" Height="6" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Unsaved changes"
                                          Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding IsDirty}" />
-                                <!-- Request count of a folder; an empty folder says how to add one. -->
-                                <Panel Grid.Column="4" Margin="6,0,2,0" IsVisible="{Binding IsFolder}">
-                                    <TextBlock Classes="countText" Text="{Binding ItemCount}" ToolTip.Tip="Requests"
-                                               IsVisible="{Binding !!Children.Count}" />
-                                    <TextBlock Classes="countText" Text="No requests yet. Ctrl+N" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewRequest}, Label='Select the folder for a new request'}"
-                                               IsVisible="{Binding !Children.Count}" />
-                                </Panel>
+                                <!-- Request count of a non-empty folder. -->
+                                <TextBlock Grid.Column="4" Classes="countText" Margin="6,0,2,0" Text="{Binding ItemCount}" ToolTip.Tip="Requests">
+                                    <TextBlock.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="IsFolder" />
+                                            <Binding Path="!!Children.Count" />
+                                        </MultiBinding>
+                                    </TextBlock.IsVisible>
+                                </TextBlock>
                                 <views:PresenceAvatars Grid.Column="5" Margin="4,0,0,0" ItemId="{Binding Item.Id}" />
                             </Grid>
                         </DataTemplate>

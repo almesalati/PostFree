@@ -387,12 +387,24 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- New / clipboard ----
 
-    /// <summary>Folder for "New request/folder" and paste: the selected row's folder, else the active collection, else the first (created if none).</summary>
-    Folder TargetFolder() =>
-        Selected?.TargetFolder ?? ActiveFolder ?? _ws.Workspace.Collections.FirstOrDefault() ?? _ws.Store.CreateCollection(_ws.Workspace, "New Collection");
+    /// <summary>Folder for "New request/folder" and paste: the selected row's folder, else the active collection, else the first.</summary>
+    Folder? TargetFolder() => Selected?.TargetFolder ?? ActiveFolder ?? _ws.Workspace.Collections.FirstOrDefault();
 
-    [RelayCommand] void NewRequest(RequestKind kind) => _ws.NewRequest(TargetFolder(), kind);
-    [RelayCommand] void NewFolder() => _ws.NewFolder(TargetFolder());
+    /// <summary>The target folder, or a new collection when there is none.</summary>
+    async Task<Folder?> TargetOrNewAsync() => TargetFolder() ?? await _ws.NewCollectionAsync();
+
+    [RelayCommand(AllowConcurrentExecutions = true)] // creates queue behind each other (WorkspaceViewModel.CreateAsync)
+    async Task NewRequest(RequestKind kind)
+    {
+        if (await TargetOrNewAsync() is { } folder) await _ws.NewRequestAsync(folder, kind);
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)] // creates queue behind each other (WorkspaceViewModel.CreateAsync)
+    async Task NewFolder()
+    {
+        if (await TargetOrNewAsync() is { } folder) await _ws.NewFolderAsync(folder);
+    }
+
     [RelayCommand] void NewCollection() => _ws.NewCollection();
     [RelayCommand] Task Import() => _ws.ImportAsync();
 
@@ -401,8 +413,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     /// <summary>Pastes a copy of the last copied item into <paramref name="target"/>'s folder (any collection).</summary>
     public void Paste(TreeNodeViewModel? target)
     {
-        if (_clipboard is null || _ws.FindItem(_clipboard.Id) is not { } source) return;
-        _ws.PasteCopy(source, target?.TargetFolder ?? TargetFolder());
+        if (_clipboard is null || _ws.FindItem(_clipboard.Id) is not { } source || (target?.TargetFolder ?? TargetFolder()) is not { } folder) return;
+        _ws.PasteCopy(source, folder);
     }
 
     // ---- Unsaved dots ----
