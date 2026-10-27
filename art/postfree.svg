@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Mirrors src/PostFree.Desktop/Assets/Logo.xaml (the source the rasters are rendered from). -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#tile)"/>
+  <path d="M96,64 C76,64 72,72 72,88 L72,110 C72,122 66,128 54,128 C66,128 72,134 72,146 L72,168 C72,184 76,192 96,192 M160,64 C180,64 184,72 184,88 L184,110 C184,122 190,128 202,128 C190,128 184,134 184,146 L184,168 C184,184 180,192 160,192"
+        fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M110,98 L154,128 L110,158 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round"/>
+</svg>
