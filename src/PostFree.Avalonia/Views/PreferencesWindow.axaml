@@ -163,6 +163,35 @@
                         </StackPanel>
                     </Border>
 
+                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="MCP server" />
+                    <Border Theme="{StaticResource SettingsCardTheme}">
+                        <StackPanel>
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Allow MCP clients" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="MCP clients on this computer can list the open workspace's requests and environments, create requests and send them. Localhost only, with a token." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpEnabled}" AutomationProperties.Name="Allow MCP clients" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Port" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding McpStatus}" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Theme="{StaticResource NumberFieldTheme}" Text="{Binding McpPort, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="MCP server port" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Client configuration" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="The mcpServers entry with the URL and token, for the client's config file. Keep the token private." />
+                                </StackPanel>
+                                <Button Grid.Column="1" VerticalAlignment="Center" Content="Copy" Command="{Binding CopyMcpConfigCommand}" IsEnabled="{Binding McpEnabled}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Font" />
                     <Border Theme="{StaticResource SettingsCardTheme}">
                         <StackPanel>

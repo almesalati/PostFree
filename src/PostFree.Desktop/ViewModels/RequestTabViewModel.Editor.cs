@@ -227,7 +227,7 @@ public sealed partial class RequestTabViewModel
     [RelayCommand]
     async Task SendAndDownload()
     {
-        if (!await SendCoreAsync(null) || Response?.Data is not { } data) return;
+        if (await SendCoreAsync(null) is not { Response: not null } || Response?.Data is not { } data) return;
         if (await Ui.PickSaveFileAsync("Save response", DownloadName(Url, data.ContentType)) is not { } path) return;
         try { await File.WriteAllBytesAsync(path, data.Body); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -35,6 +35,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
         _settings = settings;
         _save = save ?? settings.SaveAsync;
         (_httpProxy, _httpsProxy, _noProxy) = (P.Http.Proxy.Http, P.Http.Proxy.Https, P.Http.Proxy.NoProxy);
+        McpStatus = Mcp.Apply(main, settings);
         main.PropertyChanged += OnMainChanged;
     }
 
@@ -74,6 +75,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
             ws.AutoCommit = P.AutoCommit;
         }
         Ui.ApplyPreferences(P);
+        McpStatus = Mcp.Apply(_main, _settings); // a no-op unless the MCP values changed
     }
 
     /// <summary>Stores <paramref name="value"/> unless unchanged, then re-reads the property (a clamped value shows as stored).</summary>
@@ -108,6 +110,16 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public string GitEmail { get => _settings.GitEmail; set => Set(value.Trim(), GitEmail, v => _settings.GitEmail = v); }
     public static string GitNamePlaceholder => AppSettings.DefaultAuthor.Name;
     public static string GitEmailPlaceholder => AppSettings.DefaultAuthor.Email;
+
+    // ---- General → MCP server ----
+
+    public bool McpEnabled { get => P.McpEnabled; set => Set(value, McpEnabled, v => P.McpEnabled = v); }
+    public int McpPort { get => P.McpPort; set => Set(Math.Clamp(value, 1024, 65535), McpPort, v => P.McpPort = v); }
+    /// <summary>"Listening on …", "Off" or why it could not start.</summary>
+    [ObservableProperty] public partial string McpStatus { get; private set; } = "";
+
+    /// <summary>The <c>mcpServers</c> JSON (URL and token) to paste into an MCP client's config.</summary>
+    [RelayCommand] Task CopyMcpConfig() => Ui.CopyTextAsync(Mcp.ClientConfig(P));
 
     public bool ResponseBesideRequest
     {

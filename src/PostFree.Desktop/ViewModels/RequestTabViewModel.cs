@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
+using PostFree.Core.Scripting;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -260,11 +261,12 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [RelayCommand]
     Task Send() => SendCoreAsync(null);
 
-    /// <summary>Sends with the active environment, or with <paramref name="env"/> when given. Returns whether a response arrived.</summary>
-    async Task<bool> SendCoreAsync(EnvironmentModel? env)
+    /// <summary>Sends with the active environment, or with <paramref name="env"/> when given. Returns the run (secrets masked), or
+    /// null when nothing was sent (not HTTP-like, already sending); a send that failed is a result with an Error and no Response.</summary>
+    internal async Task<RunResult?> SendCoreAsync(EnvironmentModel? env)
     {
         // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
-        if (!IsHttpLike || IsSending) return false;
+        if (!IsHttpLike || IsSending) return null;
         var request = BuildRequest();
         var vars = Owner.CreateVariableContext(request, env);
         var before = new Dictionary<string, string>(vars.Environment);
@@ -291,15 +293,17 @@ public sealed partial class RequestTabViewModel : TabViewModel
             var resolvedUrl = Owner.MaskSecrets(result.Response?.RequestUrl ?? vars.Resolve(request.Url)); // the URL as sent, not a second resolution
             Response.OnSent(request, resolvedUrl, result);
             _ = Perf.Rendered("response received → rendered", t);
-            return result.Response is not null;
+            return result;
         }
         catch (OperationCanceledException)
         {
             Response = ResponseViewModel.FromError("Request cancelled.");
+            return new RunResult(request, null, [], [], "Request cancelled.");
         }
         catch (Exception ex)
         {
             Response = ResponseViewModel.FromError(ex.Message);
+            return new RunResult(request, null, [], [], ex.Message);
         }
         finally
         {
@@ -310,7 +314,6 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Owner.SaveCookies();
             Owner.SessionChanged();
         }
-        return false;
     }
 
     [RelayCommand(CanExecute = nameof(IsSending))] void Cancel() => _cts?.Cancel();

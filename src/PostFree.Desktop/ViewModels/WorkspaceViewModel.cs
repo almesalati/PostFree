@@ -121,9 +121,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>
     /// Writes the new item on the pool (into a stand-in parent / scratch workspace), then attaches it to the live model and
-    /// shows it in rename mode. Null if the write failed (the error was shown).
+    /// shows it in rename mode (or only reveals it, <paramref name="rename"/> false). Null if the write failed (the error was shown).
     /// </summary>
-    async Task<T?> CreateAsync<T>(Folder? parent, string commitMessage, Func<Workspace, Folder?, T> create) where T : TreeItem
+    internal async Task<T?> CreateAsync<T>(Folder? parent, string commitMessage, Func<Workspace, Folder?, T> create, bool rename = true) where T : TreeItem
     {
         await _createGate.WaitAsync();
         try
@@ -136,7 +136,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             var t = Perf.Now;
             Attach(created!, parent);
             Committed(created, ChangeKind.Created, commitMessage);
-            RevealAndRename(created!);
+            if (rename) RevealAndRename(created!);
+            else Reveal(created!); // Committed already synced the tree
             Perf.Log("new item → tree, rename (UI thread)", t);
             return created;
         }

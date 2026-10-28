@@ -182,6 +182,11 @@ public sealed class Preferences
     // Scripting
     public Core.Scripting.ScriptOptions Scripting { get; set; } = new();
 
+    // General → MCP server (Mcp.cs): off by default; the token is generated when it is first turned on.
+    public bool McpEnabled { get; set; }
+    public int McpPort { get; set; } = 47615;
+    public string McpToken { get; set; } = "";
+
     // Keyboard: Shortcut.Action → key gesture (e.g. "Ctrl+Shift+K"); absent = default keys.
     public Dictionary<string, string> KeyOverrides { get; set; } = [];
 }

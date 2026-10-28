@@ -24,6 +24,14 @@ Every change applies immediately (to the open workspace, every window and every 
 | Commit author name | The name on commits made while signed out. Signed in to a server, your account's display name is used. | `user.name` from your git config, else your OS user name |
 | Commit author email | The email on commits made while signed out. Signed in, your account's email is used. | `user.email` from your git config, else `<user name>@localhost` |
 
+### MCP server
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lists, creates and sends the open workspace's requests. See [MCP server](mcp.md). | Off |
+| Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
+| Client configuration | **Copy** puts the client config entry (URL and token) on the clipboard. | |
+
 ### Font
 
 | Setting | What it does | Default |
