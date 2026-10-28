@@ -28,9 +28,9 @@ jobs:
             rid: osx-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -67,7 +67,7 @@ jobs:
           bash packaging/macos/build-app.sh "$VERSION" ${{ matrix.rid }}
           ditto -c -k --keepParent artifacts/macos/PostFree.app "artifacts/macos/PostFree-$VERSION-${{ matrix.rid }}.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: postfree-${{ matrix.rid }}
           if-no-files-found: error
@@ -83,7 +83,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
