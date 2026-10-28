@@ -188,7 +188,7 @@ Written on a background thread with a temp file and a rename, and flushed on exi
 | `diffInline` | Diff views show one column instead of side by side. | `false` |
 | `preferences` | Values from the Preferences window: editor and interface fonts, indentation, line wrapping, HTTP and proxy options, response history limit, scripting options, and keyboard overrides (`keyOverrides`, action → key gesture). | |
 | `serverUrl` | Collaboration server URL. | `http://localhost:8080` |
-| `gitName`, `gitEmail` | Commit author used when not signed in to a server. | The OS user name, and `<user>@localhost` |
+| `gitName`, `gitEmail` | Commit author used when not signed in to a server. | Empty: `user.name` and `user.email` from your git config, else the OS user name and `<user>@localhost` |
 | `serverWorkspaces` | Local workspace folder → server workspace id, for workspaces opened from or published to a server. | `{}` |
 
 See [Preferences](../user-guide/preferences.md), [Themes](../user-guide/themes.md) and [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md) for what these settings do.

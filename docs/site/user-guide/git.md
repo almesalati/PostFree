@@ -41,9 +41,7 @@ Turning the setting back on commits whatever is pending.
 | Situation | Author |
 | --- | --- |
 | Signed in to a server | Your display name and account email |
-| Signed out | `GitName` and `GitEmail` from `settings.json` (defaults: your OS user name and `<user name>@localhost`) |
-
-`GitName` and `GitEmail` are not shown in the Preferences window; edit them in `settings.json` in the settings folder (see [Preferences](preferences.md#where-settings-are-stored)).
+| Signed out | Preferences > General > Git > **Commit author name** and **Commit author email** (empty by default: `user.name` and `user.email` from your git config, else your OS user name and `<user name>@localhost`) |
 
 ## Source Control pane
 

@@ -102,6 +102,13 @@ public sealed partial class PreferencesViewModel : ObservableObject
     /// <summary>Applies to the open workspace at once (<see cref="WorkspaceViewModel.AutoCommit"/>); turning it on commits what is pending.</summary>
     public bool AutoCommit { get => P.AutoCommit; set => Set(value, AutoCommit, v => P.AutoCommit = v); }
 
+    /// <summary>Commit author while signed out (<see cref="ServerSession.Author"/>).</summary>
+    /// <remarks>Empty = the git config's (shown as the placeholder).</remarks>
+    public string GitName { get => _settings.GitName; set => Set(value.Trim(), GitName, v => _settings.GitName = v); }
+    public string GitEmail { get => _settings.GitEmail; set => Set(value.Trim(), GitEmail, v => _settings.GitEmail = v); }
+    public static string GitNamePlaceholder => AppSettings.DefaultAuthor.Name;
+    public static string GitEmailPlaceholder => AppSettings.DefaultAuthor.Email;
+
     public bool ResponseBesideRequest
     {
         get => RequestLayout.Current.IsSideBySide;

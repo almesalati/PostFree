@@ -40,8 +40,8 @@ public sealed partial class ServerSession(AppSettings settings) : ObservableObje
     public string UserLabel => Me is null ? "" : Me.DisplayName is { Length: > 0 } name ? name : Me.Email;
     public string ServerUrl => settings.ServerUrl;
 
-    /// <summary>Commit author: the signed-in user, else the local name/email from settings.</summary>
-    public GitAuthor Author => Me is { } me ? new(UserLabel, me.Email) : new(settings.GitName, settings.GitEmail);
+    /// <summary>Commit author: the signed-in user, else <see cref="AppSettings.Author"/>.</summary>
+    public GitAuthor Author => Me is { } me ? new(UserLabel, me.Email) : settings.Author;
 
     /// <summary>Resumes the persisted session, if any. Offline or failing server: keep the session, report status.</summary>
     public async Task StartAsync()

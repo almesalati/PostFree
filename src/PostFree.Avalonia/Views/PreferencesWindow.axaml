@@ -139,13 +139,28 @@
 
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Git" />
                     <Border Theme="{StaticResource SettingsCardTheme}">
-                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
-                            <StackPanel>
-                                <TextBlock Text="Commit changes automatically" />
-                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every saved change is committed a moment later. Off: changes stay uncommitted until you commit them from the Source Control pane (Ctrl+Alt+G) or Workspace → Commit…." />
-                            </StackPanel>
-                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCommit}" AutomationProperties.Name="Commit changes automatically" />
-                        </Grid>
+                        <StackPanel>
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Commit changes automatically" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every saved change is committed a moment later. Off: changes stay uncommitted until you commit them from the Source Control pane (Ctrl+Alt+G) or Workspace → Commit…." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCommit}" AutomationProperties.Name="Commit changes automatically" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,240">
+                                <StackPanel>
+                                    <TextBlock Text="Commit author name" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Signs commits while signed out. Empty: your git config's user.name and user.email. Signed in to a server, your account's name and email are used." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Text="{Binding GitName}" PlaceholderText="{x:Static vm:PreferencesViewModel.GitNamePlaceholder}" AutomationProperties.Name="Commit author name" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,240">
+                                <TextBlock Text="Commit author email" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Text="{Binding GitEmail}" PlaceholderText="{x:Static vm:PreferencesViewModel.GitEmailPlaceholder}" AutomationProperties.Name="Commit author email" />
+                            </Grid>
+                        </StackPanel>
                     </Border>
 
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Font" />

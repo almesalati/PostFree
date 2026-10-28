@@ -51,9 +51,22 @@ public sealed class AppSettings
 
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
-    /// <summary>Commit author when signed out.</summary>
-    public string GitName { get; set; } = Environment.UserName;
-    public string GitEmail { get; set; } = $"{Environment.UserName}@localhost";
+    /// <summary>Commit author when signed out; empty = <see cref="DefaultAuthor"/>'s (see <see cref="Author"/>).</summary>
+    public string GitName { get; set; } = "";
+    public string GitEmail { get; set; } = "";
+
+    /// <summary>Commit author when signed out: <see cref="GitName"/>/<see cref="GitEmail"/>, else <see cref="DefaultAuthor"/>.</summary>
+    [JsonIgnore] public Core.Git.GitAuthor Author => new(
+        GitName is { Length: > 0 } name ? name : DefaultAuthor.Name,
+        GitEmail is { Length: > 0 } email ? email : DefaultAuthor.Email);
+
+    /// <summary>The git config's user.name/user.email, else the OS user. Read once; <see cref="Load"/> warms it on the pool.</summary>
+    public static Core.Git.GitAuthor DefaultAuthor => s_defaultAuthor.Value;
+    static readonly Lazy<Core.Git.GitAuthor> s_defaultAuthor = new(() =>
+    {
+        var git = Core.Git.GitSync.ConfiguredAuthor();
+        return new(git.Name is { Length: > 0 } n ? n : Environment.UserName, git.Email is { Length: > 0 } e ? e : $"{Environment.UserName}@localhost");
+    });
     /// <summary>Local workspace root → server workspace id, for workspaces opened from or published to the server.</summary>
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)] // keeps the case-insensitive comparer
     public Dictionary<string, Guid> ServerWorkspaces { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -66,6 +79,10 @@ public sealed class AppSettings
         {
             var loaded = (File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), AppSettingsJson.Default.AppSettings) : null) ?? new();
             loaded.FilePath = path;
+            // NOTE: the author used to default to the OS user and was saved as such; untouched old defaults now mean
+            // "use the git config". Drop once settings files from before this change are gone.
+            if (loaded.GitName == Environment.UserName && loaded.GitEmail == $"{Environment.UserName}@localhost") loaded.GitName = loaded.GitEmail = "";
+            _ = DefaultAuthor; // Load runs on the pool: the git config is read here, not on the UI thread by Preferences or a commit
             return loaded;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)

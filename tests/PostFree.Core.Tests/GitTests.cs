@@ -54,6 +54,25 @@ public sealed class GitTests : IDisposable
     static string Url(string root, string name) =>
         new WorkspaceStore(root).Load().Collections[0].Requests.Single(r => r.Name == name).Url;
 
+    [Fact]
+    public void ConfiguredAuthor_reads_user_name_and_email_from_the_global_config()
+    {
+        var home = Path.Combine(_dir, "home");
+        Directory.CreateDirectory(home);
+        File.WriteAllText(Path.Combine(home, ".gitconfig"), "[user]\n\tname = Carol\n\temail = carol@example.com\n");
+        var level = LibGit2Sharp.ConfigurationLevel.Global;
+        var saved = LibGit2Sharp.GlobalSettings.GetConfigSearchPaths(level);
+        LibGit2Sharp.GlobalSettings.SetConfigSearchPaths(level, home);
+        try
+        {
+            Assert.Equal(new GitAuthor("Carol", "carol@example.com"), GitSync.ConfiguredAuthor());
+        }
+        finally
+        {
+            LibGit2Sharp.GlobalSettings.SetConfigSearchPaths(level, [.. saved]);
+        }
+    }
+
     /// <summary>Init and Clone stage and write files on several handles and merge their indexes (ParallelIndex): with enough files to
     /// split, the result must be what a plain stage or checkout gives — every file committed byte for byte, a clean status, and an
     /// index whose stat data lets the next commit skip unchanged files.</summary>

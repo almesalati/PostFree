@@ -21,6 +21,8 @@ Every change applies immediately (to the open workspace, every window and every 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Commit changes automatically | Every saved change is committed about 2 seconds later. Off: changes stay uncommitted in the workspace folder until you commit them from Workspace > Commit…, and switching branches, merging or syncing asks first. Applies to the open workspace at once; turning it on commits what is pending. See [Git](git.md#auto-commit). | On |
+| Commit author name | The name on commits made while signed out. Signed in to a server, your account's display name is used. | `user.name` from your git config, else your OS user name |
+| Commit author email | The email on commits made while signed out. Signed in, your account's email is used. | `user.email` from your git config, else `<user name>@localhost` |
 
 ### Font
 

@@ -157,10 +157,10 @@ public sealed class LocalPullRequestSource(WorkspaceViewModel ws, AppSettings se
 {
     readonly LocalPullRequests _store = new(ws.Workspace.Root);
 
-    GitAuthor Me => new(settings.GitName, settings.GitEmail);
+    GitAuthor Me => settings.Author;
 
     public override bool IsServer => false;
-    public override string MeId => settings.GitEmail;
+    public override string MeId => settings.Author.Email;
     public override bool RequirePullRequests => false;
     // NOTE: local merges are merge commits only (GitSync.MergeBranch has no squash); a squash here would need a strategy on it.
     public override bool CanSquash => false;

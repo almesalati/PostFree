@@ -44,6 +44,17 @@ public sealed partial class GitSync(string root)
 
     public static bool IsRepo(string root) => Repository.IsValid(root);
 
+    /// <summary>user.name and user.email from the user's git config (global, XDG, system; no repo's), "" where unset.</summary>
+    public static GitAuthor ConfiguredAuthor()
+    {
+        try
+        {
+            using var config = Configuration.BuildFrom(null);
+            return new(config.Get<string>("user.name")?.Value ?? "", config.Get<string>("user.email")?.Value ?? "");
+        }
+        catch (LibGit2SharpException) { return new("", ""); } // unreadable config: same as unset
+    }
+
     /// <summary>Creates the repo and an initial commit of everything present. No-op if already a repo.</summary>
     /// <remarks>
     /// Staged on several handles at once (<see cref="ParallelIndex"/>), with blob ids hashed up front and every object kept in memory,

@@ -31,7 +31,7 @@ public sealed partial class WorkspaceViewModel
 
     partial void OnPullRequestsChanged(IPullRequestSource? value) => BranchPicker = value is null ? null : new(value);
 
-    GitAuthor Author => _session?.Author ?? new(AppSettings.Current?.GitName ?? Environment.UserName, AppSettings.Current?.GitEmail ?? "");
+    GitAuthor Author => _session?.Author ?? AppSettings.Current?.Author ?? AppSettings.DefaultAuthor;
 
     /// <summary>Commits the debounced edits now (before git reads branches, e.g. a pull request's preview).</summary>
     internal Task CommitPendingAsync() => FlushCommitAsync();
