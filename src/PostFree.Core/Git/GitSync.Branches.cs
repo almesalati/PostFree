@@ -228,12 +228,12 @@ public sealed partial class GitSync
         return [];
     }
 
-    /// <summary>Commits a merge whose conflicts are all resolved, without syncing. Returns the remaining conflicts instead.</summary>
+    /// <summary>Commits a merge (or revert, cherry-pick) whose conflicts are all resolved, without syncing. Returns the remaining conflicts instead.</summary>
     public IReadOnlyList<string> CommitMerge(GitAuthor author, string? message = null)
     {
         using var repo = Open();
         if (ConflictPaths(repo) is { Count: > 0 } left) return left;
-        if (repo.Info.CurrentOperation == CurrentOperation.Merge)
+        if (repo.Info.CurrentOperation != CurrentOperation.None)
             Commit(repo, author, message ?? repo.Info.Message?.TrimEnd() ?? "Merge");
         return [];
     }
@@ -281,6 +281,7 @@ public sealed partial class GitSync
     }
 
     /// <summary>Files changed from <paramref name="from"/> to <paramref name="to"/>; <paramref name="to"/> null = the working tree.
+    /// With line counts up to <see cref="LineStatsLimit"/> files.
     /// <paramref name="mergeBase"/>: compare against the merge base of the two (what a pull request would bring in).</summary>
     public IReadOnlyList<FileChange> Diff(string from, string? to = null, bool mergeBase = false)
     {
@@ -290,27 +291,9 @@ public sealed partial class GitSync
         var target = to is null ? null : Resolve(repo, to);
         if (mergeBase && old is not null && (target ?? repo.Head.Tip) is { } other)
             old = repo.ObjectDatabase.FindMergeBase(old, other) ?? old;
-        var options = new CompareOptions { Similarity = SimilarityOptions.Renames };
         // NOTE: against the working tree a moved, not yet committed file shows as deleted + added (LibGit2Sharp doesn't expose
         // libgit2's rename detection for untracked files); committed changes get renames. Stage into a scratch index if needed.
-        using var changes = target is null
-            ? repo.Diff.Compare<TreeChanges>(old?.Tree, DiffTargets.Index | DiffTargets.WorkingDirectory, null, null, options)
-            : repo.Diff.Compare<TreeChanges>(old?.Tree, target.Tree, options);
-        var list = new List<FileChange>(changes.Count);
-        foreach (var c in changes)
-        {
-            FileChangeKind? kind = c.Status switch
-            {
-                ChangeKind.Added or ChangeKind.Copied or ChangeKind.Untracked => FileChangeKind.Added,
-                ChangeKind.Modified or ChangeKind.TypeChanged => FileChangeKind.Modified,
-                ChangeKind.Deleted => FileChangeKind.Deleted,
-                ChangeKind.Renamed => FileChangeKind.Renamed,
-                _ => null,
-            };
-            if (kind is { } k)
-                list.Add(new(Rel(c.Path), k == FileChangeKind.Renamed ? Rel(c.OldPath) : null, k));
-        }
-        return list;
+        return Changes(repo, old?.Tree, target?.Tree, LineStatsLimit);
     }
 
     /// <summary>Who last changed each line of <paramref name="relativePath"/> at <paramref name="revision"/> (default: HEAD).</summary>

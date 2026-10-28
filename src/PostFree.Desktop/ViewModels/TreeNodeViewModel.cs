@@ -74,6 +74,12 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     /// <summary>An open tab on this item has unsaved edits.</summary>
     [ObservableProperty] public partial bool IsDirty { get; set; }
 
+    /// <summary>Folder mark: something below it changed since the last sync.</summary>
+    public const char ChildChangedMark = '•';
+
+    /// <summary>Changed since the last sync (or commit, without a server): 'A', 'M', 'D', 'R', <see cref="ChildChangedMark"/>; default when not.</summary>
+    [ObservableProperty] public partial char GitMark { get; set; }
+
     partial void OnIsExpandedChanged(bool value)
     {
         owner.SessionChanged();

@@ -1,0 +1,130 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:icm="using:FluentIcons.Avalonia.Markup"
+                  x:Class="PostFree.Desktop.Views.CommitGraphWindow"
+                  x:DataType="vm:CommitGraphViewModel"
+                  Title="{Binding Title}" Width="1360" Height="800" MinWidth="800" MinHeight="460">
+    <!-- Workspace history: the graph of every branch and tag (left), the selected commit's details, actions and changed files (right). -->
+    <Grid RowDefinitions="*,Auto">
+        <Grid ColumnDefinitions="520,8,*" Margin="{DynamicResource DialogPadding}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="{StaticResource Gap8B}">
+                    <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Read the history again"
+                            AutomationProperties.Name="Refresh">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+                    </Button>
+                    <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding CurrentBranchOnly}" Margin="{StaticResource Gap8R}"
+                                  ToolTip.Tip="Only the current branch's history (off: every branch and tag)">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchFork" />
+                            <TextBlock Text="Current branch" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <TextBox x:Name="FirstField" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" Margin="{StaticResource Gap8R}"
+                             PlaceholderText="Search message, author, sha, branch or tag" />
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Bottom" Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" Margin="0,6,0,0" />
+                <Border Theme="{StaticResource PaneTheme}">
+                    <Panel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                            <views:CommitGraphList Items="{Binding Items}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Commits">
+                                <views:CommitGraphList.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Copy sha" Command="{Binding CopyShaCommand}" Icon="{icm:SymbolIcon Symbol=Copy}" />
+                                        <MenuItem Header="Compare with the current files" Command="{Binding CompareWithWorkingTreeCommand}" Icon="{icm:SymbolIcon Symbol=BranchCompare}" />
+                                        <Separator />
+                                        <MenuItem Header="New branch here…" Command="{Binding NewBranchHereCommand}" Icon="{icm:SymbolIcon Symbol=BranchFork}" />
+                                        <MenuItem Header="New tag here…" Command="{Binding NewTagHereCommand}" Icon="{icm:SymbolIcon Symbol=Tag}" />
+                                        <Separator />
+                                        <MenuItem Header="Cherry-pick into the current branch…" Command="{Binding CherryPickCommand}" Icon="{icm:SymbolIcon Symbol=ArrowRight}" />
+                                        <MenuItem Header="Revert…" Command="{Binding RevertCommand}" Icon="{icm:SymbolIcon Symbol=ArrowUndo}" />
+                                        <MenuItem Header="Reset the current branch here" Icon="{icm:SymbolIcon Symbol=ArrowReset}">
+                                            <MenuItem Header="Keep the changes…" Command="{Binding ResetKeepCommand}" />
+                                            <MenuItem Header="Discard the changes…" Command="{Binding ResetDiscardCommand}" />
+                                        </MenuItem>
+                                    </ContextMenu>
+                                </views:CommitGraphList.ContextMenu>
+                            </views:CommitGraphList>
+                        </ScrollViewer>
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Items.Count}" Text="No commits match." />
+                    </Panel>
+                </Border>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+            <DockPanel Grid.Column="2">
+                <!-- The selected commit: message, author, date, sha, refs and what can be done with it. -->
+                <Border DockPanel.Dock="Top" Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap8B}" IsVisible="{Binding HasSelection}">
+                    <StackPanel Spacing="4" DataContext="{Binding Selected}" x:DataType="vm:GraphItem">
+                        <SelectableTextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Commit.Summary, FallbackValue=''}" TextWrapping="Wrap" />
+                        <SelectableTextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Commit.Body, FallbackValue=''}" TextWrapping="Wrap" MaxHeight="120"
+                                             IsVisible="{Binding !!Commit.Body.Length, FallbackValue=False}" />
+                        <WrapPanel>
+                            <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="{StaticResource Gap8R}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Person" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Commit.Author, FallbackValue=''}" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Commit.Email, FallbackValue='', StringFormat='&lt;{0}&gt;'}" />
+                            </StackPanel>
+                            <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="{StaticResource Gap8R}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Clock" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Commit.When, StringFormat={}{0:f}, FallbackValue=''}" />
+                            </StackPanel>
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="NumberSymbol" />
+                                <SelectableTextBlock Theme="{StaticResource MonoStateTextTheme}" Text="{Binding Commit.Sha, FallbackValue=''}" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <StackPanel DockPanel.Dock="Top" Theme="{StaticResource ButtonRowTheme}" Margin="{StaticResource Gap8B}" IsVisible="{Binding HasSelection}">
+                    <Button Command="{Binding NewBranchHereCommand}" ToolTip.Tip="Create a branch at this commit and switch to it">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchFork" />
+                            <TextBlock Text="Branch here" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding NewTagHereCommand}" ToolTip.Tip="Tag this commit">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Tag" />
+                            <TextBlock Text="Tag" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding CherryPickCommand}" ToolTip.Tip="Apply this commit's changes to the current branch">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowRight" />
+                            <TextBlock Text="Cherry-pick" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding RevertCommand}" ToolTip.Tip="Add a commit that undoes this one">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                            <TextBlock Text="Revert" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding CompareWithWorkingTreeCommand}" ToolTip.Tip="Everything that changed from this commit to the files as they are now">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchCompare" />
+                            <TextBlock Text="Compare with now" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <Panel>
+                    <views:ChangesView DataContext="{Binding Changes}" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="Select a commit to see what changed."
+                               IsVisible="{Binding !HasSelection}" />
+                </Panel>
+            </DockPanel>
+        </Grid>
+        <Border Grid.Row="1" Theme="{StaticResource DialogFooterTheme}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="16,0,0,0">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
+                </StackPanel>
+                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center"
+                           Text="Right-click a commit for more: copy sha, reset the current branch to it." />
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

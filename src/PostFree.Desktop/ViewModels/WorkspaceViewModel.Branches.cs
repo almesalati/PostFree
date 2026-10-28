@@ -139,6 +139,7 @@ public sealed partial class WorkspaceViewModel
             g.Fetch(credentials);
             return true;
         });
+        await RefreshUncommittedAsync(); // behind count
     }
 
     /// <summary>

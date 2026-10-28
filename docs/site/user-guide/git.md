@@ -45,6 +45,60 @@ Turning the setting back on commits whatever is pending.
 
 `GitName` and `GitEmail` are not shown in the Preferences window; edit them in `settings.json` in the settings folder (see [Preferences](preferences.md#where-settings-are-stored)).
 
+## Source Control pane
+
+**View > Panels > Source control** (`Ctrl+Alt+G`, also Workspace > Source control) opens the Source Control pane, a tab next to Collections in the sidebar area. Like any pane it can be dragged, floated or docked elsewhere. From top to bottom:
+
+| Part | What it shows and does |
+| --- | --- |
+| Branch | The current branch and where it stands against the server: `Up to date`, `2 to push`, `1 to pull`, `Not published` or `Local only`. **Sync**, **Fetch** (updates what the app knows about the server without changing your files, so the pull count is current) and **History** (the [history graph](#history-graph)). |
+| Conflicts | Shown while a merge, revert or cherry-pick waits for its conflicts: **Resolve…** opens the conflict window, **Abort** returns to the last commit. |
+| Changes | Every uncommitted file: the change letter (A added, M modified, D deleted, R renamed), the item's name and folder, and the changed line counts (`+3 −1`). Check the files to commit; the header box checks or unchecks them all. Double-click a file, or its **Show changes** button, to open its diff. Right-click for **Discard…**. The header buttons discard the checked files and stash every change. |
+| Recent commits | The latest commits of the branch; click one to see what it changed. |
+| Stashes | Changes put aside (see [Stashes](#stashes)). |
+| Tags | See [Tags](#tags). |
+| Commit box | With auto-commit off: the message (prefilled with what auto-commit would have written, following new changes until you edit it), **Amend last commit**, **Undo last**, and **Commit** (`Ctrl+Enter`), which commits only the checked files. With auto-commit on, a note says edits are committed for you. |
+
+Line counts are computed for up to 500 changed files; above that the rows show no counts.
+
+### Selective commit, amend and undo
+
+- **Commit** takes the checked files only; the others stay uncommitted for a later commit.
+- **Amend last commit** replaces the last commit with one holding its changes plus the checked files, under the message in the box (ticking it fills in the last commit's message). The original author is kept.
+- **Undo last** takes the last commit back: its changes return as uncommitted files and its message goes into the box.
+- Amend and Undo are refused once the commit is on the server (`The last commit is already synced…`): teammates may already have it. Revert it instead (see [History graph](#history-graph)).
+- With auto-commit on, Undo last is off (the changes would be committed again at once).
+
+### Stashes
+
+A stash puts every uncommitted change aside (new files too) and brings the files back to the last commit, for example to switch to other work without committing half-done edits.
+
+| Action | Where | What happens |
+| --- | --- | --- |
+| Stash | The Changes header's stash button | Asks for an optional message, then stashes. The workspace is re-read. |
+| Show | A stash's first button | Opens its changes against the commit it was made on. |
+| Pop | A stash's second button | Brings the changes back and removes the stash. |
+| Apply | A stash's third button | Brings the changes back and keeps the stash. |
+| Drop | A stash's last button | Deletes the stash after a confirmation. Its changes are lost. |
+
+Pop and Apply refuse, changing nothing, when the stash would overwrite uncommitted changes or conflicts with the files as they are; commit or discard first. Stashes are local: they are never synced.
+
+### Tags
+
+Tags name a commit, typically a release (`v1.2.0`). The pane lists them with the commit they point at.
+
+- **+** in the Tags header tags the last commit; **New tag here…** in the history graph tags any commit. A name can't contain spaces. An optional message makes an annotated tag (who tagged it, when and why).
+- **Publish** (server workspaces) pushes the tag to the server. Tags are not pushed by Sync.
+- **Delete** removes the tag; in a server workspace you choose **Here only** or **Here and on the server**.
+
+## Change marks in the sidebar
+
+Requests, folders and collections whose file changed since the last sync show a letter after their name: **A** added, **M** modified, **D** deleted, **R** renamed (in the same colours as the changes list). Folders and collections above a changed item show a dot. Hover a mark for what it means.
+
+"Since the last sync" covers commits not pushed yet as well as uncommitted edits, so marks also show with auto-commit on until Sync pushes the changes. In a workspace without a server the marks show uncommitted changes only.
+
+The status bar's branch item shows the same counts as the pane: `↑2` commits to push, `↓1` to pull.
+
 ## Sync
 
 Sync is how a workspace exchanges commits with the PostFree server. A workspace has a remote only when it was opened from, created on or published to a server (File > Server workspaces…). A workspace without one shows `Local only` in the status bar; clicking it opens Server workspaces so you can publish it. See [Collaboration](collaboration.md).
@@ -164,11 +218,33 @@ The changes browser lists changed files on the left (icon by kind: added, modifi
 > [!NOTE]
 > In the working tree a file that was moved but not committed yet shows as deleted plus added. Committed moves are shown as renames.
 
-## History
+## History graph
+
+Workspace > History… (the toolbar's History button, or History in the Source Control pane) opens the history graph:
+
+- The newest 1,000 commits of every branch, server branch and tag, newest first, drawn as a graph: each line is a branch, forks and merges curve between lanes, a ring marks a merge commit.
+- Badges show what points at a commit: local branches, server branches (`origin/…`, grey) and tags (amber). The checked-out branch is bold.
+- Under each summary: the author, how long ago and the short sha. Hover a row for the full message.
+- **Current branch** limits the graph to the current branch's history; the search box filters by message, author, email, sha prefix, branch or tag (a filtered list has no lanes).
+- Selecting a commit shows its full message, author and email, date and sha (selectable), and its changed files with their diffs.
+
+| Action | Where | What happens |
+| --- | --- | --- |
+| Branch here | Button, context menu | Creates a branch at the commit and switches to it. |
+| Tag | Button, context menu | Tags the commit (see [Tags](#tags)). |
+| Cherry-pick | Button, context menu | Applies the commit's changes to the current branch as a new commit, after a confirmation. |
+| Revert | Button, context menu | Adds a commit to the current branch that undoes the commit, after a confirmation. A merge commit is reverted against its first parent. |
+| Compare with now | Button, context menu ("Compare with the current files") | Everything that changed from the commit to the files as they are now. |
+| Copy sha | Context menu | Copies the full sha. |
+| Reset the current branch here > Keep the changes… | Context menu | Moves the current branch back to the commit; what the later commits changed stays as uncommitted changes. |
+| Reset the current branch here > Discard the changes… | Context menu | Moves the current branch back and makes the files that commit (later commits and uncommitted changes are lost). |
+
+Cherry-pick and revert first commit pending edits (with auto-commit off they ask, as a merge does). On conflicts they stop with the conflict window open, as a merge does: **Complete merge** commits, **Abort merge** returns to the last commit. Resetting a branch whose commits are already on the server doesn't remove them there: the next Sync brings them back, so use Revert for those.
+
+## File history
 
 | Command | Shows |
 | --- | --- |
-| Workspace > History… (toolbar History button) | The last 200 commits of the workspace. Selecting one shows its changed files. |
 | Request > Request history…, History… on a sidebar item or tab | The commits that touched that request, folder or environment file, each version diffed against the one before it. |
 | Request > Compare with…, Compare with… on a tab | The same list with **Compare with the current file** turned on: each version diffed against the file as it is now. |
 

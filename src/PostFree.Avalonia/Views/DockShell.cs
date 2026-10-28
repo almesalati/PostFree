@@ -41,7 +41,8 @@ namespace PostFree.Desktop.Views;
 /// </summary>
 public sealed partial class DockShell : UserControl
 {
-    public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, DocumentsId = "documents";
+    public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
+        DocumentsId = "documents";
 
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
 
@@ -259,6 +260,7 @@ public sealed partial class DockShell : UserControl
         {
             SidebarId => Sidebar(),
             ConsoleId => Host("Workspace.SelectedTab.Response", ConsoleTemplate),
+            SourceControlId => Host("Workspace.SourceControl", SourceControlTemplate),
             _ => null,
         }));
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
@@ -310,6 +312,9 @@ public sealed partial class DockShell : UserControl
         control.Bind(TemplatedControl.BackgroundProperty, control.GetResourceObservable("CardBackgroundFillColorDefaultBrush"));
         return control;
     }
+
+    /// <summary>The Source Control pane of the open workspace.</summary>
+    static readonly IDataTemplate SourceControlTemplate = new FuncDataTemplate<SourceControlViewModel?>((_, _) => new SourceControlView(), supportsRecycling: true);
 
     /// <summary>The console pane: the selected request's script console (its response), or a hint.</summary>
     static readonly IDataTemplate ConsoleTemplate = new FuncDataTemplate<ResponseViewModel?>((response, _) =>
@@ -487,6 +492,7 @@ public sealed partial class DockShell : UserControl
         else if (Find(root, id) is { } panel)
         {
             if (_factory.IsDockablePinned(panel, root)) _factory.TogglePreviewPinnedDockable(panel);
+            else if (panel.Owner is IDock { ActiveDockable: { } active } && active != panel) ShowPanel(id); // a tab behind another: bring it forward
             else _factory.HideDockable(panel);
         }
     }
@@ -564,6 +570,9 @@ public sealed partial class DockShell : UserControl
         // Documents never come from the layout file: tabs come back from the session.
         StripDocuments(root);
         _tabs.Clear();
+        // A layout saved before the Source Control pane existed: add it as a tab next to the sidebar.
+        if (Find(root, SourceControlId) is null && Find(root, SidebarId) is { Owner: IDock sidebarDock })
+            sidebarDock.VisibleDockables?.Add(new Tool { Id = SourceControlId, Title = "Source Control", CanClose = false, Owner = sidebarDock, Factory = _factory });
         _dock.Layout = root;
         if (Find(root, ConsoleId) is { } console)
         {
@@ -617,11 +626,12 @@ public sealed partial class DockShell : UserControl
         public override IRootDock CreateLayout()
         {
             var sidebar = new Tool { Id = SidebarId, Title = "Collections", CanClose = false };
+            var sourceControl = new Tool { Id = SourceControlId, Title = "Source Control", CanClose = false };
             var console = new Tool { Id = ConsoleId, Title = "Console", CanClose = false };
             var left = new ToolDock
             {
                 Id = "left", Proportion = 0.22, Alignment = Alignment.Left,
-                VisibleDockables = CreateList<IDockable>(sidebar), ActiveDockable = sidebar,
+                VisibleDockables = CreateList<IDockable>(sidebar, sourceControl), ActiveDockable = sidebar,
             };
             var bottom = new ToolDock
             {

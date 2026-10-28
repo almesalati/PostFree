@@ -194,7 +194,7 @@ public sealed class LeakTests
             Func<Task>[] opens =
             [
                 () => { var prs = new PullRequestsViewModel(source); Ui.Show(prs, prs.Dispose); return Task.CompletedTask; },
-                () => vm.ShowWorkspaceHistoryCommand.ExecuteAsync(null),
+                () => { vm.ShowWorkspaceHistoryCommand.Execute(null); return Task.CompletedTask; },
                 () => vm.ItemHistoryCommand.ExecuteAsync(null),
                 () => { ws.ShowUncommittedChanges(); return Task.CompletedTask; },
                 () => { ws.ShowBlame(request); return Task.CompletedTask; },

@@ -76,6 +76,7 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | View | Quick open… | `Ctrl+P` |
 | View › Panels | Sidebar | `Ctrl+B` |
 | View › Panels | Console | |
+| View › Panels | Source control | `Ctrl+Alt+G` |
 | View › Theme | System, Light, Dark | |
 | View › Density | Compact, Comfortable | |
 | View | Request beside response | `Ctrl+Alt+L` |
@@ -104,6 +105,7 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | Workspace | Monitors… | |
 | Workspace | Sync | `Ctrl+Shift+S` |
 | Workspace | History… | |
+| Workspace | Source control | |
 | Workspace › Branches | Switch branch… | `Ctrl+Alt+B` |
 | Workspace › Branches | New branch… | `Ctrl+Shift+B` |
 | Workspace | Pull requests… | `Ctrl+Shift+R` |

@@ -70,5 +70,5 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    Task ShowWorkspaceHistory() => Workspace?.ShowHistoryAsync(null) ?? Task.CompletedTask;
+    void ShowWorkspaceHistory() => Workspace?.ShowGraph();
 }

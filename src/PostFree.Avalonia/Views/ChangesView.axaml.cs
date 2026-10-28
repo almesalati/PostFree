@@ -14,7 +14,7 @@ public partial class ChangesView : UserControl
 
 /// <summary>
 /// The changed files, drawn like <see cref="DiffLines"/> (<see cref="DrawnRowList"/>): a row is the change letter (A / M / D / R in the
-/// kind's brush), the item's name and its location below in caption size. A ListBox of row controls spent ~1 ms per realized row on its
+/// kind's brush), the item's name with its line counts (+added in green, −removed in red) and its location below in caption size. A ListBox of row controls spent ~1 ms per realized row on its
 /// item containers. The tooltip is the row under the pointer's. Screen readers name each row by the file, its change kind and location.
 /// </summary>
 public sealed class ChangedFileList : DrawnRowList
@@ -28,7 +28,7 @@ public sealed class ChangedFileList : DrawnRowList
     const double LetterWidth = 20;
 
     /// <summary>Shaped letter, name and location of the rows painted lately (cleared when the items, font or theme change).</summary>
-    readonly Dictionary<ChangedFile, (FormattedText Letter, FormattedText Name, FormattedText Location)> _texts = [];
+    readonly Dictionary<ChangedFile, (FormattedText Letter, FormattedText Name, FormattedText Location, FormattedText? Added, FormattedText? Deleted)> _texts = [];
     readonly HashSet<ChangedFile> _painted = [];
 
     static ChangedFileList()
@@ -58,7 +58,8 @@ public sealed class ChangedFileList : DrawnRowList
     public override string RowName(int index)
     {
         var f = Items![index];
-        return f.Location.Length > 0 ? $"{f.Name}, {f.Kind}, {f.Location}" : $"{f.Name}, {f.Kind}";
+        var lines = f.Change.Added >= 0 ? $", {f.Change.Added} lines added, {f.Change.Deleted} removed" : "";
+        return f.Location.Length > 0 ? $"{f.Name}, {f.Kind}, {f.Location}{lines}" : $"{f.Name}, {f.Kind}{lines}";
     }
 
     protected override object? RowTip(int index) => Items![index].Tip;
@@ -87,14 +88,24 @@ public sealed class ChangedFileList : DrawnRowList
         _painted.Add(file);
         if (!_texts.TryGetValue(file, out var t))
         {
+            var c = file.Change;
             t = (Text(file.Kind.ToString()[..1], FontSize, Brush(file.Brush), FontWeight.SemiBold),
-                Text(file.Name, FontSize, Brush("TextFillColorPrimaryBrush")), Text(file.Location, CaptionSize, Brush("TextFillColorSecondaryBrush")));
+                Text(file.Name, FontSize, Brush("TextFillColorPrimaryBrush")), Text(file.Location, CaptionSize, Brush("TextFillColorSecondaryBrush")),
+                c.Added > 0 ? Text($"+{c.Added}", CaptionSize, Brush("SystemFillColorSuccessBrush")) : null,
+                c.Deleted > 0 ? Text($"−{c.Deleted}", CaptionSize, Brush("SystemFillColorCriticalBrush")) : null);
             t.Name.Trimming = t.Location.Trimming = TextTrimming.CharacterEllipsis;
             t.Name.MaxLineCount = t.Location.MaxLineCount = 1;
             _texts[file] = t;
         }
+        // Line counts right-aligned on the name's line; the name gets what they leave.
+        var right = box.Width - PadX;
+        var countsY = box.Y + PadY + ((t.Added ?? t.Deleted) is { } any ? (t.Name.Height - any.Height) / 2 : 0);
+        if (t.Deleted is { } deleted) context.DrawText(deleted, new Point(right -= deleted.WidthIncludingTrailingWhitespace, countsY));
+        if (t.Added is { } added) context.DrawText(added, new Point(right -= added.WidthIncludingTrailingWhitespace + (t.Deleted is null ? 0 : 4), countsY));
         var width = Math.Max(0, box.Width - 2 * PadX - LetterWidth);
-        if (t.Name.MaxTextWidth != width) t.Name.MaxTextWidth = t.Location.MaxTextWidth = width;
+        if (t.Location.MaxTextWidth != width) t.Location.MaxTextWidth = width;
+        var nameWidth = Math.Max(1, right - PadX - LetterWidth - (right < box.Width - PadX ? 6 : 0));
+        if (t.Name.MaxTextWidth != nameWidth) t.Name.MaxTextWidth = nameWidth;
         context.DrawText(t.Letter, new Point(PadX + (LetterWidth - 6 - t.Letter.Width) / 2, box.Y + PadY));
         context.DrawText(t.Name, new Point(PadX + LetterWidth, box.Y + PadY));
         context.DrawText(t.Location, new Point(PadX + LetterWidth, box.Y + PadY + t.Name.Height));

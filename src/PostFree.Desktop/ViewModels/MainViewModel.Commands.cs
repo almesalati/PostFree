@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
     const int MaxClosed = 20;
 
     /// <summary>Dock content ids of the tool panels (<see cref="ShellViewAction.TogglePanel"/>).</summary>
-    public const string SidebarPanel = "sidebar", ConsolePanel = "console";
+    public const string SidebarPanel = "sidebar", ConsolePanel = "console", SourceControlPanel = "sourcecontrol";
 
     readonly List<TabViewModel> _mru = [];
     readonly Stack<Guid?> _closed = new(); // item id; null = the environments tab
@@ -121,6 +121,8 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(SidebarPanel) == true },
             new("View/Panels/Console", TogglePanelCommand, null, ConsolePanel, "WindowConsole20")
                 { IsChecked = () => IsPanelVisible?.Invoke(ConsolePanel) == true },
+            new("View/Panels/Source control", TogglePanelCommand, AppShortcuts.SourceControl, SourceControlPanel, "BranchFork24")
+                { IsChecked = () => IsPanelVisible?.Invoke(SourceControlPanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
@@ -162,6 +164,7 @@ public sealed partial class MainViewModel
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
+            new("Workspace/Source control", TogglePanelCommand, null, SourceControlPanel, "BranchFork24"),
             new("Workspace/Branches/Switch branch…", SwitchBranchCommand, AppShortcuts.SwitchBranch, null, "BranchFork24"),
             new("Workspace/Branches/New branch…", NewBranchCommand, AppShortcuts.NewBranch, null, "Add24"),
             new("Workspace/Pull requests…", OpenPullRequestsCommand, AppShortcuts.PullRequests, null, "BranchCompare24"),

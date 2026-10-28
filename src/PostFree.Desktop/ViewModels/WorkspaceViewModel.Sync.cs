@@ -118,13 +118,14 @@ public sealed partial class WorkspaceViewModel
         await RefreshUncommittedAsync();
     }
 
-    /// <summary>Recounts the changed files (auto-commit off; git status on the pool) and tells an open Uncommitted changes window.</summary>
+    /// <summary>Re-reads the working state (git status on the pool: the count, the Source Control pane, the sidebar marks) and tells an
+    /// open Uncommitted changes window.</summary>
     internal async Task RefreshUncommittedAsync()
     {
         if (Git is null) return;
         try
         {
-            UncommittedCount = AutoCommit ? 0 : await RunGitAsync(g => g.ChangedFileCount());
+            await RefreshGitStateAsync();
             if (UncommittedCount == 0 && !AutoCommit) _pendingChanges.Clear(); // committed or discarded elsewhere: nothing to suggest
         }
         catch (Exception ex) when (ex is LibGit2SharpException or IOException or UnauthorizedAccessException) { /* the count stays; the next refresh retries */ }
@@ -143,7 +144,7 @@ public sealed partial class WorkspaceViewModel
         {
             SyncStatus = $"Auto-commit failed: {ex.Message}";
         }
-        if (WorkingTreeChanged is not null) await RefreshUncommittedAsync();
+        await RefreshUncommittedAsync(); // ahead count, marks
     }
 
     /// <summary>The commit message auto-commit would use for the changes since the last commit; empty when none were recorded.</summary>
@@ -351,6 +352,7 @@ public sealed partial class WorkspaceViewModel
             if (!quiet) await ResolveConflictsAsync(result.Conflicts);
         }
         else if (pulled) await ReloadFromDiskAsync();
+        else await RefreshUncommittedAsync(); // pushed: ahead/behind and marks
     }
 
     static bool IsForbidden(Exception ex) => ex is LibGit2SharpException && ex.Message.Contains("403", StringComparison.Ordinal);
@@ -416,7 +418,7 @@ public sealed partial class WorkspaceViewModel
         var t = Perf.Now;
         Reconcile(fresh, force, unchanged);
         Perf.Log("reload: reconcile (UI thread)", t);
-        if (!AutoCommit || WorkingTreeChanged is not null) await RefreshUncommittedAsync();
+        await RefreshUncommittedAsync();
     }
 
     // ---- History ----

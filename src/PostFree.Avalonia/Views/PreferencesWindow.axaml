@@ -142,7 +142,7 @@
                         <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                             <StackPanel>
                                 <TextBlock Text="Commit changes automatically" />
-                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every saved change is committed a moment later. Off: changes stay uncommitted until you commit them from Uncommitted changes (Workspace → Commit…)." />
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every saved change is committed a moment later. Off: changes stay uncommitted until you commit them from the Source Control pane (Ctrl+Alt+G) or Workspace → Commit…." />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCommit}" AutomationProperties.Name="Commit changes automatically" />
                         </Grid>

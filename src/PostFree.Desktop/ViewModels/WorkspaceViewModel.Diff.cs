@@ -40,16 +40,17 @@ public sealed partial class WorkspaceViewModel
     ChangesViewModel? _uncommitted;
 
     /// <summary>The Uncommitted changes window with its commit area (one per workspace: shown again it comes forward). While open it
-    /// reloads after every <see cref="WorkingTreeChanged"/>.</summary>
-    public void ShowUncommittedChanges()
+    /// reloads after every <see cref="WorkingTreeChanged"/>. <paramref name="select"/>: the file to show (the Source Control pane).</summary>
+    public void ShowUncommittedChanges(string? select = null)
     {
         if (Git is null) return;
         if (_uncommitted is { } open)
         {
+            if (select is not null && open.Files.FirstOrDefault(f => f.Change.Path == select) is { } file) open.SelectedFile = file;
             Ui.Show(open);
             return;
         }
-        var vm = _uncommitted = ChangesViewModel.Uncommitted(this);
+        var vm = _uncommitted = ChangesViewModel.Uncommitted(this, select);
         void Reload() => _ = vm.LoadAsync();
         WorkingTreeChanged += Reload;
         Ui.Show(vm, () =>

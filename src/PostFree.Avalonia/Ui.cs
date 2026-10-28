@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Media;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -101,6 +102,23 @@ internal static class Ui
             FAContentDialogResult.Secondary => false,
             _ => null,
         };
+
+    /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.</summary>
+    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK")
+    {
+        var box = new TextBox { Text = initial, PlaceholderText = placeholder, AcceptsReturn = false };
+        AutomationProperties.SetName(box, placeholder);
+        var dialog = new FAContentDialog
+        {
+            Title = title,
+            Content = new StackPanel { Spacing = 8, MinWidth = 360, Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, box } },
+            PrimaryButtonText = primary,
+            CloseButtonText = "Cancel",
+            DefaultButton = FAContentDialogButton.Primary,
+        };
+        dialog.Opened += (_, _) => box.Focus();
+        return await ShowAsync(dialog) == FAContentDialogResult.Primary ? box.Text ?? "" : null;
+    }
 
     public static async Task AlertAsync(string title, string message) =>
         await ShowAsync(new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close });
@@ -220,6 +238,7 @@ internal static class Ui
         [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
         [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),
         [typeof(PullRequestsViewModel)] = _ => new PullRequestsWindow(),
+        [typeof(ExportViewModel)] = _ => new ExportWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);

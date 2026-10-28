@@ -176,13 +176,8 @@ public sealed partial class ChangesViewModel : ObservableObject
         catch (Exception ex) when (IsGitError(ex)) { Status = ex.Message; }
     }
 
-    ChangedFile Row(FileChange change)
-    {
-        var name = _nameOf(change.Path) ?? (change.OldPath is { } old ? _nameOf(old) : null) ?? FallbackName(change.Path);
-        var dir = Path.GetDirectoryName(change.Path)?.Replace('\\', '/') ?? "";
-        if (Path.GetFileName(change.Path) == WorkspaceStore.FolderFile) dir = Path.GetDirectoryName(dir)?.Replace('\\', '/') ?? "";
-        return new(change, name, dir);
-    }
+    ChangedFile Row(FileChange change) =>
+        new(change, _nameOf(change.Path) ?? (change.OldPath is { } old ? _nameOf(old) : null) ?? FallbackName(change.Path), WorkspaceViewModel.LocationOf(change.Path));
 
     /// <summary>"users/get-user.req.json" → "get-user"; a folder file → its folder's name.</summary>
     internal static string FallbackName(string path)
@@ -252,8 +247,8 @@ public sealed partial class ChangesViewModel : ObservableObject
     }
 
     /// <summary>Working tree vs HEAD, with the commit area.</summary>
-    public static ChangesViewModel Uncommitted(WorkspaceViewModel owner) =>
-        new("Uncommitted changes", Revisions(owner, "HEAD", null), owner.ItemNameLookup())
+    public static ChangesViewModel Uncommitted(WorkspaceViewModel owner, string? select = null) =>
+        new("Uncommitted changes", Revisions(owner, "HEAD", null), owner.ItemNameLookup(), select)
         {
             Workspace = owner,
             CommitMessage = owner.SuggestedCommitMessage,

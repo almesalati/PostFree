@@ -98,6 +98,9 @@
                     <StackPanel Orientation="Horizontal">
                         <ic:SymbolIcon Symbol="BranchFork" Classes="statusIcon" />
                         <TextBlock Text="{Binding Workspace.CurrentBranch, FallbackValue=''}" MaxWidth="240" TextTrimming="CharacterEllipsis" />
+                        <!-- Commits to push / pull against the server copy of the branch. -->
+                        <TextBlock Text="{Binding Workspace.SyncCounts, FallbackValue=''}" Margin="6,0,0,0" IsVisible="{Binding !!Workspace.SyncCounts.Length, FallbackValue=False}"
+                                   ToolTip.Tip="Commits to push (↑) and to pull (↓)" />
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="TopEdgeAlignedLeft">

@@ -36,11 +36,11 @@ public sealed class TreeRowView : Decorator
 
     TreeNodeViewModel? _watched;
     bool _attached;
-    FormattedText? _name, _hint, _count, _badge;
+    FormattedText? _name, _hint, _count, _badge, _mark;
     SymbolImage? _chevron, _icon;
     bool _built;
     double _left, _right, _badgeWidth;
-    Rect _nameRect, _hintRect, _dotRect, _countRect;
+    Rect _nameRect, _hintRect, _dotRect, _countRect, _markRect;
     string? _tipPart;
 
     static TreeRowView()
@@ -119,7 +119,7 @@ public sealed class TreeRowView : Decorator
         {
             case nameof(TreeNodeViewModel.Name) or nameof(TreeNodeViewModel.Badge) or nameof(TreeNodeViewModel.IsExpanded)
                 or nameof(TreeNodeViewModel.IsEditing) or nameof(TreeNodeViewModel.IsDirty) or nameof(TreeNodeViewModel.ItemCount)
-                or nameof(TreeNodeViewModel.Depth) or null:
+                or nameof(TreeNodeViewModel.Depth) or nameof(TreeNodeViewModel.GitMark) or null:
                 Reset();
                 break;
         }
@@ -137,10 +137,20 @@ public sealed class TreeRowView : Decorator
     void Reset()
     {
         _built = false;
-        _name = _hint = _count = _badge = null;
+        _name = _hint = _count = _badge = _mark = null;
         InvalidateMeasure();
         InvalidateVisual();
     }
+
+    /// <summary>Theme brush of a change mark: the change kinds' colours of the changes list.</summary>
+    static string MarkBrush(char mark) => mark switch
+    {
+        'A' => "SystemFillColorSuccessBrush",
+        'D' => "SystemFillColorCriticalBrush",
+        'R' => "AccentTextFillColorPrimaryBrush",
+        'M' => "SystemFillColorCautionBrush",
+        _ => "TextFillColorSecondaryBrush",
+    };
 
     // ---- Layout ----
 
@@ -188,7 +198,9 @@ public sealed class TreeRowView : Decorator
             _left += _badgeWidth + Gap;
         }
         _name = node.IsEditing ? null : Text(node.Name, FontSize, Foreground, node.IsCollection ? FontWeight.SemiBold : FontWeight.Normal);
-        _right = (node.IsDirty ? Gap + DotSize : 0) + (_count is null ? 0 : Gap + _count.WidthIncludingTrailingWhitespace + CountRight);
+        _mark = node.GitMark == default ? null : Text(node.GitMark.ToString(), caption, Brush(MarkBrush(node.GitMark)), FontWeight.SemiBold);
+        _right = (_mark is null ? 0 : Gap + _mark.WidthIncludingTrailingWhitespace) + (node.IsDirty ? Gap + DotSize : 0)
+                 + (_count is null ? 0 : Gap + _count.WidthIncludingTrailingWhitespace + CountRight);
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -211,7 +223,7 @@ public sealed class TreeRowView : Decorator
         var star = Math.Max(0, finalSize.Width - _left - _right);
         var h = finalSize.Height;
         Child?.Arrange(new Rect(_left, 0, star, h));
-        _nameRect = _hintRect = _dotRect = _countRect = default;
+        _nameRect = _hintRect = _dotRect = _countRect = _markRect = default;
         if (_name is not null)
         {
             if (_name.MaxTextWidth != star) _name.MaxTextWidth = Math.Max(star, 1);
@@ -227,6 +239,11 @@ public sealed class TreeRowView : Decorator
             }
         }
         var x = _left + star;
+        if (_mark is not null)
+        {
+            _markRect = new Rect(x + Gap, Math.Floor((h - _mark.Height) / 2), _mark.WidthIncludingTrailingWhitespace, _mark.Height);
+            x += Gap + _mark.WidthIncludingTrailingWhitespace;
+        }
         if (Node is { IsDirty: true })
         {
             _dotRect = new Rect(x + Gap, (h - DotSize) / 2, DotSize, DotSize);
@@ -257,6 +274,7 @@ public sealed class TreeRowView : Decorator
         }
         if (_name is not null) context.DrawText(_name, _nameRect.TopLeft);
         if (_hint is not null && _hintRect.Width > 0) context.DrawText(_hint, _hintRect.TopLeft);
+        if (_mark is not null) context.DrawText(_mark, _markRect.TopLeft);
         if (_dotRect.Width > 0 && Brush("AccentFillColorDefaultBrush") is { } accent) context.DrawEllipse(accent, null, _dotRect);
         if (_count is not null) context.DrawText(_count, _countRect.TopLeft);
     }
@@ -267,11 +285,19 @@ public sealed class TreeRowView : Decorator
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
-        var part = _dotRect.Contains(p) ? "dot" : _countRect.Contains(p) ? "count" : _hintRect.Contains(p) ? "hint" : _nameRect.Contains(p) ? "name" : null;
+        var part = _markRect.Contains(p) ? "mark" : _dotRect.Contains(p) ? "dot" : _countRect.Contains(p) ? "count" : _hintRect.Contains(p) ? "hint" : _nameRect.Contains(p) ? "name" : null;
         if (part == _tipPart) return;
         _tipPart = part;
         ToolTip.SetTip(this, part switch
         {
+            "mark" => Node?.GitMark switch
+            {
+                'A' => "Added since the last sync",
+                'D' => "Deleted since the last sync",
+                'R' => "Renamed since the last sync",
+                'M' => "Modified since the last sync",
+                _ => "Something inside changed since the last sync",
+            },
             "dot" => "Unsaved changes",
             "count" => "Requests",
             "hint" => $"Select the folder for a new request ({ShortcutText.Display(AppShortcuts.NewRequest.Keys)})",

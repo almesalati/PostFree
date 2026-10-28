@@ -1,0 +1,228 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:git="using:PostFree.Core.Git"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:icm="using:FluentIcons.Avalonia.Markup"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="PostFree.Desktop.Views.SourceControlView"
+             x:DataType="vm:SourceControlViewModel">
+    <!-- The Source Control pane: branch and sync state, an operation waiting for its conflicts, the changes to commit (check boxes,
+         line counts), the commit box, stashes, tags and the latest commits. -->
+    <DockPanel Margin="8,6">
+        <!-- Branch against the server, with Sync, Fetch and the history graph. -->
+        <DockPanel DockPanel.Dock="Top" Margin="{StaticResource Gap8B}">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding Workspace.SyncCommand}" AutomationProperties.Name="Sync"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Sync}, Label='Sync: pull and push'}" IsVisible="{Binding Workspace.HasRemote}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+                </Button>
+                <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding FetchCommand}" AutomationProperties.Name="Fetch"
+                        ToolTip.Tip="Fetch: see what is new on the server without changing your files" IsVisible="{Binding Workspace.HasRemote}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowDown" />
+                </Button>
+                <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding ShowGraphCommand}" AutomationProperties.Name="History"
+                        ToolTip.Tip="History graph: every branch and tag">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
+                </Button>
+            </StackPanel>
+            <ic:SymbolIcon DockPanel.Dock="Left" Theme="{StaticResource InlineIconTheme}" Symbol="BranchFork" Margin="{StaticResource Gap8R}" />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Branch}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding SyncSummary}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- A merge, revert or cherry-pick stopped on conflicts. -->
+        <ui:FAInfoBar DockPanel.Dock="Top" Severity="Warning" IsOpen="{Binding Operation, Converter={StaticResource NullToBool}}" IsClosable="False"
+                      Title="Conflicts" Message="{Binding OperationText}" Margin="{StaticResource Gap8B}">
+            <ui:FAInfoBar.ActionButton>
+                <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                    <Button Classes="accent" Content="Resolve…" Command="{Binding ResolveCommand}" />
+                    <Button Theme="{StaticResource DangerButtonTheme}" Content="Abort" Command="{Binding AbortCommand}" />
+                </StackPanel>
+            </ui:FAInfoBar.ActionButton>
+        </ui:FAInfoBar>
+
+        <!-- Commit box: below the changes, always in view. -->
+        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0" IsVisible="{Binding !Workspace.AutoCommit}">
+            <TextBox x:Name="Message" Text="{Binding CommitMessage}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="140"
+                     PlaceholderText="Commit message" AutomationProperties.Name="Commit message" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding UndoCommand}"
+                        ToolTip.Tip="Undo the last commit: its changes come back as uncommitted (not once it is synced)">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                        <TextBlock Text="Undo last" />
+                    </StackPanel>
+                </Button>
+                <CheckBox Content="Amend last commit" IsChecked="{Binding Amend}" ToolTip.Tip="Replace the last commit (its changes plus the checked files, with this message)" />
+            </DockPanel>
+            <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CommitCommand}"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CommitChanges}, Label='Commit the checked files'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
+                    <TextBlock Text="Commit" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding Workspace.AutoCommit}"
+                   Text="Edits are committed automatically. Turn off Preferences > General > Git > Commit changes automatically to pick files and write the message yourself." />
+
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8">
+                <!-- Changes: check what goes into the next commit; double-click shows the diff. -->
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding StashCommand}" AutomationProperties.Name="Stash changes"
+                            ToolTip.Tip="Stash: put every uncommitted change aside for later" IsEnabled="{Binding HasFiles}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Archive" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding DiscardCommand}" AutomationProperties.Name="Discard checked"
+                            ToolTip.Tip="Discard the checked changes" IsEnabled="{Binding HasFiles}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                    </Button>
+                    <CheckBox IsThreeState="True" IsChecked="{Binding AllChecked}" IsVisible="{Binding HasFiles}" AutomationProperties.Name="Check all changes"
+                              ToolTip.Tip="Check or uncheck every file" />
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="{Binding FilesHeader}" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="No uncommitted changes." IsVisible="{Binding !HasFiles}" />
+                <ListBox x:Name="FileList" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Files}" IsVisible="{Binding HasFiles}" MaxHeight="420"
+                         AutomationProperties.Name="Uncommitted changes">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SourceFileRow">
+                            <Grid ColumnDefinitions="Auto,18,*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Tip}" DoubleTapped="File_DoubleTapped">
+                                <Grid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Show changes" Icon="{icm:SymbolIcon Symbol=DocumentSearch}"
+                                                  Command="{Binding $parent[ListBox].((vm:SourceControlViewModel)DataContext).OpenFileCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                                        <MenuItem Header="Discard…" Icon="{icm:SymbolIcon Symbol=ArrowUndo}"
+                                                  Command="{Binding $parent[ListBox].((vm:SourceControlViewModel)DataContext).DiscardCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+                                    </ContextMenu>
+                                </Grid.ContextMenu>
+                                <CheckBox IsChecked="{Binding IsChecked}" MinWidth="0" Padding="0" AutomationProperties.Name="{Binding Name}" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Letter}" VerticalAlignment="Center"
+                                           conv:ThemeBrush.Foreground="{Binding Brush}" />
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Location}"
+                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding !!Location.Length}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Lines}"
+                                           VerticalAlignment="Center" Margin="6,0,0,0" />
+                                <Button Grid.Column="4" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Show changes" AutomationProperties.Name="Show changes"
+                                        Command="{Binding $parent[ListBox].((vm:SourceControlViewModel)DataContext).OpenFileCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentSearch" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Latest commits: click one to see what it changed. -->
+                <Expander Header="Recent commits" IsExpanded="True" HorizontalAlignment="Stretch" IsVisible="{Binding !!Recent.Count}">
+                    <ItemsControl ItemsSource="{Binding Recent}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="git:GitCommitInfo">
+                                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip.Tip="{Binding Message}"
+                                        Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).ShowCommitCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                            <Run Text="{Binding Author}" /> <Run Text="·" /> <Run Text="{Binding When, StringFormat={}{0:g}}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+
+                <!-- Stashes: changes put aside. -->
+                <Expander HorizontalAlignment="Stretch" IsVisible="{Binding !!Stashes.Count}">
+                    <Expander.Header>
+                        <TextBlock>
+                            <Run Text="Stashes" /> <Run Text="{Binding Stashes.Count, StringFormat='({0})'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </TextBlock>
+                    </Expander.Header>
+                    <ItemsControl ItemsSource="{Binding Stashes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="git:GitStash">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel VerticalAlignment="Center" ToolTip.Tip="{Binding Message}">
+                                        <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding When, StringFormat={}{0:g}}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Show what it changes" AutomationProperties.Name="Show stash"
+                                                Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).ShowStashCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentSearch" />
+                                        </Button>
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Pop: bring the changes back and remove the stash" AutomationProperties.Name="Pop stash"
+                                                Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).PopStashCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowExportUp" />
+                                        </Button>
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Apply: bring the changes back and keep the stash" AutomationProperties.Name="Apply stash"
+                                                Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).ApplyStashCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                        </Button>
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Drop: delete the stash" AutomationProperties.Name="Drop stash"
+                                                Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).DropStashCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+
+                <!-- Tags: named commits (releases). -->
+                <Expander HorizontalAlignment="Stretch">
+                    <Expander.Header>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding NewTagCommand}" AutomationProperties.Name="New tag"
+                                    ToolTip.Tip="Tag the last commit">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                            </Button>
+                            <TextBlock VerticalAlignment="Center">
+                                <Run Text="Tags" /> <Run Text="{Binding Tags.Count, StringFormat='({0})'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </TextBlock>
+                        </DockPanel>
+                    </Expander.Header>
+                    <Panel>
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="No tags yet. + tags the last commit; the history graph tags any commit." IsVisible="{Binding !Tags.Count}"
+                                   TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Tags}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="git:GitTag">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ToolTip.Tip="{Binding Message}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Tag" Margin="{StaticResource Gap8R}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Theme="{StaticResource MonoStateTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Sha}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Publish the tag to the server" AutomationProperties.Name="Publish tag"
+                                                    IsVisible="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).Workspace.HasRemote, FallbackValue=False}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).PushTagCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowUp" />
+                                            </Button>
+                                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete the tag" AutomationProperties.Name="Delete tag"
+                                                    Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).DeleteTagCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Panel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

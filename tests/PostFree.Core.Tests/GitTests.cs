@@ -367,6 +367,9 @@ public sealed class GitTests : IDisposable
 
     const string OnePath = "collections/API/One.req.json", TwoPath = "collections/API/Two.req.json";
 
+    /// <summary>The changes without their line counts (compared by path and kind).</summary>
+    static List<FileChange> Kinds(IEnumerable<FileChange> changes) => [.. changes.Select(c => c with { Added = -1, Deleted = -1 })];
+
     static bool HasCr(string root, string path) => File.ReadAllBytes(Path.Combine(root, path)).Contains((byte)'\r');
 
     [Fact]
@@ -423,7 +426,7 @@ public sealed class GitTests : IDisposable
         Directory.CreateDirectory(Path.Combine(rootA, "collections/New/Sub"));
         File.WriteAllText(Path.Combine(rootA, nested), "{}");
 
-        var changes = a.Diff("HEAD");
+        var changes = Kinds(a.Diff("HEAD"));
 
         Assert.Contains(new FileChange(added, null, FileChangeKind.Added), changes);
         Assert.Contains(new FileChange(nested, null, FileChangeKind.Added), changes);
@@ -438,7 +441,7 @@ public sealed class GitTests : IDisposable
         var log = a.Log(null, "main");
 
         // "<sha>^" is not a branch name: it resolves as a revision (blame's "open commit" used to throw on it).
-        Assert.Equal([new FileChange(OnePath, null, FileChangeKind.Modified)], a.Diff(log[0].Sha + "^", log[0].Sha));
+        Assert.Equal([new FileChange(OnePath, null, FileChangeKind.Modified)], Kinds(a.Diff(log[0].Sha + "^", log[0].Sha)));
         var first = a.Diff(log[^1].Sha + "^", log[^1].Sha);
         Assert.NotEmpty(first);
         Assert.All(first, c => Assert.Equal(FileChangeKind.Added, c.Kind));
@@ -460,12 +463,12 @@ public sealed class GitTests : IDisposable
         var ff = a.PreviewMerge("feature", "main");
         Assert.Equal((false, true, false), (ff.UpToDate, ff.CanFastForward, ff.HasConflicts));
         Assert.True(a.PreviewMerge("main", "feature").UpToDate);
-        var changes = a.Diff("main", "feature");
+        var changes = Kinds(a.Diff("main", "feature"));
         Assert.Equal(2, changes.Count);
         Assert.Contains(new FileChange(OnePath, null, FileChangeKind.Modified), changes);
         Assert.Contains(new FileChange("collections/API/Moved.req.json", TwoPath, FileChangeKind.Renamed), changes);
         Edit(rootA, "One", "http://working");
-        Assert.Equal([new FileChange(OnePath, null, FileChangeKind.Modified)], a.Diff("feature")); // vs the working tree
+        Assert.Equal([new FileChange(OnePath, null, FileChangeKind.Modified)], Kinds(a.Diff("feature"))); // vs the working tree
         a.CommitAll("more", Alice);
 
         a.Checkout("main");
