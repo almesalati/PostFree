@@ -99,7 +99,8 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
           BODY: ${{ github.event.release.body }}
         run: |
-          gh release upload "$TAG" dist/* --clobber
+          # Artifacts keep their folders (installer/, linux/, macos/): upload the files.
+          find dist -type f -exec gh release upload "$TAG" --clobber {} +
           [ -z "$BODY" ] || exit 0
           bash .github/release-notes.sh "$TAG" > notes.md
           gh release edit "$TAG" --notes-file notes.md
