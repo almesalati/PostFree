@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using PostFree.Desktop.ViewModels;
 using PostFree.Desktop.Views;
 
@@ -106,6 +107,32 @@ public partial class MainWindow : Window
         await dock.RestoreLayoutAsync();
         DockHost.Content = _dock = dock; // only now: closing saves _dock's layout, which must be the restored one
         Perf.Log("shell built after first frame", t);
+        await WarmEditorAsync();
+    }
+
+    /// <summary>
+    /// The first code editor in the process pays ~100 ms of JIT, styling and text layout (AvaloniaEdit) on the UI thread. A
+    /// throwaway editor (invisible, not hit-testable) pays it here, at idle after the shell is built and in separate steps
+    /// (create, attach and style, lay out and render), instead of the first request body, response or example the user opens.
+    /// </summary>
+    async Task WarmEditorAsync()
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (Content is not Panel root) return;
+        var t = Perf.Now;
+        var editor = new CodeEditor
+        {
+            Opacity = 0, IsHitTestVisible = false, Focusable = false, Width = 320, Height = 120,
+            Document = new AvaloniaEdit.Document.TextDocument("{\n  \"warm\": [1, true, null, \"{{x}}\"],\n  \"up\": {\"a\": 2}\n}"),
+        };
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        editor.Syntax = "Json";
+        ResponseFolding.SetSyntax(editor, "Json");
+        root.Children.Add(editor);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); // laid out and rendered in between
+        await Task.Delay(500); // folding computes on the pool and installs
+        root.Children.Remove(editor);
+        Perf.Log("code editor warm-up (idle, in steps)", t);
     }
 
     // ---- Title: workspace name and a dirty marker ----

@@ -25,6 +25,12 @@
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="EditorSelectionBrush" Color="#4D2F7FD8" />
+            <!-- Selected DataGrid rows (response headers, key-value grids): FluentAvalonia fills them with the accent colour behind
+                 unchanged dark text, which a mid-tone accent made unreadable. A subtle fill like selected list rows, text as is. -->
+            <SolidColorBrush x:Key="DataGridRowSelectedBackgroundBrush" Color="#17000000" />
+            <SolidColorBrush x:Key="DataGridRowSelectedHoveredBackgroundBrush" Color="#21000000" />
+            <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#10000000" />
+            <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#1A000000" />
             <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80F5D90A" />
             <Color x:Key="SyntaxComment">#008000</Color>
             <Color x:Key="SyntaxString">#A31515</Color>
@@ -85,6 +91,10 @@
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="EditorSelectionBrush" Color="#5A2F7FD8" />
+            <SolidColorBrush x:Key="DataGridRowSelectedBackgroundBrush" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="DataGridRowSelectedHoveredBackgroundBrush" Color="#2BFFFFFF" />
+            <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#21FFFFFF" />
             <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80B58A00" />
             <Color x:Key="SyntaxComment">#78A862</Color>
             <Color x:Key="SyntaxString">#CE9178</Color>
@@ -128,4 +138,10 @@
             <SolidColorBrush x:Key="PreviewPageBrush" Color="#FFFFFF" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
+    <!-- The selected-row brushes above carry their own alpha: FluentAvalonia's extra opacity on them off. -->
+    <x:Double x:Key="DataGridRowSelectedBackgroundOpacity">1</x:Double>
+    <x:Double x:Key="DataGridRowSelectedHoveredBackgroundOpacity">1</x:Double>
+    <x:Double x:Key="DataGridRowSelectedUnfocusedBackgroundOpacity">1</x:Double>
+    <x:Double x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundOpacity">1</x:Double>
 </ResourceDictionary>
