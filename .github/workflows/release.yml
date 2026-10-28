@@ -21,8 +21,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Windows: installer and portable exe build in parallel (each publishes ReadyToRun on its own).
           - os: windows-latest
             rid: win-x64
+            part: installer
+          - os: windows-latest
+            rid: win-x64
+            part: portable
           - os: ubuntu-latest
             rid: linux-x64
           - os: macos-latest
@@ -41,15 +46,15 @@ jobs:
           INPUT_VERSION: ${{ inputs.version || github.event.release.tag_name }}
         run: v="${INPUT_VERSION#[vV]}"; echo "VERSION=$v" >> "$GITHUB_ENV"
 
-      # Installer (Inno Setup) and portable single-file exe.
+      # Installer (Inno Setup) or portable single-file exe.
       - name: Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+          if ('${{ matrix.part }}' -eq 'installer' -and -not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
           }
-          ./installer/build.ps1 -Version $env:VERSION
+          ./installer/build.ps1 -Version $env:VERSION -Part ${{ matrix.part }}
 
       # AppImage and tarball.
       - name: Linux
@@ -70,7 +75,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: postfree-${{ matrix.rid }}
+          name: postfree-${{ matrix.rid }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
           if-no-files-found: error
           path: |
             artifacts/installer/*.exe
