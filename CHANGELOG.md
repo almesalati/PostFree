@@ -10,6 +10,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 - MIT license for the whole project (desktop app, Core library and collaboration server), and third-party notices for every bundled component, shown from **Help > About > Licenses**.
 
+### Changed
+
+- The server's Docker image no longer includes the EF Core design-time tools and the C# compiler they pull in.
+
 ## [0.1.0] - 2026-10-28
 
 The first release: a fast, offline-first API client for Windows, macOS and Linux, with an optional self-hosted collaboration server. A workspace is a plain git repo of JSON files. No account, no cloud, no lock-in.

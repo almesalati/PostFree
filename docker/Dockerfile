@@ -29,7 +29,7 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/PostFree.Core/PostFree.Core.csproj src/PostFree.Core/
 COPY src/PostFree.Server/PostFree.Server.csproj src/PostFree.Server/
-RUN dotnet restore src/PostFree.Server/PostFree.Server.csproj
+RUN dotnet restore src/PostFree.Server/PostFree.Server.csproj -p:Configuration=Release
 
 COPY src/PostFree.Core/ src/PostFree.Core/
 COPY src/PostFree.Server/ src/PostFree.Server/
