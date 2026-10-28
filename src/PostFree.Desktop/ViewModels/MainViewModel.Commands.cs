@@ -439,7 +439,27 @@ public sealed partial class MainViewModel
     async Task About()
     {
         var version = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
-        await Ui.AlertAsync("About PostFree", $"PostFree {version}\nOffline-first API client: collections in git, optional collaboration server.");
+        if (!await Ui.ConfirmAsync("About PostFree",
+                $"PostFree {version}\nOffline-first API client: collections in git, optional collaboration server.\n\n" +
+                "Copyright (c) 2026 Almesalati. Free and open source under the MIT License.",
+                primary: "Licenses", close: "Close"))
+            return;
+        // The license and third-party notices are embedded (the portable exe ships alone): written out and opened in the
+        // system's text viewer.
+        var path = await Task.Run(() =>
+        {
+            var file = Path.Combine(Ui.AppDataPath, "PostFree licenses.txt");
+            Directory.CreateDirectory(Ui.AppDataPath);
+            using var output = File.Create(file);
+            foreach (var name in (string[])["LICENSE", "THIRD-PARTY-NOTICES.txt"])
+            {
+                using var resource = typeof(MainViewModel).Assembly.GetManifestResourceStream(name)!;
+                resource.CopyTo(output);
+                output.WriteByte((byte)'\n');
+            }
+            return file;
+        });
+        await Ui.OpenFileAsync(path);
     }
 
     // ---- Theme, density, zoom ----

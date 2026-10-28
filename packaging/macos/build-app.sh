@@ -51,6 +51,7 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 Almesalati. MIT License.</string>
 </dict>
 </plist>
 EOF

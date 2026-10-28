@@ -14,7 +14,7 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-xUnit%20v3-5E2A84)
 
-[Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [License](#license)
+[Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [License](#license) · [Support](#support)
 
 <br />
 
@@ -320,7 +320,10 @@ The full guide (every feature, the `pm.*` reference, the workspace file format, 
 
 ## License
 
-- **Desktop app, Core library and everything else in this repository:** [MIT](LICENSE). Free and open source.
-- **Collaboration server (`src/PostFree.Server`):** [Elastic License 2.0](src/PostFree.Server/LICENSE). Source-available: you can use, modify and self-host it for free. You may not offer it to others as a hosted or managed service, or remove or get around any license-key checks or licensing notices. If the server is useful to you, please consider buying a license to support its development.
+PostFree (the desktop app, the Core library and the collaboration server) is free and open source under the [MIT License](LICENSE). Bundled third-party components keep their own licenses; see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+## Support
+
+PostFree is free, and it will stay free. If it saves you time, please consider supporting its development: star the repository, report bugs, share it with others, and if you can, sponsor me. I'm a developer in Libya, where most payment platforms don't work yet, so a sponsor link will appear here as soon as one does.
 
 Copyright (c) 2026 Almesalati.

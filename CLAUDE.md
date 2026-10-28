@@ -39,6 +39,6 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Docs: `dotnet tool restore && dotnet docfx docs/site/docfx.json` (docfx site in `docs/site/`, output `artifacts/docs/`, must build with 0 warnings); preview with `dotnet docfx docs/site/docfx.json --serve`.
 
 ## Conventions
-- Central package versions in `Directory.Packages.props` (no `Version` in csproj).
+- Central package versions in `Directory.Packages.props` (no `Version` in csproj). After adding, removing or upgrading a package, run `pwsh packaging/third-party-notices.ps1` and commit the regenerated `THIRD-PARTY-NOTICES.txt` (embedded in the app, shipped in every package).
 - Prefer the standard library and already-referenced packages; minimal code; one focused test file per feature.
 - Modern C# (primary constructors, collection expressions, records, file-scoped namespaces).

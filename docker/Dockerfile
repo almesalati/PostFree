@@ -38,7 +38,9 @@ RUN dotnet publish src/PostFree.Server/PostFree.Server.csproj -c Release -o /app
 # Full glibc image (not chiseled/alpine): the bundled git and LibGit2Sharp's native lib need glibc.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 ARG GIT_VERSION
-LABEL org.opencontainers.image.description="PostFree server (bundled git ${GIT_VERSION})"
+LABEL org.opencontainers.image.description="PostFree server (bundled git ${GIT_VERSION})" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/almesalati/PostFree"
 # Only git's runtime libraries; curl is for the health check.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl zlib1g libcurl4t64 libexpat1 libssl3t64 libpcre2-8-0 \
@@ -49,6 +51,7 @@ RUN apt-get update \
 COPY --from=git /opt/git /opt/git
 WORKDIR /app
 COPY --from=build /app .
+COPY LICENSE THIRD-PARTY-NOTICES.txt /app/
 
 ENV PATH=/opt/git/bin:$PATH \
     Git__Executable=/opt/git/bin/git \

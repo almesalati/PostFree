@@ -8,7 +8,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ### Added
 
-- Licenses: the desktop app and Core library are MIT; the collaboration server is source-available under the Elastic License 2.0.
+- MIT license for the whole project (desktop app, Core library and collaboration server), and third-party notices for every bundled component, shown from **Help > About > Licenses**.
 
 ## [0.1.0] - 2026-10-28
 

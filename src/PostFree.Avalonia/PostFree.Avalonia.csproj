@@ -46,6 +46,9 @@
     <!-- JetBrains Mono 2.304 (OFL): one folder per family, so the default NL family loads only its own five files. -->
     <AvaloniaResource Include="Assets\Fonts\**\*.ttf" />
     <None Include="Assets\Fonts\JetBrainsMono-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Licenses: beside the executable in every package, and embedded for Help > About > Licenses (the portable exe ships alone). -->
+    <None Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.txt" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.txt" LogicalName="%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\PostFree.Desktop\Assets\PostFree.ico" Link="Assets\PostFree.ico" />
   </ItemGroup>
 </Project>

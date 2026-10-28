@@ -2,6 +2,8 @@
 *
 !Directory.Build.props
 !Directory.Packages.props
+!LICENSE
+!THIRD-PARTY-NOTICES.txt
 !src/PostFree.Core/
 !src/PostFree.Server/
 **/bin
