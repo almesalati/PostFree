@@ -236,15 +236,56 @@
                                                 </DataTemplate>
                                             </views:LazyContent>
                                         </TabItem>
-                                        <TabItem views:TabIcon.Symbol="Eye" Header="Preview" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponsePreview}, Label='Image preview'}">
+                                        <!-- Preview: what it shows follows Response.Shown.Kind (detected from Content-Type, else the body's bytes).
+                                             Hidden for bodies with nothing to preview (JSON, XML, text); images and PDFs open here. -->
+                                        <TabItem views:TabIcon.Symbol="Eye" Header="Preview" IsVisible="{Binding Response.Shown.CanPreview}">
+                                            <ToolTip.Tip>
+                                                <StackPanel>
+                                                    <TextBlock Text="{views:Keys {x:Static sc:AppShortcuts.ResponsePreview}, Label='Preview'}" />
+                                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.KindDetails}" />
+                                                </StackPanel>
+                                            </ToolTip.Tip>
                                             <views:LazyContent>
                                                 <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                     <Grid RowDefinitions="Auto,*">
-                                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.PreviewMessage}" Margin="8,4" />
-                                                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                                        <!-- PDFs: the page viewer's toolbar has the page count, zoom and Open externally. -->
+                                                        <DockPanel Margin="{StaticResource Gap4B}" IsVisible="{Binding !Response.Shown.IsPdf}">
+                                                            <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.SaveBodyCommand}"
+                                                                        IsVisible="{Binding Response.Shown.IsBinary}" ToolTip.Tip="Save the body to a file">
+                                                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                                                                        <TextBlock Text="Save to file…" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.OpenExternalCommand}"
+                                                                        ToolTip.Tip="Open the body in its default app (a temporary copy, removed when PostFree exits)">
+                                                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Open" />
+                                                                        <TextBlock Text="{Binding Response.Shown.OpenExternalLabel}" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </StackPanel>
+                                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.PreviewMessage}" VerticalAlignment="Center" Margin="8,0" />
+                                                        </DockPanel>
+                                                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                                      IsVisible="{Binding Response.Shown.IsImage}">
                                                             <Image Source="{Binding Response.Shown.PreviewImage}" Stretch="None" HorizontalAlignment="Left"
                                                                    VerticalAlignment="Top" Margin="{StaticResource Space8}" />
                                                         </ScrollViewer>
+                                                        <!-- Created only for an HTML or PDF body (LazyContent builds when first visible). -->
+                                                        <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.Shown.IsHtml}">
+                                                            <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
+                                                                    <views:HtmlPreview Html="{Binding Response.Shown.PreviewHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}" />
+                                                                </ScrollViewer>
+                                                            </DataTemplate>
+                                                        </views:LazyContent>
+                                                        <views:LazyContent Grid.RowSpan="2" IsVisible="{Binding Response.Shown.IsPdf}">
+                                                            <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                                <views:PdfView Data="{Binding Response.Shown.PdfBody}" OpenCommand="{Binding Response.OpenExternalCommand}" />
+                                                            </DataTemplate>
+                                                        </views:LazyContent>
                                                     </Grid>
                                                 </DataTemplate>
                                             </views:LazyContent>

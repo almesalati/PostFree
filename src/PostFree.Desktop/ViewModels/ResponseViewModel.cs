@@ -22,8 +22,12 @@ public sealed partial class ResponseViewModel : ObservableObject
     public const int BodySection = 0, HeadersSection = 1, CookiesSection = 2, TestsSection = 3, ConsoleSection = 4, HistorySection = 5;
     public const int PrettyView = 0, RawView = 1, TreeView = 2, PreviewView = 3;
 
-    /// <summary>The body view last picked by the user: the next response opens in it too.</summary>
-    static int _lastBodyView;
+    /// <summary>
+    /// The body view last picked by the user, on an image or PDF and on any other body: the next response of that sort opens in it
+    /// too (<see cref="InitialView"/>). Images and PDFs start in Preview.
+    /// </summary>
+    static int _lastBodyView, _lastPreviewView = PreviewView;
+    readonly bool _ready;
 
     readonly Thread? _owner;
     readonly string _raw = "";
@@ -38,7 +42,9 @@ public sealed partial class ResponseViewModel : ObservableObject
         Tests = tests;
         ConsoleLines = [.. console.Select(ConsoleLine.From)];
         ConsoleLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ConsoleHeader));
-        BodyView = _lastBodyView;
+        Kind = data is null ? BodyKind.Empty : ContentSniffer.Detect(data.ContentType, data.Body);
+        BodyView = InitialView(Kind);
+        _ready = true;
         TestsHeader = tests.Count == 0 ? "Tests" : $"Tests {tests.Count(t => t.Passed)}/{tests.Count}";
         FilteredTests = tests;
         if (data is null) return;
@@ -57,16 +63,15 @@ public sealed partial class ResponseViewModel : ObservableObject
         _raw = data.BodyText;
         RawDocument = Document(_raw, owner);
         IsLarge = data.Body.Length > LargeBody;
-        var ct = data.ContentType ?? "";
         var json = IsLarge ? null : RequestTabViewModel.PrettyJson(_raw);
         IsJson = json is not null || IsLarge && _raw.AsSpan().TrimStart() is ['{' or '[', ..];
-        IsImage = ct.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && !ct.Contains("svg", StringComparison.OrdinalIgnoreCase);
+        IsImage = Kind == BodyKind.Image;
+        IsHtml = Kind == BodyKind.Html;
         (PrettyDocument, Language) = json is not null ? (Document(json, owner), "Json")
             : IsLarge ? (RawDocument, "")
-            : ct.Contains("html", StringComparison.OrdinalIgnoreCase) ? (RawDocument, "HTML")
-            : ct.Contains("xml", StringComparison.OrdinalIgnoreCase) ? (RawDocument, "XML")
+            : IsHtml ? (RawDocument, "HTML")
+            : Kind is BodyKind.Xml or BodyKind.Svg ? (RawDocument, "XML")
             : (RawDocument, "");
-        IsHtml = Language == "HTML";
     }
 
     public static ResponseViewModel FromError(string error) => new(null, error, [], []);
@@ -116,7 +121,12 @@ public sealed partial class ResponseViewModel : ObservableObject
     [ObservableProperty] public partial int Section { get; set; }
     /// <summary>Body tab: Pretty / Raw / Tree / Preview.</summary>
     [ObservableProperty] public partial int BodyView { get; set; }
-    partial void OnBodyViewChanged(int value) => _lastBodyView = value;
+    partial void OnBodyViewChanged(int value)
+    {
+        if (!_ready) return;
+        if (Kind is BodyKind.Image or BodyKind.Pdf) _lastPreviewView = value;
+        else _lastBodyView = value;
+    }
 
     // ---- Headers ----
 
@@ -155,7 +165,7 @@ public sealed partial class ResponseViewModel : ObservableObject
     async Task SaveBody()
     {
         if (Shown.Data is not { } data) return;
-        if (await Ui.PickSaveFileAsync("Save response", "response" + Extension(data.ContentType), "All files|*.*") is not { } path) return;
+        if (await Ui.PickSaveFileAsync("Save response", "response" + Shown.Extension, "All files|*.*") is not { } path) return;
         try { await File.WriteAllBytesAsync(path, data.Body); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Ui.AlertAsync("PostFree", ex.Message); }
     }
@@ -166,34 +176,40 @@ public sealed partial class ResponseViewModel : ObservableObject
         if (Shown.Data is not { } data) return;
         try
         {
-            var dir = Path.Combine(Path.GetTempPath(), "PostFree");
-            Directory.CreateDirectory(dir);
-            var file = Path.Combine(dir, $"response-{DateTime.Now:yyyyMMdd-HHmmss}{Extension(data.ContentType)}");
-            var text = Shown.Language == "Json" && Shown.PrettyDocument is not null && !Shown.IsLarge ? RequestTabViewModel.PrettyJson(Shown._raw) : null;
+            var file = Path.Combine(TempFolder(), $"response-{DateTime.Now:yyyyMMdd-HHmmss-fff}{Shown.Extension}");
+            var shown = Shown;
+            var text = shown.Language == "Json" && shown.PrettyDocument is not null && !shown.IsLarge ? RequestTabViewModel.PrettyJson(shown._raw)
+                : shown.IsHtml ? ForBrowser(shown._raw, data.RequestUrl) : null;
             if (text is not null) await File.WriteAllTextAsync(file, text);
             else await File.WriteAllBytesAsync(file, data.Body);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+            if (!await Ui.OpenFileAsync(file)) await Ui.AlertAsync("PostFree", $"No app could open {Path.GetFileName(file)}.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             await Ui.AlertAsync("PostFree", ex.Message);
         }
     }
 
-    static string Extension(string? contentType) => (contentType ?? "").ToLowerInvariant() switch
+    static bool _tempCleanup;
+
+    /// <summary>Temp folder for bodies opened in other apps; emptied when the app exits (files still open elsewhere stay).</summary>
+    static string TempFolder()
     {
-        var c when c.Contains("json") => ".json",
-        var c when c.Contains("html") => ".html",
-        var c when c.Contains("xml") => ".xml",
-        var c when c.Contains("png") => ".png",
-        var c when c.Contains("jpeg") || c.Contains("jpg") => ".jpg",
-        var c when c.Contains("gif") => ".gif",
-        var c when c.Contains("svg") => ".svg",
-        var c when c.Contains("webp") => ".webp",
-        var c when c.Contains("pdf") => ".pdf",
-        var c when c.StartsWith("text/", StringComparison.Ordinal) || c.Length == 0 => ".txt",
-        _ => ".bin",
-    };
+        var dir = Path.Combine(Path.GetTempPath(), "PostFree");
+        Directory.CreateDirectory(dir);
+        if (!_tempCleanup)
+        {
+            _tempCleanup = true;
+            Ui.OnExit(() =>
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, "response-*"))
+                    try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            });
+        }
+        return dir;
+    }
+
+    string Extension => Data is { } data ? ContentSniffer.Extension(Kind, data.ContentType, data.Body) : ".txt";
 
     internal static void Copy(string text) => _ = Ui.CopyTextAsync(text);
 

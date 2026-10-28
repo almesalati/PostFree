@@ -74,7 +74,7 @@ public partial class ResponseView : UserControl
 
     void ShowBody(int view)
     {
-        if (Vm is not { } vm) return;
+        if (Vm is not { } vm || view == ResponseViewModel.PreviewView && !vm.Shown.CanPreview) return; // the Preview tab is hidden
         (vm.Section, vm.BodyView) = (ResponseViewModel.BodySection, view);
     }
 

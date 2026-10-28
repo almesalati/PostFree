@@ -21,12 +21,12 @@ Buttons on the right:
 | --- | --- |
 | JSONPath filter | Opens the [filter bar](#jsonpath-filter). Shown only for JSON bodies. |
 | Copy body | Copies the body text to the clipboard. |
-| Save to file… | Saves the body bytes to a file. The suggested name is `response` plus an extension guessed from the content type (`.json`, `.html`, `.xml`, `.png`, `.jpg`, `.gif`, `.svg`, `.webp`, `.pdf`, `.txt`, otherwise `.bin`). |
+| Save to file… | Saves the body bytes to a file. The suggested name is `response` plus an extension for the [detected type](#how-the-type-is-detected) (`.json`, `.html`, `.xml`, `.svg`, `.pdf`, `.png`, `.jpg`, `.gif`, `.webp`, `.bmp`, `.ico`, `.txt`, otherwise `.bin`). |
 | Clear response | Removes the response from the tab. |
 | More actions | **Copy as JSON path**, **Open in external editor**, **Save as example**, **Response history**. |
 
 - **Copy as JSON path** copies the JSONPath of the selected row in the Tree view, or of the value under the caret in the Pretty view (for example `$.items[2].name`).
-- **Open in external editor** writes the body to a file in a `PostFree` folder under the system temp directory (`response-<date>-<time>` plus the extension) and opens it with the default application. JSON bodies are written pretty-printed.
+- **Open in external editor** writes the body to a file in a `PostFree` folder under the system temp directory (`response-<date>-<time>` plus the extension) and opens it with the default application. JSON bodies are written pretty-printed. These temporary copies are deleted when PostFree exits (a file another app still has open stays).
 - **Save as example** adds the response (status, headers, body) to the request's **Examples** tab. Saved examples are what [mock servers](mocks.md) return.
 
 The request's send menu also has **Send and download**, which sends the request and then asks where to save the response body.
@@ -46,16 +46,48 @@ The response has six tabs. Counts appear in the tab headers when there is someth
 
 ## Body views
 
-The Body tab has four views. The view you pick is remembered, so the next response opens in the same one.
+The Body tab has four views. The view you pick is remembered, so the next response opens in the same one. Images and PDFs are remembered separately: they open in Preview until you pick another view for one of them.
 
 | View | Default shortcut | Content |
 | --- | --- | --- |
-| Pretty | Ctrl+Alt+1 | JSON is pretty-printed and highlighted. HTML and XML (by content type) are highlighted. Anything else is shown as received. |
+| Pretty | Ctrl+Alt+1 | JSON is pretty-printed and highlighted. HTML, XML and SVG ([detected type](#how-the-type-is-detected)) are highlighted. Anything else is shown as received. |
 | Raw | Ctrl+Alt+2 | The body as received. |
 | Tree | Ctrl+Alt+3 | A JSON tree (see [JSON tree](#json-tree)). Shows "Not JSON: …" when the body doesn't parse. |
-| Preview | Ctrl+Alt+4 | Image responses (`image/*`, except SVG) are decoded and shown with their pixel size. HTML is not rendered: the view says "HTML preview isn't available. The markup is in Pretty." Other content types show "No preview for this content type." |
+| Preview | Ctrl+Alt+4 | Images, HTML pages, PDFs, and SVG or other binary bodies (see [Preview](#preview)). The tab is hidden when there is nothing to preview (JSON, XML, text). |
 
-All body views are read-only editors.
+Pretty, Raw and Tree are read-only editors.
+
+### Preview
+
+What Preview shows depends on the detected type of the body. The tab's tooltip names it, for example "Detected: PDF document (Content-Type: application/octet-stream)".
+
+| Type | Preview |
+| --- | --- |
+| Image (PNG, JPEG, GIF, WebP, BMP, ICO, and other `image/*` the platform decodes) | The image at its pixel size, with the size above it. Opens in Preview automatically. |
+| PDF | The pages, rendered as they scroll into view, with the page count, zoom out / in, **Fit width** (the default) and **100%**. Opens in Preview automatically. |
+| HTML | The page, drawn without running scripts (see below). |
+| SVG | Not drawn in the app: **Open in browser** shows it; Pretty shows the markup. |
+| Other binary data | The size, with **Save to file…** and **Open externally**. |
+
+Every Preview has a button that opens the body in its default app: **Open in browser** for HTML and SVG, **Open externally** for the rest. It writes the same temporary copy as **Open in external editor**; an HTML copy gets a `<base>` tag for the request URL, so the browser resolves the page's relative styles, scripts and images.
+
+HTML is rendered by a built-in HTML and CSS engine, not a browser, and nothing on the page can run or reach your workspace:
+
+- No JavaScript: `<script>` elements are removed, as are frames, `<object>` and `<embed>`.
+- Images are the only thing loaded from the network: `http` and `https` image URLs, relative ones resolved against the request URL, up to 64 images of at most 5 MB each. They are fetched without your cookies, auth or proxy settings, and the page is laid out again when they arrive. Inline `data:` images show too.
+- Linked stylesheets and `file:` URLs are not loaded; the page's own `<style>` blocks apply.
+- Links open in your browser; links to `#anchors` scroll the page.
+- Layout happens in the background, so a large page appears after a moment without freezing the window. Pages over 4 MB are not drawn: the view offers **Open in browser**.
+
+Modern layout (flexbox, grid) and web fonts are not supported, so a page can look plainer than in a browser. You can select text and copy it with Ctrl+C.
+
+### How the type is detected
+
+The type comes from the `Content-Type` header, checked against the first bytes of the body:
+
+- A file signature in the body wins over the header: `%PDF-` is a PDF, and PNG, JPEG, GIF and WebP signatures are images, even when the server says `application/octet-stream` or `text/plain`. BMP and ICO signatures count only when the header is missing, generic or an image type.
+- A specific header is trusted: JSON (`application/json`, `+json`), XML (`+xml`, `text/xml`), HTML (`text/html`, `application/xhtml+xml`), SVG (`image/svg+xml`), `application/pdf`, `image/*`.
+- With no header, a generic one (`application/octet-stream`) or `text/plain`, the body decides: `<!doctype html` or `<html` is HTML, `<svg` (also after an XML declaration) is SVG, other markup is XML, `{` or `[` is JSON, text is text, and NUL bytes or many control characters make it binary data.
 
 ### Folding
 

@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using System.IO;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -7,13 +6,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
-/// Tree and Preview body views. Both are built on first use, off the UI thread: the tree parses the body once into a
+/// Tree body view (Preview: ResponseViewModel.Preview.cs). Built on first use, off the UI thread: it parses the body once into a
 /// <see cref="JsonDocument"/> and creates nodes only for the levels that get expanded. The view is a virtualized list of the
 /// visible rows (<see cref="JsonTree.Rows"/>): a hierarchical TreeView re-walks every sibling to scroll, which stalls on 80k-item arrays.
 /// </summary>
 public sealed partial class ResponseViewModel
 {
-    bool _treeStarted, _previewStarted;
+    bool _treeStarted;
 
     /// <summary>The tree, once built. Reading it (the Tree view binds it) starts the build.</summary>
     public JsonTree? Tree
@@ -48,41 +47,6 @@ public sealed partial class ResponseViewModel
         catch (JsonException ex)
         {
             TreeStatus = "Not JSON: " + ex.Message.Split(" Path:")[0].Split(" LineNumber:")[0];
-        }
-    }
-
-    /// <summary>Decoded image for the Preview view (image/* responses): the app's image type, from <see cref="Ui.DecodeImage"/>.</summary>
-    public object? PreviewImage
-    {
-        get
-        {
-            if (!_previewStarted) _ = BuildPreviewAsync();
-            return field;
-        }
-        private set => SetProperty(ref field, value);
-    }
-
-    // NOTE: HTML isn't rendered: WebBrowser is IE-based and WebView2 would be a new heavy dependency. Pretty shows the markup.
-    [ObservableProperty] public partial string PreviewMessage { get; private set; } = "";
-
-    async Task BuildPreviewAsync()
-    {
-        _previewStarted = true;
-        if (Data is not { } data) return;
-        if (!IsImage)
-        {
-            PreviewMessage = IsHtml ? "HTML preview isn't available. The markup is in Pretty." : "No preview for this content type.";
-            return;
-        }
-        try
-        {
-            var (image, width, height) = await Task.Run(() => Ui.DecodeImage(data.Body));
-            PreviewImage = image;
-            PreviewMessage = $"{width} × {height}";
-        }
-        catch (Exception ex) when (ex is NotSupportedException or FormatException or IOException or ArgumentException)
-        {
-            PreviewMessage = "Can't decode this image: " + ex.Message;
         }
     }
 

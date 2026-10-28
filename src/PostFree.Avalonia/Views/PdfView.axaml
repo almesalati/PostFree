@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PdfView">
+    <!-- PDF pages for the response Preview: a virtualized list; a page is rendered (off the UI thread) when it scrolls into view. -->
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="{StaticResource Gap4B}">
+            <Button DockPanel.Dock="Right" x:Name="OpenButton" Theme="{StaticResource SubtleButtonTheme}"
+                    ToolTip.Tip="Open the PDF in its default app (a temporary copy, removed when PostFree exits)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Open" />
+                    <TextBlock Text="Open externally" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                <TextBlock x:Name="Status" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="{StaticResource Gap8R}" />
+                <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Zoom out" Click="ZoomOut_Click">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
+                </Button>
+                <TextBlock x:Name="ZoomText" Theme="{StaticResource MetricTextTheme}" VerticalAlignment="Center" />
+                <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Zoom in" Click="ZoomIn_Click">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" Content="Fit width" ToolTip.Tip="Fit the pages to the pane's width" Click="FitWidth_Click" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Content="100%" ToolTip.Tip="Actual size" Click="ActualSize_Click" />
+            </StackPanel>
+        </DockPanel>
+        <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="Pages" Margin="{StaticResource Space8}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="views:PdfPage">
+                        <Border Width="{Binding Width}" Height="{Binding Height}" Margin="{StaticResource Gap8B}" HorizontalAlignment="Center"
+                                Background="{DynamicResource PreviewPageBrush}" BoxShadow="{DynamicResource ShadowCard}">
+                            <Image Source="{Binding Image}" Stretch="Fill" />
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

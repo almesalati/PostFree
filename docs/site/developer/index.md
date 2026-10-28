@@ -9,7 +9,7 @@ The solution file is `PostFree.slnx`.
 | Project | Kind | References | Role |
 | --- | --- | --- | --- |
 | `src/PostFree.Core` | Class library | (none) | Model, storage, HTTP engine, scripting, gRPC, git, import, mocks, text tools, server client. No UI code. |
-| `src/PostFree.Avalonia` | Desktop app (`PostFree.exe` / `PostFree`) | `PostFree.Core` | The cross-platform desktop app: Avalonia 12, FluentAvaloniaUI, FluentIcons, AvaloniaEdit, Dock.Avalonia, CommunityToolkit.Mvvm. |
+| `src/PostFree.Avalonia` | Desktop app (`PostFree.exe` / `PostFree`) | `PostFree.Core` | The cross-platform desktop app: Avalonia 12, FluentAvaloniaUI, FluentIcons, AvaloniaEdit, Dock.Avalonia, CommunityToolkit.Mvvm; Avalonia.HtmlRenderer (MIT) and PDFtoImage (MIT, PDFium Apache-2.0) for the response Preview. |
 | `src/PostFree.Server` | ASP.NET Core web app | `PostFree.Core` | The optional collaboration server. |
 | `tests/PostFree.Core.Tests` | xUnit v3 | `PostFree.Core` | Library tests and benchmarks. |
 | `tests/PostFree.Avalonia.Tests` | xUnit v3, Avalonia headless | `PostFree.Avalonia` | App, view-model and UI performance tests. |
@@ -49,7 +49,7 @@ Core targets `net10.0` and has no UI dependency, so the server uses it too. Its 
 | --- | --- |
 | `PostFree.Core.Model` | The on-disk contract: `Workspace`, `WorkspaceInfo`, `Folder`, `RequestItem`, `EnvironmentModel`, `MonitorModel` and their nested types. See [File reference](../workspace-format/files.md). |
 | `PostFree.Core.Storage` | `WorkspaceStore` (every workspace file read and write), `ModelJsonContext` (source-generated JSON), `ResponseHistory`, `WorkspaceLock`. |
-| `PostFree.Core.Http` | `HttpEngine` (sending, auth, OAuth2 tokens), `VariableContext` (variable scopes and `{{...}}` resolution), `CookieJar`, `LocalState`, `SecretProtector`, `WebSocketSession`, dynamic variables, prompts, HTTP options. |
+| `PostFree.Core.Http` | `HttpEngine` (sending, auth, OAuth2 tokens), `VariableContext` (variable scopes and `{{...}}` resolution), `CookieJar`, `LocalState`, `SecretProtector`, `WebSocketSession`, `ContentSniffer` (body type from Content-Type and the first bytes), dynamic variables, prompts, HTTP options. |
 | `PostFree.Core.Scripting` | Jint-based `pm.*` script engine, `RequestRunner`, `CollectionRunner`, script completions and sandbox options. |
 | `PostFree.Core.Grpc` | Dynamic gRPC: schema from server reflection or `.proto` files, JSON ↔ protobuf codec, sessions, message templates. |
 | `PostFree.Core.Git` | `GitSync` (LibGit2Sharp): init, clone, commit, pull, push, branches, merges, diffs, history. All git calls live here. Also `LocalPullRequests`. |

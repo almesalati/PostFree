@@ -65,6 +65,9 @@
                  a light shadow would not read. -->
             <BoxShadows x:Key="ShadowCard">0 2 4 0 #14000000</BoxShadows>
             <BoxShadows x:Key="ShadowFlyout">0 8 24 0 #24000000</BoxShadows>
+
+            <!-- Response Preview: HTML and PDF pages are drawn on paper, as a browser or PDF viewer does, in both themes. -->
+            <SolidColorBrush x:Key="PreviewPageBrush" Color="#FFFFFF" />
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
@@ -120,6 +123,9 @@
                  a light shadow would not read. -->
             <BoxShadows x:Key="ShadowCard">0 2 4 0 #40000000</BoxShadows>
             <BoxShadows x:Key="ShadowFlyout">0 8 24 0 #66000000</BoxShadows>
+
+            <!-- Response Preview: HTML and PDF pages are drawn on paper, as a browser or PDF viewer does, in both themes. -->
+            <SolidColorBrush x:Key="PreviewPageBrush" Color="#FFFFFF" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

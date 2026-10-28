@@ -145,6 +145,9 @@ internal static class Ui
     /// <summary>Opens <paramref name="path"/> in the OS file manager; false when nothing could open it.</summary>
     public static async Task<bool> OpenFolderAsync(string path) => await Owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
 
+    /// <summary>Opens <paramref name="path"/> in its default app (the browser for .html); false when nothing could open it.</summary>
+    public static async Task<bool> OpenFileAsync(string path) => await Owner.Launcher.LaunchFileInfoAsync(new FileInfo(path));
+
     public static async Task<string?> PickFolderAsync(string title)
     {
         var folders = await Owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
