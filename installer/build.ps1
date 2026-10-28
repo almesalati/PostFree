@@ -1,6 +1,6 @@
 # Publishes the desktop app (self-contained win-x64, ReadyToRun) and compiles the Inno Setup installer.
 #   pwsh installer/build.ps1 [-Version 1.2.3]
-# Output: artifacts/installer/PostFree-<version>-win-x64-setup.exe
+# Output: artifacts/installer/PostFree-<version>-win-x64-setup.exe and the portable PostFree-<version>-win-x64.exe
 param([string]$Version = '1.0.0')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -17,5 +17,15 @@ if (-not $iscc) {
         Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $iscc) { throw 'Inno Setup 6 not found (winget install JRSoftware.InnoSetup)' }
-& $iscc "/DPublishDir=$publish" "$PSScriptRoot/PostFree.iss"
+& $iscc "/DPublishDir=$publish" "/DAppVersion=$Version" "$PSScriptRoot/PostFree.iss"
 if ($LASTEXITCODE) { throw 'ISCC failed' }
+
+# Portable build: the same app as one self-contained exe, next to the installer.
+# NOTE: native libraries self-extract to %TEMP%\.net on first start, so the first launch is slower than the installed app's.
+$single = "$root/artifacts/publish/single"
+if (Test-Path $single) { Remove-Item -Recurse -Force $single }
+dotnet publish "$root/src/PostFree.Avalonia/PostFree.Avalonia.csproj" -c Release -r win-x64 --self-contained -p:PublishReadyToRun=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
+    -p:Version=$Version -p:SatelliteResourceLanguages=en -o $single
+if ($LASTEXITCODE) { throw 'dotnet publish (single file) failed' }
+Copy-Item "$single/PostFree.exe" "$root/artifacts/installer/PostFree-$Version-win-x64.exe" -Force

@@ -25,9 +25,15 @@ Requires Inno Setup 6. The script looks for `iscc` on `PATH`, then in the defaul
 Steps:
 
 1. `dotnet publish` for `win-x64`, self-contained, ReadyToRun, English resources only, into `artifacts/publish/desktop`.
-2. Compiles `installer/PostFree.iss` with that folder.
+2. Compiles `installer/PostFree.iss` with that folder and the version.
+3. Publishes the same app again as one self-contained file (native libraries included), into `artifacts/publish/single`.
 
-Output: `artifacts/installer/PostFree-<version>-win-x64-setup.exe`. The installer takes its version from the file version of the published `PostFree.exe`.
+Output, in `artifacts/installer/`:
+
+| File | What it is |
+| --- | --- |
+| `PostFree-<version>-win-x64-setup.exe` | The installer. |
+| `PostFree-<version>-win-x64.exe` | The portable app: one executable that runs without installing. On first start it extracts its native libraries to `%TEMP%\.net`, so that start is slower than the installed app's. |
 
 What the installer does:
 

@@ -10,7 +10,9 @@
 #ifndef PublishDir
   #define PublishDir "..\artifacts\publish\desktop"
 #endif
-#define AppVersion GetVersionNumbersString(PublishDir + "\" + AppExe)
+#ifndef AppVersion
+  #define AppVersion GetVersionNumbersString(PublishDir + "\" + AppExe)
+#endif
 
 [Setup]
 AppId={#AppId}
