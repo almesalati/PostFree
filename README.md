@@ -14,7 +14,7 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-xUnit%20v3-5E2A84)
 
-[Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development)
+[Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [License](#license)
 
 <br />
 
@@ -317,3 +317,10 @@ docs/                  Documentation site (docs/site, docfx) and design notes
 ## Documentation
 
 The full guide (every feature, the `pm.*` reference, the workspace file format, server deployment and REST API, and the developer guide) is in `docs/site`. Build and preview it with `dotnet docfx docs/site/docfx.json --serve`.
+
+## License
+
+- **Desktop app, Core library and everything else in this repository:** [MIT](LICENSE). Free and open source.
+- **Collaboration server (`src/PostFree.Server`):** [Elastic License 2.0](src/PostFree.Server/LICENSE). Source-available: you can use, modify and self-host it for free. You may not offer it to others as a hosted or managed service, or remove or get around any license-key checks or licensing notices. If the server is useful to you, please consider buying a license to support its development.
+
+Copyright (c) 2026 Almesalati.

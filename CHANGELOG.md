@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- Licenses: the desktop app and Core library are MIT; the collaboration server is source-available under the Elastic License 2.0.
+
 ## [0.1.0] - 2026-10-28
 
 The first release: a fast, offline-first API client for Windows, macOS and Linux, with an optional self-hosted collaboration server. A workspace is a plain git repo of JSON files. No account, no cloud, no lock-in.
