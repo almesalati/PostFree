@@ -233,7 +233,37 @@ public static class PostmanConverter
     // ---------- export ----------
 
     /// <summary>Exports a collection (or any folder, as a collection) to v2.1 JSON.</summary>
-    public static string ExportCollection(Folder collection)
+    public static string ExportCollection(Folder collection) => CollectionNode(collection).ToJsonString(Indented);
+
+    /// <summary>Several collections as one v2.1 collection: each becomes a top-level folder, their variables are merged (the first of a name wins).</summary>
+    internal static string ExportCollections(string name, IEnumerable<Folder> collections)
+    {
+        List<Folder> all = [.. collections];
+        var root = new JsonObject
+        {
+            ["info"] = new JsonObject { ["_postman_id"] = Guid.NewGuid().ToString(), ["name"] = name, ["schema"] = Schema },
+            ["item"] = new JsonArray([.. all.Select(c => (JsonNode)FolderNode(c))]),
+        };
+        List<KeyValue> vars = [.. all.SelectMany(c => c.Variables).DistinctBy(v => v.Key)];
+        if (vars.Count > 0) root["variable"] = KeyValues(vars);
+        return root.ToJsonString(Indented);
+    }
+
+    /// <summary>A Postman environment file; <paramref name="value"/> gives each variable's value (secrets are the caller's call).</summary>
+    internal static string ExportEnvironment(EnvironmentModel env, Func<EnvVariable, string> value) => new JsonObject
+    {
+        ["id"] = env.Id.ToString(),
+        ["name"] = env.Name,
+        ["values"] = new JsonArray([.. env.Variables.Select(v => (JsonNode)new JsonObject
+        {
+            ["key"] = v.Key, ["value"] = value(v), ["type"] = v.Secret ? "secret" : "default", ["enabled"] = v.Enabled,
+        })]),
+        ["_postman_variable_scope"] = "environment",
+    }.ToJsonString(Indented);
+
+    static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    static JsonObject CollectionNode(Folder collection)
     {
         var root = new JsonObject
         {
@@ -248,19 +278,17 @@ public static class PostmanConverter
         };
         AddCommon(root, collection);
         if (collection.Variables.Count > 0) root["variable"] = KeyValues(collection.Variables);
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return root;
     }
 
-    static JsonArray Items(Folder folder) =>
-    [
-        .. folder.Folders.Select(f => AddCommon(new JsonObject
-        {
-            ["name"] = f.Name,
-            ["description"] = f.Description,
-            ["item"] = Items(f),
-        }, f)),
-        .. folder.Requests.Select(RequestNode),
-    ];
+    static JsonArray Items(Folder folder) => [.. folder.Folders.Select(FolderNode), .. folder.Requests.Select(RequestNode)];
+
+    static JsonObject FolderNode(Folder f) => AddCommon(new JsonObject
+    {
+        ["name"] = f.Name,
+        ["description"] = f.Description,
+        ["item"] = Items(f),
+    }, f);
 
     static JsonObject RequestNode(RequestItem r)
     {

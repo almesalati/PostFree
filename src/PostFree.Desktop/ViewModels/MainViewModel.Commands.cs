@@ -88,6 +88,7 @@ public sealed partial class MainViewModel
             new("File/Server workspaces…", OpenServerWorkspacesCommand, null, null, "CloudSync24"),
             Sep("File"),
             new("File/Import… (Postman, Insomnia, OpenAPI, cURL)", ImportCommand, null, null, "ArrowImport24"),
+            new("File/Export…", ExportCommand, null, null, "Share24"),
             Sep("File"),
             new("File/Save", SaveCommand, AppShortcuts.Save, null, "Save24"),
             new("File/Save all", SaveAllCommand, AppShortcuts.SaveAll, null, "SaveMultiple24"),
@@ -335,6 +336,13 @@ public sealed partial class MainViewModel
             settings.SidebarFollowsTab = !settings.SidebarFollowsTab;
             settings.Save();
         }
+    }
+
+    /// <summary>The Export dialog, with the sidebar's selected item checked.</summary>
+    [RelayCommand]
+    void Export()
+    {
+        if (Workspace is { } ws) ExportViewModel.Open(ws, ws.Sidebar.Selected?.Item);
     }
 
     [RelayCommand]

@@ -1,6 +1,6 @@
 # Import and export
 
-PostFree imports Postman collections and environments, Insomnia exports, OpenAPI and Swagger definitions, and cURL commands. It exports collections and folders as Postman v2.1 collections, and single requests as cURL commands or code snippets.
+PostFree imports Postman collections and environments, Insomnia exports, OpenAPI and Swagger definitions, and cURL commands. It exports any selection of collections, folders and requests as Postman v2.1, OpenAPI 3.1, Insomnia v4, HAR 1.2, `.http` files or a cURL script, and single requests as cURL commands or code snippets.
 
 ## Importing
 
@@ -182,11 +182,43 @@ Flags for compression, TLS checks, redirects, output and verbosity (such as `--c
 
 | Export | Where | Result |
 | --- | --- | --- |
-| Postman v2.1 collection | Context menu of a collection or folder > **Export** > **Postman v2.1…** | `<name>.postman_collection.json`. A folder is exported as a collection. |
+| Collections, folders and requests | File > **Export…**, or **Export…** in the context menu of a collection, folder or request, opens the Export dialog | One of the formats below. |
 | cURL command | **Copy as cURL** in the request's send menu (Ctrl+Shift+C), or **Copy** > **As cURL** on a request in the sidebar | A bash `curl` command on the clipboard, with variables resolved. |
 | Code snippet | **Generate code** in the request's send menu (Ctrl+Alt+C) | See [Code snippets](code-snippets.md). |
 | Response body | **Save to file…** in the response pane, or **Send and download** | See [Responses](responses.md). |
 | Preferences | Preferences > Data > **Export…** | See [Preferences](preferences.md). |
+
+### Export dialog
+
+The export uses the saved workspace, not unsaved edits. Pick what to export: a collection or folder brings everything under it; a request on its own brings its folders along as structure, without their other requests. Several collections go into one file.
+
+| Format | File | Keeps | Leaves out |
+| --- | --- | --- | --- |
+| Postman v2.1 | `<name>.postman_collection.json`, plus `<environment>.postman_environment.json` per selected environment | Everything listed under [Postman v2.1 export](#postman-v21-export). Several collections become top-level folders of one collection named after the workspace, with their variables merged (the first of a name wins). | WebSocket and gRPC settings. |
+| OpenAPI 3.1 | `<name>.openapi.json` | A path per URL (`{{id}}` becomes the path parameter `{id}`), the method, query parameters, headers (enabled ones required, disabled ones optional), request bodies as examples (form fields with a schema), saved examples as responses, the folder as tag, auth as security schemes (basic, bearer, digest, API key, OAuth 2.0). A leading `{{baseUrl}}` (or `scheme://host`) becomes a server; its variable's current value is the server variable's default. | WebSocket and gRPC requests, methods OpenAPI doesn't have, NTLM auth, scripts, nested folders below the first level, and a second request with the same path and method. No schemas are inferred from JSON bodies. |
+| Insomnia v4 | `<name>.insomnia.json` | A workspace per collection with its variables as the base environment, folders, HTTP, GraphQL, WebSocket (with saved messages) and gRPC requests, headers and disabled query parameters with their enabled state, bodies, auth, descriptions; selected environments as sub-environments (secret variables marked secret). Imports back into PostFree. | Scripts (Insomnia uses its own API), examples, request settings. A collection's auth moves to its top-level folders and requests that inherit. gRPC proto files (Insomnia uses reflection). |
+| HAR 1.2 | `<name>.har` | One entry per HTTP and GraphQL request: method, URL, query string, the headers that would be sent (enabled ones plus auth), the body; the folder path as the entry comment. | Responses (each entry has an empty one), disabled headers and parameters, WebSocket and gRPC requests. |
+| HTTP file | `<name>.http`, plus `http-client.env.json` for the selected environments | For the VS Code REST Client and JetBrains HTTP Client: `###` before each request with `# @name`, the folder path as a comment, collection variables as `@name = value`, method, URL, the headers that would be sent, Basic and Digest auth as `Authorization: Basic user password`, bodies (forms as `key=value&…` or multipart parts, files as `< path`). | Disabled headers and parameters, NTLM auth, WebSocket and gRPC requests. The REST Client reads environments from its settings, not `http-client.env.json`: copy them across. |
+| cURL script | `<name>.sh` | A `#!/usr/bin/env bash` script with one `curl` command per HTTP and GraphQL request (the same command as **Copy as cURL**), under a comment with its folder path and name. | WebSocket and gRPC requests. With variables kept, `{{name}}` is not substituted by the shell. |
+
+`<name>` is the collection's name, or the workspace's when several collections are exported.
+
+**Variables.** By default `{{name}}` placeholders are kept. With variables resolved, they are replaced through the globals, the collection variables and the active environment (including its local current values). Dynamic variables such as `{{$guid}}` get one generated value each.
+
+**Secrets.** Unless you include secrets, no secret value is written: secret variables of the active environment stay `{{name}}` when resolving, secret environment variables are exported empty, and auth passwords, tokens, API key values and client secrets are written empty unless they are a `{{placeholder}}`, which is kept. With secrets included, secret environment values come from your local state for the active environment only; other environments still export them empty. Values typed directly into headers (such as an `Authorization` header) are not treated as secrets.
+
+#### Using the dialog
+
+Open it with **File** > **Export…** (also in the command palette) or with **Export…** in the sidebar context menu of a collection, folder or request. From the sidebar, that item starts out checked; from the File menu, the item selected in the sidebar does.
+
+- **Items**: every collection, folder and request, each with a checkbox. Checking a collection or folder checks everything under it; one with only part of its contents checked shows a partial check.
+- **Search**: filters the tree by name or URL with fuzzy matching (`usrs` finds `Users`). The folders above each match stay visible and open. **Select all** and **Select none** act on the rows the search shows.
+- **Format**: the formats in the table above, each with a short description.
+- **Environments**: the environments to include. Only formats that carry environments enable these checkboxes.
+- **Resolve variables with the active environment**: see *Variables* above. Disabled while no environment is active.
+- **Include secret values**: off by default. While it is on, the dialog warns that secrets will be written in plain text.
+
+The footer shows what will be exported, such as "12 requests in 2 collections and 3 folders". **Export…** asks where to save, suggesting the file name. When a format produces several files, the first goes where you chose and the others are saved next to it under their own names. The tree is the workspace as it was when the dialog opened.
 
 ### Postman v2.1 export
 
@@ -200,4 +232,4 @@ The export uses the saved collection, not unsaved edits. It contains:
 - Pre-request and post-response scripts. Postman has one script per stage, so a stage with several steps is exported as the enabled steps joined together, each under a `// step: <name>` comment line. Disabled steps are left out.
 - Examples as saved responses.
 
-WebSocket and gRPC requests have no Postman v2.1 equivalent: they are exported as plain requests with their method and URL, without their WebSocket or gRPC settings. Environments are not exported.
+WebSocket and gRPC requests have no Postman v2.1 equivalent: they are exported as plain requests with their method and URL, without their WebSocket or gRPC settings. Environments are exported only from the Export dialog, as Postman environment files (secret variables as type `secret`).

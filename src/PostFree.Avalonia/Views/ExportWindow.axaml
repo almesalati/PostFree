@@ -1,0 +1,108 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:conv="using:PostFree.Desktop.Converters"
+                  xmlns:export="using:PostFree.Core.Export"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  x:Class="PostFree.Desktop.Views.ExportWindow"
+                  x:DataType="vm:ExportViewModel"
+                  Title="{Binding Title}" Width="980" Height="680" MinWidth="720" MinHeight="420">
+    <!-- Left: search and the checkbox tree (a flat virtualized list of rows). Right: format, environments, options. -->
+    <Grid RowDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,16,340" Margin="{DynamicResource DialogPadding}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="{StaticResource Gap8B}">
+                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="8,0,0,0">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Select all" Command="{Binding SelectAllCommand}"
+                                ToolTip.Tip="Check every row shown" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Select none" Command="{Binding SelectNoneCommand}"
+                                ToolTip.Tip="Uncheck every row shown" />
+                    </StackPanel>
+                    <TextBox x:Name="FirstField" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}"
+                             PlaceholderText="Search by name or URL" AutomationProperties.Name="Search requests" />
+                </DockPanel>
+                <Border Theme="{StaticResource PaneTheme}">
+                    <Panel>
+                        <ListBox Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" AutomationProperties.Name="Items to export">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ExportNode">
+                                    <StackPanel Orientation="Horizontal" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}">
+                                        <ToggleButton Theme="{StaticResource TreeChevronTheme}" Classes.leaf="{Binding !HasChildren}" IsChecked="{Binding IsExpanded}"
+                                                      AutomationProperties.Name="Expand" />
+                                        <CheckBox Theme="{StaticResource RowCheckTheme}" IsChecked="{Binding IsChecked}" Margin="{StaticResource Gap8R}"
+                                                  AutomationProperties.Name="{Binding Name}" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding IsFolder}" Margin="{StaticResource Gap8R}" />
+                                        <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="{Binding Badge}" IsVisible="{Binding !IsFolder}" Margin="{StaticResource Gap8R}"
+                                                        conv:ThemeBrush.Foreground="{Binding Badge, Converter={StaticResource MethodBrush}}" />
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Url}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding IsEmpty}" Text="Nothing to show." />
+                    </Panel>
+                </Border>
+            </DockPanel>
+
+            <ScrollViewer Grid.Column="2">
+                <StackPanel Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Format" />
+                    <ListBox ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" Theme="{StaticResource FlatListTheme}"
+                             Margin="{StaticResource Gap12B}" AutomationProperties.Name="Format">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="export:ExportFormatInfo">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasEnvironments}" Margin="{StaticResource Gap12B}">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environments" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="This format has no environments." IsVisible="{Binding !EnvironmentsEnabled}" />
+                        <ItemsControl ItemsSource="{Binding Environments}" IsEnabled="{Binding EnvironmentsEnabled}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ExportEnvironment">
+                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Options" />
+                    <CheckBox IsChecked="{Binding ResolveVariables}" IsEnabled="{Binding HasActiveEnvironment}"
+                              ToolTip.Tip="Replace variables with their values; disabled while no environment is active">
+                        <TextBlock Text="Resolve variables with the active environment" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding IncludeSecrets}" ToolTip.Tip="Off: secret values are left out of the exported files">
+                        <TextBlock Text="Include secret values" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <StackPanel Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding IncludeSecrets}">
+                        <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" VerticalAlignment="Top" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" MaxWidth="300"
+                                   Text="Secrets (tokens, passwords, secret variables) will be written in plain text. Don't share or commit the exported files." />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+        <Border Grid.Row="1" Theme="{StaticResource DialogFooterTheme}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" Margin="16,0,0,0">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" IsDefault="True" Command="{Binding ExportCommand}"
+                            ToolTip.Tip="Choose where to save the exported file">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Share" />
+                            <TextBlock Text="Export…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
+                </StackPanel>
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" Margin="{StaticResource Gap8R}" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

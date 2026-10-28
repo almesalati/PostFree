@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Import;
@@ -157,19 +156,8 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
         if (Item is Folder f) CollectionRunnerViewModel.Open(owner, f);
     }
 
-    /// <summary>Saves the collection / folder (as saved on disk) as Postman v2.1 JSON.</summary>
-    [RelayCommand]
-    async Task Export()
-    {
-        if (Item is not Folder f) return;
-        if (await Ui.PickSaveFileAsync("Export as Postman collection", $"{f.Name}.postman_collection.json", "Postman collection (*.json)|*.json") is not { } path)
-            return;
-        try { await File.WriteAllTextAsync(path, await Task.Run(() => PostmanConverter.ExportCollection(f))); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            await Ui.AlertAsync("PostFree", $"Could not export: {ex.Message}");
-        }
-    }
+    /// <summary>Opens the Export dialog with this item checked.</summary>
+    [RelayCommand] void Export() => ExportViewModel.Open(owner, Item);
 
     [RelayCommand]
     void BeginRename()

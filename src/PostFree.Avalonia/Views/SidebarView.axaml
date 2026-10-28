@@ -31,9 +31,7 @@
             <MenuItem Header="Monitor…" Icon="{icm:SymbolIcon Symbol=Pulse}" Command="{Binding MonitorCommand}" />
             <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
             <Separator />
-            <MenuItem Header="Export" Icon="{icm:SymbolIcon Symbol=Share}">
-                <MenuItem Header="Postman v2.1…" Command="{Binding ExportCommand}" />
-            </MenuItem>
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" />
             <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
                 <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
@@ -60,9 +58,7 @@
             <MenuItem Header="Run folder…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
             <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
             <Separator />
-            <MenuItem Header="Export" Icon="{icm:SymbolIcon Symbol=Share}">
-                <MenuItem Header="Postman v2.1…" Command="{Binding ExportCommand}" />
-            </MenuItem>
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" />
             <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
                 <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
@@ -87,6 +83,7 @@
                 <MenuItem Header="URL" Command="{Binding CopyUrlCommand}" />
                 <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
             </MenuItem>
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" />
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
             <MenuItem Classes="moveTo" Header="Move to collection" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" IsVisible="{Binding !!CollectionTargets.Count}" />
             <Separator />

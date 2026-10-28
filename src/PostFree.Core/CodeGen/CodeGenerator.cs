@@ -44,11 +44,11 @@ public static class CodeGenerator
 
     // ---- What gets sent ----
 
-    enum Payload { None, Text, UrlEncoded, Multipart, File }
+    internal enum Payload { None, Text, UrlEncoded, Multipart, File }
 
     /// <param name="Headers">Request headers, plus the body's Content-Type for Text/File payloads.</param>
     /// <param name="Basic">Basic/Digest/NTLM credentials (curl and HTTPie pass them as flags).</param>
-    sealed record Snapshot(
+    internal sealed record Snapshot(
         string Method, string Url, List<(string Name, string Value)> Headers, Payload Payload, string Text, List<KeyValue> Fields,
         (AuthType Type, string User, string Password)? Basic, bool IsJson)
     {
@@ -127,7 +127,7 @@ public static class CodeGenerator
 
     // ---- Targets ----
 
-    static string Curl(Snapshot s)
+    internal static string Curl(Snapshot s)
     {
         List<string> parts = [(s.Method == "GET" && s.Payload == Payload.None ? "curl " : $"curl -X {s.Method} ") + Sh(s.Url)];
         if (s.Basic is { } b)

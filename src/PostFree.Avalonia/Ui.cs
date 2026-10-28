@@ -214,6 +214,7 @@ internal static class Ui
         [typeof(MonitorsViewModel)] = _ => new MonitorsWindow(),
         [typeof(JsonCompare)] = _ => new JsonCompareWindow(),
         [typeof(ChangesViewModel)] = _ => new ChangesWindow(),
+        [typeof(CommitGraphViewModel)] = _ => new CommitGraphWindow(),
         [typeof(BlameViewModel)] = _ => new BlameWindow(),
         [typeof(UnsavedChangesViewModel)] = _ => UnsavedChangesView.CreateWindow(),
         [typeof(ServerAdminViewModel)] = _ => new ServerAdminWindow(),
