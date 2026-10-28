@@ -35,105 +35,114 @@ public sealed class GitEndpoints : IEndpointGroup
         WorkspaceMirrors mirrors, RepoLocks locks, IHubContext<WorkspaceHub> hub, IConfiguration config, ILogger<GitEndpoints> log,
         CancellationToken ct)
     {
-        var userId = user.Id();
-        if (await db.RoleOfAsync(workspaceId, userId, ct) is not { } role) return TypedResults.NotFound();
-        var push = path == "git-receive-pack" || ctx.Request.Query["service"] == "git-receive-pack";
-        if (push && role < WorkspaceRole.Editor) return Problems.Forbidden("Viewers can't push.");
-        var receivePack = path == "git-receive-pack" && HttpMethods.IsPost(ctx.Request.Method);
-
-        // NOTE: pushes are unbounded (Kestrel's 30 MB default would break big pushes); add a configurable cap if abused.
-        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
-
-        // git clients gzip large request bodies; http-backend wants them plain.
-        await using var gunzip = ctx.Request.Headers.ContentEncoding == "gzip" ? new GZipStream(ctx.Request.Body, CompressionMode.Decompress, leaveOpen: true) : null;
-        var body = (Stream?)gunzip ?? ctx.Request.Body;
-
-        var commands = receivePack ? await ReadCommandsAsync(body, ct) : PushCommands.None;
-        if (commands is null) return TypedResults.Problem(title: "Malformed push request.", statusCode: StatusCodes.Status400BadRequest);
-
-        // Held until the push is recorded, so ownership checks, ref updates, merges and branch deletes never interleave.
-        using var held = receivePack ? await locks.AcquireAsync(workspaceId, ct) : null;
-        if (commands.Updates.Count > 0 && await BranchEndpoints.PushDenied(db, workspaceId, userId, role, commands.Updates, ct) is { } denied)
+        try
         {
-            await body.CopyToAsync(Stream.Null, ct); // clients send the whole request (pack included) before reading the answer
-            if (!commands.ReportStatus) return Problems.Forbidden($"Push rejected: {denied.Values.First()}.");
-            await WriteRejectionAsync(ctx.Response, commands, denied, ct);
+            var userId = user.Id();
+            if (await db.RoleOfAsync(workspaceId, userId, ct) is not { } role) return TypedResults.NotFound();
+            var push = path == "git-receive-pack" || ctx.Request.Query["service"] == "git-receive-pack";
+            if (push && role < WorkspaceRole.Editor) return Problems.Forbidden("Viewers can't push.");
+            var receivePack = path == "git-receive-pack" && HttpMethods.IsPost(ctx.Request.Method);
+
+            // NOTE: pushes are unbounded (Kestrel's 30 MB default would break big pushes); add a configurable cap if abused.
+            if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = null;
+
+            // git clients gzip large request bodies; http-backend wants them plain.
+            await using var gunzip = ctx.Request.Headers.ContentEncoding == "gzip" ? new GZipStream(ctx.Request.Body, CompressionMode.Decompress, leaveOpen: true) : null;
+            var body = (Stream?)gunzip ?? ctx.Request.Body;
+
+            var commands = receivePack ? await ReadCommandsAsync(body, ct) : PushCommands.None;
+            if (commands is null) return TypedResults.Problem(title: "Malformed push request.", statusCode: StatusCodes.Status400BadRequest);
+
+            // Held until the push is recorded, so ownership checks, ref updates, merges and branch deletes never interleave.
+            using var held = receivePack ? await locks.AcquireAsync(workspaceId, ct) : null;
+            if (commands.Updates.Count > 0 && await BranchEndpoints.PushDenied(db, workspaceId, userId, role, commands.Updates, ct) is { } denied)
+            {
+                await body.CopyToAsync(Stream.Null, ct); // clients send the whole request (pack included) before reading the answer
+                if (!commands.ReportStatus) return Problems.Forbidden($"Push rejected: {denied.Values.First()}.");
+                await WriteRejectionAsync(ctx.Response, commands, denied, ct);
+                return TypedResults.Empty;
+            }
+
+            var psi = new ProcessStartInfo(config["Git:Executable"] ?? "git", "http-backend")
+            {
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            };
+            var env = psi.Environment;
+            env["GIT_PROJECT_ROOT"] = storage.Value.ReposRoot;
+            env["GIT_HTTP_EXPORT_ALL"] = "1";
+            // History of shared refs is append-only (old repos too, hence env, not repo config). Deletes were checked above; whether a
+            // move is a fast-forward is only known once the pack is in, so git checks it: owners may rewrite their own branches,
+            // nobody may rewrite main or tags.
+            // NOTE: the switch is per push, so a push moving main and an own branch together can't force the own branch either.
+            if (commands.Updates.Any(u => u.Branch is null or Repos.DefaultBranch))
+            {
+                env["GIT_CONFIG_COUNT"] = "1";
+                (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) = ("receive.denyNonFastForwards", "true");
+            }
+            env["PATH_INFO"] = $"/{workspaceId}.git/{path}";
+            env["REQUEST_METHOD"] = ctx.Request.Method;
+            env["QUERY_STRING"] = ctx.Request.QueryString.Value?.TrimStart('?') ?? "";
+            env["CONTENT_TYPE"] = ctx.Request.ContentType ?? "";
+            env["REMOTE_USER"] = userId;
+            env["REMOTE_ADDR"] = ctx.Connection.RemoteIpAddress?.ToString() ?? "";
+            if (ctx.Request.Headers["Git-Protocol"].ToString() is { Length: > 0 } protocol) env["HTTP_GIT_PROTOCOL"] = protocol;
+
+            using var git = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git http-backend.");
+            await using var kill = ct.Register(() => { try { git.Kill(); } catch (InvalidOperationException) { } });
+            var stderr = git.StandardError.ReadToEndAsync(ct);
+
+            // NOTE: request and response are streamed end to end, so pack size doesn't cost memory. Only a push's ref commands
+            // (read above) and its short report (held until the new branches are recorded) are buffered.
+            var stdin = PumpRequestAsync(commands.Raw, body, git.StandardInput.BaseStream, ct);
+
+            var stdout = new BufferedStream(git.StandardOutput.BaseStream);
+            var status = StatusCodes.Status200OK;
+            while (await ReadLineAsync(stdout, ct) is { Length: > 0 } line)
+            {
+                var colon = line.IndexOf(':');
+                if (colon <= 0) continue;
+                var (name, value) = (line[..colon].Trim(), line[(colon + 1)..].Trim());
+                if (name.Equals("Status", StringComparison.OrdinalIgnoreCase)) status = int.Parse(value.AsSpan(0, 3));
+                else ctx.Response.Headers[name] = value;
+            }
+            ctx.Response.StatusCode = status;
+            ctx.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+            using var report = receivePack ? new MemoryStream() : null;
+            await stdout.CopyToAsync(report ?? ctx.Response.Body, ct);
+
+            await stdin;
+            await git.WaitForExitAsync(ct);
+            if (await stderr is { Length: > 0 } err) log.LogWarning("git http-backend {Path}: {Error}", path, err.Trim());
+
+            if (receivePack && git.ExitCode == 0 && status == StatusCodes.Status200OK)
+            {
+                var tips = await BranchEndpoints.RecordPushAsync(db, hub, storage.Value.RepoPath(workspaceId), workspaceId, userId, commands.Updates, ct);
+                // Tell open clients to pull now instead of at their next auto-sync, per branch that moved.
+                foreach (var branch in commands.Updates.Select(u => u.Branch).OfType<string>().Distinct())
+                    if (tips.TryGetValue(branch, out var sha))
+                        await hub.Clients.Group(WorkspaceHub.Group(workspaceId)).SendAsync(WorkspaceHubContract.Pushed,
+                            new PushedDto(workspaceId, sha, userId, branch), CancellationToken.None);
+                // Warm the mirror in the background so the next mock/monitor read doesn't pay for the checkout, without making the
+                // request wait for it (a cold mirror of 2,000 requests takes seconds). Readers compare against the bare tip, so they never see a stale one.
+                _ = Task.Run(async () =>
+                {
+                    try { await mirrors.RefreshAsync(workspaceId, CancellationToken.None); }
+                    catch (Exception ex) { log.LogError(ex, "Refreshing mirror of {WorkspaceId} failed", workspaceId); }
+                }, CancellationToken.None);
+            }
+            if (report is not null)
+            {
+                report.Position = 0;
+                await report.CopyToAsync(ctx.Response.Body, ct);
+            }
             return TypedResults.Empty;
         }
-
-        var psi = new ProcessStartInfo(config["Git:Executable"] ?? "git", "http-backend")
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        };
-        var env = psi.Environment;
-        env["GIT_PROJECT_ROOT"] = storage.Value.ReposRoot;
-        env["GIT_HTTP_EXPORT_ALL"] = "1";
-        // History of shared refs is append-only (old repos too, hence env, not repo config). Deletes were checked above; whether a
-        // move is a fast-forward is only known once the pack is in, so git checks it: owners may rewrite their own branches,
-        // nobody may rewrite main or tags.
-        // NOTE: the switch is per push, so a push moving main and an own branch together can't force the own branch either.
-        if (commands.Updates.Any(u => u.Branch is null or Repos.DefaultBranch))
-        {
-            env["GIT_CONFIG_COUNT"] = "1";
-            (env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]) = ("receive.denyNonFastForwards", "true");
+            // The client hung up (git clients may close the connection as soon as they have what they need). `kill` stopped
+            // git; there is nobody left to answer, and letting it escape only reports a normal disconnect as an error.
+            return TypedResults.Empty;
         }
-        env["PATH_INFO"] = $"/{workspaceId}.git/{path}";
-        env["REQUEST_METHOD"] = ctx.Request.Method;
-        env["QUERY_STRING"] = ctx.Request.QueryString.Value?.TrimStart('?') ?? "";
-        env["CONTENT_TYPE"] = ctx.Request.ContentType ?? "";
-        env["REMOTE_USER"] = userId;
-        env["REMOTE_ADDR"] = ctx.Connection.RemoteIpAddress?.ToString() ?? "";
-        if (ctx.Request.Headers["Git-Protocol"].ToString() is { Length: > 0 } protocol) env["HTTP_GIT_PROTOCOL"] = protocol;
-
-        using var git = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git http-backend.");
-        await using var kill = ct.Register(() => { try { git.Kill(); } catch (InvalidOperationException) { } });
-        var stderr = git.StandardError.ReadToEndAsync(ct);
-
-        // NOTE: request and response are streamed end to end, so pack size doesn't cost memory. Only a push's ref commands
-        // (read above) and its short report (held until the new branches are recorded) are buffered.
-        var stdin = PumpRequestAsync(commands.Raw, body, git.StandardInput.BaseStream, ct);
-
-        var stdout = new BufferedStream(git.StandardOutput.BaseStream);
-        var status = StatusCodes.Status200OK;
-        while (await ReadLineAsync(stdout, ct) is { Length: > 0 } line)
-        {
-            var colon = line.IndexOf(':');
-            if (colon <= 0) continue;
-            var (name, value) = (line[..colon].Trim(), line[(colon + 1)..].Trim());
-            if (name.Equals("Status", StringComparison.OrdinalIgnoreCase)) status = int.Parse(value.AsSpan(0, 3));
-            else ctx.Response.Headers[name] = value;
-        }
-        ctx.Response.StatusCode = status;
-        ctx.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
-        using var report = receivePack ? new MemoryStream() : null;
-        await stdout.CopyToAsync(report ?? ctx.Response.Body, ct);
-
-        await stdin;
-        await git.WaitForExitAsync(ct);
-        if (await stderr is { Length: > 0 } err) log.LogWarning("git http-backend {Path}: {Error}", path, err.Trim());
-
-        if (receivePack && git.ExitCode == 0 && status == StatusCodes.Status200OK)
-        {
-            var tips = await BranchEndpoints.RecordPushAsync(db, hub, storage.Value.RepoPath(workspaceId), workspaceId, userId, commands.Updates, ct);
-            // Tell open clients to pull now instead of at their next auto-sync, per branch that moved.
-            foreach (var branch in commands.Updates.Select(u => u.Branch).OfType<string>().Distinct())
-                if (tips.TryGetValue(branch, out var sha))
-                    await hub.Clients.Group(WorkspaceHub.Group(workspaceId)).SendAsync(WorkspaceHubContract.Pushed,
-                        new PushedDto(workspaceId, sha, userId, branch), CancellationToken.None);
-            // Warm the mirror in the background so the next mock/monitor read doesn't pay for the checkout, without making the
-            // request wait for it (a cold mirror of 2,000 requests takes seconds). Readers compare against the bare tip, so they never see a stale one.
-            _ = Task.Run(async () =>
-            {
-                try { await mirrors.RefreshAsync(workspaceId, CancellationToken.None); }
-                catch (Exception ex) { log.LogError(ex, "Refreshing mirror of {WorkspaceId} failed", workspaceId); }
-            }, CancellationToken.None);
-        }
-        if (report is not null)
-        {
-            report.Position = 0;
-            await report.CopyToAsync(ctx.Response.Body, ct);
-        }
-        return TypedResults.Empty;
     }
 
     static async Task PumpRequestAsync(byte[] head, Stream body, Stream stdin, CancellationToken ct)
