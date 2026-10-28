@@ -1,5 +1,6 @@
 # Release builds for Windows, Linux and macOS through the packaging scripts.
-# A v* tag publishes a GitHub Release; a manual run only attaches the files to the run.
+# Pushing a v* tag, or a manual run with a version (tags the commit v<version>), publishes a GitHub Release with the files and
+# a changelog: the commits since the previous v* tag.
 name: Release
 
 on:
@@ -80,9 +81,12 @@ jobs:
 
   release:
     needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -91,4 +95,14 @@ jobs:
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "PostFree ${GITHUB_REF_NAME#v}" --generate-notes
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          tag="${INPUT_VERSION:+v$INPUT_VERSION}"; tag="${tag:-$GITHUB_REF_NAME}"
+          prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+          {
+            echo "## Changes"
+            git log --no-merges --pretty='- %s (%h)' ${prev:+$prev..}HEAD
+            if [ -n "$prev" ]; then echo; echo "**Full changelog:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$tag"; fi
+          } > notes.md
+          flags=(); [[ "$tag" == *-* ]] && flags+=(--prerelease)
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "PostFree ${tag#v}" --notes-file notes.md "${flags[@]}"
