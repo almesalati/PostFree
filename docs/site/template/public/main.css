@@ -1,6 +1,537 @@
-/* The logo SVG carries width/height 256; size it to the navbar. */
+/* PostFree theme on top of docfx "modern" (Bootstrap 5.3). Brand colours follow the logo gradient (art/postfree.svg). */
+
+:root {
+  --pf-teal: #14b8a6;
+  --pf-blue: #2563eb;
+  --pf-gradient: linear-gradient(135deg, var(--pf-teal), var(--pf-blue));
+  --pf-accent: #2563eb;
+  --pf-accent-soft: rgba(37, 99, 235, 0.09);
+  --pf-radius: 10px;
+  --bs-link-color: var(--pf-accent);
+  --bs-link-color-rgb: 37, 99, 235;
+  --bs-link-hover-color: #1d4ed8;
+  --bs-link-hover-color-rgb: 29, 78, 216;
+  --bs-body-font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  --bs-font-monospace: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+[data-bs-theme="dark"] {
+  --pf-accent: #60a5fa;
+  --pf-accent-soft: rgba(96, 165, 250, 0.12);
+  --bs-body-bg: #0f141b;
+  --bs-body-bg-rgb: 15, 20, 27;
+  --bs-tertiary-bg: #161d27;
+  --bs-border-color: #263040;
+  --bs-link-color: var(--pf-accent);
+  --bs-link-color-rgb: 96, 165, 250;
+  --bs-link-hover-color: #93c5fd;
+  --bs-link-hover-color-rgb: 147, 197, 253;
+}
+
+/* Header: logo, sticky translucent bar, accent on the active section. */
 #logo {
-  width: 32px;
-  height: 32px;
+  /* The logo SVG carries width/height 256; size it to the navbar. */
+  width: 30px;
+  height: 30px;
   margin-right: 0.5rem;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+body > header {
+  backdrop-filter: saturate(180%) blur(10px);
+  background-color: rgba(var(--bs-body-bg-rgb), 0.85) !important;
+}
+
+.navbar-nav .nav-link {
+  font-weight: 500;
+  position: relative;
+}
+
+.navbar-nav .nav-link.active {
+  color: var(--pf-accent);
+}
+
+@media (min-width: 768px) {
+  .navbar-nav .nav-link.active::after {
+    content: "";
+    position: absolute;
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: -0.65rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--pf-gradient);
+  }
+}
+
+#search-query {
+  border-radius: 999px;
+  background-color: var(--bs-tertiary-bg);
+}
+
+/* The navbar stays expanded down to 768px (navbar-expand-md), where five sections, the icons and search don't fit:
+   keep labels on one line and tighten the header instead of letting labels wrap into each other. */
+.navbar-nav .nav-link,
+.navbar-brand {
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .navbar-nav .nav-link {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+    font-size: 14.5px;
+  }
+
+  #search-query {
+    width: 170px;
+  }
+}
+
+/* Below 992px search collapses to its icon and widens over the header while focused. */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  #navbar form.search {
+    position: relative;
+    width: 2.5rem;
+  }
+
+  #search-query {
+    position: absolute;
+    right: 0;
+    width: 2.5rem;
+    padding-right: 0;
+  }
+
+  #search-query::placeholder {
+    color: transparent;
+  }
+
+  #search-query:focus {
+    z-index: 2;
+    width: 260px;
+  }
+
+  .navbar #navbar form.search > i.bi {
+    z-index: 3;
+    left: 0.85rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 899.98px) {
+  .navbar-brand {
+    margin-right: 0.5rem;
+  }
+
+  .navbar-nav .nav-link {
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+    font-size: 14px;
+  }
+}
+
+/* Phones: the opened menu drops below the logo row instead of squeezing in beside it. */
+@media (max-width: 767.98px) {
+  .navbar > .container-xxl {
+    flex-wrap: wrap !important;
+  }
+
+  .navbar-collapse {
+    flex-basis: 100%;
+  }
+}
+
+/* Sidebar: section groups, pill links, accent bar on the current page. */
+@media (min-width: 768px) {
+  .toc-offcanvas {
+    border-right: 1px solid var(--bs-border-color);
+    padding-right: 1rem;
+  }
+}
+
+.toc form.filter > input {
+  border-radius: 8px;
+  background-color: var(--bs-tertiary-bg);
+}
+
+.toc ul {
+  font-size: 14.5px;
+}
+
+.toc li {
+  margin: 1px 0;
+}
+
+.toc li > a {
+  display: block;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  color: var(--bs-body-color);
+  text-decoration: none !important;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.toc li > a:hover {
+  background-color: var(--bs-tertiary-bg);
+  color: var(--pf-accent);
+}
+
+.toc .expand-stub::before {
+  margin-top: 0.55em;
+}
+
+.toc li.expander > a {
+  font-weight: 600;
+}
+
+.toc li > ul {
+  margin: 2px 0 6px 0.6rem;
+  padding-left: 0.35rem;
+  border-left: 1px solid var(--bs-border-color);
+}
+
+.toc li.active > a {
+  color: var(--pf-accent);
+}
+
+.toc li.active:not(.expander) > a {
+  background-color: var(--pf-accent-soft);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--pf-accent);
+}
+
+/* Article typography. */
+article {
+  line-height: 1.7;
+}
+
+article h1 {
+  font-size: 2.3rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-bottom: 1rem;
+}
+
+article h2 {
+  font-size: 1.55rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+article h3 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-top: 1.75rem;
+}
+
+article h1 + p {
+  font-size: 1.1rem;
+  color: var(--bs-secondary-color);
+}
+
+/* nav#breadcrumb: a heading named "Breadcrumb" gets the same id. */
+nav#breadcrumb {
+  font-size: 13.5px;
+}
+
+nav#breadcrumb a {
+  text-decoration: none;
+}
+
+article a:not(.btn) {
+  text-decoration-color: rgba(var(--bs-link-color-rgb), 0.35);
+  text-underline-offset: 3px;
+}
+
+article a:not(.btn):hover {
+  text-decoration-color: currentColor;
+}
+
+/* Inline code, code blocks, tables, alerts. */
+article :not(pre) > code {
+  padding: 0.12em 0.4em;
+  border-radius: 5px;
+  font-size: 0.86em;
+  color: var(--bs-emphasis-color);
+  background-color: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+}
+
+article pre {
+  border-radius: var(--pf-radius);
+  border: 1px solid var(--bs-border-color);
+}
+
+article table.table {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--pf-radius);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 0.95em;
+}
+
+/* Separate borders (for the rounded corners) don't draw row borders, so the cells carry the dividers. */
+article table.table > :not(caption) > * > * {
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+article table.table > thead > tr > th {
+  background-color: var(--bs-tertiary-bg);
+  font-weight: 600;
+}
+
+article table.table > tbody > tr:last-child > * {
+  border-bottom-width: 0;
+}
+
+article .alert {
+  border-width: 0 0 0 4px;
+  border-radius: 8px;
+}
+
+article .alert > h5 {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* "In this article" and previous / next cards. */
+.affix h5 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--bs-secondary-color);
+}
+
+.affix ul a {
+  color: var(--bs-secondary-color);
+  text-decoration: none;
+}
+
+.affix ul a:hover,
+.affix ul a.active {
+  color: var(--pf-accent);
+}
+
+.next-article {
+  gap: 1rem;
+  border-top-width: 0 !important;
+}
+
+.next-article > div {
+  flex: 1;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--pf-radius);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.next-article > div:hover {
+  border-color: var(--pf-accent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+
+.next-article > div > a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.next-article > div > span {
+  font-size: 13px;
+  color: var(--bs-secondary-color);
+}
+
+/* Footer. */
+body > footer a {
+  color: inherit;
+}
+
+body > footer a:hover {
+  color: var(--pf-accent);
+}
+
+/* Landing page (index.md). */
+.pf-hero {
+  position: relative;
+  margin: 1.5rem 0 3rem;
+  padding: 4.5rem 2rem 4rem;
+  text-align: center;
+  border-radius: 20px;
+  border: 1px solid var(--bs-border-color);
+  overflow: hidden;
+  background:
+    radial-gradient(60% 80% at 15% 0%, rgba(20, 184, 166, 0.16), transparent 70%),
+    radial-gradient(60% 80% at 85% 0%, rgba(37, 99, 235, 0.18), transparent 70%),
+    var(--bs-tertiary-bg);
+}
+
+/* A background image: docfx validates <img> links against content files, and the logo is a resource copied from art/. */
+.pf-hero .pf-logo {
+  display: inline-block;
+  width: 88px;
+  height: 88px;
+  background: url(../images/postfree.svg) center / contain no-repeat;
+  filter: drop-shadow(0 10px 24px rgba(37, 99, 235, 0.35));
+}
+
+article .pf-hero h1 {
+  margin: 1.25rem 0 0.75rem;
+  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.pf-gradient-text {
+  background: var(--pf-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+article .pf-hero p.pf-lead {
+  max-width: 720px;
+  margin: 0 auto 2rem;
+  font-size: 1.2rem;
+  color: var(--bs-secondary-color);
+}
+
+.pf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+
+.pf-actions .btn {
+  padding: 0.65rem 1.4rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.pf-btn-primary {
+  color: #fff !important;
+  border: 0;
+  background: var(--pf-gradient);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.3);
+}
+
+.pf-btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.pf-platforms {
+  margin-top: 1.75rem;
+  font-size: 0.9rem;
+  color: var(--bs-secondary-color);
+}
+
+.pf-platforms i {
+  margin: 0 0.3rem 0 0.9rem;
+}
+
+article h2.pf-section {
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+  text-align: center;
+}
+
+article p.pf-section-lead {
+  margin: 0 auto 2rem;
+  text-align: center;
+  color: var(--bs-secondary-color);
+}
+
+.pf-card {
+  display: block;
+  height: 100%;
+  padding: 1.4rem 1.5rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 14px;
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color) !important;
+  text-decoration: none !important;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+a.pf-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--pf-accent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+}
+
+.pf-card .pf-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 0.9rem;
+  border-radius: 10px;
+  font-size: 1.25rem;
+  color: #fff;
+  background: var(--pf-gradient);
+}
+
+.pf-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.08rem;
+  font-weight: 650;
+}
+
+.pf-card p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--bs-secondary-color);
+}
+
+.pf-steps {
+  counter-reset: step;
+  list-style: none;
+  padding: 0;
+  max-width: 760px;
+  margin: 0 auto 3rem;
+}
+
+.pf-steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 0.9rem 1rem 0.9rem 3.6rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 12px;
+}
+
+.pf-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--pf-gradient);
+}
+
+code,
+kbd,
+pre {
+  font-family: var(--bs-font-monospace);
 }

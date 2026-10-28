@@ -32,9 +32,11 @@
       "_appTitle": "PostFree",
       "_appLogoPath": "images/postfree.svg",
       "_appFaviconPath": "images/png/postfree-32.png",
-      "_appFooter": "PostFree documentation",
+      "_appFooter": "<span>PostFree is released under the <a href=\"https://github.com/almesalati/PostFree/blob/main/LICENSE\">MIT License</a>.</span>",
       "_enableSearch": true,
-      "_disableContribution": true
+      "_disableContribution": true,
+      "_description": "PostFree documentation: an offline-first API client for HTTP, GraphQL, WebSocket and gRPC, with an optional self-hosted collaboration server.",
+      "_lang": "en"
     }
   }
 }

@@ -13,6 +13,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ### Changed
 
 - The server's Docker image no longer includes the EF Core design-time tools and the C# compiler they pull in.
+- Documentation site restyled: a landing page with feature and guide cards, brand colours in light and dark themes, a clearer sidebar with the current page highlighted, previous/next cards, a GitHub link in the header and a license footer.
 
 ## [0.1.0] - 2026-10-28
 
