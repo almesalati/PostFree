@@ -45,15 +45,44 @@ public sealed record DiffFold(int OldFrom, int Count, int Delta) : DiffItem
     public string Text => Count == 1 ? "1 unchanged line" : $"{Count:N0} unchanged lines";
 }
 
-/// <summary>Field-mode group header ("Headers").</summary>
+/// <summary>Changes-mode section header ("Headers") above the rows of a group with several fields.</summary>
 public sealed record FieldGroup(string Name);
 
-/// <summary>Field-mode row: the field within its group, old → new; a masked (secret) value shows only that it changed.</summary>
-public sealed record FieldRow(string Field, string? Old, string? New, FieldChangeKind Kind, bool Masked)
+/// <summary>Changes-mode note in place of rows ("everything else is at its default").</summary>
+public sealed record FieldNote(string Text);
+
+/// <summary>
+/// Changes-mode row: a field old → new. <see cref="Nested"/>: under a <see cref="FieldGroup"/> (a header, a param), its label indented.
+/// <see cref="Plain"/>: the item was added or deleted, so the row is just the value, untinted. A masked (secret) value shows only
+/// that it changed.
+/// </summary>
+public sealed record FieldRow(string Field, string? Old, string? New, FieldChangeKind Kind, bool Masked, bool Nested = false, bool Plain = false)
 {
     public bool HasOld => !Masked && Old is not null;
     public bool HasNew => !Masked && New is not null;
-    public string KindText => Masked ? "changed" : Kind switch { FieldChangeKind.Added => "added", FieldChangeKind.Removed => "removed", _ => "" };
+    public bool HasArrow => HasOld && HasNew;
+    public int LabelColumn => Nested ? 1 : 0;
+    public int LabelSpan => Nested ? 1 : 2;
+    public string KindText => Masked ? Plain ? "set, hidden" : "changed, hidden" : Plain ? "" : Kind switch
+    {
+        FieldChangeKind.Added => "added",
+        FieldChangeKind.Removed => "removed",
+        _ => "",
+    };
+    public string Tip => Masked ? $"{Field}: {KindText}" : Plain ? $"{Field}: {New ?? Old}" : Kind switch
+    {
+        FieldChangeKind.Added => $"{Field} added: {New}",
+        FieldChangeKind.Removed => $"{Field} removed: {Old}",
+        _ => $"{Field}: {Old} → {New}",
+    };
+}
+
+/// <summary>Changes-mode row of a multi-line value changed on both sides (body, script): its line diff, built off the UI thread.</summary>
+public sealed record FieldLinesRow(string Field, bool Nested, DiffViewModel Lines)
+{
+    public int LabelColumn => Nested ? 1 : 0;
+    public int LabelSpan => Nested ? 1 : 2;
+    public string Tip => $"{Field} changed: {Lines.Summary}";
 }
 
 /// <summary>Observable list whose ranges change in one notification each (expanding a fold of thousands of lines).</summary>
@@ -89,7 +118,7 @@ public sealed partial class DiffViewModel : ObservableObject
     readonly IReadOnlyList<DiffHunk> _hunks; // context 0: one hunk per change block
     readonly Func<int, DiffItem>? _hunkHeader;
 
-    DiffViewModel(string[] oldLines, IReadOnlyList<DiffHunk> hunks, IReadOnlyList<FieldChange> fields, Func<int, DiffItem>? hunkHeader)
+    DiffViewModel(string[] oldLines, IReadOnlyList<DiffHunk> hunks, ItemDiff? item, string kindName, bool? isNew, Func<int, DiffItem>? hunkHeader)
     {
         _old = oldLines;
         _hunks = hunks;
@@ -102,25 +131,23 @@ public sealed partial class DiffViewModel : ObservableObject
             removed += h.OldCount - pairs;
             added += h.NewCount - pairs;
         }
-        Summary = hunks.Count == 0 ? "No differences" : $"{changed:N0} changed, {added:N0} added, {removed:N0} removed";
-        // An empty field list: not an item file, invalid JSON (conflict markers) or no field change; the text diff shows instead.
-        CanShowFields = fields.Count > 0;
-        List<object> rows = [];
-        foreach (var g in fields.GroupBy(f => f.Path.Split(RequestDiff.Separator, 2)[0]))
+        Summary = LineSummary(changed, added, removed);
+        // Not an item file, invalid JSON (conflict markers) or only formatting changed: the text diff shows instead.
+        CanShowFields = item is not null && (item.Changes.Count > 0 || isNew is not null);
+        if (item is not null)
         {
-            rows.Add(new FieldGroup(g.Key));
-            foreach (var f in g)
-                rows.Add(new FieldRow(f.Path.IndexOf(RequestDiff.Separator, StringComparison.Ordinal) is var at and >= 0 ? f.Path[(at + RequestDiff.Separator.Length)..] : "",
-                    f.Old, f.New, f.Kind, f.Masked));
+            Name = item.Name;
+            Url = item.Kind != ItemKind.Request ? null : string.IsNullOrEmpty(item.Url) ? "no URL" : item.Url;
+            Badge = item.Kind == ItemKind.Request ? CommandPaletteViewModel.Badge(item.RequestKind, item.Method ?? "GET") : null;
+            Headline = Describe(item, kindName, isNew);
         }
-        Fields = rows;
         ShowFields = CanShowFields;
         Inline = AppSettings.Current?.DiffInline == true;
     }
 
     /// <summary>
     /// Diffs <paramref name="oldText"/> → <paramref name="newText"/> (null = the file isn't there). <paramref name="path"/>: the
-    /// workspace-relative file, for the field mode of item files. <paramref name="hunkHeader"/>: a row above each change block (merge).
+    /// workspace-relative file, for the Changes mode of item files. <paramref name="hunkHeader"/>: a row above each change block (merge).
     /// </summary>
     public static DiffViewModel Build(string? oldText, string? newText, string? path = null, Func<int, DiffItem>? hunkHeader = null)
     {
@@ -134,8 +161,12 @@ public sealed partial class DiffViewModel : ObservableObject
     public static DiffViewModel Build(string? oldText, string? newText, IReadOnlyList<DiffHunk> hunks, string? path, Func<int, DiffItem>? hunkHeader)
     {
         var t = Perf.Now;
-        var fields = path is null ? [] : RequestDiff.Compare(path, oldText, newText);
-        var vm = new DiffViewModel(SplitLines(oldText), hunks, fields, hunkHeader);
+        var item = path is null ? null : RequestDiff.Diff(path, oldText, newText);
+        bool? isNew = oldText is null ? true : newText is null ? false : null;
+        var vm = new DiffViewModel(SplitLines(oldText), hunks, item, path is null ? "" : KindName(item, path), isNew, hunkHeader)
+        {
+            Fields = item is null ? [] : FieldRows(item, isNew is not null),
+        };
         // Both layouts here, off the UI thread: the inline / side-by-side toggle then only swaps lists.
         (vm._side, vm._inline) = (new(vm.BuildRows(inline: false)), new(vm.BuildRows(inline: true)));
         if (oldText is null) vm.Notice = "New file.";
@@ -143,6 +174,98 @@ public sealed partial class DiffViewModel : ObservableObject
         else if ((long)oldText.Length + newText.Length > TextDiff.MaxChars) vm.Notice = "Too large to compare line by line: shown as replaced.";
         Perf.Log($"diff view-model ({vm.Rows.Count:N0} rows, fields)", t);
         return vm;
+    }
+
+    static string LineSummary(int changed, int added, int removed)
+    {
+        if (changed + added + removed == 0) return "No differences";
+        List<string> parts = [];
+        foreach (var (n, verb) in (ReadOnlySpan<(int, string)>)[(changed, "changed"), (added, "added"), (removed, "removed")])
+            if (n > 0) parts.Add(parts.Count == 0 ? $"{Count(n, "line")} {verb}" : $"{n:N0} {verb}");
+        return string.Join(", ", parts);
+    }
+
+    static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n:N0} {noun}s";
+
+    /// <summary>"request", "collection" (a folder file at the top of collections/), "folder", "environment"…</summary>
+    static string KindName(ItemDiff? item, string path) => item?.Kind switch
+    {
+        ItemKind.Request => "request",
+        ItemKind.Folder => path.Replace('\\', '/').Split('/') is ["collections", _, _] ? "collection" : "folder",
+        ItemKind.Environment => "environment",
+        ItemKind.Workspace => "workspace settings",
+        ItemKind.Monitor => "monitor",
+        _ => "",
+    };
+
+    /// <summary>Nouns of the list groups, counted per entry by <see cref="Describe"/>.</summary>
+    static readonly Dictionary<string, string> Nouns = new()
+    {
+        ["Params"] = "param", ["Headers"] = "header", ["Variables"] = "variable", ["Globals"] = "global", ["Examples"] = "example",
+    };
+
+    static string Group(string path) => path.IndexOf(RequestDiff.Separator, StringComparison.Ordinal) is var at and >= 0 ? path[..at] : path;
+
+    /// <summary>"Headers › Accept › Description" → "Headers › Accept": one entry of a list group.</summary>
+    static string Entry(string path)
+    {
+        var first = path.IndexOf(RequestDiff.Separator, StringComparison.Ordinal);
+        var second = first < 0 ? -1 : path.IndexOf(RequestDiff.Separator, first + RequestDiff.Separator.Length, StringComparison.Ordinal);
+        return second < 0 ? path : path[..second];
+    }
+
+    /// <summary>"New request", or for a modified item what changed: "3 changes: URL, 1 header added, Body".</summary>
+    static string Describe(ItemDiff item, string kind, bool? isNew)
+    {
+        if (isNew is { } added) return (added ? "New " : "Deleted ") + kind;
+        if (item.Changes.Count == 0) return "Only the file's formatting changed";
+        List<string> parts = [];
+        foreach (var g in item.Changes.GroupBy(c => Group(c.Path)))
+        {
+            if (!Nouns.TryGetValue(g.Key, out var noun))
+            {
+                parts.Add(g.Key);
+                continue;
+            }
+            foreach (var k in g.DistinctBy(c => Entry(c.Path)).GroupBy(c => c.Kind))
+                parts.Add($"{Count(k.Count(), noun)} {k.Key switch { FieldChangeKind.Added => "added", FieldChangeKind.Removed => "removed", _ => "changed" }}");
+        }
+        return $"{Count(item.Changes.Count, "change")}: {string.Join(", ", parts)}";
+    }
+
+    /// <summary>A field's line diff: only the inline layout, the one its row shows.</summary>
+    static DiffViewModel LineDiff(string oldText, string newText)
+    {
+        var vm = new DiffViewModel(SplitLines(oldText), TextDiff.Lines(oldText, newText, context: 0), null, "", null, null);
+        vm._inline ??= new(vm.BuildRows(inline: true));
+        return vm;
+    }
+
+    /// <summary>
+    /// The Changes-mode rows: a field alone on its row ("URL"), or a group's fields under its <see cref="FieldGroup"/> ("Headers").
+    /// <paramref name="plain"/> (added / deleted item): values only, without the name, method and URL the header already shows.
+    /// Multi-line values (body, scripts) get their own line diff, built here off the UI thread.
+    /// </summary>
+    static List<object> FieldRows(ItemDiff item, bool plain)
+    {
+        List<object> rows = [];
+        var changes = plain ? item.Changes.Where(c => c.Path != "Name" && (item.Kind != ItemKind.Request || c.Path is not ("Method" or "URL")))
+            : item.Changes;
+        foreach (var g in changes.GroupBy(c => Group(c.Path)))
+        {
+            var nested = g.Count() > 1 || g.First().Path.Length > g.Key.Length;
+            if (nested) rows.Add(new FieldGroup(g.Key));
+            foreach (var f in g)
+            {
+                var field = nested ? f.Path[(g.Key.Length + RequestDiff.Separator.Length)..] : f.Path;
+                rows.Add(!plain && !f.Masked && f.Old is not null && f.New is not null && (f.Old.Contains('\n') || f.New.Contains('\n'))
+                    ? new FieldLinesRow(field, nested, LineDiff(f.Old, f.New))
+                    : new FieldRow(field, f.Old, f.New, f.Kind, f.Masked, nested, plain));
+            }
+        }
+        if (plain)
+            rows.Add(new FieldNote(rows.Count == 0 ? "Everything else is at its default." : "Settings left at their defaults aren't listed; JSON shows the whole file."));
+        return rows;
     }
 
     /// <summary>Lines as <see cref="TextDiff"/> counts them: split on \n, a trailing \r dropped, no empty line after a final newline.</summary>
@@ -158,23 +281,43 @@ public sealed partial class DiffViewModel : ObservableObject
     RowList<DiffItem>? _side, _inline;
 
     /// <summary>The rows of the current layout. Both layouts are kept once built: toggling only swaps them.</summary>
-    public RowList<DiffItem> Rows => Inline ? _inline ??= new(BuildRows(inline: true)) : _side ??= new(BuildRows(inline: false));
+    public RowList<DiffItem> Rows => Inline ? InlineRows : _side ??= new(BuildRows(inline: false));
+
+    /// <summary>The inline layout whatever <see cref="Inline"/> says (a field's line diff in Changes mode).</summary>
+    public RowList<DiffItem> InlineRows => _inline ??= new(BuildRows(inline: true));
 
     /// <summary>The change blocks, first to last (context 0).</summary>
     public IReadOnlyList<DiffHunk> Hunks => _hunks;
 
-    /// <summary><see cref="FieldGroup"/> headers each followed by their <see cref="FieldRow"/>s.</summary>
-    public IReadOnlyList<object> Fields { get; }
+    /// <summary>Changes mode: <see cref="FieldRow"/>s, those of a group after its <see cref="FieldGroup"/>, maybe a <see cref="FieldNote"/>.</summary>
+    public IReadOnlyList<object> Fields { get; private init; } = [];
 
     public bool CanShowFields { get; }
+
+    /// <summary>The text diff in lines: "3 lines changed, 1 added".</summary>
     public string Summary { get; }
+
+    /// <summary>Item files: what happened in the user's terms ("New request", "3 changes: URL, 1 header added, Body").</summary>
+    public string Headline { get; } = "";
+
+    /// <summary>Item files: the item's name, and for a request its method badge and URL.</summary>
+    public string Name { get; } = "";
+    public string? Badge { get; }
+    public string? Url { get; }
 
     [ObservableProperty] public partial string Notice { get; set; } = "";
 
-    /// <summary>Field mode (item files) instead of the text diff.</summary>
+    /// <summary>Changes mode (item files: field by field) instead of the file's JSON text.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowSide), nameof(ShowInline))]
+    [NotifyPropertyChangedFor(nameof(ShowSide), nameof(ShowInline), nameof(ViewIndex))]
     public partial bool ShowFields { get; set; }
+
+    /// <summary>The view switch: 0 = Changes, 1 = JSON.</summary>
+    public int ViewIndex
+    {
+        get => ShowFields ? 0 : 1;
+        set => ShowFields = value == 0 && CanShowFields;
+    }
 
     /// <summary>One column instead of side by side; remembered in <see cref="AppSettings.DiffInline"/>.</summary>
     [ObservableProperty]

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Media;
+using PostFree.Core.Git;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -14,7 +15,7 @@ public partial class ChangesView : UserControl
 
 /// <summary>
 /// The changed files, drawn like <see cref="DiffLines"/> (<see cref="DrawnRowList"/>): a row is the change letter (A / M / D / R in the
-/// kind's brush), the item's name with its line counts (+added in green, −removed in red) and its location below in caption size. A ListBox of row controls spent ~1 ms per realized row on its
+/// kind's brush), the item's name with a modified file's line counts (+added in green, −removed in red) and its location below in caption size. A ListBox of row controls spent ~1 ms per realized row on its
 /// item containers. The tooltip is the row under the pointer's. Screen readers name each row by the file, its change kind and location.
 /// </summary>
 public sealed class ChangedFileList : DrawnRowList
@@ -58,11 +59,20 @@ public sealed class ChangedFileList : DrawnRowList
     public override string RowName(int index)
     {
         var f = Items![index];
-        var lines = f.Change.Added >= 0 ? $", {f.Change.Added} lines added, {f.Change.Deleted} removed" : "";
+        var lines = HasCounts(f) ? $", {f.Change.Added} lines added, {f.Change.Deleted} removed" : "";
         return f.Location.Length > 0 ? $"{f.Name}, {f.Kind}, {f.Location}{lines}" : $"{f.Name}, {f.Kind}{lines}";
     }
 
-    protected override object? RowTip(int index) => Items![index].Tip;
+    protected override object? RowTip(int index)
+    {
+        var f = Items![index];
+        return HasCounts(f) ? $"{f.Tip}\n{f.Change.Added:N0} lines added, {f.Change.Deleted:N0} removed in the file" : f.Tip;
+    }
+
+    /// <summary>Line counts only for modified files: an added or deleted item is all lines, which says nothing (its letter does).</summary>
+    // NOTE: a modified row still counts the file's lines (git's patch stats, free with the list); counting field changes would read
+    // and parse both versions of every listed file. Upgrade: compute them in the background for the rows in view and repaint.
+    static bool HasCounts(ChangedFile f) => f.Change.Added >= 0 && f.Kind is FileChangeKind.Modified or FileChangeKind.Renamed;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -88,11 +98,11 @@ public sealed class ChangedFileList : DrawnRowList
         _painted.Add(file);
         if (!_texts.TryGetValue(file, out var t))
         {
-            var c = file.Change;
+            var (c, counts) = (file.Change, HasCounts(file));
             t = (Text(file.Kind.ToString()[..1], FontSize, Brush(file.Brush), FontWeight.SemiBold),
                 Text(file.Name, FontSize, Brush("TextFillColorPrimaryBrush")), Text(file.Location, CaptionSize, Brush("TextFillColorSecondaryBrush")),
-                c.Added > 0 ? Text($"+{c.Added}", CaptionSize, Brush("SystemFillColorSuccessBrush")) : null,
-                c.Deleted > 0 ? Text($"−{c.Deleted}", CaptionSize, Brush("SystemFillColorCriticalBrush")) : null);
+                counts && c.Added > 0 ? Text($"+{c.Added}", CaptionSize, Brush("SystemFillColorSuccessBrush")) : null,
+                counts && c.Deleted > 0 ? Text($"−{c.Deleted}", CaptionSize, Brush("SystemFillColorCriticalBrush")) : null);
             t.Name.Trimming = t.Location.Trimming = TextTrimming.CharacterEllipsis;
             t.Name.MaxLineCount = t.Location.MaxLineCount = 1;
             _texts[file] = t;

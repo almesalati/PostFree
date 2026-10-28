@@ -172,19 +172,23 @@ While the merge is pending, auto-commit pauses and the status bar shows the conf
 
 The same diff view is used everywhere PostFree compares two versions of a file: uncommitted changes, commit changes, file history, Compare with…, Compare branches, pull requests and the merge editor.
 
-The header shows a summary (`N changed, N added, N removed`, or `No differences`) and notes such as `New file.`, `Deleted file.` or `Too large to compare line by line: shown as replaced.` (when the two versions together exceed 16,777,216 characters).
+For workspace item files (requests, folders and collections, environments, the workspace file, monitors) the header names the item (a request with its method and URL) and says what happened: `New request`, `Deleted environment`, or what changed, for example `3 changes: URL, 1 header added, Body`. **Changes** and **JSON** switch between the field-by-field view (the default for those files) and the file's text.
 
-| Toggle | Effect |
+The JSON view, and any other file, shows a line summary (`3 lines changed, 1 added`, or `No differences`) and notes such as `New file.`, `Deleted file.` or `Too large to compare line by line: shown as replaced.` (when the two versions together exceed 16,777,216 characters).
+
+| Control | Effect |
 | --- | --- |
-| Fields | For workspace item files (requests, folders and collections, environments, the workspace file, monitors): a list of changed fields grouped by section, old value above new. On by default for those files. |
-| Inline | One column instead of side by side. Remembered across sessions. |
-| Previous change / Next change | Jump between change blocks. |
+| Changes / JSON | Item files: the changes field by field, or the file's text line by line. |
+| Inline | JSON view: one column instead of side by side. Remembered across sessions. |
+| Previous / Next | JSON view: jump between change blocks. |
 
-### Fields mode
+### Changes view
 
-The fields diff reads both versions as PostFree items and reports changes by name, for example `Headers › Authorization`, `Body › Content`, `Auth › Type`, `Scripts › Pre-request`, `Variables › baseUrl`. Key/value rows are matched by key (headers case-insensitively), so reordering doesn't show as a change.
+Each changed field is one row, `old → new` (old tinted red, new green); the fields of a list (`Headers`, `Params`, `Variables`, `Examples`, `Body`, `Auth`, `Scripts`) sit under its name. A field only on one side says `added` or `removed`. A multi-line value changed on both sides (a body, a script) shows as its own line diff. Key/value rows are matched by key (headers case-insensitively), so reordering doesn't show as a change.
 
-Values that look secret are never shown: only the word `changed` appears. That covers auth passwords, tokens, client secrets and access tokens, API key values, secret environment variables, and any key containing `auth`, `token`, `secret`, `pass`, `cookie`, `session`, `credential` or `apikey` / `api-key` / `api_key`.
+An added or deleted item reads as a summary: its values only, untinted, without settings left at a new item's defaults (`Kind` HTTP, `Auth` Inherit, `Body` None); the **JSON** view shows the whole file.
+
+Values that look secret are never shown: only `changed, hidden` appears. That covers auth passwords, tokens, client secrets and access tokens, API key values, secret environment variables, and any key containing `auth`, `token`, `secret`, `pass`, `cookie`, `session`, `credential` or `apikey` / `api-key` / `api_key`.
 
 If a version isn't valid JSON (for example it has conflict markers), the text diff shows instead.
 

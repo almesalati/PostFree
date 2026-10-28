@@ -31,56 +31,118 @@
     </UserControl.DataTemplates>
 
     <DockPanel>
+        <!-- What changed in the user's terms (item files: method, name and URL, then "New request" or "3 changes: URL, …"), the
+             Changes / JSON switch, and in JSON mode the layout toggle and previous / next change. -->
         <Border DockPanel.Dock="Top" Theme="{StaticResource PaneHeaderTheme}">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
-                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowFields}" IsVisible="{Binding CanShowFields}"
-                                  ToolTip.Tip="Fields: changes by field (off: the file's text)" AutomationProperties.Name="Fields">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletListSquare" />
-                    </ToggleButton>
-                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Inline}" IsVisible="{Binding !ShowFields}"
-                                  ToolTip.Tip="Inline (off: side by side)" AutomationProperties.Name="Inline">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextAlignLeft" />
-                    </ToggleButton>
-                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding PreviousChangeCommand}" AutomationProperties.Name="Previous change"
-                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffPreviousChange}, Label='Previous change'}">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
-                    </Button>
-                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding NextChangeCommand}" AutomationProperties.Name="Next change"
-                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffNextChange}, Label='Next change'}">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
-                    </Button>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <TabStrip SelectedIndex="{Binding ViewIndex}" IsVisible="{Binding CanShowFields}" AutomationProperties.Name="View">
+                        <TabStripItem Content="Changes" ToolTip.Tip="What changed, field by field" />
+                        <TabStripItem Content="JSON" ToolTip.Tip="The file's text, line by line" />
+                    </TabStrip>
+                    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding !ShowFields}">
+                        <Border Theme="{StaticResource ToolbarSeparatorTheme}" IsVisible="{Binding CanShowFields}" />
+                        <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Inline}"
+                                      ToolTip.Tip="Inline: old and new lines in one column (off: side by side)" AutomationProperties.Name="Inline">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextAlignLeft" />
+                        </ToggleButton>
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding PreviousChangeCommand}" AutomationProperties.Name="Previous change"
+                                ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffPreviousChange}, Label='Previous change'}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                                <TextBlock Text="Previous" />
+                            </StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NextChangeCommand}" AutomationProperties.Name="Next change"
+                                ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.DiffNextChange}, Label='Next change'}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+                                <TextBlock Text="Next" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
-                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Notice}" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center" Spacing="2" Margin="{StaticResource Gap8R}">
+                    <DockPanel IsVisible="{Binding Name, Converter={StaticResource NullToBool}}">
+                        <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="{Binding Badge}" Margin="{StaticResource Gap8R}"
+                                        IsVisible="{Binding Badge, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Margin="{StaticResource Gap8R}" />
+                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Url}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" ToolTip.Tip="{Binding Url}" />
+                    </DockPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Headline}" IsVisible="{Binding ShowFields}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding !ShowFields}">
+                        <Run Text="{Binding Summary}" /><Run Text="  " /><Run Text="{Binding Notice}" />
+                    </TextBlock>
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <Panel>
-            <!-- Fields: grouped field changes, old above new. -->
-            <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Fields}" IsVisible="{Binding ShowFields}">
-                <ListBox.DataTemplates>
-                    <DataTemplate DataType="vm:FieldGroup">
-                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" Margin="0,8,0,0" />
-                    </DataTemplate>
-                    <DataTemplate DataType="vm:FieldRow">
-                        <Grid ColumnDefinitions="200,*" Margin="12,0,0,0">
-                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Field}" TextWrapping="Wrap" Margin="{StaticResource Gap8R}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <Border Theme="{StaticResource DiffCellTheme}" Classes="diffRemoved" IsVisible="{Binding HasOld}" Padding="4,1">
-                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Old}" TextWrapping="Wrap" MaxLines="12" />
+            <!-- Changes: one row per field, label then old → new; a group's rows (headers, params) under its name; multi-line values
+                 (body, scripts) as their own line diff. An added or deleted item lists its values only. -->
+            <!-- An ItemsControl, not a ListBox: a ListBoxItem per row made a diff of 20 header changes ~40% slower to show, and rows
+                 have nothing to select. Tab walks the values (one stop per row, named by the change for screen readers). -->
+            <ScrollViewer IsVisible="{Binding ShowFields}" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Fields}" Margin="12,4,12,8" AutomationProperties.Name="Changes">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.DataTemplates>
+                        <DataTemplate DataType="vm:FieldGroup">
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" Margin="0,8,0,2" />
+                        </DataTemplate>
+                        <DataTemplate DataType="vm:FieldNote">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Text}" Margin="0,8,0,0" />
+                        </DataTemplate>
+                        <!-- Kept lean: ~20 rows realize at once and each element costs every one of them. A group's rows indent their
+                             label one column. -->
+                        <DataTemplate DataType="vm:FieldRow">
+                            <Grid ColumnDefinitions="12,148,*" Margin="0,2">
+                                <TextBlock Grid.Column="{Binding LabelColumn}" Grid.ColumnSpan="{Binding LabelSpan}" Theme="{StaticResource BodyTextTheme}"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Field}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Field}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                <!-- old → new; an added or deleted item's value untinted. -->
+                                <WrapPanel Grid.Column="2" VerticalAlignment="Top">
+                                    <Border Theme="{StaticResource DiffCellTheme}" Classes.diffRemoved="{Binding !Plain}" IsVisible="{Binding HasOld}" Padding="4,1"
+                                            CornerRadius="{StaticResource RadiusSmall}" Margin="0,1">
+                                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Old}" TextWrapping="Wrap" MaxLines="12"
+                                                             IsTabStop="{Binding !HasNew}" AutomationProperties.Name="{Binding Tip}" />
+                                    </Border>
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="→" IsVisible="{Binding HasArrow}" VerticalAlignment="Center" Margin="6,0" />
+                                    <Border Theme="{StaticResource DiffCellTheme}" Classes.diffAdded="{Binding !Plain}" IsVisible="{Binding HasNew}" Padding="4,1"
+                                            CornerRadius="{StaticResource RadiusSmall}" Margin="0,1">
+                                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding New}" TextWrapping="Wrap" MaxLines="12"
+                                                             AutomationProperties.Name="{Binding Tip}" />
+                                    </Border>
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding KindText}" VerticalAlignment="Center" Margin="8,2,0,0"
+                                               IsVisible="{Binding KindText, Converter={StaticResource NullToBool}}" />
+                                </WrapPanel>
+                            </Grid>
+                        </DataTemplate>
+                        <!-- A multi-line value (body, script): its line diff in its own scroller (DiffLines paints the rows in its nearest
+                             ScrollViewer's viewport). -->
+                        <DataTemplate DataType="vm:FieldLinesRow">
+                            <Grid ColumnDefinitions="12,148,*" Margin="0,2">
+                                <TextBlock Grid.Column="{Binding LabelColumn}" Grid.ColumnSpan="{Binding LabelSpan}" Theme="{StaticResource BodyTextTheme}"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Field}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Field}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                <Border Grid.Column="2" BorderThickness="1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                        CornerRadius="{StaticResource RadiusSmall}" ClipToBounds="True" Margin="0,2">
+                                    <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled">
+                                        <views:DiffLines Items="{Binding Lines.InlineRows}" Inline="True" ExpandCommand="{Binding Lines.ExpandCommand}"
+                                                         AutomationProperties.Name="{Binding Tip}"
+                                                         TextElement.FontFamily="{StaticResource MonoFont}" TextElement.FontSize="{DynamicResource CaptionTextBlockFontSize}" />
+                                    </ScrollViewer>
                                 </Border>
-                                <Border Theme="{StaticResource DiffCellTheme}" Classes="diffAdded" IsVisible="{Binding HasNew}" Padding="4,1">
-                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding New}" TextWrapping="Wrap" MaxLines="12" />
-                                </Border>
-                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding KindText}" IsVisible="{Binding KindText, Converter={StaticResource NullToBool}}" />
-                            </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                </ListBox.DataTemplates>
-            </ListBox>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                </ItemsControl>
+            </ScrollViewer>
 
             <!-- Side by side (one row per line pair) or inline (old and new line numbers, then the line): drawn rows, virtualized;
                  folds drawn too (click or Enter expands); merge hunk bars are the only controls (template above). -->

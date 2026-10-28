@@ -23,7 +23,7 @@ public sealed class DiffViewTests
 
         var vm = DiffViewModel.Build(Text(old), Text(@new));
 
-        Assert.Equal("1 changed, 0 added, 0 removed", vm.Summary);
+        Assert.Equal("1 line changed", vm.Summary);
         Assert.False(vm.CanShowFields);
         // 16 hidden, 3 context, the change, 3 context, 17 hidden.
         Assert.Equal(new DiffFold(0, 16, 0), vm.Rows[0]);
@@ -104,16 +104,15 @@ public sealed class DiffViewTests
         Assert.True(vm.CanShowFields);
         Assert.True(vm.ShowFields); // the default for item files
         var groups = vm.Fields.OfType<FieldGroup>().Select(g => g.Name).ToList();
-        Assert.Contains("URL", groups);
-        Assert.Contains("Headers", groups);
-        Assert.Contains("Auth", groups);
+        Assert.Equal(["Auth", "Headers"], groups);
         var rows = vm.Fields.OfType<FieldRow>().ToList();
+        Assert.Equal("https://api/users/2", rows.Single(r => r.Field == "URL").New); // a lone field: its own row, no group
         var accept = rows.Single(r => r.Field == "Accept");
         Assert.Equal(("application/json", "text/plain", true), (accept.Old, accept.New, accept.HasOld));
         Assert.Equal("added", rows.Single(r => r.Field == "X-Trace").KindText);
         var token = rows.Single(r => r.Masked);
         Assert.False(token.HasOld || token.HasNew);
-        Assert.Equal("changed", token.KindText);
+        Assert.Equal("changed, hidden", token.KindText);
         Assert.DoesNotContain(rows, r => r.Old?.Contains("secret") == true || r.New?.Contains("secret") == true);
 
         // Not an item file, or not JSON: the text diff only.

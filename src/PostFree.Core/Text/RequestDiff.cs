@@ -11,9 +11,15 @@ public enum FieldChangeKind { Added, Removed, Modified }
 /// (or null for the side it's missing on) and the view shows just "changed".</summary>
 public sealed record FieldChange(string Path, string? Old, string? New, FieldChangeKind Kind, bool Masked = false);
 
+public enum ItemKind { Request, Folder, Environment, Workspace, Monitor }
+
+/// <summary>The field changes of one item file and what the item is: its name and, for a request, its kind, method and URL
+/// (the newer side's).</summary>
+public sealed record ItemDiff(ItemKind Kind, string Name, RequestKind RequestKind, string? Method, string? Url, IReadOnlyList<FieldChange> Changes);
+
 /// <summary>
 /// Semantic diff of two versions of a workspace item file (request, folder/collection, environment, workspace, monitor), for the
-/// diff view's "fields" mode. Paths read like "Headers › Authorization". Secret-looking values are never returned raw.
+/// diff view's Changes mode. Paths read like "Headers › Authorization". Secret-looking values are never returned raw.
 /// </summary>
 public static class RequestDiff
 {
@@ -21,29 +27,57 @@ public static class RequestDiff
 
     /// <summary>Changes from <paramref name="oldJson"/> to <paramref name="newJson"/> (null: the file didn't exist on that side).
     /// Empty when the kind of file isn't known or a side isn't valid JSON (e.g. conflict markers): show the text diff instead.</summary>
-    public static IReadOnlyList<FieldChange> Compare(string relativePath, string? oldJson, string? newJson)
+    public static IReadOnlyList<FieldChange> Compare(string relativePath, string? oldJson, string? newJson) =>
+        Diff(relativePath, oldJson, newJson)?.Changes ?? [];
+
+    /// <summary>
+    /// As <see cref="Compare"/> plus what the item is (for a readable header), from one parse. Null when the kind of file isn't
+    /// known or a side isn't valid JSON. A side that doesn't exist (an added or deleted item) lists only what differs from a new
+    /// item's defaults: no "Kind Http", "Auth Inherit" or "Body None".
+    /// </summary>
+    public static ItemDiff? Diff(string relativePath, string? oldJson, string? newJson)
     {
         var name = Path.GetFileName(relativePath.Replace('\\', '/'));
-        var d = new Differ();
+        var d = new Differ { OneSided = oldJson is null || newJson is null };
         try
         {
             if (name.EndsWith(WorkspaceStore.RequestExt, StringComparison.OrdinalIgnoreCase))
-                d.Request(Parse<RequestItem>(oldJson), Parse<RequestItem>(newJson));
-            else if (name.Equals(WorkspaceStore.FolderFile, StringComparison.OrdinalIgnoreCase))
-                d.Folder(Parse<Folder>(oldJson), Parse<Folder>(newJson));
-            else if (name.EndsWith(WorkspaceStore.EnvExt, StringComparison.OrdinalIgnoreCase))
-                d.Environment(Parse<EnvironmentModel>(oldJson), Parse<EnvironmentModel>(newJson));
-            else if (name.Equals(WorkspaceStore.WorkspaceFile, StringComparison.OrdinalIgnoreCase))
+            {
+                RequestItem? a = Parse<RequestItem>(oldJson), b = Parse<RequestItem>(newJson);
+                d.Request(a, b);
+                var r = b ?? a;
+                return new(ItemKind.Request, r?.Name ?? "", r?.Kind ?? RequestKind.Http, r?.Method, r?.Url, d.Changes);
+            }
+            if (name.Equals(WorkspaceStore.FolderFile, StringComparison.OrdinalIgnoreCase))
+            {
+                Folder? a = Parse<Folder>(oldJson), b = Parse<Folder>(newJson);
+                d.Folder(a, b);
+                return Item(ItemKind.Folder, (b ?? a)?.Name, d);
+            }
+            if (name.EndsWith(WorkspaceStore.EnvExt, StringComparison.OrdinalIgnoreCase))
+            {
+                EnvironmentModel? a = Parse<EnvironmentModel>(oldJson), b = Parse<EnvironmentModel>(newJson);
+                d.Environment(a, b);
+                return Item(ItemKind.Environment, (b ?? a)?.Name, d);
+            }
+            if (name.Equals(WorkspaceStore.WorkspaceFile, StringComparison.OrdinalIgnoreCase))
             {
                 WorkspaceInfo? a = Parse<WorkspaceInfo>(oldJson), b = Parse<WorkspaceInfo>(newJson);
                 d.Value("Name", a?.Name, b?.Name);
                 d.Pairs("Globals", a?.Globals, b?.Globals, false);
+                return Item(ItemKind.Workspace, (b ?? a)?.Name, d);
             }
-            else if (name.EndsWith(WorkspaceStore.MonitorExt, StringComparison.OrdinalIgnoreCase))
-                d.Node("", ToNode(Parse<MonitorModel>(oldJson)), ToNode(Parse<MonitorModel>(newJson)));
+            if (name.EndsWith(WorkspaceStore.MonitorExt, StringComparison.OrdinalIgnoreCase))
+            {
+                MonitorModel? a = Parse<MonitorModel>(oldJson), b = Parse<MonitorModel>(newJson);
+                d.Node("", ToNode(a), ToNode(b));
+                return Item(ItemKind.Monitor, (b ?? a)?.Name, d);
+            }
         }
-        catch (JsonException) { return []; }
-        return d.Changes;
+        catch (JsonException) { }
+        return null;
+
+        static ItemDiff Item(ItemKind kind, string? name, Differ d) => new(kind, name ?? "", RequestKind.Http, null, null, d.Changes);
     }
 
     static T? Parse<T>(string? json) where T : class =>
@@ -63,10 +97,14 @@ public static class RequestDiff
     {
         public List<FieldChange> Changes { get; } = [];
 
-        public void Value(string path, string? a, string? b, bool secret = false)
+        /// <summary>One side is missing (an added or deleted item): values equal to a new item's default are left out.</summary>
+        public bool OneSided { get; init; }
+
+        /// <param name="none">The field's default on a new item, hidden when <see cref="OneSided"/>.</param>
+        public void Value(string path, string? a, string? b, bool secret = false, string? none = null)
         {
-            if (string.IsNullOrEmpty(a)) a = null;
-            if (string.IsNullOrEmpty(b)) b = null;
+            if (string.IsNullOrEmpty(a) || (OneSided && a == none)) a = null;
+            if (string.IsNullOrEmpty(b) || (OneSided && b == none)) b = null;
             if (a == b) return;
             var kind = a is null ? FieldChangeKind.Added : b is null ? FieldChangeKind.Removed : FieldChangeKind.Modified;
             Changes.Add(secret ? new(path, a is null ? null : Hidden, b is null ? null : Hidden, kind, true) : new(path, a, b, kind));
@@ -84,7 +122,7 @@ public static class RequestDiff
         public void Request(RequestItem? a, RequestItem? b)
         {
             Common("", a, b);
-            Value("Kind", a?.Kind.ToString(), b?.Kind.ToString());
+            Value("Kind", a?.Kind.ToString(), b?.Kind.ToString(), none: nameof(RequestKind.Http));
             Value("Method", a?.Method, b?.Method);
             Value("URL", a?.Url, b?.Url);
             Pairs("Params", Params(a), Params(b), false);
@@ -124,7 +162,7 @@ public static class RequestDiff
 
         void Auth(string path, AuthConfig? a, AuthConfig? b)
         {
-            Value(path + Separator + "Type", a?.Type.ToString(), b?.Type.ToString());
+            Value(path + Separator + "Type", a?.Type.ToString(), b?.Type.ToString(), none: nameof(AuthType.Inherit));
             var (x, y) = (a?.Values ?? [], b?.Values ?? []);
             foreach (var key in x.Keys.Union(y.Keys).Order(StringComparer.Ordinal))
             {
@@ -145,7 +183,7 @@ public static class RequestDiff
 
         void Body(RequestBody? a, RequestBody? b)
         {
-            Value("Body" + Separator + "Mode", a?.Mode.ToString(), b?.Mode.ToString());
+            Value("Body" + Separator + "Mode", a?.Mode.ToString(), b?.Mode.ToString(), none: nameof(BodyMode.None));
             Value("Body" + Separator + "Content", a?.Raw, b?.Raw);
             Value("Body" + Separator + "GraphQL variables", a?.GraphQLVariables, b?.GraphQLVariables);
             Value("Body" + Separator + "Content-Type", a?.ContentType, b?.ContentType);

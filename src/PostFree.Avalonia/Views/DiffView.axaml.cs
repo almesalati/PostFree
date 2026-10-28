@@ -13,7 +13,7 @@ using PostFree.Desktop.ViewModels;
 namespace PostFree.Desktop.Views;
 
 /// <summary>
-/// The diff of two texts (DataContext: a <see cref="DiffViewModel"/>): field mode for item files, else side-by-side or inline line
+/// The diff of two texts (DataContext: a <see cref="DiffViewModel"/>): Changes (field by field) for item files, else side-by-side or inline line
 /// rows in a virtualized list with collapsible unchanged runs; F7 / Shift+F7 move between changes.
 /// </summary>
 public partial class DiffView : UserControl
