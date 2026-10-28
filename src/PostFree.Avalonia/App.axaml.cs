@@ -15,12 +15,23 @@ public partial class App : Application
 
     // Avalonia copies TransparencyBackgroundFallback into the window template only when the transparency level changes, so a
     // theme switch at runtime kept the old theme's base colour behind every window without Mica (Linux, Windows 10, headless).
-    static App() => TopLevel.TransparencyBackgroundFallbackProperty.Changed.AddClassHandler<TopLevel>((top, _) =>
+    static App()
     {
-        if (top.ActualTransparencyLevel == WindowTransparencyLevel.None
-            && top.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "PART_TransparencyFallback") is { } fallback)
-            fallback.Background = top.TransparencyBackgroundFallback;
-    });
+        TopLevel.TransparencyBackgroundFallbackProperty.Changed.AddClassHandler<TopLevel>((top, _) =>
+        {
+            if (top.ActualTransparencyLevel == WindowTransparencyLevel.None
+                && top.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "PART_TransparencyFallback") is { } fallback)
+                fallback.Background = top.TransparencyBackgroundFallback;
+        });
+        // Windows are transparent for Mica/Acrylic. Elsewhere (Linux) the drawn decorations make the X11 window itself
+        // transparent, so the fallback never shows and the desktop shows through: use the solid base colour instead.
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+            Window.BackgroundProperty.Changed.AddClassHandler<Window>((w, e) =>
+            {
+                if (e.NewValue is ISolidColorBrush { Color.A: 0 })
+                    w.Bind(Window.BackgroundProperty, w.GetResourceObservable("SolidBackgroundFillColorBaseBrush"));
+            });
+    }
 
     public override void Initialize()
     {

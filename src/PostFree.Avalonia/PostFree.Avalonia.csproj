@@ -9,6 +9,12 @@
     <!-- Release publishes (dotnet publish -c Release -r <rid>) ship precompiled code: the window shows in ~0.6 s instead of ~1.2 s
          of JIT, for a larger download. Debug builds and plain `dotnet build` are unaffected. -->
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <!-- A publish for a runtime (dotnet publish -c Release -r linux-x64) is one self-contained executable, native libraries included
+         (extracted once to ~/.net or %TEMP%/.net on first run). -->
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <PublishSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType Condition="'$(RuntimeIdentifier)' != ''">embedded</DebugType>
     <ApplicationIcon>..\PostFree.Desktop\Assets\PostFree.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

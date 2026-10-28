@@ -7,8 +7,9 @@ $root = Split-Path $PSScriptRoot
 $publish = "$root/artifacts/publish/desktop"
 
 if (Test-Path $publish) { Remove-Item -Recurse -Force $publish }
+# Installed app: plain files (no single-file extraction at startup).
 dotnet publish "$root/src/PostFree.Avalonia/PostFree.Avalonia.csproj" -c Release -r win-x64 --self-contained -p:PublishReadyToRun=true `
-    -p:Version=$Version -p:SatelliteResourceLanguages=en -o $publish
+    -p:PublishSingleFile=false -p:Version=$Version -p:SatelliteResourceLanguages=en -o $publish
 if ($LASTEXITCODE) { throw 'dotnet publish failed' }
 
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
