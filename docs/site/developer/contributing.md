@@ -58,6 +58,24 @@ Shortcuts handled by a control or a key pattern rather than a gesture lookup are
 - Run the tests for what you changed; see [Testing](testing.md).
 - A change that touches a hot path comes with before and after numbers from `--perf` or the benchmarks.
 
+## Changelog
+
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every change a user would notice adds a line under `## [Unreleased]`, in the Added, Changed, Fixed or Removed group. A release renames that section to the version (see [Releasing](packaging.md#releasing)).
+
+## Dependencies and notices
+
+Prefer the standard library and packages the solution already references. After adding, removing or upgrading a package, regenerate the third-party notices and commit the result:
+
+```shell
+pwsh packaging/third-party-notices.ps1
+```
+
+The script builds the desktop app and the server in Release, reads the packages each ships from its `.deps.json`, and writes `THIRD-PARTY-NOTICES.txt` with every component's copyright and license. See [Third-party notices](packaging.md#third-party-notices).
+
 ## Commits
 
 Commit messages are plain and descriptive: say what changed and why, in ordinary sentences.
+
+## License
+
+PostFree is MIT-licensed (`LICENSE`), and contributions are accepted under the same license.
