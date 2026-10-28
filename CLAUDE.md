@@ -4,7 +4,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 
 ## Hard rules
 - Desktop work happens only in the Avalonia app (`src/PostFree.Avalonia`). The WPF app (`src/PostFree.Desktop`) is deprecated: no new features, fixes or refactors there, and it no longer has to build. It stays in the repo only as a porting reference, outside `PostFree.slnx`. Its `ViewModels/`, `Shortcuts/` and `AppSettings.cs` are still the shared view-model source that the Avalonia app links. Edit them for Avalonia and ignore WPF compile breaks.
-- No mention of any AI tool or coding agent anywhere in the repo: commit messages (no `Co-Authored-By` trailers), code comments, XAML, docs, Docker files.
+- No mention of any AI tool or coding agent in anything the project ships or publishes: code, code comments, XAML, docs, Docker files, commit messages (no `Co-Authored-By` trailers), `CHANGELOG.md`, release notes and release descriptions. Exempt: the agent tooling itself (`CLAUDE.md`, `.claude/`) and the README disclaimer the owner wrote.
 - Mark deliberate simplifications with a `// NOTE:` comment naming the limit and the upgrade path.
 - Fast and highly optimized, everywhere: performance is a feature requirement, not a later pass. Measure hot paths (`--perf`, benchmarks) before and after a change; prefer allocation-free and incremental work (virtualize, debounce, cache, compute only what's visible); no change may make startup, typing, tab switching, sending or rendering measurably slower.
 - Never block the UI thread: file I/O, git, JSON parsing of large data, imports and network work run off the UI thread; only apply results on it (`Dispatcher.InvokeAsync`, never `Invoke`). No single UI-thread step over ~50 ms.
