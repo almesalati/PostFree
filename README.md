@@ -22,6 +22,9 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 
 </div>
 
+> [!WARNING]
+> **Disclaimer:** PostFree is a vibe-coded project. It is not professional software and was not built with professional engineering practices. Honestly, I'm ashamed of making it this way: I just vibe coded it. Use it at your own risk and don't rely on it for anything important.
+
 | | | |
 |---|---|---|
 | <img src="docs/images/request-light.png" alt="The same request in the light theme" /> | <img src="docs/images/home-light.png" alt="Workspace home: every collection with its request and folder counts" /> | <img src="docs/images/params-dark.png" alt="A GET request with query params and an account response" /> |
