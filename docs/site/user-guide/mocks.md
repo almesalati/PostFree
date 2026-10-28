@@ -53,7 +53,7 @@ Every request in the collection (including those in folders) that has at least o
 | `https://api.example.com/users/{{userId}}/posts` | `/users/{{userId}}/posts` | `/users/7/posts` |
 | `{{baseUrl}}/health?full=1` | `/health` | `/health`, `/health?x=1` |
 
-An incoming request matches a route when it has the same number of segments and every literal segment is equal, ignoring case (segments are URL-decoded first). The incoming query string and request body are not looked at.
+An incoming request matches a route when it has the same number of segments and every literal segment is equal, ignoring case (segments are URL-decoded first). The incoming query string and request body are not looked at for matching; an example can still echo them (see [The response](#the-response)).
 
 Among all examples of all matching routes, the mock picks the best one by these rules, in order:
 
@@ -84,6 +84,31 @@ curl -H "x-mock-response-code: 404" http://localhost:4010/users/42
 - Body: the example's body.
 
 Collection variables and dynamic variables (such as `{{$guid}}` or `{{$randomInt 1 10}}`) in the body and header values are resolved for every response, so each call can return fresh values. Environment variables are not used, because a mock isn't tied to an environment.
+
+Then `{{request.…}}` placeholders are replaced with values from the incoming request:
+
+| Placeholder | Value |
+| --- | --- |
+| `{{request.method}}` | The method, such as `POST`. |
+| `{{request.path}}` | The path without the query string, such as `/users/42`. |
+| `{{request.path.id}}` | The segment matched by the route's `:id` or `{{id}}` parameter. |
+| `{{request.query.page}}` | The query parameter `page` (URL-decoded; the first one when repeated). |
+| `{{request.header.X-Tenant}}` | A request header (the name is case-insensitive). |
+| `{{request.body}}` | The whole request body, as sent. |
+| `{{request.body.user.tags[0]}}` | A value in a JSON request body. Dots and `[n]` index into objects and arrays (`items.0.id` works too). |
+
+A value that isn't there (a missing parameter, header or key, a body that isn't JSON) is empty. In an example whose `Content-Type` contains `json`, text values are JSON-escaped, so write the quotes around them: `"name": "{{request.body.name}}"`. A JSON object, array, number or boolean from the body goes in as JSON, without quotes: `"tags": {{request.body.tags}}`.
+
+```json
+{
+  "id": "{{request.path.id}}",
+  "name": "{{request.body.name}}",
+  "tags": {{request.body.tags}},
+  "createdAt": "{{$isoTimestamp}}"
+}
+```
+
+Request values are put in last and never resolved again, so a request that sends `{{someVariable}}` gets that text back, not the collection variable's value.
 
 When nothing matches, the mock returns `404` with a JSON body:
 

@@ -102,6 +102,7 @@ One file per request, in its collection's or folder's directory. Model: `Request
 | `headers` | [key-value](#key-value-rows) list | HTTP headers, WebSocket handshake headers, or gRPC metadata. | `[]` |
 | `body` | [body](#body) object | Request body. | `{"mode": "None", "form": []}` |
 | `examples` | [example](#examples) list | Saved responses, also served by mock servers. | `[]` |
+| `responseSchemas` | [response schema](#response-schemas) list | JSON Schemas of the responses by status. Omitted when there are none. | `null` |
 | `webSocket` | [WebSocket](#websocket) object | WebSocket settings. Present on WebSocket requests. | `null` |
 | `grpc` | [gRPC](#grpc) object | gRPC settings. Present on gRPC requests. | `null` |
 | *common fields* | | See [Common tree item fields](#common-tree-item-fields). | |
@@ -309,6 +310,28 @@ Saved responses of a request (`ResponseExample`). Mock servers answer with them;
 | `status` | integer | HTTP status code. | `200` |
 | `headers` | [key-value](#key-value-rows) list | Response headers. | `[]` |
 | `body` | string | Response body text. Omitted when not set. | `null` |
+
+## Response schemas
+
+The JSON Schemas a request's responses follow (`ResponseSchema`), keyed by status as in OpenAPI. Each example is checked against the schema for its status; see [Examples](../user-guide/http-requests.md#examples).
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `status` | string | `"200"`, a class such as `"2XX"`, or `"default"`. An example uses the schema for its own status, else its class, else `default`. | `"200"` |
+| `schema` | object | The JSON Schema, stored as JSON so it diffs line by line. Schema text that isn't valid JSON yet is stored as a string, as typed, until it is fixed. | |
+
+```json
+"responseSchemas": [
+  {
+    "status": "2XX",
+    "schema": {
+      "type": "object",
+      "required": ["id"],
+      "properties": { "id": { "type": "integer" } }
+    }
+  }
+]
+```
 
 ## WebSocket
 

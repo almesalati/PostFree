@@ -126,7 +126,32 @@ Unsaved edits survive restarts as drafts. See [Workspaces](workspaces.md#drafts-
 - **Save current response as example** copies the last response's status, headers and body, named after the status line.
 - **Delete example** removes the selected one.
 
-Each example has a name, a status code, a **Body** and **Headers**. Examples are saved with the request.
+Each example has a name, a status code, and three tabs. Examples are saved with the request.
+
+| Tab | What it does |
+| --- | --- |
+| **Body** | The body, editable, highlighted from the example's `Content-Type` (JSON when there is none). JSON blocks fold, and `Ctrl+F` / `Ctrl+H` find and replace. For JSON: **Beautify** and **Minify**, the body size, a JSONPath **Filter** box (the read-only result replaces the editor until you clear the box), and a red bar for invalid JSON: click it to go to the error. |
+| **Tree** | JSON bodies only: the body as a tree, read-only, with the response tree's keys and menu (copy value, key or JSONPath, filter by a path, expand all). It is rebuilt from your edits each time you open it. |
+| **Headers** | The response headers. |
+| **Schema** | JSON bodies only: the request's JSON Schema for this example's status. See [Response schemas](#response-schemas). |
+
+Placeholders such as `{{request.path.id}}` or `{{$randomInt}}` can stand where a JSON value goes, without quotes (`"count": {{request.body.count}}`): validation, the tree and the filter read them as numbers. **Beautify** and **Minify** leave a body with unquoted placeholders as it is. See [Mock servers](mocks.md#the-response) for what the mock puts in their place.
+
+Large bodies (several MB) open, scroll and edit without stalling: the editor works on the body in place, and the editor's document, folding, validation, tree and filter are built off the UI thread. In a body with very many blocks, only the outermost 5,000 fold.
+
+### Response schemas
+
+A request can hold a JSON Schema per response status, describing what it returns. Every example is checked against the schema for its status as you edit, off the UI thread.
+
+- **Which schema:** the one keyed with the example's own status (`200`), else its class (`2XX`), else `default`. Several examples can share one schema, for example a `2XX` schema for `200` and `201`.
+- **Generate from this example** infers a schema from the body: the types, the keys every object has as required (keys missing from some items of an array are optional), array items merged across all elements, and the formats of strings that are clearly dates, times, UUIDs, emails or URIs. **Regenerate** replaces the schema for the example's exact status; **Start empty** begins with `{"type": "object"}`; **Remove** deletes it.
+- **Schema for status** changes which statuses the schema covers (`200`, `2XX` or `default`).
+- **Problems** are listed next to the schema with the JSONPath of each value, such as `$.users[1].id: expected integer, got string`. In the **Body** tab, an amber bar shows how many there are and the first one; click it to open the **Schema** tab.
+- Placeholders such as `{{request.path.id}}` stand for values not known until the mock fills them, so any schema accepts them.
+
+Supported keywords: `type`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `patternProperties`, `propertyNames`, `minProperties` / `maxProperties`, `dependentRequired`, `items` (a schema, or a draft-07 tuple with `additionalItems`), `prefixItems`, `contains` (with `minContains` / `maxContains`), `minItems` / `maxItems`, `uniqueItems`, `minLength` / `maxLength`, `pattern`, `format` (`date-time`, `date`, `time`, `email`, `uri`, `uri-reference`, `uuid`, `ipv4`, `ipv6`, `hostname`), `minimum` / `maximum` and their exclusive forms (including draft 4's boolean ones), `multipleOf`, `allOf`, `anyOf`, `oneOf`, `not`, `if` / `then` / `else`, boolean schemas, OpenAPI 3.0's `nullable`, and local `$ref` (`#/$defs/…`, `#/definitions/…`, `#/components/schemas/…`). Remote references, `$dynamicRef`, `$anchor` and `unevaluatedProperties` / `unevaluatedItems` are not checked: values pass them.
+
+Schemas are saved with the request (see [Request files](../workspace-format/files.md#response-schemas)).
 
 ## Request options
 

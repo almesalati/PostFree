@@ -144,7 +144,7 @@ public partial class ResponseView : UserControl
     void CopyJsonPath_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        if (vm.BodyView == ResponseViewModel.TreeView && Named<ListBox>("JsonTree")?.SelectedItem is JsonTreeNode node)
+        if (vm.BodyView == ResponseViewModel.TreeView && Named<JsonTreeList>("JsonTree")?.SelectedNode is { } node)
             ResponseViewModel.Copy(node.Path);
         else if (vm.Shown.Language == "Json" && Named<CodeEditor>("PrettyEditor") is { Document: { } doc } pretty)
             ResponseViewModel.Copy(ResponseViewModel.JsonPathAt(doc.GetText(0, pretty.CaretOffset), pretty.CaretOffset));
@@ -188,45 +188,5 @@ public partial class ResponseView : UserControl
     {
         if (Named<DataGrid>("HeadersGrid") is not { SelectedItems: { } rows }) return;
         ResponseViewModel.Copy(string.Join("\n", rows.OfType<KeyValuePair<string, string>>().Select(h => $"{h.Key}: {h.Value}")));
-    }
-
-    // ---- Tree ----
-
-    /// <summary>Right / Left expand and collapse (Left on a collapsed row goes to its parent), Enter toggles.</summary>
-    void JsonTree_KeyDown(object? sender, KeyEventArgs e)
-    {
-        if (sender is not ListBox { SelectedItem: JsonTreeNode node } tree) return;
-        switch (e.Key)
-        {
-            case Key.Right when node.HasChildren && !node.IsExpanded: node.IsExpanded = true; break;
-            case Key.Left when node.IsExpanded: node.IsExpanded = false; break;
-            case Key.Left when node.Parent is { } parent:
-                tree.SelectedItem = parent;
-                tree.ScrollIntoView(parent);
-                tree.ContainerFromItem(parent)?.Focus();
-                break;
-            case Key.Enter when node.HasChildren: node.IsExpanded = !node.IsExpanded; break;
-            default: return;
-        }
-        e.Handled = true;
-    }
-
-    void JsonTree_DoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (sender is ListBox { SelectedItem: JsonTreeNode { HasChildren: true } node }) node.IsExpanded = !node.IsExpanded;
-    }
-
-    void TreeMenu_Click(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: string action } || Named<ListBox>("JsonTree")?.SelectedItem is not JsonTreeNode node) return;
-        switch (action)
-        {
-            case "value": ResponseViewModel.Copy(node.ValueText); break;
-            case "key": ResponseViewModel.Copy(node.Key); break;
-            case "path": ResponseViewModel.Copy(node.Path); break;
-            case "filter": Vm?.FilterBy(node.Path); break;
-            case "expand": node.ExpandAll(); break;
-            case "collapse": node.CollapseAll(); break;
-        }
     }
 }

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:text="using:PostFree.Core.Text"
              xmlns:views="using:PostFree.Desktop.Views"
              xmlns:sc="using:PostFree.Desktop.Shortcuts"
              xmlns:conv="using:PostFree.Desktop.Converters"
@@ -437,22 +438,77 @@
                                                             <TextBlock Grid.Column="2" Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="120"
                                                                        conv:ThemeBrush.Foreground="{Binding Status, Converter={StaticResource StatusBrush}}" />
                                                         </Grid>
-                                                        <TabControl Grid.Row="1">
+                                                        <TabControl Grid.Row="1" SelectedIndex="{Binding View}">
                                                             <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
                                                                 <views:LazyContent>
                                                                     <DataTemplate x:DataType="vm:ExampleViewModel">
-                                                                        <Grid RowDefinitions="Auto,*">
+                                                                        <Grid RowDefinitions="Auto,*,Auto">
                                                                             <DockPanel Margin="0,0,0,4">
-                                                                                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Pretty-print JSON" Command="{Binding BeautifyCommand}">
-                                                                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
-                                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" />
-                                                                                        <TextBlock Text="Beautify" />
-                                                                                    </StackPanel>
-                                                                                </Button>
-                                                                                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding BodySize}" />
+                                                                                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}" IsVisible="{Binding IsJson}">
+                                                                                    <Button Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Pretty-print JSON" Command="{Binding BeautifyCommand}">
+                                                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" />
+                                                                                            <TextBlock Text="Beautify" />
+                                                                                        </StackPanel>
+                                                                                    </Button>
+                                                                                    <Button Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="JSON on one line, without whitespace" Command="{Binding MinifyCommand}">
+                                                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentDecrease" />
+                                                                                            <TextBlock Text="Minify" />
+                                                                                        </StackPanel>
+                                                                                    </Button>
+                                                                                </StackPanel>
+                                                                                <TextBlock DockPanel.Dock="Right" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="8,0" Text="{Binding BodySize}" />
+                                                                                <!-- JSONPath filter: the result replaces the editor (read-only) until the box is cleared. -->
+                                                                                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding FilterText}" IsVisible="{Binding IsJson}" MaxWidth="360" HorizontalAlignment="Left"
+                                                                                         PlaceholderText="Filter: $.items[*].id" ToolTip.Tip="JSONPath filter (the result is read-only; clear the box to edit)"
+                                                                                         AutomationProperties.Name="Example JSONPath filter" />
                                                                             </DockPanel>
-                                                                            <views:CodeEditor Grid.Row="1" Code="{Binding Body}" Syntax="{Binding BodySyntax}" />
+                                                                            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="Loading the body…" Margin="{StaticResource Space8}" IsVisible="{Binding IsLoading}" />
+                                                                            <!-- Bound through Document: the editor edits the example's document in place, no copy of the text per keystroke. -->
+                                                                            <views:CodeEditor x:Name="ExampleBody" Grid.Row="1" Document="{Binding BodyDocument}" Syntax="{Binding BodySyntax}"
+                                                                                              views:ResponseFolding.Syntax="{Binding BodySyntax}" IsVisible="{Binding !IsFiltered}" />
+                                                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding IsFiltered}">
+                                                                                <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                                    <views:CodeEditor IsReadOnly="True" Syntax="Json" views:ResponseFolding.Syntax="Json" Document="{Binding FilterDocument}" />
+                                                                                </DataTemplate>
+                                                                            </views:LazyContent>
+                                                                            <!-- Under the editor: the JSON error (click jumps to it), schema problems (click shows the Schema tab), or why the filter has no result. -->
+                                                                            <StackPanel Grid.Row="2">
+                                                                                <Button Theme="{StaticResource ErrorBarTheme}" Margin="0,6,0,0" Click="ExampleJsonError_Click" ToolTip.Tip="Go to the error"
+                                                                                        IsVisible="{Binding JsonError, Converter={StaticResource NullToBool}}">
+                                                                                    <DockPanel>
+                                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0"
+                                                                                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                                                                                        <TextBlock Text="{Binding JsonError}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                                                    </DockPanel>
+                                                                                </Button>
+                                                                                <Button Theme="{StaticResource ErrorBarTheme}" Background="{DynamicResource SystemFillColorCautionBackgroundBrush}" Margin="0,6,0,0"
+                                                                                        Command="{Binding ShowSchemaCommand}" ToolTip.Tip="Show every problem in the Schema tab"
+                                                                                        IsVisible="{Binding HasSchemaErrors}" AutomationProperties.Name="Schema problems">
+                                                                                    <DockPanel>
+                                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Warning" IconVariant="Filled" Margin="0,0,6,0"
+                                                                                                       Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                                                                        <TextBlock Text="{Binding SchemaHeadline}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                                                    </DockPanel>
+                                                                                </Button>
+                                                                                <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Margin="4,6,0,0" Text="{Binding FilterError}"
+                                                                                           IsVisible="{Binding FilterError, Converter={StaticResource NullToBool}}" />
+                                                                            </StackPanel>
                                                                         </Grid>
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                            </TabItem>
+                                                            <TabItem views:TabIcon.Symbol="DataTreemap" Header="Tree" IsVisible="{Binding IsJson}" ToolTip.Tip="The body as a JSON tree (read-only)">
+                                                                <views:LazyContent>
+                                                                    <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                        <Panel>
+                                                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding TreeStatus}" Margin="{StaticResource Space8}"
+                                                                                       IsVisible="{Binding TreeStatus, Converter={StaticResource NullToBool}}" />
+                                                                            <views:JsonTreeList Rows="{Binding Tree.Rows}" FilterCommand="{Binding FilterByCommand}" />
+                                                                        </Panel>
                                                                     </DataTemplate>
                                                                 </views:LazyContent>
                                                             </TabItem>
@@ -460,6 +516,75 @@
                                                                 <views:LazyContent>
                                                                     <DataTemplate x:DataType="vm:ExampleViewModel">
                                                                         <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                            </TabItem>
+                                                            <!-- Schema: the request's JSON Schema for this example's status (or its 2XX / default one), shared by the examples it covers. -->
+                                                            <TabItem views:TabIcon.Symbol="DocumentCheckmark" Header="Schema" IsVisible="{Binding IsJson}"
+                                                                     ToolTip.Tip="The JSON Schema this example is checked against">
+                                                                <views:LazyContent>
+                                                                    <DataTemplate x:DataType="vm:ExampleViewModel">
+                                                                        <Panel>
+                                                                            <ScrollViewer IsVisible="{Binding Schema, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
+                                                                                <StackPanel Theme="{StaticResource EmptyStateTheme}">
+                                                                                    <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DocumentCheckmark" />
+                                                                                    <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding StatusKey, StringFormat='No schema for status {0}'}" />
+                                                                                    <TextBlock Theme="{StaticResource EmptyStateHintTheme}" TextAlignment="Center"
+                                                                                               Text="A JSON Schema describes what this request returns. Every example with this status is checked against it as you edit." />
+                                                                                    <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Center" Margin="0,8,0,0">
+                                                                                        <Button Classes="accent" Command="{Binding GenerateSchemaCommand}" ToolTip.Tip="Infer types, required keys and formats from this example's body">
+                                                                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Sparkle" />
+                                                                                                <TextBlock Text="Generate from this example" />
+                                                                                            </StackPanel>
+                                                                                        </Button>
+                                                                                        <Button Command="{Binding NewSchemaCommand}" Content="Start empty" />
+                                                                                    </StackPanel>
+                                                                                </StackPanel>
+                                                                            </ScrollViewer>
+                                                                            <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,Auto" IsVisible="{Binding Schema, Converter={StaticResource NullToBool}}">
+                                                                                <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,4">
+                                                                                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                                                                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding GenerateSchemaCommand}"
+                                                                                                ToolTip.Tip="Replace the schema for this example's status with one inferred from its body">
+                                                                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Sparkle" />
+                                                                                                <TextBlock Text="Regenerate" />
+                                                                                            </StackPanel>
+                                                                                        </Button>
+                                                                                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RemoveSchemaCommand}" ToolTip.Tip="Delete this schema from the request">
+                                                                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                                                                                <TextBlock Text="Remove" />
+                                                                                            </StackPanel>
+                                                                                        </Button>
+                                                                                    </StackPanel>
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                                        <TextBlock Text="Schema for status" VerticalAlignment="Center" />
+                                                                                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="96" Text="{Binding Schema.Status, UpdateSourceTrigger=LostFocus}"
+                                                                                                 ToolTip.Tip="200, 2XX (any 2xx status) or default (any status without its own schema)" AutomationProperties.Name="Schema status" />
+                                                                                    </StackPanel>
+                                                                                </DockPanel>
+                                                                                <views:CodeEditor x:Name="ExampleSchema" Grid.Row="1" Code="{Binding Schema.Text}" Syntax="Json" views:ResponseFolding.Syntax="Json" />
+                                                                                <!-- The check of the body against this schema, every problem with its JSONPath: beside the editor, so a short pane keeps both. -->
+                                                                                <DockPanel Grid.Row="1" Grid.Column="1" Width="300" Margin="8,0,0,0" IsVisible="{Binding SchemaSummary, Converter={StaticResource NullToBool}}">
+                                                                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
+                                                                                        <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IconVariant="Filled" IsVisible="{Binding !HasSchemaErrors}" />
+                                                                                        <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IconVariant="Filled" IsVisible="{Binding HasSchemaErrors}" />
+                                                                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding SchemaSummary}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="270" />
+                                                                                    </StackPanel>
+                                                                                    <ScrollViewer IsVisible="{Binding HasSchemaErrors}">
+                                                                                        <ItemsControl ItemsSource="{Binding SchemaErrors}">
+                                                                                            <ItemsControl.ItemTemplate>
+                                                                                                <DataTemplate x:DataType="text:SchemaError">
+                                                                                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding}" TextWrapping="Wrap" Margin="0,1,0,3" />
+                                                                                                </DataTemplate>
+                                                                                            </ItemsControl.ItemTemplate>
+                                                                                        </ItemsControl>
+                                                                                    </ScrollViewer>
+                                                                                </DockPanel>
+                                                                            </Grid>
+                                                                        </Panel>
                                                                     </DataTemplate>
                                                                 </views:LazyContent>
                                                             </TabItem>

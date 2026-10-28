@@ -70,8 +70,14 @@ public sealed class MockEndpoints : IEndpointGroup
         if (ws?.Collections.FirstOrDefault(c => c.Id == collectionId) is not { } collection) return TypedResults.NotFound();
 
         var headers = ctx.Request.Headers;
+        string? body = null;
+        if (ctx.Request.ContentLength > 0 || ctx.Request.Headers.TransferEncoding.Count > 0)
+        {
+            using var reader = new StreamReader(ctx.Request.Body);
+            body = await reader.ReadToEndAsync(ct); // bounded by Kestrel's MaxRequestBodySize
+        }
         var mock = Matchers.GetValue(collection, c => new MockMatcher(c))
-            .Match(ctx.Request.Method, "/" + path, name => headers.TryGetValue(name, out var v) ? v.ToString() : null);
+            .Match(ctx.Request.Method, "/" + path + ctx.Request.QueryString, name => headers.TryGetValue(name, out var v) ? v.ToString() : null, body);
 
         ctx.Response.StatusCode = mock.Status;
         foreach (var h in mock.Headers)

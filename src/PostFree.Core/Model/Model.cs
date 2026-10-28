@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PostFree.Core.Model;
@@ -139,6 +140,37 @@ public sealed class ResponseExample
     public string? Body { get; set; }
 }
 
+/// <summary>The JSON Schema of a request's responses with one status.</summary>
+public sealed class ResponseSchema
+{
+    /// <summary>"200", "2XX" (any 2xx) or "default" (any status without its own schema), as OpenAPI keys responses.</summary>
+    public string Status { get; set; } = "200";
+
+    /// <summary>The schema, stored as JSON (readable diffs). A JSON string holds schema text that isn't valid JSON yet, kept
+    /// as typed until it is fixed.</summary>
+    public JsonElement Schema { get; set; }
+
+    /// <summary>The schema for <paramref name="status"/>: its own, else its class ("4XX"), else "default".</summary>
+    public static ResponseSchema? For(IEnumerable<ResponseSchema>? schemas, int status) => For(schemas, status, s => s.Status);
+
+    /// <inheritdoc cref="For(IEnumerable{ResponseSchema}?, int)"/>
+    public static T? For<T>(IEnumerable<T>? schemas, int status, Func<T, string> statusOf) where T : class
+    {
+        if (schemas is null) return null;
+        var exact = status.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var range = $"{status / 100}XX";
+        T? byRange = null, byDefault = null;
+        foreach (var s in schemas)
+        {
+            var key = statusOf(s).Trim();
+            if (key == exact) return s;
+            if (string.Equals(key, range, StringComparison.OrdinalIgnoreCase)) byRange ??= s;
+            else if (string.Equals(key, "default", StringComparison.OrdinalIgnoreCase)) byDefault ??= s;
+        }
+        return byRange ?? byDefault;
+    }
+}
+
 public sealed class WebSocketSettings
 {
     /// <summary>Saved messages the user can (re)send.</summary>
@@ -225,6 +257,9 @@ public sealed class RequestItem : TreeItem
     public List<KeyValue> Headers { get; set; } = [];
     public RequestBody Body { get; set; } = new();
     public List<ResponseExample> Examples { get; set; } = [];
+    /// <summary>JSON Schemas of the responses by status, as in OpenAPI; examples are checked against the one for their status.
+    /// Null when there are none.</summary>
+    public List<ResponseSchema>? ResponseSchemas { get; set; }
     public WebSocketSettings? WebSocket { get; set; }
     public GrpcSettings? Grpc { get; set; }
     /// <summary>Http/GraphQL overrides of the app-wide defaults. Null when none is set.</summary>

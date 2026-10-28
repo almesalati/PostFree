@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Http;
@@ -32,12 +35,18 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Kind = item.Kind;
         Auth = new AuthViewModel(item, owner);
         Scripts = new ScriptsViewModel(owner);
+        // Every example, however it was added, is checked against this tab's schemas.
+        Examples.CollectionChanged += (_, e) =>
+        {
+            foreach (ExampleViewModel example in e.NewItems ?? Array.Empty<ExampleViewModel>()) example.Schemas = ResponseSchemas;
+        };
         LoadFields(item);
 
         Params.Changed += OnParamsChanged;
         Headers.Changed += MarkDirty;
         Form.Changed += MarkDirty;
         Examples.Changed += MarkDirty;
+        ResponseSchemas.Changed += MarkDirty;
         WsMessages.Changed += MarkDirty;
         ProtoFiles.Changed += MarkDirty;
         ImportPaths.Changed += MarkDirty;
@@ -77,6 +86,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         Description = item.Description ?? "";
         FillSettings(item.Settings);
         var selected = SelectedExample is null ? 0 : Examples.IndexOf(SelectedExample);
+        ResponseSchemas.ReplaceAll((item.ResponseSchemas ?? []).Select(ResponseSchemaViewModel.From));
         Examples.ReplaceAll(item.Examples.Select(ExampleViewModel.From));
         SelectedExample = selected >= 0 && selected < Examples.Count ? Examples[selected] : Examples.FirstOrDefault();
 
@@ -131,6 +141,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [ObservableProperty] public partial string Description { get; set; } = "";
 
     public TrackedCollection<ExampleViewModel> Examples { get; } = [];
+
+    /// <summary>JSON Schemas of the responses by status; each example is checked against the one for its status.</summary>
+    public TrackedCollection<ResponseSchemaViewModel> ResponseSchemas { get; } = [];
     [ObservableProperty] public partial ExampleViewModel? SelectedExample { get; set; }
 
     [ObservableProperty]
@@ -228,6 +241,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Auth = Auth.ToModel(),
             Scripts = Scripts.ToModel(),
             Examples = [.. Examples.Select(e => e.ToModel())],
+            ResponseSchemas = ResponseSchemas.Count == 0 ? null : [.. ResponseSchemas.Select(s => s.ToModel())],
             Settings = SettingsModel(),
         };
         if (Kind == RequestKind.WebSocket)
@@ -351,16 +365,63 @@ public sealed partial class RequestTabViewModel : TabViewModel
     static string? Rewrite(string text, JsonWriterOptions options)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
+        var (masked, placeholders) = MaskBarePlaceholders(text);
+        if (masked is null) return null;
         try
         {
             // JsonDocument (pooled, no DOM of nodes) is several times cheaper than JsonNode on multi-MB bodies.
-            using var doc = JsonDocument.Parse(text);
+            using var doc = JsonDocument.Parse(masked);
             var buffer = new System.Buffers.ArrayBufferWriter<byte>(text.Length * 2);
-            using (var writer = new Utf8JsonWriter(buffer, options)) doc.WriteTo(writer);
-            return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+            using (var writer = new Utf8JsonWriter(buffer, options)) doc.WriteTo(writer); // numbers keep their raw text
+            var result = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+            return placeholders.Count == 0 ? result : PlaceholderToken().Replace(result, m => placeholders[int.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture)]);
         }
         catch (JsonException) { return null; }
     }
+
+    const string TokenPrefix = "1e-90909";
+
+    /// <summary>
+    /// <c>{{placeholders}}</c> outside JSON strings (<c>"count": {{request.body.count}}</c>) as number tokens <c>1e-90909000000</c>,
+    /// <c>1e-90909000001</c>…, so the JSON parses and formats; Rewrite puts them back. Null text when the body already holds
+    /// such a token (nothing to tell them apart).
+    /// </summary>
+    internal static (string? Text, List<string> Placeholders) MaskBarePlaceholders(string text)
+    {
+        List<string> found = [];
+        if (!text.Contains("{{", StringComparison.Ordinal)) return (text, found);
+        if (text.Contains(TokenPrefix, StringComparison.Ordinal)) return (null, found);
+        var sb = new StringBuilder(text.Length);
+        var inString = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (inString)
+            {
+                if (c == '\\' && i + 1 < text.Length) sb.Append(c).Append(text[++i]);
+                else
+                {
+                    if (c == '"') inString = false;
+                    sb.Append(c);
+                }
+            }
+            else if (c == '"') { inString = true; sb.Append(c); }
+            else if (c == '{' && i + 1 < text.Length && text[i + 1] == '{' && text.IndexOf("}}", i + 2, StringComparison.Ordinal) is var end and >= 0)
+            {
+                sb.Append(TokenPrefix).Append(found.Count.ToString("D6", CultureInfo.InvariantCulture));
+                found.Add(text[i..(end + 2)]);
+                i = end + 1;
+            }
+            else sb.Append(c);
+        }
+        return (sb.ToString(), found);
+    }
+
+    /// <summary>A number <see cref="MaskBarePlaceholders"/> put in place of a placeholder.</summary>
+    internal static bool IsPlaceholderToken(string raw) => raw.StartsWith(TokenPrefix, StringComparison.Ordinal);
+
+    [GeneratedRegex(@"1e-90909(\d{6})")]
+    private static partial Regex PlaceholderToken();
 
     [RelayCommand]
     async Task BrowseBinary()
@@ -460,64 +521,4 @@ public sealed partial class RequestTabViewModel : TabViewModel
 public sealed partial class TextItemViewModel : ObservableObject
 {
     [ObservableProperty] public partial string Text { get; set; } = "";
-}
-
-public sealed partial class ExampleViewModel : ObservableObject
-{
-    public ExampleViewModel() => Headers.Changed += (_, _) =>
-    {
-        OnPropertyChanged(nameof(Headers));
-        OnPropertyChanged(nameof(BodySyntax));
-    };
-
-    [ObservableProperty] public partial string Name { get; set; } = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    public partial int Status { get; set; } = 200;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BodySize))]
-    public partial string Body { get; set; } = "";
-
-    public TrackedCollection<KeyValueViewModel> Headers { get; } = [];
-
-    /// <summary>Pretty-prints the body when it is JSON.</summary>
-    [RelayCommand]
-    void Beautify()
-    {
-        if (RequestTabViewModel.PrettyJson(Body) is { } pretty) Body = pretty;
-    }
-
-    /// <summary>"404 Not Found" (the code alone when it has no standard reason).</summary>
-    public string StatusText => Enum.IsDefined((System.Net.HttpStatusCode)Status)
-        ? $"{Status} {Words(((System.Net.HttpStatusCode)Status).ToString())}" : Status.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>"NotFound" → "Not Found".</summary>
-    static string Words(string name) => System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ");
-
-    public string BodySize => Body.Length == 0 ? "Empty" : Body.Length < 1024 ? $"{Body.Length} chars" : $"{Body.Length / 1024.0:0.#} K chars";
-
-    /// <summary>Highlighting from the example's Content-Type header; JSON when there is none.</summary>
-    public string BodySyntax
-    {
-        get
-        {
-            var type = Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value ?? "application/json";
-            return type.Contains("json", StringComparison.OrdinalIgnoreCase) ? "Json"
-                : type.Contains("html", StringComparison.OrdinalIgnoreCase) ? "HTML"
-                : type.Contains("xml", StringComparison.OrdinalIgnoreCase) ? "XML"
-                : type.Contains("javascript", StringComparison.OrdinalIgnoreCase) ? "JavaScript" : "";
-        }
-    }
-
-    public static ExampleViewModel From(ResponseExample e)
-    {
-        var vm = new ExampleViewModel { Name = e.Name, Status = e.Status, Body = e.Body ?? "" };
-        vm.Headers.ReplaceAll(e.Headers.Select(KeyValueViewModel.From));
-        return vm;
-    }
-
-    public ResponseExample ToModel() =>
-        new() { Name = Name, Status = Status, Body = Body.Length == 0 ? null : Body, Headers = KeyValues.ToModel(Headers) };
 }

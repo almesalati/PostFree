@@ -78,6 +78,7 @@ public sealed partial class ResponseViewModel
     }
 
     /// <summary>Puts <paramref name="path"/> into the filter bar and shows it (tree "Filter by this path").</summary>
+    [RelayCommand]
     public void FilterBy(string path)
     {
         (Section, BodyView, IsFilterOpen) = (BodySection, PrettyView, true);

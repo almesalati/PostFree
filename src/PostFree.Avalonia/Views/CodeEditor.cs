@@ -91,7 +91,9 @@ public sealed partial class CodeEditor : TextEditor
     protected override void OnTextChanged(EventArgs e)
     {
         base.OnTextChanged(e);
-        if (IsReadOnly) return; // nothing to push back, and Text would copy a possibly huge document
+        // Read-only, or bound through Document instead of Code (a large example body): nothing to push back, and Text would copy
+        // a possibly huge document per keystroke.
+        if (IsReadOnly || !IsSet(CodeProperty)) return;
         _pushing = true;
         SetCurrentValue(CodeProperty, Text); // keeps OneWay bindings intact
         _pushing = false;

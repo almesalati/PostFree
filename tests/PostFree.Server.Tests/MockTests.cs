@@ -29,6 +29,14 @@ public sealed class MockTests(ServerFixture server)
                 Headers = [new KeyValue { Key = "Content-Type", Value = "application/json" }],
             });
             store.Save(req);
+            var echo = store.CreateRequest(col, "Rename pet");
+            (echo.Method, echo.Url) = ("PUT", "{{baseUrl}}/pets/:id");
+            echo.Examples.Add(new ResponseExample
+            {
+                Name = "echo", Status = 200, Body = """{"id":"{{request.path.id}}","q":"{{request.query.q}}","name":"{{request.body.name}}"}""",
+                Headers = [new KeyValue { Key = "Content-Type", Value = "application/json" }],
+            });
+            store.Save(echo);
             collectionId = col.Id;
         });
         var url = new Uri(owner.MockUrl(ws.Id, collectionId), "pets/7");
@@ -45,6 +53,7 @@ public sealed class MockTests(ServerFixture server)
         using var viewerPrivate = await Get(viewer);
         await owner.SetMockSettingsAsync(ws.Id, collectionId, isPublic: true, enabled: true, Ct);
         using var anonymousPublic = await Get(null);
+        using var echoed = await http.PutAsync(new Uri(url + "?q=a%20b"), new StringContent("""{"name":"Max"}"""), Ct);
 
         Assert.Equal(HttpStatusCode.NotFound, disabled.StatusCode);
         Assert.Equal(new MockSettingsDto(ws.Id, collectionId, false, true), settings);
@@ -56,6 +65,7 @@ public sealed class MockTests(ServerFixture server)
         Assert.Equal(HttpStatusCode.OK, anonymousPublic.StatusCode);
         Assert.Equal("application/json", anonymousPublic.Content.Headers.ContentType?.MediaType);
         Assert.Equal("""{"name":"Rex"}""", await anonymousPublic.Content.ReadAsStringAsync(Ct));
+        Assert.Equal("""{"id":"7","q":"a b","name":"Max"}""", await echoed.Content.ReadAsStringAsync(Ct)); // path, query and body reach the template
         var forbidden = await Assert.ThrowsAsync<HttpRequestException>(() => viewer.SetMockSettingsAsync(ws.Id, collectionId, true, true, Ct));
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }

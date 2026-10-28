@@ -14,8 +14,11 @@ public interface IKeyValueRow : INotifyPropertyChanged
     string Value { get; set; }
 }
 
-public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow
+public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow, IEditTracked
 {
+    /// <summary>FileMissing and FileHasVariables are checked after load: they never mark the tab dirty.</summary>
+    public bool IsEdit(string? propertyName) => propertyName is not (nameof(FileMissing) or nameof(FileHasVariables));
+
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty] public partial string Key { get; set; } = "";
     [ObservableProperty] public partial string Value { get; set; } = "";
@@ -69,7 +72,14 @@ public interface ITrackedCollection
     event EventHandler? Changed;
 }
 
-/// <summary>ObservableCollection that raises <see cref="Changed"/> on add/remove and on any item property change.</summary>
+/// <summary>An item with view-only properties (loading state, derived views): only edits of the others count as changes.</summary>
+public interface IEditTracked
+{
+    bool IsEdit(string? propertyName);
+}
+
+/// <summary>ObservableCollection that raises <see cref="Changed"/> on add/remove and on any item property change (an
+/// <see cref="IEditTracked"/> item's edits only).</summary>
 public sealed class TrackedCollection<T> : ObservableCollection<T>, ITrackedCollection where T : INotifyPropertyChanged
 {
     public event EventHandler? Changed;
@@ -91,7 +101,11 @@ public sealed class TrackedCollection<T> : ObservableCollection<T>, ITrackedColl
         base.ClearItems();
     }
 
-    void ItemChanged(object? sender, PropertyChangedEventArgs e) => Changed?.Invoke(this, EventArgs.Empty);
+    void ItemChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is IEditTracked item && !item.IsEdit(e.PropertyName)) return;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     public void ReplaceAll(IEnumerable<T> items)
     {

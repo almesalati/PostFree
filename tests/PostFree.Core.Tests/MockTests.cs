@@ -25,6 +25,7 @@ public sealed class MockTests
         col.Requests.Add(Req("GET", "{{baseUrl}}/users/:id", ("any user", 200, "any")));
         col.Requests.Add(Req("GET", "https://api.test/v1/users/me?x=1", ("me", 200, "me")));
         col.Requests.Add(Req("POST", "{{baseUrl}}/users/{{id}}", ("post", 201, "post")));
+        col.Requests.Add(Req("PUT", "{{baseUrl}}/echo/:id", ("echo", 200, "{{request.path.id}} {{request.query.x}} {{request.body.n}}")));
         var folder = new Folder { Name = "F", Parent = col };
         folder.Requests.Add(Req("GET", "{{host}}:{{port}}/orders", ("error", 500, "boom"), ("ok", 200, "orders"), ("not found", 404, "none")));
         folder.Requests.Add(Req("GET", "{{baseUrl}}/no-examples"));
@@ -83,6 +84,33 @@ public sealed class MockTests
     }
 
     [Fact]
+    public void Request_placeholders_echo_the_request_json_escaped_and_never_resolve_variables()
+    {
+        var col = new Folder { Name = "C", Variables = [new KeyValue { Key = "secret", Value = "s3cr3t" }] };
+        col.Requests.Add(Req("POST", "{{baseUrl}}/users/:id/orders/{{orderId}}", ("echo", 201, """
+            {"id": "{{request.path.id}}", "order": "{{request.path.orderId}}", "q": "{{request.query.q}}", "who": "{{request.header.X-User}}",
+             "name": "{{request.body.user.name}}", "tags": {{request.body.user.tags}}, "first": "{{request.body.user.tags[0]}}",
+             "count": {{request.body.count}}, "missing": "{{request.body.nope}}", "method": "{{ request.method }}", "path": "{{request.path}}"}
+            """)));
+        var body = """{"user": {"name": "Ann \"A\" {{secret}}", "tags": ["x", "y"]}, "count": 3}""";
+
+        var mock = new MockMatcher(col).Match("POST", "/users/42/orders/7?q=a%20b&z=1", Headers(("X-User", "{{secret}}")), body);
+
+        var echoed = System.Text.Json.JsonDocument.Parse(mock.Body).RootElement; // still valid JSON: quotes in the name are escaped
+        Assert.Equal("42", echoed.GetProperty("id").GetString());
+        Assert.Equal("7", echoed.GetProperty("order").GetString());
+        Assert.Equal("a b", echoed.GetProperty("q").GetString());
+        Assert.Equal("{{secret}}", echoed.GetProperty("who").GetString()); // request values are never resolved
+        Assert.Equal("Ann \"A\" {{secret}}", echoed.GetProperty("name").GetString());
+        Assert.Equal("""["x", "y"]""", echoed.GetProperty("tags").GetRawText());
+        Assert.Equal("x", echoed.GetProperty("first").GetString());
+        Assert.Equal(3, echoed.GetProperty("count").GetInt32());
+        Assert.Equal("", echoed.GetProperty("missing").GetString());
+        Assert.Equal(("POST", "/users/42/orders/7"), (echoed.GetProperty("method").GetString(), echoed.GetProperty("path").GetString()));
+        Assert.DoesNotContain("s3cr3t", mock.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Local_server_serves_matches_over_http()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -98,11 +126,13 @@ public sealed class MockTests
         var ok = await http.GetAsync("users/5", ct);
         var coded = await http.SendAsync(new HttpRequestMessage(HttpMethod.Get, "orders") { Headers = { { MockMatcher.CodeHeader, "404" } } }, ct);
         var miss = await http.DeleteAsync("nothing/here", ct);
+        var echo = await http.PutAsync("echo/9?x=1", new StringContent("""{"n": 5}"""), ct);
 
         Assert.Equal((HttpStatusCode.OK, "any", "application/json"),
             (ok.StatusCode, await ok.Content.ReadAsStringAsync(ct), ok.Content.Headers.ContentType?.MediaType));
         Assert.Equal((HttpStatusCode.NotFound, "none"), (coded.StatusCode, await coded.Content.ReadAsStringAsync(ct)));
         Assert.Equal(HttpStatusCode.NotFound, miss.StatusCode);
+        Assert.Equal("9 1 5", await echo.Content.ReadAsStringAsync(ct)); // path, query and body reach the matcher
 
         server.Stop();
         Assert.False(server.IsRunning);

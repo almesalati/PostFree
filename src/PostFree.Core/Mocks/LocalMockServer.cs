@@ -50,7 +50,13 @@ public sealed class LocalMockServer(MockMatcher matcher, int port) : IDisposable
         var res = ctx.Response;
         try
         {
-            var mock = Matcher.Match(ctx.Request.HttpMethod, ctx.Request.Url!.AbsolutePath, name => ctx.Request.Headers[name]);
+            string? requestBody = null;
+            if (ctx.Request.HasEntityBody)
+            {
+                using var reader = new StreamReader(ctx.Request.InputStream, ctx.Request.ContentEncoding);
+                requestBody = reader.ReadToEnd(); // NOTE: unbounded; a local mock serves the user's own client
+            }
+            var mock = Matcher.Match(ctx.Request.HttpMethod, ctx.Request.Url!.PathAndQuery, name => ctx.Request.Headers[name], requestBody);
             res.StatusCode = mock.Status;
             foreach (var h in mock.Headers)
             {

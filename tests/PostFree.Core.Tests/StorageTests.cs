@@ -66,6 +66,7 @@ public sealed class StorageTests : IDisposable
         req.Headers.Add(new KeyValue { Key = "Accept", Value = "*/*", IsFile = true });
         req.Body = new RequestBody { Mode = BodyMode.FormData, Raw = "{\n  \"a\": 1\n}", Form = [new() { Key = "f", Value = "C:\\file.bin", IsFile = true }] };
         req.Examples.Add(new ResponseExample { Name = "OK", Status = 201, Headers = [new() { Key = "Content-Type", Value = "application/json" }], Body = "{}" });
+        req.ResponseSchemas = [new() { Status = "2XX", Schema = JsonSerializer.SerializeToElement(new { type = "object", required = new[] { "id" } }) }];
         req.WebSocket = new WebSocketSettings { Messages = ["hi"], Subprotocols = ["chat"] };
         req.Grpc!.ProtoFiles.Add("a.proto");
         store.Save(req);

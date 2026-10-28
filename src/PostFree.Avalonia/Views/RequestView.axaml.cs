@@ -59,10 +59,20 @@ public partial class RequestView : UserControl
     void JsonError_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { JsonError: not null } vm) return;
-        if (LazyContent.Find<CodeEditor>(this, vm.BodyMode == Core.Model.BodyMode.GraphQL ? "GraphQLVars" : "JsonBody") is not { } editor) return;
-        var doc = editor.Document;
-        var line = Math.Clamp(vm.JsonErrorLine, 1, doc.LineCount);
-        var column = Math.Clamp(vm.JsonErrorColumn, 1, doc.GetLineByNumber(line).Length + 1);
+        GoTo(LazyContent.Find<CodeEditor>(this, vm.BodyMode == Core.Model.BodyMode.GraphQL ? "GraphQLVars" : "JsonBody"), vm.JsonErrorLine, vm.JsonErrorColumn);
+    }
+
+    void ExampleJsonError_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.SelectedExample is { JsonError: not null } example)
+            GoTo(LazyContent.Find<CodeEditor>(this, "ExampleBody"), example.JsonErrorLine, example.JsonErrorColumn);
+    }
+
+    static void GoTo(CodeEditor? editor, int line, int column)
+    {
+        if (editor?.Document is not { } doc) return;
+        line = Math.Clamp(line, 1, doc.LineCount);
+        column = Math.Clamp(column, 1, doc.GetLineByNumber(line).Length + 1);
         editor.TextArea.Caret.Location = new TextLocation(line, column);
         editor.ScrollTo(line, column);
         editor.TextArea.Focus();

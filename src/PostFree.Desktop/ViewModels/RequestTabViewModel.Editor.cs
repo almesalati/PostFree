@@ -115,14 +115,16 @@ public sealed partial class RequestTabViewModel
     /// <summary>Null when valid. <c>{{variables}}</c> count as valid values (masked with a same-length number first).</summary>
     public static (string Message, int Line, int Column)? ValidateJson(string text)
     {
-        var masked = VarMask().Replace(text, m => "1" + new string('0', m.Length - 1));
-        if (JsonFilter.TryFormat(masked, out var error) is not null || error is null) return null;
+        if (JsonFilter.TryFormat(MaskVariables(text), out var error) is not null || error is null) return null;
         var at = ErrorPosition().Match(error);
         // NOTE: the parser reports byte positions; for non-ASCII lines the column can be a little off.
         return at.Success
             ? (error, int.Parse(at.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(at.Groups[2].Value, CultureInfo.InvariantCulture))
             : (error, 1, 1);
     }
+
+    /// <summary>Each <c>{{variable}}</c> as a same-length number, so JSON with unquoted placeholders parses (positions unchanged).</summary>
+    internal static string MaskVariables(string text) => VarMask().Replace(text, m => "1" + new string('0', m.Length - 1));
 
     [GeneratedRegex(@"\{\{[^{}]*\}\}")]
     private static partial Regex VarMask();
@@ -299,6 +301,7 @@ public sealed partial class RequestTabViewModel
         to.Auth = from.Auth;
         to.Scripts = from.Scripts;
         to.Examples = from.Examples;
+        to.ResponseSchemas = from.ResponseSchemas;
         to.WebSocket = from.WebSocket;
         to.Grpc = from.Grpc;
         to.Settings = from.Settings;

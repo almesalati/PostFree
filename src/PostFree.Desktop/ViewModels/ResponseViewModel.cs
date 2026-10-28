@@ -77,7 +77,7 @@ public sealed partial class ResponseViewModel : ObservableObject
     public static ResponseViewModel FromError(string error) => new(null, error, [], []);
 
     /// <summary>A document owned by the UI thread (AvalonEdit checks thread access), even when built on the pool.</summary>
-    static TextDocument Document(string text, Thread? owner)
+    internal static TextDocument Document(string text, Thread? owner)
     {
         var doc = new TextDocument(DisplayLines(text)) { UndoStack = { SizeLimit = 0 } };
         if (owner is not null && owner != Thread.CurrentThread) doc.SetOwnerThread(owner);

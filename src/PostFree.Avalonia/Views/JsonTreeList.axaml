@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.JsonTreeList">
+    <!-- A JSON tree as a flat, virtualized list of the visible rows (JsonTree.Rows); nodes are created as levels expand.
+         Right / Left expand and collapse, Enter or double-click toggles; the menu acts on the selected row.
+         Used by the response body's Tree view and the Examples tab. -->
+    <ListBox x:Name="List" Classes="treeRows" Background="Transparent" BorderThickness="0"
+             FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}"
+             KeyDown="List_KeyDown" DoubleTapped="List_DoubleTapped">
+        <ListBox.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="Copy value" Tag="value" Click="Menu_Click" />
+                <MenuItem Header="Copy key" Tag="key" Click="Menu_Click" />
+                <MenuItem Header="Copy JSONPath" Tag="path" Click="Menu_Click" />
+                <MenuItem x:Name="FilterItem" Header="Filter by this path" Tag="filter" Click="Menu_Click" />
+                <Separator />
+                <MenuItem Header="Expand all children" Tag="expand" Click="Menu_Click" />
+                <MenuItem Header="Collapse" Tag="collapse" Click="Menu_Click" />
+            </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:JsonTreeNode">
+                <StackPanel Orientation="Horizontal" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}">
+                    <ToggleButton Theme="{StaticResource TreeChevronTheme}" Classes.leaf="{Binding !HasChildren}" IsChecked="{Binding IsExpanded}"
+                                  AutomationProperties.Name="Expand" />
+                    <TextBlock Text="{Binding Key}" Foreground="{DynamicResource JsonKeyBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text=": " Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center"
+                               conv:ThemeBrush.Foreground="{Binding Kind, Converter={x:Static views:ResponseViewConverters.JsonKindBrush}}" />
+                </StackPanel>
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</UserControl>
