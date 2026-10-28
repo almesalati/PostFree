@@ -57,6 +57,9 @@ EOF
 
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
+else
+  # Ad-hoc: Apple Silicon reports a downloaded bundle without any signature as "damaged"; with one, right-click > Open works.
+  codesign --force --deep --sign - "$app"
 fi
 
 dmg="$out/PostFree-$version-$rid.dmg"

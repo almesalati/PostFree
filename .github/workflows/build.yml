@@ -1,0 +1,53 @@
+# Builds only the projects a change affects (dotnet-affected); no tests here.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - run: dotnet tool restore
+
+      - name: Build affected projects
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch or a force push has no usable base: build everything.
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            dotnet build PostFree.slnx
+            exit
+          fi
+          set +e
+          dotnet affected --filter-file-path PostFree.slnx --from "$BASE" --uncommitted none --output-dir "$RUNNER_TEMP"
+          code=$?
+          set -e
+          # 166: no project affected (docs, CI or packaging only).
+          if [ $code -eq 166 ]; then echo "No affected projects"; exit 0; fi
+          [ $code -eq 0 ] || exit $code
+          dotnet build "$RUNNER_TEMP/affected.proj"
