@@ -1,6 +1,6 @@
 # Release builds for Windows, Linux and macOS through the packaging scripts.
 # Publishing a GitHub Release (tag v<version>) builds the packages and attaches them to it; a release published without notes
-# gets a changelog: the commits since the previous v* tag. A manual run only builds (files attached to the run).
+# gets its description from .github/release-notes.sh (the version's CHANGELOG.md section). A manual run only builds.
 name: Release
 
 on:
@@ -101,10 +101,5 @@ jobs:
         run: |
           gh release upload "$TAG" dist/* --clobber
           [ -z "$BODY" ] || exit 0
-          prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
-          {
-            echo "## Changes"
-            git log --no-merges --pretty='- %s (%h)' ${prev:+$prev..}HEAD
-            if [ -n "$prev" ]; then echo; echo "**Full changelog:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$TAG"; fi
-          } > notes.md
+          bash .github/release-notes.sh "$TAG" > notes.md
           gh release edit "$TAG" --notes-file notes.md

@@ -13,6 +13,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Secrets, cookies, drafts, response history and other local state live only in `<workspace>/.postfree/` (gitignored) or `ApplicationData/PostFree.Avalonia/`. Never commit them; never send secrets to the server.
 - Git repos (client and server) use branch `main`.
 - Commit only when asked; plain descriptive commit messages.
+- Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog: Added / Changed / Fixed / Removed); a release renames that section to the version.
 
 ## Layout
 - `src/PostFree.Core` (net10.0, UI-free, shared with the server): `Model/` (on-disk contract), `Storage/` (`WorkspaceStore`, `ResponseHistory`), `Http/` (HttpEngine, VariableContext, auth, cookies, LocalState, WebSocket), `Scripting/` (Jint `pm.*`, request/collection/monitor runners), `Grpc/` (dynamic gRPC), `Git/` (LibGit2Sharp `GitSync`, all git calls live here), `Import/` (Postman, cURL), `Mocks/`, `Text/` (JSONPath filter, fuzzy match, bulk edit), `Server/` (DTOs, `PostFreeClient`, `RealtimeClient`).
@@ -34,7 +35,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Server stack: `docker compose -f docker/compose.yaml up -d --build` (tear down with `down -v`).
 - Run the app: `dotnet run --project src/PostFree.Avalonia` (timing: add `--perf`).
 - Publish: `dotnet publish src/PostFree.Avalonia -c Release -r <rid>` gives one self-contained single-file executable; packages via `installer/build.ps1`, `packaging/linux/build-appimage.sh`, `packaging/macos/build-app.sh`.
-- CI (`.github/workflows`): `build.yml` builds only the projects a push/PR affects (`dotnet affected`, no tests); `release.yml` packages win-x64, linux-x64 and osx-arm64 when a GitHub Release is published and attaches them to it (changelog filled in when the release has no notes); a manual run only builds.
+- CI (`.github/workflows`): `build.yml` builds only the projects a push/PR affects (`dotnet affected`, no tests); `release.yml` packages win-x64, linux-x64 and osx-arm64 when a GitHub Release is published and attaches them to it (a release published without notes gets its `CHANGELOG.md` section plus `.github/release-notes.md`); a manual run only builds.
 - Docs: `dotnet tool restore && dotnet docfx docs/site/docfx.json` (docfx site in `docs/site/`, output `artifacts/docs/`, must build with 0 warnings); preview with `dotnet docfx docs/site/docfx.json --serve`.
 
 ## Conventions
