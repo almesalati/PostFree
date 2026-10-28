@@ -1,11 +1,11 @@
 # Release builds for Windows, Linux and macOS through the packaging scripts.
-# Pushing a v* tag, or a manual run with a version (tags the commit v<version>), publishes a GitHub Release with the files and
-# a changelog: the commits since the previous v* tag.
+# Publishing a GitHub Release (tag v<version>) builds the packages and attaches them to it; a release published without notes
+# gets a changelog: the commits since the previous v* tag. A manual run only builds (files attached to the run).
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       version:
@@ -38,8 +38,8 @@ jobs:
       - name: Version
         shell: bash
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: echo "VERSION=${INPUT_VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+          INPUT_VERSION: ${{ inputs.version || github.event.release.tag_name }}
+        run: v="${INPUT_VERSION#[vV]}"; echo "VERSION=$v" >> "$GITHUB_ENV"
 
       # Installer (Inno Setup) and portable single-file exe.
       - name: Windows
@@ -81,6 +81,7 @@ jobs:
 
   release:
     needs: package
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -92,17 +93,18 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: GitHub Release
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_VERSION: ${{ inputs.version }}
+          TAG: ${{ github.event.release.tag_name }}
+          BODY: ${{ github.event.release.body }}
         run: |
-          tag="${INPUT_VERSION:+v$INPUT_VERSION}"; tag="${tag:-$GITHUB_REF_NAME}"
+          gh release upload "$TAG" dist/* --clobber
+          [ -z "$BODY" ] || exit 0
           prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
           {
             echo "## Changes"
             git log --no-merges --pretty='- %s (%h)' ${prev:+$prev..}HEAD
-            if [ -n "$prev" ]; then echo; echo "**Full changelog:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$tag"; fi
+            if [ -n "$prev" ]; then echo; echo "**Full changelog:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$TAG"; fi
           } > notes.md
-          flags=(); [[ "$tag" == *-* ]] && flags+=(--prerelease)
-          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "PostFree ${tag#v}" --notes-file notes.md "${flags[@]}"
+          gh release edit "$TAG" --notes-file notes.md
