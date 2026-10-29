@@ -291,6 +291,7 @@ public sealed class PerfTests : IDisposable
             ("variables only", "pm.variables.set('run', 'yes');", false),
             ("request header", "pm.request.headers.add({ key: 'X-Ts', value: '1' });", false),
             ("response test", "pm.test('status ok', () => pm.response.to.have.status(200));", true),
+            ("CryptoJS HMAC", "pm.variables.set('sig', CryptoJS.HmacSHA256('msg', 'key').toString(CryptoJS.enc.Base64));", false),
         ];
         ScriptContext Ctx(bool post) => new(new VariableContext(), RealisticRequest(folder, 1)) { Response = post ? response : null };
         foreach (var c in cases)

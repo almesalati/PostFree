@@ -19,6 +19,8 @@ public sealed record ShellCommand(string Path, ICommand? Command, Shortcut? Shor
     public Func<IEnumerable<ShellCommand>>? Items { get; init; }
     /// <summary>False for clipboard commands that only make sense with the editor focused.</summary>
     public bool InPalette { get; init; } = true;
+    /// <summary>False for palette-only entries (each developer tool).</summary>
+    public bool InMenu { get; init; } = true;
     /// <summary>Role-gated entries (server administration): evaluated when the menu or palette opens; null = always shown.</summary>
     public Func<bool>? IsVisible { get; init; }
 
@@ -154,6 +156,7 @@ public sealed partial class MainViewModel
             new("Request/Blame", BlameCommand, null, null, "PersonClock24"),
 
             new("Workspace/Home", OpenHomeCommand, AppShortcuts.WorkspaceHome, null, "Home24"),
+            new("Workspace/All workspaces", OpenWorkspacesHomeCommand, null, null, "Grid24"),
             Sep("Workspace"),
             new("Workspace/Switch environment…", OpenPaletteCommand, AppShortcuts.SwitchEnvironment, PaletteMode.Environments, "Globe24"),
             new("Workspace/Switch collection…", OpenPaletteCommand, null, PaletteMode.Collections, "Album24"),
@@ -164,6 +167,11 @@ public sealed partial class MainViewModel
             new("Workspace/Cookies…", OpenCookiesCommand, null, null, "Cookies24"),
             new("Workspace/Mocks…", OpenMocksCommand, null, null, "Server24"),
             new("Workspace/Monitors…", OpenMonitorsCommand, null, null, "Pulse24"),
+            new("Workspace/Infrastructure/Inventory", OpenInfrastructureCommand, null, InfraView.Home, "Server24"),
+            new("Workspace/Infrastructure/Rack view", OpenInfrastructureCommand, null, InfraView.Rack, "ServerMultiple24"),
+            new("Workspace/Infrastructure/Relationship map", OpenInfrastructureCommand, null, InfraView.Map, "Organization24"),
+            new("Workspace/Infrastructure/Validation issues", OpenInfrastructureCommand, null, InfraView.Issues, "Warning24"),
+            new("Workspace/Infrastructure/Check all services", CheckAllServicesCommand, null, null, "HeartPulse24"),
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
@@ -181,6 +189,15 @@ public sealed partial class MainViewModel
             new("Workspace/Sign in…", SignInCommand, null, null, "Person24"),
             new("Workspace/Sign out", SignOutCommand, null, null, "SignOut24"),
 
+            new("Tools/Developer tools", OpenToolsCommand, AppShortcuts.DeveloperTools, null, "Wrench24"),
+            new("Tools/Assistant", OpenAssistantCommand, null, null, "Sparkle24"),
+            new("Tools/Explain the response with the assistant", ExplainWithAssistantCommand, null, null, "Lightbulb24"),
+            .. NetworkCommands(),
+
+            // Every tool in the palette, listed when it opens: the catalog (and its tables) never loads at startup.
+            new("Tools/Developer tools/All", null) { InMenu = false, Items = () => Core.Tools.ToolCatalog.All
+                .Select(t => new ShellCommand($"Tools/Developer tools/{t.Category}: {t.Name.Replace('/', '∕')}" /* paths split on '/' */, OpenToolsCommand, null, t.Id, Core.Tools.ToolCatalog.CategoryIcon(t.Category))) },
+
             new("Help/Keyboard shortcuts", ShowCheatSheetCommand, AppShortcuts.CheatSheet, null, "Keyboard24"),
             new("Help/Add sample requests", AddSamplesCommand, null, null, "BookOpen24"),
             Sep("Help"),
@@ -189,7 +206,7 @@ public sealed partial class MainViewModel
     }
 
     IEnumerable<ShellCommand> RecentCommands() =>
-        RecentWorkspaces.Select(r => new ShellCommand($"File/Open recent/{r}", OpenRecentCommand, null, r));
+        RecentWorkspaces.Take(10).Select(r => new ShellCommand($"File/Open recent/{r}", OpenRecentCommand, null, r));
 
     // ---- New ----
 
@@ -207,6 +224,14 @@ public sealed partial class MainViewModel
     {
         if (Workspace is not { } ws) return;
         if ((TargetFolder() ?? await ws.NewCollectionAsync()) is { } folder) await ws.NewRequestAsync(folder, kind);
+    }
+
+    /// <summary>A new HTTP request (where "new" goes) filled from <paramref name="parsed"/>, e.g. an assistant's cURL reply.</summary>
+    internal async Task NewRequestFromAsync(RequestItem parsed)
+    {
+        if (Workspace is not { } ws || (TargetFolder() ?? await ws.NewCollectionAsync()) is not { } folder) return;
+        if (await ws.NewRequestAsync(folder, RequestKind.Http) is { } created && ws.SelectedTab is RequestTabViewModel tab && ReferenceEquals(tab.Item, created))
+            tab.ApplyImported(parsed);
     }
 
     [RelayCommand]
@@ -435,6 +460,37 @@ public sealed partial class MainViewModel
     [RelayCommand] void TogglePanel(string id) => ViewAction?.Invoke(ShellViewAction.TogglePanel, id);
     [RelayCommand] void FocusSidebarSearch() => ViewAction?.Invoke(ShellViewAction.FocusSidebarSearch, null);
     [RelayCommand] void ResetLayout() => ViewAction?.Invoke(ShellViewAction.ResetLayout, null);
+    /// <summary>The Developer tools tab of the open workspace; with a tool id, that tool selected.</summary>
+    [RelayCommand]
+    void OpenTools(string? toolId)
+    {
+        if (Workspace?.OpenTools() is not { } tab || toolId is null) return;
+        if (tab.Tools.Tools.FirstOrDefault(t => t.Tool.Id == toolId) is { } item)
+        {
+            tab.Tools.Search = "";
+            tab.Tools.Mode = 0;
+            tab.Tools.Selected = item;
+        }
+    }
+
+    /// <summary>"Open in Developer tools" on selected text: the tool that recognizes it, else the last one used.</summary>
+    public void OpenToolsWith(string text) => Workspace?.OpenTools().Tools.OpenWith(text);
+
+    /// <summary>The optional assistant (one window, its chat kept for the session).</summary>
+    public AssistantViewModel Assistant => field ??= new(this, settings);
+
+    [RelayCommand] void OpenAssistant() => Workspace?.OpenAssistant(Assistant);
+
+    [RelayCommand]
+    void ExplainWithAssistant()
+    {
+        // The request tab, not the Assistant tab about to be selected, is what gets explained.
+        if (Workspace is not { } ws) return;
+        var task = Assistant.Explain();
+        ws.OpenAssistant(Assistant);
+        _ = task;
+    }
+
     /// <summary>The Preferences window (modeless, one instance): Ctrl+,, File menu, macOS app menu, toolbar, palette.</summary>
     [RelayCommand] void OpenPreferences() => Ui.Show(Preferences);
     [RelayCommand] void ShowCheatSheet() => ViewAction?.Invoke(ShellViewAction.ShowCheatSheet, null);

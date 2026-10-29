@@ -32,6 +32,14 @@ public sealed class ViewMap : IDataTemplate
         [typeof(FolderTabViewModel)] = _ => new FolderView(),
         [typeof(EnvironmentsTabViewModel)] = _ => new EnvironmentsView(),
         [typeof(WorkspaceHomeViewModel)] = _ => new WorkspaceHomeView(),
+        [typeof(InfraTabViewModel)] = InfraViews.Create,
+        [typeof(NetworkOverviewTabViewModel)] = _ => new NetworkOverviewView(),
+        [typeof(NetworkTroubleshootTabViewModel)] = _ => new NetworkTroubleshootView(),
+        [typeof(NetworkDevicesTabViewModel)] = _ => new NetworkDevicesView(),
+        [typeof(NetworkVlansTabViewModel)] = _ => new NetworkVlansView(),
+        [typeof(NetworkDnsTabViewModel)] = _ => new NetworkDnsView(),
+        [typeof(ToolsTabViewModel)] = vm => new ToolsView { DataContext = ((ToolsTabViewModel)vm).Tools },
+        [typeof(AssistantTabViewModel)] = vm => new AssistantView { DataContext = ((AssistantTabViewModel)vm).Assistant },
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesView(),
     };
 

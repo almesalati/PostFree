@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.InfraIssuesView"
+             x:DataType="vm:InfraIssuesViewModel">
+    <!-- Validation issues and load notices; double-click or Enter opens the item. DataContext: InfraIssuesViewModel. -->
+    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,*">
+        <StackPanel Margin="{StaticResource Gap12B}">
+            <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Infrastructure issues" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" />
+        </StackPanel>
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+            <Panel>
+                <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Issues"
+                         ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         DoubleTapped="List_DoubleTapped">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InfraIssueRow">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
+                                  AutomationProperties.Name="{Binding AccessibleName}">
+                                <Panel VerticalAlignment="Center">
+                                    <ic:SymbolIcon Symbol="ErrorCircle" Theme="{StaticResource CriticalIconTheme}" IsVisible="{Binding IsError}" />
+                                    <ic:SymbolIcon Symbol="Warning" Theme="{StaticResource CautionIconTheme}" IsVisible="{Binding IsWarning}" />
+                                </Panel>
+                                <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding ItemName}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Rows.Count}" Text="No issues: every reference resolves and nothing is duplicated." />
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>

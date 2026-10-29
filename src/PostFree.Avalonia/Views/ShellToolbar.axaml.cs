@@ -85,7 +85,7 @@ public partial class ShellToolbar : UserControl
         if (main.RecentWorkspaces.Count > 0)
         {
             items.Add(new Separator());
-            foreach (var root in main.RecentWorkspaces)
+            foreach (var root in main.RecentWorkspaces.Take(10))
             {
                 var item = new MenuItem
                 {
@@ -100,6 +100,7 @@ public partial class ShellToolbar : UserControl
             }
         }
         items.Add(new Separator());
+        items.Add(main.Find("Workspace/All workspaces"));
         items.Add(main.Find("File/New workspace…"));
         items.Add(main.Find("File/Open workspace folder…"));
         items.Add(main.Find("File/Server workspaces…"));
@@ -122,7 +123,15 @@ public partial class ShellToolbar : UserControl
         if (_main is not { } main) return;
         ShellMenu.Show((Control)sender!,
             [main.Find("Request/Run collection…"), main.Find("Workspace/Monitors…"), main.Find("Workspace/Mocks…"), main.Find("Workspace/Pull requests…"),
-             main.Find("Workspace/Cookies…")]);
+             ShellMenu.Submenu("Tools", main.Commands, "Tools"), main.Find("Workspace/Cookies…")]);
+    }
+
+    void Tools_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_main is not { } main) return;
+        List<object> items = [main.Find("Tools/Developer tools"), main.Find("Tools/Assistant"), new Separator()];
+        items.AddRange(main.Commands.Where(c => c.Path.StartsWith("Tools/Network/", StringComparison.Ordinal)));
+        ShellMenu.Show(ToolsButton, items);
     }
 
     void Settings_Click(object? sender, RoutedEventArgs e)

@@ -48,6 +48,16 @@ public sealed partial class CodeEditor
         menu.Items.Add(Action("Copy", Copy, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy));
         menu.Items.Add(Action("Paste", Paste, AvaloniaEdit.ApplicationCommands.Paste.Gesture, editable));
         menu.Items.Add(Action("Select all", SelectAll, AvaloniaEdit.ApplicationCommands.SelectAll.Gesture));
+        // The selection (or the whole text) in the Developer tools tab, on the tool that recognizes it.
+        if (TopLevel.GetTopLevel(this)?.DataContext is MainViewModel { HasWorkspace: true } main && Document.TextLength > 0)
+        {
+            var text = SelectionLength > 0 ? SelectedText : Document.TextLength <= 1024 * 1024 ? Text : null;
+            if (text is not null)
+            {
+                var tool = Core.Tools.ToolCatalog.Detect(text, 1) is [var t] ? t.Name : null;
+                menu.Items.Add(Action(tool is null ? "Open in Developer tools" : $"Open in Developer tools: {tool}", () => main.OpenToolsWith(text)));
+            }
+        }
         if (editable && LooksLikeJson)
         {
             menu.Items.Add(new Separator());

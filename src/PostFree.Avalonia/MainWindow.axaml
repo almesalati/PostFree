@@ -43,10 +43,10 @@
 
                 <!-- Holds the DockShell, built after the first frame (BuildOutAsync). Without a workspace it is transparent and
                      hit-test invisible rather than collapsed, so the dock keeps its layout. -->
-                <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" Theme="{StaticResource DockHostTheme}" Classes.inactive="{Binding !HasWorkspace}" />
+                <ContentControl x:Name="DockHost" Grid.Row="1" Focusable="False" Theme="{StaticResource DockHostTheme}" Classes.inactive="{Binding ShowWorkspacesHome}" />
 
                 <!-- No workspace: start actions and recent workspaces. -->
-                <views:WelcomeView Grid.Row="1" IsVisible="{Binding !HasWorkspace}" />
+                <views:WelcomeView Grid.Row="1" IsVisible="{Binding ShowWorkspacesHome}" />
 
                 <views:ShellStatusBar x:Name="StatusBar" Grid.Row="2" />
 

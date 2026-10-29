@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.NetworkTroubleshootView"
+             x:DataType="vm:NetworkTroubleshootTabViewModel">
+    <!-- Connectivity and troubleshooting: run, the steps as they finish, the verdict and fixes, then the connection quality.
+         DataContext: NetworkTroubleshootTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="880">
+            <Border Theme="{StaticResource CardTheme}" Padding="{StaticResource Space24}">
+                <StackPanel Spacing="{StaticResource Spacing8}" HorizontalAlignment="Center" MaxWidth="560">
+                    <ic:SymbolIcon Symbol="Stethoscope" Theme="{StaticResource EmptyStateIconTheme}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <TextBlock Theme="{StaticResource SubtitleTextTheme}" HorizontalAlignment="Center" Text="Is something wrong with your connection?" />
+                    <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                               Text="PostFree checks your network adapter, your router, DNS and the internet, one step at a time, then tells you in plain words what is wrong and what to try." />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Padding="24,8"
+                            Command="{Binding RunCommand}" AutomationProperties.Name="{Binding RunLabel}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding RunLabel}" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Theme="{StaticResource IconLabelTheme}" HorizontalAlignment="Center" IsVisible="{Binding Diagnose.IsBusy}">
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Phase}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing16}" Margin="0,8,0,0">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Allow external services" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{x:Static vm:NetworkTroubleshootTabViewModel.ExternalHint}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowExternal}" AutomationProperties.Name="Allow external services" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Diagnose.Error}" IsVisible="{Binding Diagnose.Error, Converter={StaticResource NullToBool}}" />
+
+            <!-- The steps, as they run. -->
+            <Border Theme="{StaticResource CardTheme}" IsVisible="{Binding !!Steps.Count}">
+                <StackPanel Spacing="{StaticResource Spacing4}">
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="What was checked" Margin="{StaticResource Gap4B}" />
+                    <ItemsControl ItemsSource="{Binding Steps}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CheckRow">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="0,4">
+                                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" VerticalAlignment="Top" IsVisible="{Binding IsRunning}" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Top" IsVisible="{Binding !IsRunning}"
+                                                   Symbol="{Binding Status, Converter={x:Static views:NetworkConverters.CheckSymbol}}"
+                                                   conv:ThemeBrush.Foreground="{Binding Status, Converter={x:Static views:NetworkConverters.CheckBrush}}" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Title}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                                        <TextBlock Theme="{StaticResource BodyTextTheme}" TextWrapping="Wrap" Text="{Binding Advice}" IsVisible="{Binding Advice, Converter={StaticResource NullToBool}}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Top" Text="{Binding Elapsed}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- The verdict. -->
+            <Border Theme="{StaticResource CardTheme}" IsVisible="{Binding Report, Converter={StaticResource NullToBool}}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="CheckmarkCircle" Theme="{StaticResource SuccessIconTheme}" FontSize="24" IsVisible="{Binding Report.Healthy, FallbackValue=False}" />
+                        <ic:SymbolIcon Symbol="Lightbulb" Theme="{StaticResource CautionIconTheme}" FontSize="24" IsVisible="{Binding !Report.Healthy, FallbackValue=False}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Everything looks fine" IsVisible="{Binding Report.Healthy, FallbackValue=False}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Diagnosis" IsVisible="{Binding !Report.Healthy, FallbackValue=False}" />
+                    </StackPanel>
+                    <SelectableTextBlock Theme="{StaticResource BodyTextTheme}" TextWrapping="Wrap" Text="{Binding Report.Diagnosis, FallbackValue=''}" />
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Try these fixes, in order" IsVisible="{Binding !!Fixes.Count}" />
+                    <ItemsControl ItemsSource="{Binding Fixes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FixRow">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,0,0,10">
+                                    <Border Theme="{StaticResource AccentBadgeTheme}" VerticalAlignment="Top" MinWidth="22">
+                                        <TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="{Binding Number}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="{StaticResource Spacing4}">
+                                        <TextBlock Theme="{StaticResource BodyTextTheme}" TextWrapping="Wrap" Text="{Binding Text}" />
+                                        <Border Theme="{StaticResource PaneTheme}" Padding="8,2,2,2" HorizontalAlignment="Left"
+                                                IsVisible="{Binding Command, Converter={StaticResource NullToBool}}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                                                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Command}" />
+                                                <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Copy the command" AutomationProperties.Name="Copy the command"
+                                                        Command="{Binding $parent[UserControl].((vm:NetworkTabViewModel)DataContext).CopyCommand}" CommandParameter="{Binding Command}">
+                                                    <ic:SymbolIcon Symbol="Copy" Theme="{StaticResource InlineIconTheme}" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Connection quality. -->
+            <Border Theme="{StaticResource CardTheme}" IsVisible="{Binding Connectivity, Converter={StaticResource NullToBool}}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Connection quality" />
+                    <UniformGrid Columns="3" RowSpacing="{StaticResource Spacing12}" ColumnSpacing="{StaticResource Spacing16}">
+                        <StackPanel ToolTip.Tip="Average time for a packet to reach the test host and come back">
+                            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Latency" />
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Latency}" />
+                        </StackPanel>
+                        <StackPanel ToolTip.Tip="How much the latency varies; high jitter makes calls and games stutter">
+                            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Jitter" />
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Jitter}" />
+                        </StackPanel>
+                        <StackPanel ToolTip.Tip="Share of test packets that got no answer">
+                            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Packet loss" />
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Loss}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Public IPv4" />
+                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding PublicIPv4}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Public IPv6" />
+                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding PublicIPv6}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel ToolTip.Tip="A hotel or airport sign-in page that intercepts web traffic">
+                            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Captive portal" />
+                            <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding Captive}" />
+                        </StackPanel>
+                    </UniformGrid>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Connectivity.Summary, FallbackValue=''}" />
+                </StackPanel>
+            </Border>
+
+            <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Right" Command="{Binding CopyReportCommand}" IsVisible="{Binding !!Steps.Count}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Copy" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Copy report" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

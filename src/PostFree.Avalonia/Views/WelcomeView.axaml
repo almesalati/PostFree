@@ -5,9 +5,17 @@
              xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.WelcomeView"
              x:DataType="vm:MainViewModel">
-    <!-- No workspace open: start actions and recent workspaces. DataContext: MainViewModel. -->
+    <!-- Workspaces home: shown when no workspace is open, or over the open one (File > All workspaces). Start actions and every
+         known workspace as a card; a card opens that workspace on its collections home. DataContext: MainViewModel. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="860" Margin="32,40,32,32" HorizontalAlignment="Center">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CloseWorkspacesHomeCommand}" IsVisible="{Binding HasWorkspace}"
+                    Margin="{StaticResource Gap8B}" ToolTip.Tip="Back to the open workspace (Esc)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowLeft" />
+                    <TextBlock Text="{Binding Workspace.Name, StringFormat='Back to {0}', FallbackValue=''}" />
+                </StackPanel>
+            </Button>
             <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
                 <Image Source="{StaticResource LogoImage}" Width="40" Height="40" Margin="{StaticResource Gap8R}" />
                 <TextBlock Text="PostFree" Theme="{StaticResource TitleTextTheme}" VerticalAlignment="Center" />
@@ -47,23 +55,48 @@
                 </Button>
             </WrapPanel>
 
-            <TextBlock Text="Recent" Theme="{StaticResource SubtitleTextTheme}" Margin="{StaticResource Gap8B}" IsVisible="{Binding !!RecentWorkspaces.Count}" />
-            <ItemsControl ItemsSource="{Binding RecentWorkspaces}" Focusable="False">
+            <!-- Every known workspace; a card opens it on its collections home. -->
+            <DockPanel Margin="{StaticResource Gap8B}" IsVisible="{Binding !!RecentWorkspaces.Count}">
+                <TextBox DockPanel.Dock="Right" Theme="{StaticResource SearchBoxTheme}" Width="240" Text="{Binding WorkspacesHome.Search}"
+                         PlaceholderText="Search workspaces" AutomationProperties.Name="Search workspaces" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Workspaces" Theme="{StaticResource SubtitleTextTheme}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding WorkspacesHome.Summary}" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding WorkspacesHome.Filtered}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
-                        <Button Theme="{StaticResource RecentCardTheme}" ToolTip.Tip="{Binding}" CommandParameter="{Binding}"
-                                Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).OpenRecentCommand}">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <ic:SymbolIcon Symbol="Folder" FontSize="20" Margin="0,0,10,0" VerticalAlignment="Center"
+                    <DataTemplate x:DataType="vm:WorkspaceCard">
+                        <Button Theme="{StaticResource WorkspaceCardTheme}" Classes.open="{Binding IsOpen}" Classes.missing="{Binding IsMissing}"
+                                ToolTip.Tip="{Binding Root}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}"
+                                Command="{Binding $parent[views:WelcomeView].((vm:MainViewModel)DataContext).WorkspacesHome.OpenCommand}">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Open" CommandParameter="{Binding}"
+                                              Command="{Binding $parent[views:WelcomeView].((vm:MainViewModel)DataContext).WorkspacesHome.OpenCommand}" />
+                                    <MenuItem Header="Show folder" CommandParameter="{Binding}" IsEnabled="{Binding !IsMissing}"
+                                              Command="{Binding $parent[views:WelcomeView].((vm:MainViewModel)DataContext).WorkspacesHome.RevealCommand}" />
+                                    <MenuItem Header="Remove from list" CommandParameter="{Binding}" IsEnabled="{Binding !IsOpen}"
+                                              Command="{Binding $parent[views:WelcomeView].((vm:MainViewModel)DataContext).WorkspacesHome.ForgetCommand}" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                                <ic:SymbolIcon Grid.RowSpan="2" Symbol="Folder" FontSize="24" Margin="0,0,10,0" VerticalAlignment="Top"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Converter={x:Static views:WelcomeView.FolderName}}" Theme="{StaticResource BodyStrongTextTheme}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding}" Theme="{StaticResource CaptionTextTheme}" TextTrimming="CharacterEllipsis"
-                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding Name}" Theme="{StaticResource BodyStrongTextTheme}" TextTrimming="CharacterEllipsis" />
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="Open" IsVisible="{Binding IsOpen}" />
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="Shared" IsVisible="{Binding IsShared}"
+                                                    ToolTip.Tip="Synced with a PostFree server" />
                                 </StackPanel>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Root}" Theme="{StaticResource CaptionTextTheme}" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Counts}" Theme="{StaticResource CaptionTextTheme}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ModifiedText}" Theme="{StaticResource CaptionTextTheme}"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                             </Grid>
                         </Button>
                     </DataTemplate>

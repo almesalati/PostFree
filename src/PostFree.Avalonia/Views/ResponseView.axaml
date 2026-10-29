@@ -69,6 +69,8 @@
                                         <MenuItem Header="Copy as JSON path" Click="CopyJsonPath_Click" />
                                         <MenuItem Header="Open in external editor" Command="{Binding Response.OpenExternalCommand}" />
                                         <MenuItem Header="Save as example" Command="{Binding SaveResponseAsExampleCommand}" />
+                                        <MenuItem Header="Generate tests from this response" Command="{Binding GenerateTestsCommand}" />
+                                        <MenuItem Header="Explain with the assistant" Click="ExplainWithAssistant_Click" />
                                         <Separator />
                                         <MenuItem Header="Response history" InputGesture="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}}" Click="ShowHistory_Click" />
                                     </ContextMenu>
@@ -121,8 +123,15 @@
                         </DockPanel>
                     </Border>
 
-                    <TextBlock Grid.Row="2" Theme="{StaticResource ErrorTextTheme}" Text="{Binding Response.Shown.Error}" Margin="4,0,0,4"
-                               IsVisible="{Binding Response.Shown.Error, Converter={StaticResource NullToBool}}" />
+                    <StackPanel Grid.Row="2" Margin="4,0,0,4" Spacing="2">
+                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Response.Shown.Error}"
+                                   IsVisible="{Binding Response.Shown.Error, Converter={StaticResource NullToBool}}" />
+                        <!-- What probably went wrong and what to try (Diagnosis). -->
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Response.Shown.Hint, Converter={StaticResource NullToBool}}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Lightbulb" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                            <SelectableTextBlock Text="{Binding Response.Shown.Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
 
                     <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
                         <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
@@ -212,7 +221,8 @@
                                                     <Panel>
                                                         <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.TreeStatus}" Margin="{StaticResource Space8}"
                                                                    IsVisible="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToBool}}" />
-                                                        <views:JsonTreeList x:Name="JsonTree" Rows="{Binding Response.Shown.Tree.Rows}" FilterCommand="{Binding Response.FilterByCommand}" />
+                                                        <views:JsonTreeList x:Name="JsonTree" Rows="{Binding Response.Shown.Tree.Rows}" FilterCommand="{Binding Response.FilterByCommand}"
+                                                                            SaveAsVariableCommand="{Binding SaveAsVariableCommand}" AddTestCommand="{Binding AddTestForValueCommand}" />
                                                     </Panel>
                                                 </DataTemplate>
                                             </views:LazyContent>

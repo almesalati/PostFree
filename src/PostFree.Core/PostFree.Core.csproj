@@ -8,6 +8,9 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="MQTTnet" />
+    <PackageReference Include="BCrypt.Net-Next" />
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
+    <PackageReference Include="System.Formats.Cbor" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PostFree.Core.Tests" />

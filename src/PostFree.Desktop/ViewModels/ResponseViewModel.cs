@@ -46,6 +46,7 @@ public sealed partial class ResponseViewModel : ObservableObject
         _owner = owner;
         Data = data;
         Error = error;
+        Hint = Diagnosis.For(error, data);
         Tests = tests;
         ConsoleLines = [.. console.Select(ConsoleLine.From)];
         ConsoleLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ConsoleHeader));
@@ -95,6 +96,8 @@ public sealed partial class ResponseViewModel : ObservableObject
 
     public ResponseData? Data { get; }
     public string? Error { get; }
+    /// <summary>What probably went wrong and what to try, for a failed send or a suspicious response (<see cref="Diagnosis"/>).</summary>
+    public string? Hint { get; }
     public int StatusCode { get; }
     public string StatusText { get; } = "Error";
     /// <summary>Success / Attention / Caution / Critical: picks the status pill color (theme brushes, so it follows a theme switch).</summary>

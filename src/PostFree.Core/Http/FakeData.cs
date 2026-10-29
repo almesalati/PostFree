@@ -418,6 +418,7 @@ public static partial class FakeData
         Cat("Other");
         AddArgs("$randomBase64", "[bytes]", "16", "Base64 of random bytes (default 16).", a => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Len(a, 0, 16))));
         AddArgs("$hash", "[md5|sha1|sha256|sha384|sha512] text", "sha256 \"text\"", "Hex hash of the text (default sha256).", Hash);
+        AddArgs("$totp", "secret|otpauth-uri", "JBSWY3DPEHPK3PXP", "Current TOTP code for a base32 secret or an otpauth:// URI.", a => Tools.Otp.Current(Arg(a, 0, "")));
         AddArgs("$randomEnum", "value…", "\"a\" \"b\" \"c\"", "One of the given values.", Pick);
         return list;
     }

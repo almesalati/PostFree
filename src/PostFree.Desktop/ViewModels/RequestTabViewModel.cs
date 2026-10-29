@@ -312,7 +312,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             // Run and shape the response (pretty-print, editor documents) on the pool; only the swap happens here.
             var ui = Thread.CurrentThread;
-            var (response, result, t) = await Task.Run(async () =>
+            var (response, result, t, entries) = await Task.Run(async () =>
             {
                 var result = await Owner.Runner.RunAsync(request, vars, cts.Token);
                 var received = Perf.Now;
@@ -325,9 +325,10 @@ public sealed partial class RequestTabViewModel : TabViewModel
                     OriginalResponse = Masked(result.OriginalResponse),
                     Visualizer = result.Visualizer is { } v ? Owner.MaskSecrets(v) : null,
                 };
-                return (new ResponseViewModel(result, ui), result, received);
+                return (new ResponseViewModel(result, ui), result, received, ConsoleEntry.FromRun(result, Title));
             }, cts.Token);
             Response = response;
+            Owner.Console.Add(entries);
             var resolvedUrl = Owner.MaskSecrets(result.Response?.RequestUrl ?? vars.Resolve(request.Url)); // the URL as sent, not a second resolution
             Response.OnSent(request, resolvedUrl, result);
             _ = Perf.Rendered("response received → rendered", t);
@@ -340,6 +341,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         }
         catch (Exception ex)
         {
+            Owner.Console.Add([new ConsoleEntry(ConsoleLevel.Error, ex.Message, Title, DateTime.Now)]);
             Response = ResponseViewModel.FromError(ex.Message);
             return new RunResult(request, null, [], [], ex.Message);
         }

@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:icm="using:FluentIcons.Avalonia.Markup"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:infra="using:PostFree.Core.Infra"
+             x:Class="PostFree.Desktop.Views.InfraHomeView"
+             x:DataType="vm:InfraHomeViewModel">
+    <!--
+        Infrastructure inventory: counts, the toolbar, search and filters, and a virtualized list of every item.
+        Click or Enter opens the item's editor. DataContext: InfraHomeViewModel.
+    -->
+    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,Auto,Auto,*">
+        <Grid ColumnDefinitions="Auto,*" Margin="{StaticResource Gap12B}">
+            <ic:SymbolIcon Symbol="Server" Theme="{StaticResource EmptyStateIconTheme}" Margin="{StaticResource Gap8R}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Infrastructure" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding KindCounts}" IsVisible="{Binding KindCounts, Converter={StaticResource NullToBool}}" />
+            </StackPanel>
+        </Grid>
+
+        <WrapPanel Grid.Row="1" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing4}" LineSpacing="{StaticResource Spacing4}">
+            <Button Classes="accent" AutomationProperties.Name="New item" ToolTip.Tip="Add hardware, a system, a service or a network">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="New" />
+                    <ic:SymbolIcon Symbol="ChevronDown" Theme="{StaticResource InlineIconTheme}" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Hardware" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewCommand}" CommandParameter="{x:Static infra:InfraCategory.Hardware}" />
+                        <MenuItem Header="System" Icon="{icm:SymbolIcon Symbol=Desktop}" Command="{Binding NewCommand}" CommandParameter="{x:Static infra:InfraCategory.System}" />
+                        <MenuItem Header="Service" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewCommand}" CommandParameter="{x:Static infra:InfraCategory.Service}" />
+                        <MenuItem Header="Network" Icon="{icm:SymbolIcon Symbol=Organization}" Command="{Binding NewCommand}" CommandParameter="{x:Static infra:InfraCategory.Network}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CheckAllServicesCommand}" ToolTip.Tip="{Binding Infra.HealthSummary}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="HeartPulse" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Check all services" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CancelCheckCommand}" IsVisible="{Binding Infra.IsChecking}" Content="Cancel" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Infra.HealthSummary}" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding OpenViewCommand}" CommandParameter="{x:Static vm:InfraView.Rack}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="ServerMultiple" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Rack view" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding OpenViewCommand}" CommandParameter="{x:Static vm:InfraView.Map}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Organization" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Map" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding OpenViewCommand}" CommandParameter="{x:Static vm:InfraView.Issues}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Warning" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="{Binding IssuesLabel}" />
+                </StackPanel>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ImportYamlCommand}" ToolTip.Tip="Merge a whole-inventory YAML file by id">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="ArrowImport" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Import YAML" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ExportYamlCommand}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="ArrowExport" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Export YAML" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ExportCsvCommand}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="DocumentTable" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Export CSV" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap8B}">
+            <TextBox x:Name="SearchBox" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" PlaceholderText="Search name, IP, MAC, tag or notes"
+                     AutomationProperties.Name="Search the inventory" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" AutomationProperties.Name="Category" />
+            <ComboBox Grid.Column="2" ItemsSource="{Binding Tags}" SelectedItem="{Binding Tag}" AutomationProperties.Name="Tag" />
+        </Grid>
+
+        <Border Grid.Row="3" Theme="{StaticResource PaneTheme}">
+            <Panel>
+                <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Inventory"
+                         ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         Tapped="List_Tapped">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InfraRow">
+                            <Grid ColumnDefinitions="Auto,2*,*,2*,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
+                                  AutomationProperties.Name="{Binding AccessibleName}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Kind}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="4" Theme="{StaticResource HintTextTheme}" Text="{Binding Tags}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                                <Panel Grid.Column="5" VerticalAlignment="Center">
+                                    <ic:SymbolIcon Symbol="Circle" IconVariant="Filled" Theme="{StaticResource SuccessIconTheme}" IsVisible="{Binding IsUp}" ToolTip.Tip="Up" />
+                                    <ic:SymbolIcon Symbol="Circle" IconVariant="Filled" Theme="{StaticResource CriticalIconTheme}" IsVisible="{Binding IsDown}" ToolTip.Tip="Down" />
+                                </Panel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding IsEmpty}">
+                    <ic:SymbolIcon Symbol="Server" Theme="{StaticResource EmptyStateIconTheme}" />
+                    <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No infrastructure yet" />
+                    <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                               Text="Record servers, switches, VMs, services and networks; each is a YAML file under infrastructure/ in the workspace." />
+                </StackPanel>
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>

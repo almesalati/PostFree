@@ -117,6 +117,11 @@ public partial class ResponseView : UserControl
 
     void ShowHistory_Click(object? sender, RoutedEventArgs e) => ShowHistory();
 
+    void ExplainWithAssistant_Click(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.DataContext is MainViewModel main) main.ExplainWithAssistantCommand.Execute(null);
+    }
+
     // ---- Header bar ----
 
     void Clear_Click(object? sender, RoutedEventArgs e)

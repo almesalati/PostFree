@@ -16,6 +16,9 @@
                 <MenuItem Header="Copy key" Tag="key" Click="Menu_Click" />
                 <MenuItem Header="Copy JSONPath" Tag="path" Click="Menu_Click" />
                 <MenuItem x:Name="FilterItem" Header="Filter by this path" Tag="filter" Click="Menu_Click" />
+                <Separator x:Name="SmartSeparator" />
+                <MenuItem x:Name="SaveVariableItem" Header="Save as variable…" Tag="variable" Click="Menu_Click" />
+                <MenuItem x:Name="AddTestItem" Header="Add test for this value" Tag="test" Click="Menu_Click" />
                 <Separator />
                 <MenuItem Header="Expand all children" Tag="expand" Click="Menu_Click" />
                 <MenuItem Header="Collapse" Tag="collapse" Click="Menu_Click" />

@@ -53,11 +53,13 @@ public static class VariableMenu
         if (tab is EnvironmentsTabViewModel envTab)
         {
             foreach (var kv in envTab.Globals.Where(k => k.Enabled && k.Key.Length > 0)) ctx.Globals[kv.Key] = kv.Value;
+            ctx.AddInfra(tab.Owner.Workspace);
             foreach (var v in envTab.Selected?.Variables.Where(v => v.Enabled && v.Key.Length > 0) ?? [])
                 ctx.Environment[v.Key] = v.Current.Length > 0 ? v.Current : v.Value;
             return ctx;
         }
         foreach (var kv in tab.Owner.Workspace.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
+        ctx.AddInfra(tab.Owner.Workspace);
         if (tab.Owner.ActiveEnvironment is { } env) ctx.AddEnvironment(env, tab.Owner.State.CurrentValues(env.Id));
         return ctx;
     }

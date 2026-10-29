@@ -259,7 +259,7 @@ public sealed partial class DockShell : UserControl
         app.DataTemplates.Add(new FuncDataTemplate<Tool>((tool, _) => tool?.Id switch
         {
             SidebarId => Sidebar(),
-            ConsoleId => Host("Workspace.SelectedTab.Response", ConsoleTemplate),
+            ConsoleId => Host("Workspace.Console", ConsoleTemplate),
             SourceControlId => Host("Workspace.SourceControl", SourceControlTemplate),
             _ => null,
         }));
@@ -316,16 +316,8 @@ public sealed partial class DockShell : UserControl
     /// <summary>The Source Control pane of the open workspace.</summary>
     static readonly IDataTemplate SourceControlTemplate = new FuncDataTemplate<SourceControlViewModel?>((_, _) => new SourceControlView(), supportsRecycling: true);
 
-    /// <summary>The console pane: the selected request's script console (its response), or a hint.</summary>
-    static readonly IDataTemplate ConsoleTemplate = new FuncDataTemplate<ResponseViewModel?>((response, _) =>
-    {
-        var list = new ListBox { Theme = AppThemes.Get("ConsoleListTheme") };
-        list.Bind(ItemsControl.ItemsSourceProperty, new ReflectionBinding(nameof(ResponseViewModel.ConsoleLines)));
-        list.ItemTemplate = new FuncDataTemplate<ConsoleLine>((line, _) => new TextBlock { Text = line?.Text, Theme = AppThemes.Get("ConsoleLineTheme"), Classes = { line?.Level ?? "" } });
-        var hint = new TextBlock { Text = "Script console output of the active request shows here after a send.", Theme = AppThemes.Get("PaneHintTheme") };
-        hint.Bind(IsVisibleProperty, new ReflectionBinding("ConsoleLines.Count") { Converter = new FuncValueConverter<int, bool>(n => n == 0), FallbackValue = true });
-        return new Panel { Children = { list, hint } };
-    }, supportsRecycling: true);
+    /// <summary>The console pane: the workspace's console (every send of the session).</summary>
+    static readonly IDataTemplate ConsoleTemplate = new FuncDataTemplate<ConsoleViewModel?>((_, _) => new ConsoleView(), supportsRecycling: true);
 
     static Control EmptyHintsView(IReadOnlyList<Shortcut> shortcuts)
     {
@@ -356,6 +348,10 @@ public sealed partial class DockShell : UserControl
             FolderTabViewModel => new SymbolIcon { Symbol = Symbol.Folder, Theme = AppThemes.Get("TabIconTheme") },
             EnvironmentsTabViewModel => new SymbolIcon { Symbol = Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
             WorkspaceHomeViewModel => new SymbolIcon { Symbol = Symbol.Home, Theme = AppThemes.Get("TabIconTheme") },
+            InfraTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },
+            ToolsTabViewModel => new SymbolIcon { Symbol = Symbol.Wrench, Theme = AppThemes.Get("TabIconTheme") },
+            AssistantTabViewModel => new SymbolIcon { Symbol = Symbol.Sparkle, Theme = AppThemes.Get("TabIconTheme") },
+            NetworkTabViewModel n => new SymbolIcon { Symbol = ShellMenu.Icon(n.Icon) ?? Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

@@ -424,6 +424,8 @@ public sealed class Workspace
     public List<Folder> Collections { get; } = [];
     public List<EnvironmentModel> Environments { get; } = [];
     public List<MonitorModel> Monitors { get; } = [];
+    /// <summary>Infrastructure inventory values ({{infra.&lt;slug&gt;.ip}}...), the lowest-priority variables; replaced as a whole by the app.</summary>
+    [JsonIgnore] public IReadOnlyDictionary<string, string> Infra { get; set; } = new Dictionary<string, string>();
 
     public IEnumerable<TreeItem> AllItems() => Collections.SelectMany(Flatten);
 

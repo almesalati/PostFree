@@ -187,7 +187,7 @@ The Tests tab lists every `pm.test(…)` result with a pass or fail icon; failed
 
 The Console tab shows the lines written by `console.log`, `console.info`, `console.warn`, `console.error` and `console.debug` in the request's pre-request and post-response scripts, in order. Lines from `info`, `warn` and `error` are prefixed with the level and coloured. **Copy** copies every line; **Clear** empties the list.
 
-The same lines appear in the **Console** panel (View > Panels > Console), which follows the selected tab.
+The **Console** panel (View > Panels > Console) shows these lines too, with every request the workspace sent in the session. See [Console](console.md).
 
 ## Request
 

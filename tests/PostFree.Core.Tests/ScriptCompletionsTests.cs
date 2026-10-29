@@ -33,6 +33,23 @@ public sealed class ScriptCompletionsTests
     static string[] Labels(CompletionResult r) => [.. r.Items.Select(i => i.Label)];
 
     [Fact]
+    public void Libraries_and_pm_crypto_are_offered()
+    {
+        var globals = Labels(At("", ScriptStage.PreRequest));
+        Assert.Contains("CryptoJS", globals);
+        Assert.Contains("_", globals);
+        Assert.Contains("require", globals);
+        Assert.Contains("crypto", Labels(At("pm.", ScriptStage.PreRequest)));
+        Assert.Equal(["decode", "sign", "verify"], Labels(At("pm.crypto.jwt.")).Order());
+        Assert.Contains("HmacSHA256", Labels(At("CryptoJS.")));
+        Assert.Contains("Base64", Labels(At("CryptoJS.enc.")));
+        Assert.Contains("parse", Labels(At("CryptoJS.enc.Utf8.")));
+        Assert.Contains("toString", Labels(At("CryptoJS.HmacSHA256(msg, key).")));
+        Assert.Contains("salt", Labels(At("CryptoJS.AES.encrypt(text, 'p').")));
+        Assert.Contains("groupBy", Labels(At("_.")));
+    }
+
+    [Fact]
     public void Response_test_and_expect_are_offered_only_after_the_response()
     {
         var pre = Labels(At("pm.", ScriptStage.PreRequest));

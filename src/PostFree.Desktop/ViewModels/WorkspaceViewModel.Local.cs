@@ -96,6 +96,15 @@ public sealed partial class WorkspaceViewModel
         Publish(env, ChangeKind.Updated, remote: false);
     }
 
+    /// <summary>Sets <paramref name="key"/>'s current value in the active environment, as a script would (local, never committed).</summary>
+    public void SetEnvironmentValue(string key, string value)
+    {
+        if (ActiveEnvironment is not { } env) return;
+        State.Set(env.Id, key, value, env.Variables.Any(v => v.Key == key && v.Secret), fromScript: true);
+        SaveState();
+        Publish(env, ChangeKind.Updated, remote: false);
+    }
+
     /// <summary>Workspace is being replaced or the app exits: persist the session, commit pending changes, end live sessions.</summary>
     public void Close() => _ = CloseAsync();
 

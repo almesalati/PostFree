@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.ConsoleView"
+             x:DataType="vm:ConsoleViewModel">
+    <!-- The Console panel: every send of the session (network rows expand to headers and bodies), script logs, failed tests and
+         errors with hints. Level toggles and the search filter the virtualized list; a row's menu copies it, its URL or its body. -->
+    <Grid RowDefinitions="Auto,*">
+        <DockPanel Margin="8,4">
+            <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ExpandAllCommand}" ToolTip.Tip="Expand every network entry" AutomationProperties.Name="Expand all">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowExpand" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Collapse every entry" AutomationProperties.Name="Collapse all">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowMinimize" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyAllCommand}" ToolTip.Tip="Copy the shown entries" AutomationProperties.Name="Copy console">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ClearCommand}" ToolTip.Tip="Clear the console" AutomationProperties.Name="Clear console">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBox Theme="{StaticResource SearchBoxTheme}" Width="220" Text="{Binding Search}" PlaceholderText="Search URLs, headers, bodies, logs"
+                         AutomationProperties.Name="Search the console" />
+                <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowNetwork}" ToolTip.Tip="Network requests" AutomationProperties.Name="Show network">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSwap" />
+                </ToggleButton>
+                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowLogs}" ToolTip.Tip="Logs (console.log, info, debug)" AutomationProperties.Name="Show logs">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletList" />
+                </ToggleButton>
+                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowWarnings}" ToolTip.Tip="Warnings" AutomationProperties.Name="Show warnings">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Warning" />
+                </ToggleButton>
+                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowErrors}" ToolTip.Tip="Errors and failed tests" AutomationProperties.Name="Show errors">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ErrorCircle" />
+                </ToggleButton>
+                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowTimestamps}" ToolTip.Tip="Timestamps" AutomationProperties.Name="Show timestamps">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Clock" />
+                </ToggleButton>
+                <TextBlock Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Foreground="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding HasErrors}"
+                           Text="{Binding ErrorCount, StringFormat='{}{0} errors'}" />
+                <TextBlock Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Foreground="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding HasWarnings}"
+                           Text="{Binding WarningCount, StringFormat='{}{0} warnings'}" />
+            </StackPanel>
+        </DockPanel>
+
+        <Panel Grid.Row="1">
+            <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Visible}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ConsoleEntry">
+                        <StackPanel Spacing="4" Background="Transparent" DoubleTapped="Entry_DoubleTapped">
+                            <StackPanel.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Copy" Command="{Binding $parent[views:ConsoleView].((vm:ConsoleViewModel)DataContext).CopyCommand}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="Copy URL" IsVisible="{Binding IsNetwork}"
+                                              Command="{Binding $parent[views:ConsoleView].((vm:ConsoleViewModel)DataContext).CopyUrlCommand}" CommandParameter="{Binding}" />
+                                    <MenuItem Header="Copy response body" IsVisible="{Binding ResponseBody, Converter={StaticResource NullToBool}}"
+                                              Command="{Binding $parent[views:ConsoleView].((vm:ConsoleViewModel)DataContext).CopyResponseBodyCommand}" CommandParameter="{Binding}" />
+                                </ContextMenu>
+                            </StackPanel.ContextMenu>
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+                                <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding TimeText}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           IsVisible="{Binding $parent[views:ConsoleView].((vm:ConsoleViewModel)DataContext).ShowTimestamps}" />
+                                <!-- Network rows: chevron and method badge; log rows: nothing here. -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsNetwork}">
+                                    <ToggleButton Theme="{StaticResource TreeChevronTheme}" IsChecked="{Binding IsExpanded}" IsVisible="{Binding HasDetails}"
+                                                  ToolTip.Tip="Show headers and bodies" />
+                                    <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="{Binding Method}" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" IsVisible="{Binding FromScript}" ToolTip.Tip="Sent by pm.sendRequest" />
+                                </StackPanel>
+                                <SelectableTextBlock Grid.Column="2" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Text}" TextWrapping="Wrap"
+                                                     VerticalAlignment="Center"
+                                                     conv:ThemeBrush.Foreground="{Binding LevelClass, Converter={x:Static views:ResponseViewConverters.ConsoleLevelBrush}}" />
+                                <ContentControl Grid.Column="3" Theme="{StaticResource StatusPillTheme}" Content="{Binding Status}" IsVisible="{Binding IsNetwork}"
+                                                conv:ThemeBrush.Foreground="{Binding StatusCode, Converter={StaticResource StatusBrush}}" />
+                                <TextBlock Grid.Column="4" Theme="{StaticResource MetricTextTheme}" Text="{Binding Elapsed}" IsVisible="{Binding IsNetwork}" />
+                                <TextBlock Grid.Column="5" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Source}" VerticalAlignment="Center" MaxWidth="200"
+                                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                            </Grid>
+                            <!-- Hint: what probably went wrong and what to try. -->
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="24,0,0,0" IsVisible="{Binding HasHint}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Lightbulb" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                <SelectableTextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <!-- Details, built only while expanded. -->
+                            <views:LazyContent IsVisible="{Binding IsExpanded}" Margin="24,0,0,4">
+                                <DataTemplate x:DataType="vm:ConsoleEntry">
+                                    <StackPanel Spacing="6">
+                                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Request headers" IsVisible="{Binding RequestHeaders, Converter={StaticResource NullToBool}}" />
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding RequestHeaders}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding RequestHeaders, Converter={StaticResource NullToBool}}" />
+                                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Request body" IsVisible="{Binding RequestBody, Converter={StaticResource NullToBool}}" />
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding RequestBody}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding RequestBody, Converter={StaticResource NullToBool}}" />
+                                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" IsVisible="{Binding ResponseHeaders, Converter={StaticResource NullToBool}}"
+                                                       Text="{Binding Size, StringFormat='Response headers  ·  body {0}'}" />
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding ResponseHeaders}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding ResponseHeaders, Converter={StaticResource NullToBool}}" />
+                                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Response body" IsVisible="{Binding ResponseBody, Converter={StaticResource NullToBool}}" />
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding ResponseBody}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding ResponseBody, Converter={StaticResource NullToBool}}" />
+                                        </StackPanel>
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Theme="{StaticResource PaneHintTheme}" IsVisible="{Binding IsEmpty}"
+                       Text="Every request you send shows here: method, URL, status and time, with headers, bodies, script logs and hints for errors." />
+            <TextBlock Theme="{StaticResource PaneHintTheme}" IsVisible="{Binding NothingMatches}" Text="No entries match the filters." />
+        </Panel>
+    </Grid>
+</UserControl>

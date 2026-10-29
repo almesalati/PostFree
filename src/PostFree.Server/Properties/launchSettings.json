@@ -4,7 +4,9 @@
       "commandName": "Project",
       "launchBrowser": true,
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Admin__Password": "Admin@123",
+        "Admin__Email": "admin@a.io"
       },
       "applicationUrl": "https://localhost:30938;http://localhost:30939"
     }

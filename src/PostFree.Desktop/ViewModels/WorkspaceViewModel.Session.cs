@@ -109,6 +109,7 @@ public sealed partial class WorkspaceViewModel
         // NOTE: environment drafts are not persisted: they hold secret current values in plain text.
         EnvironmentsTabViewModel e => new("environments", null, null, e.SubTab, null, null, null, null),
         WorkspaceHomeViewModel => new("home", null, null, 0, null, null, null, null),
+        ToolsTabViewModel => new("tools", null, null, 0, null, null, null, null),
         _ => null,
     };
 
@@ -198,6 +199,9 @@ public sealed partial class WorkspaceViewModel
                 break;
             case "home":
                 tab = new WorkspaceHomeViewModel(this);
+                break;
+            case "tools":
+                tab = new ToolsTabViewModel(this);
                 break;
             default:
                 return null;

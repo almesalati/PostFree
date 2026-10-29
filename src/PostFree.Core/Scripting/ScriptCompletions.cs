@@ -172,6 +172,69 @@ public static class ScriptCompletions
     static readonly Member[] SetNextRequest =
         [new("setNextRequest", "setNextRequest(name: string | null)", "Collection runs: run the named request next (null stops the run).")];
 
+    /// <summary>The lodash subset the engine bundles (declared before <see cref="Types"/>, which reads it).</summary>
+    static readonly Member[] Lodash =
+    [
+        new("get", "get(obj, path: string | string[], default?)", "The value at path ('a.b[0].c'), or default."),
+        new("set", "set(obj, path, value)", "Sets the value at path, creating objects and arrays on the way."),
+        new("has", "has(obj, path): boolean", "Whether path is an own property chain of obj."),
+        new("pick", "pick(obj, ...paths): object", "A new object with only these paths."),
+        new("omit", "omit(obj, ...paths): object", "A deep copy without these paths."),
+        new("map", "map(collection, iteratee): any[]", "Maps an array or an object's values; iteratee can be a property name."),
+        new("filter", "filter(collection, predicate): any[]", "Elements matching the predicate (function, property, { matches } or [key, value])."),
+        new("find", "find(collection, predicate)", "The first matching element."),
+        new("findIndex", "findIndex(array, predicate): number", "Index of the first match, or -1."),
+        new("some", "some(collection, predicate): boolean", "Whether any element matches."),
+        new("every", "every(collection, predicate): boolean", "Whether every element matches."),
+        new("each", "each(collection, fn)", "Calls fn(value, key); returning false stops."),
+        new("forEach", "forEach(collection, fn)", "Alias of each."),
+        new("reduce", "reduce(collection, fn, accumulator?)", "Folds the collection."),
+        new("includes", "includes(collection, value): boolean", "Whether the array, object values or string contain value."),
+        new("keys", "keys(obj): string[]", "Own enumerable keys."),
+        new("values", "values(obj): any[]", "Own enumerable values."),
+        new("mapValues", "mapValues(obj, iteratee): object", "An object with the same keys and mapped values."),
+        new("merge", "merge(target, ...sources)", "Deep-merges sources into target."),
+        new("assign", "assign(target, ...sources)", "Object.assign."),
+        new("sortBy", "sortBy(collection, ...iteratees): any[]", "Stable ascending sort by the iteratees."),
+        new("orderBy", "orderBy(collection, iteratees[], orders: ('asc' | 'desc')[]): any[]", "Sort with a direction per key."),
+        new("groupBy", "groupBy(collection, iteratee): object", "Key → elements with that key."),
+        new("keyBy", "keyBy(collection, iteratee): object", "Key → last element with that key."),
+        new("countBy", "countBy(collection, iteratee): object", "Key → count."),
+        new("uniq", "uniq(array): any[]", "Without duplicates."),
+        new("uniqBy", "uniqBy(array, iteratee): any[]", "Without duplicates by the iteratee's value."),
+        new("flatten", "flatten(array): any[]", "One level flatter."),
+        new("flattenDeep", "flattenDeep(array): any[]", "Fully flattened."),
+        new("chunk", "chunk(array, size = 1): any[][]", "Splits into groups of size."),
+        new("compact", "compact(array): any[]", "Without falsy values."),
+        new("head", "head(array)", "The first element (also first)."),
+        new("last", "last(array)", "The last element."),
+        new("sum", "sum(array): number", "Sum of the numbers."),
+        new("sumBy", "sumBy(array, iteratee): number", "Sum of the iteratee's values."),
+        new("min", "min(array)", "The smallest value."),
+        new("max", "max(array)", "The largest value."),
+        new("isEmpty", "isEmpty(value): boolean", "True for null, '', [], {} and empty maps or sets."),
+        new("isEqual", "isEqual(a, b): boolean", "Deep equality."),
+        new("cloneDeep", "cloneDeep(value)", "A deep copy."),
+        new("isArray", "isArray(value): boolean", "Array.isArray."),
+        new("isString", "isString(value): boolean", "Whether value is a string."),
+        new("isNumber", "isNumber(value): boolean", "Whether value is a number."),
+        new("isObject", "isObject(value): boolean", "Whether value is an object or function."),
+        new("isNil", "isNil(value): boolean", "Whether value is null or undefined."),
+        new("random", "random(lower = 0, upper = 1, floating?): number", "A random number in [lower, upper] (integers unless floating)."),
+        new("sample", "sample(collection)", "A random element."),
+        new("shuffle", "shuffle(collection): any[]", "A shuffled copy."),
+        new("range", "range(start = 0, end, step = 1): number[]", "Numbers from start up to (not including) end."),
+        new("times", "times(n, fn): any[]", "Results of fn(0) to fn(n - 1)."),
+        new("capitalize", "capitalize(text): string", "First letter upper case, the rest lower case."),
+        new("camelCase", "camelCase(text): string", "fooBar."),
+        new("kebabCase", "kebabCase(text): string", "foo-bar."),
+        new("snakeCase", "snakeCase(text): string", "foo_bar."),
+        new("startCase", "startCase(text): string", "Foo Bar."),
+        new("trim", "trim(text, chars?): string", "Removes whitespace (or chars) from both ends."),
+        new("padStart", "padStart(text, length, chars = ' '): string", "Pads on the left to length."),
+        new("padEnd", "padEnd(text, length, chars = ' '): string", "Pads on the right to length."),
+    ];
+
     /// <summary>Member lists by type key. "global" holds what a script sees at the top level.</summary>
     static readonly Dictionary<string, Member[]> Types = new()
     {
@@ -182,6 +245,9 @@ public static class ScriptCompletions
             new("btoa", "btoa(text: string): string", "Base64-encodes a Latin-1 string."),
             new("atob", "atob(base64: string): string", "Decodes Base64 to a Latin-1 string."),
             new("postman", "postman", "Legacy API (setNextRequest).", "postman"),
+            new("CryptoJS", "CryptoJS", "crypto-js subset: hashes, HMAC, PBKDF2, AES and encoders (also require('crypto-js')).", "cryptojs"),
+            new("_", "_", "lodash subset (also require('lodash')).", "lodash"),
+            new("require", "require(name: 'crypto-js' | 'lodash' | 'moment' | 'uuid' | 'atob' | 'btoa')", "Loads a bundled library."),
         ],
         ["pm"] =
         [
@@ -198,7 +264,119 @@ public static class ScriptCompletions
                 "Sends another request (synchronously); the callback gets the response. Without a callback, returns a promise of it."),
             new("visualizer", "visualizer", "Renders an HTML view of the response from a template and data.", "visualizer", PostOnly: true),
             new("execution", "execution", "Controls the collection run.", "execution"),
+            new("crypto", "crypto", "PostFree extension: hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values.", "pmCrypto"),
+            new("tools", "tools", "PostFree extension: the offline developer tools (encoders, converters, TOTP, compression, ...).", "pmTools"),
         ],
+        ["pmTools"] =
+        [
+            new("run", "run(toolId: string, input: string, options?): string", "Runs a developer tool (ids from list()); throws on bad input."),
+            new("result", "result(toolId: string, input: string, options?): { output, fields, error }", "Runs a tool and returns its whole result, errors included."),
+            new("list", "list(): { id, name, category, description }[]", "The tools scripts can run (offline ones; no network tools)."),
+            new("totp", "totp(secretOrOtpauthUri: string): string", "The current TOTP code (2FA) for a base32 secret or an otpauth:// URI."),
+            new("base64", "base64(text: string, decode = false): string", "Base64 encode, or decode with decode = true."),
+            new("gzip", "gzip(text: string, options?): string", "gzip-compresses text; returns Base64."),
+            new("gunzip", "gunzip(base64: string, options?): string", "Decompresses gzip, zlib, deflate or brotli (auto-detected) to text."),
+            new("timestamp", "timestamp(text?: string): object", "A Unix time or date in every format (empty: now)."),
+        ],
+        ["pmCrypto"] =
+        [
+            new("hash", "hash(alg: string, data, enc = 'hex'): string", "Digest: 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'sha3-256', ..."),
+            new("hmac", "hmac(alg: string, key, data, enc = 'hex'): string", "HMAC of data with key."),
+            new("randomBytes", "randomBytes(n: number, enc = 'hex'): string", "n cryptographically random bytes."),
+            new("uuid", "uuid(version = 4): string", "A random UUID (4) or a time-ordered one (7)."),
+            new("aesGcmEncrypt", "aesGcmEncrypt(key, plaintext, { iv?, aad?, enc = 'base64' }?): string", "AES-GCM; returns nonce | ciphertext | tag."),
+            new("aesGcmDecrypt", "aesGcmDecrypt(key, data: string, { aad?, enc = 'base64', output = 'utf8' }?): string", "Opens aesGcmEncrypt's output."),
+            new("rsaEncrypt", "rsaEncrypt(publicPem, data, { padding = 'oaep-sha256', enc = 'base64' }?): string", "RSA encryption ('oaep-sha256', 'oaep-sha1', 'pkcs1')."),
+            new("rsaDecrypt", "rsaDecrypt(privatePem, data: string, { padding, enc = 'base64', output = 'utf8' }?): string", "RSA decryption."),
+            new("rsaSign", "rsaSign(privatePem, data, { hash = 'sha256', pss = false, enc = 'base64' }?): string", "RSA signature (PKCS#1 v1.5 or PSS)."),
+            new("rsaVerify", "rsaVerify(pem, data, signature: string, { hash, pss, enc }?): boolean", "Checks an RSA signature."),
+            new("ecSign", "ecSign(privatePem, data, { hash?, enc = 'base64' }?): string", "ECDSA signature (r|s, as in JOSE)."),
+            new("ecVerify", "ecVerify(pem, data, signature: string, { hash?, enc }?): boolean", "Checks an ECDSA signature."),
+            new("jwt", "jwt", "Sign, decode and verify JWTs.", "pmJwt"),
+        ],
+        ["pmJwt"] =
+        [
+            new("sign", "sign(payload: object | string, keyOrSecret, { alg = 'HS256', header }?): string", "A signed token (HS*, RS*, PS*, ES* or none)."),
+            new("decode", "decode(token: string): { header, payload, signature }", "Reads a token without verifying it."),
+            new("verify", "verify(token: string, keyOrSecret): boolean", "Checks the signature with a secret or a PEM public key."),
+        ],
+        ["cryptojs"] =
+        [
+            new("enc", "enc", "Encoders: Hex, Base64, Base64url, Utf8, Latin1, Utf16.", "cryptoEnc"),
+            new("lib", "lib", "WordArray and CipherParams.", "cryptoLib"),
+            new("AES", "AES", "AES encrypt/decrypt with a passphrase or a key.", "cryptoAes"),
+            new("HmacSHA256", "HmacSHA256(message, key): WordArray", "HMAC-SHA256.", "wordArray"),
+            new("HmacSHA1", "HmacSHA1(message, key): WordArray", "HMAC-SHA1.", "wordArray"),
+            new("HmacSHA384", "HmacSHA384(message, key): WordArray", "HMAC-SHA384.", "wordArray"),
+            new("HmacSHA512", "HmacSHA512(message, key): WordArray", "HMAC-SHA512.", "wordArray"),
+            new("HmacMD5", "HmacMD5(message, key): WordArray", "HMAC-MD5.", "wordArray"),
+            new("SHA256", "SHA256(message): WordArray", "SHA-256 digest.", "wordArray"),
+            new("SHA1", "SHA1(message): WordArray", "SHA-1 digest.", "wordArray"),
+            new("SHA384", "SHA384(message): WordArray", "SHA-384 digest.", "wordArray"),
+            new("SHA512", "SHA512(message): WordArray", "SHA-512 digest.", "wordArray"),
+            new("MD5", "MD5(message): WordArray", "MD5 digest.", "wordArray"),
+            new("PBKDF2", "PBKDF2(password, salt, { keySize = 4, iterations = 250000, hasher = algo.SHA256 }?): WordArray", "PBKDF2 key (keySize in 32-bit words).", "wordArray"),
+            new("mode", "mode", "Cipher modes: CBC, ECB, CTR.", "cryptoMode"),
+            new("pad", "pad", "Paddings: Pkcs7, NoPadding.", "cryptoPad"),
+            new("algo", "algo", "Hashers for PBKDF2: MD5, SHA1, SHA256, SHA384, SHA512.", "cryptoAlgo"),
+            new("format", "format", "Ciphertext formats: OpenSSL (default), Hex."),
+        ],
+        ["cryptoEnc"] =
+        [
+            new("Hex", "Hex", "Hexadecimal.", "encoder"),
+            new("Base64", "Base64", "Base64.", "encoder"),
+            new("Base64url", "Base64url", "URL-safe Base64 without padding.", "encoder"),
+            new("Utf8", "Utf8", "UTF-8 text.", "encoder"),
+            new("Latin1", "Latin1", "One byte per character.", "encoder"),
+            new("Utf16", "Utf16", "UTF-16 big-endian (also Utf16BE, Utf16LE).", "encoder"),
+        ],
+        ["encoder"] =
+        [
+            new("parse", "parse(text: string): WordArray", "Text to bytes.", "wordArray"),
+            new("stringify", "stringify(bytes: WordArray): string", "Bytes to text."),
+        ],
+        ["wordArray"] =
+        [
+            new("toString", "toString(encoder = CryptoJS.enc.Hex): string", "The bytes as text, e.g. toString(CryptoJS.enc.Base64)."),
+            new("words", "words: number[]", "Big-endian 32-bit words."),
+            new("sigBytes", "sigBytes: number", "Number of bytes."),
+            new("concat", "concat(other: WordArray): WordArray", "Appends other's bytes (changes this one).", "wordArray"),
+            new("clone", "clone(): WordArray", "A copy.", "wordArray"),
+            new("clamp", "clamp(): WordArray", "Drops bits past sigBytes.", "wordArray"),
+        ],
+        ["cryptoLib"] =
+        [
+            new("WordArray", "WordArray", "create(words, sigBytes) | create(Uint8Array), random(n).", "wordArrayClass"),
+            new("CipherParams", "CipherParams", "create({ ciphertext, salt?, iv? })."),
+        ],
+        ["wordArrayClass"] =
+        [
+            new("create", "create(words?: number[] | Uint8Array, sigBytes?: number): WordArray", "Bytes from words or a Uint8Array.", "wordArray"),
+            new("random", "random(n: number): WordArray", "n cryptographically random bytes.", "wordArray"),
+        ],
+        ["cryptoAes"] =
+        [
+            new("encrypt", "encrypt(message, keyOrPassphrase, { iv, mode, padding }?): CipherParams",
+                "A string key is a passphrase (OpenSSL format, Base64 'U2FsdGVkX1...'); a WordArray key needs cfg.iv except in ECB.", "cipherParams"),
+            new("decrypt", "decrypt(ciphertext: string | CipherParams, keyOrPassphrase, { iv, mode, padding }?): WordArray",
+                "The plaintext bytes; use .toString(CryptoJS.enc.Utf8) for text.", "wordArray"),
+        ],
+        ["cipherParams"] =
+        [
+            new("toString", "toString(format?): string", "Base64 (OpenSSL format: with the salt for a passphrase)."),
+            new("ciphertext", "ciphertext: WordArray", "The encrypted bytes.", "wordArray"),
+            new("key", "key: WordArray", "The key used (derived from the passphrase).", "wordArray"),
+            new("iv", "iv: WordArray", "The IV used.", "wordArray"),
+            new("salt", "salt: WordArray", "The passphrase salt (8 bytes).", "wordArray"),
+        ],
+        ["cryptoMode"] = [new("CBC", "CBC", "Cipher block chaining (default)."), new("ECB", "ECB", "Electronic codebook (no IV)."), new("CTR", "CTR", "Counter mode.")],
+        ["cryptoPad"] = [new("Pkcs7", "Pkcs7", "PKCS#7 (default)."), new("NoPadding", "NoPadding", "None: data must fill whole blocks (CBC, ECB).")],
+        ["cryptoAlgo"] =
+        [
+            new("SHA256", "SHA256", "SHA-256."), new("SHA1", "SHA1", "SHA-1."), new("SHA384", "SHA384", "SHA-384."),
+            new("SHA512", "SHA512", "SHA-512."), new("MD5", "MD5", "MD5 (not for PBKDF2)."),
+        ],
+        ["lodash"] = Lodash,
         ["visualizer"] =
         [
             new("set", "set(template: string, data?: object)", "Renders the Handlebars-style template with data ({{x}} escaped, {{{x}}} raw, #each, #if, #unless, #with); the last call wins."),

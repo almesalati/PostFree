@@ -305,6 +305,14 @@
                             <TextBlock Classes="toolLabel" Text="Pull requests" />
                         </StackPanel>
                     </Button>
+                    <!-- Developer tools, the assistant and the network tabs. -->
+                    <Button x:Name="ToolsButton" Theme="{StaticResource SubtleButtonTheme}" Classes="tool" ToolTip.Tip="Developer tools, network tools and the assistant"
+                            Click="Tools_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <ic:SymbolIcon Symbol="Wrench" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Classes="toolLabel" Text="Tools" />
+                        </StackPanel>
+                    </Button>
                     <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
                 </StackPanel>
 

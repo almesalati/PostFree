@@ -32,9 +32,17 @@ public sealed partial class VariableContext
     {
         var ctx = new VariableContext();
         foreach (var kv in ws.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
+        ctx.AddInfra(ws);
         foreach (var kv in item.Collection.Variables.Where(k => k.Enabled)) ctx.Collection[kv.Key] = kv.Value;
         ctx.AddEnvironment(env, envValues);
         return ctx;
+    }
+
+    /// <summary>The inventory's <c>infra.*</c> values, under any global of the same name.</summary>
+    // NOTE: carried in the Globals scope (no own scope in the variable tooltip or pm.*); a dedicated scope is the upgrade.
+    public void AddInfra(Workspace ws)
+    {
+        foreach (var (k, v) in ws.Infra) Globals.TryAdd(k, v);
     }
 
     /// <summary>The environment's enabled variables, then the local current values except those of disabled variables.</summary>

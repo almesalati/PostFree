@@ -23,6 +23,10 @@ public sealed record RunResult(
     public ResponseData? OriginalResponse { get; init; }
     /// <summary>HTML from <c>pm.visualizer.set</c>; null if never called or cleared.</summary>
     public string? Visualizer { get; init; }
+    /// <summary><c>pm.sendRequest</c> calls of every stage, in order (<see cref="ScriptExchange.ConsoleIndex"/> places them among <see cref="Console"/>).</summary>
+    public IReadOnlyList<ScriptExchange> Exchanges { get; init; } = [];
+    /// <summary>Console line count after the pre-request stage: where the main request goes in the log.</summary>
+    public int PreRequestConsoleCount { get; init; }
 }
 
 /// <summary>Runs one Http/GraphQL request end-to-end: pre-request steps (collection → folders → request), send, post-response steps (same order).</summary>
@@ -74,6 +78,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 
         // Scripts can block up to the timeout; keep them off the caller's (UI) thread.
         var error = await Task.Run(() => RunStage(chain, ScriptStage.PreRequest, ctx, ct), ct).ConfigureAwait(false);
+        var preConsole = ctx.Console.Count;
         if (error is null)
         {
             try
@@ -97,6 +102,11 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
             for (var i = 0; i < ctx.Console.Count; i++) ctx.Console[i] = Prompts.MaskSecrets(ctx.Console[i], secrets)!;
             ctx.Visualizer = Prompts.MaskSecrets(ctx.Visualizer, secrets);
             error = Prompts.MaskSecrets(error, secrets);
+            for (var i = 0; i < ctx.Exchanges.Count; i++)
+            {
+                var x = ctx.Exchanges[i];
+                ctx.Exchanges[i] = x with { Url = Prompts.MaskSecrets(x.Url, secrets)!, Response = Mask(x.Response, secrets), Error = Prompts.MaskSecrets(x.Error, secrets) };
+            }
         }
         return new RunResult(request, ctx.Response, ctx.Tests, ctx.Console, error)
         {
@@ -104,6 +114,8 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
             NextRequest = ctx.NextRequest,
             OriginalResponse = ctx.OriginalResponse,
             Visualizer = ctx.Visualizer,
+            Exchanges = ctx.Exchanges,
+            PreRequestConsoleCount = preConsole,
         };
     }
 

@@ -11,8 +11,11 @@ This page lists everything a PostFree script can use. The API follows Postman's 
 | `console` | Writes to the response's Console tab. |
 | `btoa(text)` | Base64-encodes a Latin-1 string. |
 | `atob(base64)` | Decodes Base64 to a Latin-1 string. |
+| `CryptoJS` | A crypto-js subset: hashes, HMAC, PBKDF2, AES and encoders. See [Libraries](scripts.md#libraries). |
+| `_` | A lodash subset. See [Libraries](scripts.md#libraries). |
+| `require(name)` | Loads a bundled library: `crypto-js`, `lodash`, `moment`, `uuid`, `atob` or `btoa`. See [Libraries](scripts.md#libraries). |
 
-Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and string methods, classes, arrow functions) are available. `require` is not defined and scripts have no access to .NET or the file system.
+Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and string methods, classes, arrow functions) are available. Scripts have no access to npm packages, .NET or the file system.
 
 ## pm
 
@@ -30,6 +33,7 @@ Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and strin
 | `pm.sendRequest(request, callback?)` | both | Sends another HTTP request. Without a callback, returns a promise. |
 | `pm.visualizer` | post-response | Renders an HTML view of the response from a template. |
 | `pm.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
+| `pm.crypto` | both | PostFree only (not in Postman): hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values. See [pm.crypto](scripts.md#pmcrypto). |
 
 Completion in the editor offers `pm.response`, `pm.test`, `pm.expect` and `pm.visualizer` in post-response scripts only, but all of them except `pm.response` work in either stage.
 

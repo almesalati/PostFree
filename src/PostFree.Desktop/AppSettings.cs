@@ -49,6 +49,18 @@ public sealed class AppSettings
     /// <summary>Preferences window values (General, Proxy, Scripting, Data, Themes, Keyboard).</summary>
     public Preferences Preferences { get; set; } = new();
 
+    /// <summary>The optional assistant's provider, base URL and model. Nothing is sent anywhere until it has a model and the user asks.</summary>
+    public Core.Assistant.AssistantSettings Assistant { get; set; } = new();
+    /// <summary>Developer tools: pinned tool ids, saved recipes, the last tool used, and recent inputs by tool id (never of
+    /// Crypto or Security tools; see ToolsViewModel).</summary>
+    public List<string> ToolFavorites { get; set; } = [];
+    public List<Core.Tools.ToolRecipe> ToolRecipes { get; set; } = [];
+    public string? LastTool { get; set; }
+    public Dictionary<string, List<string>> ToolHistory { get; set; } = [];
+
+    /// <summary>The assistant's API key as a <see cref="Core.Http.SecretProtector"/> token (DPAPI / OS keyring), never in clear.</summary>
+    public string? AssistantKey { get; set; }
+
     // Collaboration
     public string ServerUrl { get; set; } = "http://localhost:8080";
     /// <summary>Commit author when signed out; empty = <see cref="DefaultAuthor"/>'s (see <see cref="Author"/>).</summary>
@@ -140,11 +152,14 @@ public sealed class AppSettings
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* settings are best effort */ }
     }
 
+    const int MaxWorkspaces = 100;
+
     public void AddRecent(string root)
     {
         RecentWorkspaces.RemoveAll(r => string.Equals(r, root, StringComparison.OrdinalIgnoreCase));
         RecentWorkspaces.Insert(0, root);
-        if (RecentWorkspaces.Count > 10) RecentWorkspaces.RemoveRange(10, RecentWorkspaces.Count - 10);
+        // The workspaces home lists them all; the recent menu shows the first ones.
+        if (RecentWorkspaces.Count > MaxWorkspaces) RecentWorkspaces.RemoveRange(MaxWorkspaces, RecentWorkspaces.Count - MaxWorkspaces);
         Save();
     }
 }

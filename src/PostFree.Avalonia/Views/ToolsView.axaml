@@ -1,0 +1,318 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:tools="using:PostFree.Core.Tools"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PostFree.Desktop.Views.ToolsView"
+             x:DataType="vm:ToolsViewModel">
+    <!-- Left: search, the tools (favorites first) and saved recipes. Right: the selected tool (input, options, output and
+         fields, live as you type) or the recipe (steps chained on one input). -->
+    <UserControl.Resources>
+        <!-- One option of a tool or recipe step: pick list, line, text area or switch. -->
+        <DataTemplate x:Key="OptionTemplate" x:DataType="vm:ToolOptionField">
+            <StackPanel Spacing="2" Margin="0,0,12,8" MinWidth="160">
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Label}" IsVisible="{Binding !IsFlag}" />
+                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding IsChoice}" MinWidth="160"
+                          AutomationProperties.Name="{Binding Label}" />
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Value}" IsVisible="{Binding IsText}" MinWidth="200"
+                         PlaceholderText="{Binding Placeholder}" Classes.password="{Binding Option.Secret}" AutomationProperties.Name="{Binding Label}" />
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Value}" IsVisible="{Binding IsMultiline}" Width="420" Height="96"
+                         AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="{Binding Placeholder}" AutomationProperties.Name="{Binding Label}" />
+                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" IsVisible="{Binding IsFlag}" Margin="0,20,0,0" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid ColumnDefinitions="270,12,*" Margin="{StaticResource Space12}">
+        <!-- Search, the category strip, the tools, then saved recipes and the network tabs. -->
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
+            <TextBox x:Name="FirstField" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" PlaceholderText="Search tools (jwt, base64, cert…)"
+                     Margin="{StaticResource Gap8B}" AutomationProperties.Name="Search tools" />
+            <ItemsControl Grid.Row="1" ItemsSource="{Binding Categories}" Margin="{StaticResource Gap8B}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CategoryChip">
+                        <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsSelected, Mode=OneWay}" Command="{Binding PickCommand}"
+                                      ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}" Margin="0,0,2,2">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                        </ToggleButton>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Grid.Row="2" Theme="{StaticResource PaneTheme}">
+                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Filtered}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Tools">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ToolItem">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Category}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                </StackPanel>
+                                <ic:SymbolIcon Grid.Column="2" Theme="{StaticResource InlineIconTheme}" Symbol="Star" IconVariant="Filled" IsVisible="{Binding IsFavorite}"
+                                               Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <TextBlock Grid.Row="3" Theme="{StaticResource StrongFieldLabelTheme}" Text="Recipes" Margin="0,12,0,4" IsVisible="{Binding !!Recipes.Count}" />
+            <ItemsControl Grid.Row="4" ItemsSource="{Binding Recipes}" MaxHeight="180">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="tools:ToolRecipe">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete recipe" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).DeleteRecipeCommand}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                            </Button>
+                            <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).LoadRecipeCommand}">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Flow" />
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Button>
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- The network diagnostics tabs (Tools > Network), one click away from the other tools. -->
+            <TextBlock Grid.Row="5" Theme="{StaticResource StrongFieldLabelTheme}" Text="Network" Margin="0,12,0,4" />
+            <StackPanel Grid.Row="6">
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Overview" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="NetworkCheck" />
+                        <TextBlock Text="Network overview" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Troubleshoot" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stethoscope" />
+                        <TextBlock Text="Connectivity &amp; troubleshoot" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Devices" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Organization" />
+                        <TextBlock Text="Devices &amp; map" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Vlans" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="VirtualNetwork" />
+                        <TextBlock Text="VLANs &amp; segments" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Dns" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="GlobeSearch" />
+                        <TextBlock Text="DNS &amp; route" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <TabControl Grid.Column="2" SelectedIndex="{Binding Mode}">
+            <!-- ===== One tool ===== -->
+            <TabItem views:TabIcon.Symbol="Wrench" Header="Tool">
+                <ContentControl Content="{Binding Session}">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="vm:ToolSession">
+                            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,*">
+                                <DockPanel Margin="{StaticResource Gap8B}">
+                                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                        <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Recent inputs" IsVisible="{Binding !!History.Count}"
+                                                views:DropDown.OpensMenu="True" AutomationProperties.Name="Recent inputs">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
+                                            <Button.ContextMenu>
+                                                <ContextMenu ItemsSource="{Binding History}">
+                                                    <ContextMenu.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <TextBlock Text="{Binding}" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+                                                        </DataTemplate>
+                                                    </ContextMenu.ItemTemplate>
+                                                    <ContextMenu.Styles>
+                                                        <Style Selector="MenuItem" x:DataType="x:String">
+                                                            <Setter Property="Command" Value="{Binding $parent[ContextMenu].((vm:ToolSession)DataContext).UseHistoryCommand}" />
+                                                            <Setter Property="CommandParameter" Value="{Binding}" />
+                                                        </Style>
+                                                    </ContextMenu.Styles>
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                        </Button>
+                                        <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Pin to the top of the list" AutomationProperties.Name="Favorite"
+                                                Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).ToggleFavoriteCommand}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Star" />
+                                        </Button>
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" IsVisible="{Binding Tool.Chainable}" ToolTip.Tip="Add this tool with its options as the recipe's next step"
+                                                Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).AddToRecipeCommand}">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Flow" />
+                                                <TextBlock Text="Add to recipe" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Tool.Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Tool.Description}" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- Smart detection: other tools that recognize the input. -->
+                                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="{StaticResource Gap8B}" IsVisible="{Binding !!Suggestions.Count}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Lightbulb" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                    <TextBlock Text="Looks like input for" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <ItemsControl ItemsSource="{Binding Suggestions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="tools:DevTool">
+                                                <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding Name}" CommandParameter="{Binding}"
+                                                        Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).UseSuggestionCommand}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <ItemsControl Grid.Row="2" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionTemplate}" IsVisible="{Binding HasOptions}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+
+                                <DockPanel Grid.Row="3" IsVisible="{Binding HasInput}">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="{Binding InputHint}" VerticalAlignment="Center" />
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Paste" Command="{Binding PasteCommand}" />
+                                    </StackPanel>
+                                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap"
+                                             VerticalContentAlignment="Top" AutomationProperties.Name="Input" />
+                                </DockPanel>
+
+                                <DockPanel Grid.Row="4" Margin="0,8,0,4">
+                                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Elapsed}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Use as input" Command="{Binding UseOutputCommand}" IsVisible="{Binding HasInput}"
+                                                ToolTip.Tip="Run again on this output" />
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Copy" Command="{Binding CopyOutputCommand}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="accent" Content="Run" Command="{Binding RunCommand}" IsVisible="{Binding NeedsRun}" />
+                                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Output" VerticalAlignment="Center" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Working…" IsVisible="{Binding IsRunning}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Grid.Row="5" Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" Margin="{StaticResource Gap8B}"
+                                           IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+
+                                <Grid Grid.Row="6" RowDefinitions="Auto,*">
+                                    <!-- Structured readout (certificate fields, URL parts, matches…). -->
+                                    <Border Theme="{StaticResource PaneTheme}" MaxHeight="260" Margin="{StaticResource Gap8B}" IsVisible="{Binding HasFields}">
+                                        <ScrollViewer>
+                                            <ItemsControl ItemsSource="{Binding Fields}" Margin="8,4">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ToolFieldRow">
+                                                        <Grid ColumnDefinitions="200,*" Margin="0,2" ColumnSpacing="12">
+                                                            <TextBlock Text="{Binding Key}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" TextWrapping="Wrap" Text="{Binding Value}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Border>
+                                    <TextBox Grid.Row="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Output}" IsReadOnly="True" AcceptsReturn="True"
+                                             TextWrapping="Wrap" VerticalContentAlignment="Top" AutomationProperties.Name="Output" />
+                                </Grid>
+                            </Grid>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+            </TabItem>
+
+            <!-- ===== Recipe ===== -->
+            <TabItem views:TabIcon.Symbol="Flow" Header="Recipe">
+                <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,*" DataContext="{Binding Recipe}" x:DataType="vm:RecipeViewModel">
+                    <DockPanel Margin="{StaticResource Gap8B}">
+                        <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                            <ComboBox ItemsSource="{Binding Chainable}" SelectedItem="{Binding ToAdd}" PlaceholderText="Add step…" MinWidth="220"
+                                      AutomationProperties.Name="Add a step">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="tools:DevTool">
+                                        <TextBlock>
+                                            <Run Text="{Binding Name}" />
+                                            <Run Text="{Binding Category, StringFormat='  {0}'}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="Save…" ToolTip.Tip="Save the recipe in the app settings"
+                                    Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).SaveRecipeCommand}" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="Clear" Command="{Binding ClearCommand}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Name, FallbackValue='Recipe', TargetNullValue='Recipe'}" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Each step's output is the next step's input, recomputed as you type. Example: Base64 decode, then Decompress, then Format JSON." />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock Grid.Row="1" Theme="{StaticResource StrongFieldLabelTheme}" Text="Input" />
+                    <TextBox Grid.Row="2" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalContentAlignment="Top" AutomationProperties.Name="Recipe input" />
+
+                    <ItemsControl Grid.Row="3" ItemsSource="{Binding Steps}" Margin="0,8">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RecipeStepViewModel">
+                                <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap8B}" Padding="10,6">
+                                    <StackPanel Spacing="4">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Elapsed}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Move up" CommandParameter="{Binding}"
+                                                        Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).Recipe.MoveUpCommand}">
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                                                </Button>
+                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Move down" CommandParameter="{Binding}"
+                                                        Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).Recipe.MoveDownCommand}">
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+                                                </Button>
+                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove step" CommandParameter="{Binding}"
+                                                        Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).Recipe.RemoveCommand}">
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Tool.Name}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionTemplate}" IsVisible="{Binding HasOptions}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                        <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Not run: an earlier step failed." IsVisible="{Binding Skipped}" />
+                                        <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Output}" MaxHeight="60" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <DockPanel Grid.Row="4" Margin="0,0,0,4">
+                        <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Content="Copy" Command="{Binding CopyOutputCommand}" />
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Output" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Grid Grid.Row="5" RowDefinitions="Auto,*">
+                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" Margin="{StaticResource Gap8B}" />
+                        <TextBox Grid.Row="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Output}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top" AutomationProperties.Name="Recipe output" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

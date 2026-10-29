@@ -211,6 +211,28 @@ public sealed class ScriptingTests
     }
 
     [Fact]
+    public async Task SendRequest_exchanges_are_recorded_in_order_with_console_positions()
+    {
+        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath == "/fail" ? throw new HttpRequestException("refused") : null!);
+        var vars = new VariableContext { Environment = { ["host"] = "http://api.test" } };
+        var req = Req(Collection(), "R", "http://api.test/main", pre: """
+            console.log('before');
+            pm.sendRequest('{{host}}/one', () => console.log('one done'));
+            pm.sendRequest({ url: 'http://api.test/fail', method: 'PUT' }, err => console.log(err.message));
+            """, test: "pm.sendRequest('http://api.test/two', () => {});");
+
+        var result = await new RequestRunner(Http(handler)).RunAsync(req, vars, TestContext.Current.CancellationToken);
+
+        Assert.Null(result.Error);
+        Assert.Equal(["before", "one done", "refused"], result.Console);
+        Assert.Equal(3, result.PreRequestConsoleCount);
+        Assert.Collection(result.Exchanges,
+            x => { Assert.Equal((1, "GET", "http://api.test/one", 200, null), (x.ConsoleIndex, x.Method, x.Url, x.Response!.StatusCode, x.Error)); },
+            x => { Assert.Equal((2, "PUT", "http://api.test/fail", null, "refused"), (x.ConsoleIndex, x.Method, x.Url, x.Response, x.Error)); },
+            x => { Assert.Equal((3, "http://api.test/two"), (x.ConsoleIndex, x.Url)); });
+    }
+
+    [Fact]
     public async Task Collection_runner_orders_depth_first_and_honors_setNextRequest()
     {
         var col = Collection();

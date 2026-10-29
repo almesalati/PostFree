@@ -19,7 +19,7 @@ public static class ShellMenu
     static IEnumerable<(ShellCommand? Command, string? Submenu)> Children(IReadOnlyList<ShellCommand> commands, string prefix)
     {
         HashSet<string> submenus = [];
-        foreach (var c in commands.Where(c => c.Path.StartsWith(prefix + "/", StringComparison.Ordinal)))
+        foreach (var c in commands.Where(c => c.InMenu && c.Path.StartsWith(prefix + "/", StringComparison.Ordinal)))
         {
             var rest = c.Path[(prefix.Length + 1)..];
             var slash = rest.IndexOf('/');

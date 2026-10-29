@@ -104,19 +104,20 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         // Rows are made on the runner's thread and queued; the UI takes them in batches at most once per frame, so a fast run
         // (hundreds of requests a second) costs one small layout per frame instead of one dispatcher job and layout per result.
         var pending = new ConcurrentQueue<RunRow>();
+        var console = new ConcurrentQueue<IReadOnlyList<ConsoleEntry>>();
         var sw = Stopwatch.StartNew();
         using var cts = _cts = new CancellationTokenSource();
         IsRunning = true;
         Summary = "Running…";
-        var flush = Ui.StartTimer(TimeSpan.FromMilliseconds(16), () => Flush(pending, null));
+        var flush = Ui.StartTimer(TimeSpan.FromMilliseconds(16), () => Flush(pending, console, null));
         try
         {
-            var summary = await Task.Run(() => new CollectionRunner(owner.Runner).RunAsync(folder, vars, options, new QueueProgress(pending), cts.Token), cts.Token);
-            Flush(pending, $"Finished in {Ms(summary.Duration)}");
+            var summary = await Task.Run(() => new CollectionRunner(owner.Runner).RunAsync(folder, vars, options, new QueueProgress(pending, console), cts.Token), cts.Token);
+            Flush(pending, console, $"Finished in {Ms(summary.Duration)}");
         }
         catch (OperationCanceledException)
         {
-            Flush(pending, $"Cancelled after {Ms(sw.Elapsed)}");
+            Flush(pending, console, $"Cancelled after {Ms(sw.Elapsed)}");
         }
         finally
         {
@@ -133,9 +134,11 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
 
     int _passed, _failed, _errors;
 
-    /// <summary>Moves the queued rows into <see cref="Results"/> and updates the running totals; <paramref name="state"/> ends the run.</summary>
-    void Flush(ConcurrentQueue<RunRow> pending, string? state)
+    /// <summary>Moves the queued rows into <see cref="Results"/> (and their console rows into the workspace console) and updates the
+    /// running totals; <paramref name="state"/> ends the run.</summary>
+    void Flush(ConcurrentQueue<RunRow> pending, ConcurrentQueue<IReadOnlyList<ConsoleEntry>> console, string? state)
     {
+        while (console.TryDequeue(out var entries)) owner.Console.Add(entries);
         if (pending.IsEmpty && state is null) return;
         while (pending.TryDequeue(out var row))
         {
@@ -145,9 +148,13 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         Summary = $"{state ?? "Running…"} · {Results.Count} request{S(Results.Count)} · {_passed} passed · {_failed} failed · {_errors} error{S(_errors)}";
     }
 
-    sealed class QueueProgress(ConcurrentQueue<RunRow> queue) : IProgress<RunResult>
+    sealed class QueueProgress(ConcurrentQueue<RunRow> queue, ConcurrentQueue<IReadOnlyList<ConsoleEntry>> console) : IProgress<RunResult>
     {
-        public void Report(RunResult value) => queue.Enqueue(RunRow.From(value));
+        public void Report(RunResult value)
+        {
+            queue.Enqueue(RunRow.From(value));
+            console.Enqueue(ConsoleEntry.FromRun(value));
+        }
     }
 
     static string S(int n) => n == 1 ? "" : "s";

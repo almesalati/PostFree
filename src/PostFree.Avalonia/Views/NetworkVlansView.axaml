@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.NetworkVlansView"
+             x:DataType="vm:NetworkVlansTabViewModel">
+    <!-- VLANs and segments: one card each, expandable to its scanned devices; how they were found. DataContext: NetworkVlansTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="960">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                <ic:SymbolIcon Symbol="VirtualNetwork" FontSize="28" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource TitleTextTheme}" Text="VLANs and segments" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="The network segments this computer is part of, and the devices found in each." />
+                </StackPanel>
+                <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Detect again" AutomationProperties.Name="Detect again">
+                    <ic:SymbolIcon Symbol="ArrowClockwise" Theme="{StaticResource InlineIconTheme}" />
+                </Button>
+            </Grid>
+            <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsVisible="{Binding Detect.IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Detect.Error}" IsVisible="{Binding Detect.Error, Converter={StaticResource NullToBool}}" />
+
+            <Border Theme="{StaticResource CardTheme}" IsVisible="{Binding !HasScan}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing16}">
+                    <TextBlock Theme="{StaticResource BodyTextTheme}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="Scan your network in Devices &amp; map to see which devices are in each segment." />
+                    <Button Grid.Column="1" Theme="{StaticResource DialogButtonTheme}" Content="Open Devices &amp; map" Command="{Binding OpenDevicesCommand}" />
+                </Grid>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Vlans}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VlanCard">
+                        <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap12B}">
+                            <StackPanel Spacing="{StaticResource Spacing8}">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes.info="{Binding IsTagged}" Content="{Binding Id}" MinWidth="72" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Source, StringFormat='Found by: {0}'}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" Text="{Binding DeviceCount}" />
+                                    <ToggleButton Grid.Column="3" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsExpanded}" IsEnabled="{Binding HasDevices}"
+                                                  ToolTip.Tip="Show its devices" AutomationProperties.Name="Show its devices">
+                                        <ic:SymbolIcon Symbol="ChevronDown" Theme="{StaticResource InlineIconTheme}" />
+                                    </ToggleButton>
+                                </Grid>
+                                <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto" RowSpacing="2">
+                                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Interfaces" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource BodyTextTheme}" Text="{Binding Interfaces}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Row="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Subnets" />
+                                    <SelectableTextBlock Grid.Row="1" Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Subnets}" TextWrapping="Wrap" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Devices}" IsVisible="{Binding IsExpanded}" Margin="0,4,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DeviceRow">
+                                            <Grid ColumnDefinitions="Auto,2*,140,150,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,3">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                               Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding Ip}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Mac}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="4" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Kind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Info" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Top" />
+                    <StackPanel Spacing="4" MaxWidth="820">
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="How VLANs are detected" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{x:Static vm:NetworkVlansTabViewModel.Explanation}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

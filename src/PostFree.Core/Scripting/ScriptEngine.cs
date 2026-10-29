@@ -9,6 +9,10 @@ using PostFree.Core.Storage;
 
 namespace PostFree.Core.Scripting;
 
+/// <summary>One <c>pm.sendRequest</c> call, success or failure. <paramref name="ConsoleIndex"/> is the console line count when it finished,
+/// so a log can interleave exchanges with console lines; <paramref name="Url"/> is the resolved URL.</summary>
+public sealed record ScriptExchange(int ConsoleIndex, string Method, string Url, ResponseData? Response, string? Error, DateTimeOffset At);
+
 /// <summary>Mutable state shared by the scripts of one request run.</summary>
 public sealed class ScriptContext(VariableContext vars, RequestItem request)
 {
@@ -23,6 +27,8 @@ public sealed class ScriptContext(VariableContext vars, RequestItem request)
     public string? Visualizer { get; set; }
     public List<TestResult> Tests { get; } = [];
     public List<string> Console { get; } = [];
+    /// <summary><c>pm.sendRequest</c> calls in order.</summary>
+    public List<ScriptExchange> Exchanges { get; } = [];
     /// <summary>True once a script called setNextRequest; <see cref="NextRequest"/> null then means stop.</summary>
     public bool HasNextRequest { get; set; }
     public string? NextRequest { get; set; }
@@ -89,7 +95,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         engine.SetValue("__pf_test", new Action<string, bool, string?>((name, passed, error) => ctx.Tests.Add(new TestResult(name, passed, error))));
         engine.SetValue("__pf_next", new Action<string?>(name => (ctx.HasNextRequest, ctx.NextRequest) = (true, name)));
         engine.SetValue("__pf_send", so.AllowSendRequest
-            ? new Func<string, string>(json => Send(json, vars, ct))
+            ? new Func<string, string>(json => Send(json, ctx, ct))
             : new Func<string, string>(_ => throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.")));
         engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
         engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
@@ -104,6 +110,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         try
         {
             engine.Execute(Prelude.Value);
+            if (ScriptLibraries.Mentioned(script)) ScriptLibraries.Install(engine);
             engine.Execute(Prepare(script, so.StrictMode));
             // Null unless the script touched pm.request or changed pm.response: no cost otherwise.
             if (engine.Invoke("__pf_export") is var exported && exported.IsString()) Apply(ctx, exported.AsString(), Files(vars, "pm.request.body"));
@@ -141,8 +148,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
     Func<string, string> Files(VariableContext vars, string api) =>
         src => ScriptFiles.Resolve(vars.Resolve(src), http.WorkspaceRoot, http.ScriptOptions.AllowFilesOutsideWorkspace, api);
 
-    string Send(string json, VariableContext vars, CancellationToken ct)
+    string Send(string json, ScriptContext ctx, CancellationToken ct)
     {
+        var vars = ctx.Vars;
         var spec = JsonSerializer.Deserialize<SendDto>(json, WorkspaceStore.Json)!;
         int? timeoutMs = spec.Timeout is > 0 and var t ? (int)Math.Min(t, int.MaxValue) : null;
         var req = new RequestItem
@@ -168,15 +176,22 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             // NOTE: sync over async inside the Jint callback (Jint scripts are synchronous). Task.Run dodges UI
             // sync-context deadlocks; time spent here counts toward the script timeout. Go async via Jint promises if it matters.
             var res = Task.Run(() => http.SendAsync(req, vars, ct), ct).GetAwaiter().GetResult();
+            ctx.Exchanges.Add(new(ctx.Console.Count, res.SentMethod ?? req.Method, res.RequestUrl ?? vars.Resolve(req.Url), res, null, DateTimeOffset.Now));
             return JsonSerializer.Serialize(new { response = ToDto(res) }, WorkspaceStore.Json);
         }
         catch (HttpRequestException ex) when (ex.InnerException is TimeoutException && timeoutMs is not null)
         {
-            return JsonSerializer.Serialize(new { error = $"pm.sendRequest timed out after {timeoutMs} ms." });
+            return Failed($"pm.sendRequest timed out after {timeoutMs} ms.");
         }
         catch (Exception ex)
         {
-            return JsonSerializer.Serialize(new { error = ex.Message });
+            return Failed(ex.Message);
+        }
+
+        string Failed(string error)
+        {
+            ctx.Exchanges.Add(new(ctx.Console.Count, req.Method, vars.Resolve(req.Url), null, error, DateTimeOffset.Now));
+            return JsonSerializer.Serialize(new { error });
         }
     }
 

@@ -35,6 +35,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         };
         RebuildTree();
         RefreshEnvironments();
+        StartInfrastructure();
         if (loaded.Notices.Count > 0) Notice = string.Join(" ", loaded.Notices);
         RestoreSession(loaded.Session);
     }
@@ -43,6 +44,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public WorkspaceStore Store { get; }
     public HttpEngine Engine { get; }
     public RequestRunner Runner { get; }
+    /// <summary>The Console panel: every send of this session (<see cref="ConsoleViewModel"/>).</summary>
+    public ConsoleViewModel Console { get; } = new();
     public string Name => Workspace.Info.Name;
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
@@ -402,6 +405,24 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         var tab = Tabs.OfType<WorkspaceHomeViewModel>().FirstOrDefault();
         if (tab is null) Tabs.Add(tab = new WorkspaceHomeViewModel(this));
         SelectedTab = tab;
+    }
+
+    /// <summary>The Developer tools tab; one per workspace, opening it again focuses it.</summary>
+    public ToolsTabViewModel OpenTools()
+    {
+        var tab = Tabs.OfType<ToolsTabViewModel>().FirstOrDefault();
+        if (tab is null) Tabs.Add(tab = new ToolsTabViewModel(this));
+        SelectedTab = tab;
+        return tab;
+    }
+
+    /// <summary>The Assistant tab, hosting the app's assistant; one per workspace.</summary>
+    public AssistantTabViewModel OpenAssistant(AssistantViewModel assistant)
+    {
+        var tab = Tabs.OfType<AssistantTabViewModel>().FirstOrDefault();
+        if (tab is null) Tabs.Add(tab = new AssistantTabViewModel(this, assistant));
+        SelectedTab = tab;
+        return tab;
     }
 
     public void OpenEnvironments()

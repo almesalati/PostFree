@@ -66,6 +66,10 @@ internal static class Ui
         if (Owner.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
     }
 
+    /// <summary>The clipboard's text, or null when it holds none.</summary>
+    public static async Task<string?> GetClipboardTextAsync() =>
+        Owner.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
+
     /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.</summary>
     public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false)
     {

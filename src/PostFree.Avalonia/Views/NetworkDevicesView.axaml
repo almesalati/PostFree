@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.NetworkDevicesView"
+             x:DataType="vm:NetworkDevicesTabViewModel">
+    <UserControl.Styles>
+        <!-- A narrow list drops the columns the selection card also shows, so names keep their room. -->
+        <ContainerQuery Name="DeviceList" Query="max-width:900">
+            <Style Selector="TextBlock.vendorColumn">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ContainerQuery>
+        <ContainerQuery Name="DeviceList" Query="max-width:700">
+            <Style Selector="TextBlock.addressColumn">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+    <!-- LAN scanner: subnet, scan and progress; the devices as a virtualized list or the network map; the selection's details.
+         DataContext: NetworkDevicesTabViewModel. -->
+    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="{StaticResource Spacing12}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+            <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                <ComboBox Width="260" ItemsSource="{Binding Subnets}" SelectedItem="{Binding SelectedSubnet}" AutomationProperties.Name="Subnet to scan" VerticalAlignment="Center" />
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding CustomSubnet}" IsVisible="{Binding IsCustom}"
+                         PlaceholderText="192.168.1.0/24 or 192.168.1.10-192.168.1.50" AutomationProperties.Name="Custom subnet or range" />
+                <CheckBox Content="Trace route to the internet" IsChecked="{Binding TraceInternet}" VerticalAlignment="Center"
+                          ToolTip.Tip="{Binding Source={x:Static vm:NetworkDevicesTabViewModel.TraceTarget}, StringFormat='Also trace the route to {0}, and show the hops on the map'}" />
+                <Button Classes="accent" Command="{Binding ScanCommand}" IsVisible="{Binding !ScanJob.IsBusy}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="Search" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Text="Scan" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding ScanJob.CancelCommand}" IsVisible="{Binding ScanJob.IsBusy}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="Stop" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Text="Stop" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}" VerticalAlignment="Top">
+                <ToggleButton IsChecked="{Binding ShowMap}" ToolTip.Tip="Show the devices on a map" AutomationProperties.Name="Map view">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="Organization" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Text="Map" />
+                    </StackPanel>
+                </ToggleButton>
+                <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" IsEnabled="{Binding !!Devices.Count}" AutomationProperties.Name="Export devices">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="ArrowDownload" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Text="Export" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuItem Header="CSV…" Command="{Binding ExportCommand}" CommandParameter="csv" />
+                            <MenuItem Header="JSON…" Command="{Binding ExportCommand}" CommandParameter="json" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Spacing="{StaticResource Spacing4}" IsVisible="{Binding HasScanned}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                <ProgressBar Maximum="1" Value="{Binding Progress}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding ProgressText}" MinWidth="160" TextAlignment="Right" />
+            </Grid>
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" IsVisible="{Binding Status, Converter={StaticResource NullToBool}}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding ScanJob.Error}" IsVisible="{Binding ScanJob.Error, Converter={StaticResource NullToBool}}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding PortsJob.Error}" IsVisible="{Binding PortsJob.Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
+
+        <WrapPanel Grid.Row="2" ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}" IsVisible="{Binding HasScanned}">
+            <TextBox Theme="{StaticResource SearchBoxTheme}" Width="300" PlaceholderText="Search name, address, MAC, vendor" Text="{Binding Search}" AutomationProperties.Name="Search devices" />
+            <ComboBox Width="200" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" AutomationProperties.Name="Device kind" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" IsVisible="{Binding ShowMap}" TextWrapping="Wrap"
+                       Text="Drag to move · Ctrl+wheel to zoom · click to select · double-click a device to check its ports" />
+        </WrapPanel>
+
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}" IsVisible="{Binding HasScanned}">
+            <!-- List. -->
+            <Border Theme="{StaticResource PaneTheme}" IsVisible="{Binding !ShowMap}" Container.Name="DeviceList" Container.Sizing="Width">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Theme="{StaticResource PaneHeaderTheme}">
+                        <Grid ColumnDefinitions="28,*,110,Auto,Auto,Auto,64" ColumnSpacing="{StaticResource Spacing8}">
+                            <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Name" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="IP address" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Classes="addressColumn" Width="136" Text="MAC" />
+                            <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Classes="vendorColumn" Width="120" Text="Vendor" />
+                            <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Classes="addressColumn" Width="120" Text="Open ports" />
+                            <TextBlock Grid.Column="6" Theme="{StaticResource ColumnHeaderTheme}" Text="Time" />
+                        </Grid>
+                    </Border>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}"
+                             AutomationProperties.Name="Devices" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="List_DoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DeviceRow">
+                                <Grid ColumnDefinitions="28,*,110,Auto,Auto,Auto,64" ColumnSpacing="{StaticResource Spacing8}" Background="Transparent"
+                                      AutomationProperties.Name="{Binding Name}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" ToolTip.Tip="{Binding Kind}" />
+                                    <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <Border DockPanel.Dock="Right" Theme="{StaticResource BadgeTheme}" Margin="6,0,0,0" IsVisible="{Binding Badge, Converter={StaticResource NullToBool}}">
+                                            <TextBlock Theme="{StaticResource BadgeTextTheme}" Text="{Binding Badge}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
+                                    </DockPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" VerticalAlignment="Center" Text="{Binding Ip}" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource MonoCaptionTextTheme}" Classes="addressColumn" Width="136" VerticalAlignment="Center" Text="{Binding Mac}" />
+                                    <TextBlock Grid.Column="4" Theme="{StaticResource CaptionTextTheme}" Classes="vendorColumn" Width="120" VerticalAlignment="Center" Text="{Binding Vendor}" ToolTip.Tip="{Binding Vendor}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="5" Theme="{StaticResource MonoCaptionTextTheme}" Classes="addressColumn" Width="120" VerticalAlignment="Center" Text="{Binding Ports}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Ports}" />
+                                    <TextBlock Grid.Column="6" Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center" Text="{Binding Rtt}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" Text="No devices match." IsVisible="{Binding !Devices.Count}" />
+                </Grid>
+            </Border>
+
+            <!-- Map. -->
+            <Border Theme="{StaticResource PaneTheme}" IsVisible="{Binding ShowMap}">
+                <Panel>
+                    <views:NetworkMapView x:Name="Map" Map="{Binding Map}" SelectedId="{Binding SelectedNodeId}" ActivateCommand="{Binding ActivateNodeCommand}"
+                                          AutomationProperties.Name="Network map" />
+                    <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding Map, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
+                        <ui:FAProgressRing IsIndeterminate="True" Width="32" Height="32" HorizontalAlignment="Center" />
+                        <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="The map appears when the scan has finished." />
+                    </StackPanel>
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="{StaticResource Space8}">
+                        <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomIn_Click" ToolTip.Tip="Zoom in (Ctrl+wheel)" AutomationProperties.Name="Zoom in">
+                            <ic:SymbolIcon Symbol="ZoomIn" Theme="{StaticResource InlineIconTheme}" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomOut_Click" ToolTip.Tip="Zoom out (Ctrl+wheel)" AutomationProperties.Name="Zoom out">
+                            <ic:SymbolIcon Symbol="ZoomOut" Theme="{StaticResource InlineIconTheme}" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Click="Fit_Click" ToolTip.Tip="Fit the map" AutomationProperties.Name="Fit the map">
+                            <ic:SymbolIcon Symbol="ZoomFit" Theme="{StaticResource InlineIconTheme}" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Click="ExportPng_Click" ToolTip.Tip="Export as PNG" AutomationProperties.Name="Export the map as PNG"
+                                IsEnabled="{Binding Map, Converter={StaticResource NullToBool}}">
+                            <ic:SymbolIcon Symbol="Image" Theme="{StaticResource InlineIconTheme}" />
+                        </Button>
+                    </StackPanel>
+                </Panel>
+            </Border>
+
+            <!-- The selection. -->
+            <Border Grid.Column="1" Theme="{StaticResource CardTheme}" Width="320" VerticalAlignment="Top" IsVisible="{Binding Selected, Converter={StaticResource NullToBool}}">
+                <StackPanel Spacing="{StaticResource Spacing8}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}">
+                        <ic:SymbolIcon FontSize="28" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center"
+                                       Symbol="{Binding Selected.Icon, Converter={x:Static views:PaletteConverters.IconSymbol}, FallbackValue=Circle}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Selected.Name, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Selected.Kind, FallbackValue=''}" />
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Selected.Fields, FallbackValue={x:Null}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NetworkField">
+                                <Grid ColumnDefinitions="96,*,Auto" ColumnSpacing="{StaticResource Spacing6}">
+                                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Label}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" VerticalAlignment="Center" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Copy" AutomationProperties.Name="{Binding Label, StringFormat='Copy {0}'}"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkTabViewModel)DataContext).CopyCommand}" CommandParameter="{Binding Value}">
+                                        <ic:SymbolIcon Symbol="Copy" Theme="{StaticResource InlineIconTheme}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                        <Button Command="{Binding CheckPortsCommand}" CommandParameter="{Binding Selected}" ToolTip.Tip="Check which common ports are open">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="PlugConnected" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Check ports" />
+                            </StackPanel>
+                        </Button>
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding PortsJob.IsBusy}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <StackPanel Grid.Row="3" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !HasScanned}">
+            <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Organization" />
+            <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="Find the devices on your network" />
+            <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                       Text="Scan asks every address of your local network who is there: computers, phones, printers, TVs and smart-home devices, with their names, makers and open ports. Then see them on a map." />
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Scan now" Command="{Binding ScanCommand}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

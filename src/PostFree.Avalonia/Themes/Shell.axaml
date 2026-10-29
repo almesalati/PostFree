@@ -14,8 +14,7 @@
           Toolbar    Border: AvatarTheme around a TextBlock: AvatarTextTheme   account / author initials
           Tabs       SymbolIcon: TabIconTheme, TextBlock: TabTitleTheme, Panel: TabStateTheme, Ellipse: DirtyDotTheme,
                      Button: TabButtonTheme (DockShell.Header shows one of dot / close / pin from the tab's state)
-          Panes      ContentControl: DockHostTheme (inactive class: no workspace), ListBox: ConsoleListTheme,
-                     TextBlock: ConsoleLineTheme (error / warn / info classes), TextBlock: PaneHintTheme
+          Panes      ContentControl: DockHostTheme (inactive class: no workspace), TextBlock: PaneHintTheme
           Documents  StackPanel: EmptyHintsTheme, SymbolIcon: HeroIconTheme, Grid: EmptyHintRowTheme, TextBlock:
                      EmptyHintActionTheme, Border: KeyCapTheme around a TextBlock: KeyCapTextTheme   empty document area
     -->
@@ -48,17 +47,6 @@
                     <Setter Property="Opacity" Value="0" />
                     <Setter Property="IsHitTestVisible" Value="False" />
                 </Style>
-            </ControlTheme>
-            <ControlTheme x:Key="ConsoleListTheme" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-            </ControlTheme>
-            <ControlTheme x:Key="ConsoleLineTheme" TargetType="TextBlock">
-                <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
-                <Setter Property="FontSize" Value="12" />
-                <Style Selector="^.error"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" /></Style>
-                <Style Selector="^.warn"><Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" /></Style>
-                <Style Selector="^.info"><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" /></Style>
             </ControlTheme>
             <ControlTheme x:Key="PaneHintTheme" TargetType="TextBlock" BasedOn="{StaticResource HintTextTheme}">
                 <Setter Property="Margin" Value="{StaticResource Space12}" />

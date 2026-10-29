@@ -257,6 +257,9 @@ public sealed partial class JsonTreeNode : ObservableObject
         _ => _value.GetRawText(),
     };
 
+    /// <summary>The value as JSON text, unformatted.</summary>
+    public string RawJson => _value.GetRawText();
+
     /// <summary>Exact RFC 9535 path, e.g. <c>$.items[3]['odd key']</c>.</summary>
     public string Path
     {

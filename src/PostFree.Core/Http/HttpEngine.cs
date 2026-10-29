@@ -116,6 +116,13 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
             throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included ({(request.Settings?.TimeoutMs is null ? "Preferences → General → Request timeout" : "the request's Settings tab")}).",
                 new TimeoutException(ex.Message, ex));
         }
+        catch (HttpRequestException ex) when (ex.InnerException is { } inner && ex.Message.Contains("see inner exception", StringComparison.Ordinal))
+        {
+            // "The SSL connection could not be established, see inner exception." says nothing; the inner one names the cause
+            // (certificate chain, name mismatch, reset), which is what the response pane and Diagnosis show.
+            while (inner.InnerException is { } deeper) inner = deeper;
+            throw new HttpRequestException($"{ex.Message.Replace(", see inner exception.", "", StringComparison.Ordinal)}: {inner.Message}", ex.InnerException, ex.StatusCode);
+        }
     }
 
     /// <param name="timeout">Armed for the OAuth2 token request (after any browser sign-in, which waits on the user), then re-armed for the request.</param>

@@ -18,6 +18,11 @@ public partial class WorkspaceHomeView : UserControl
 
     WorkspaceHomeViewModel? Home => DataContext as WorkspaceHomeViewModel;
 
+    void AllWorkspaces_Click(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.DataContext is MainViewModel main) main.OpenWorkspacesHomeCommand.Execute(null);
+    }
+
     /// <summary>Anywhere on a card, its padding included (the template's grid stops short of the item's edges).</summary>
     static HomeCollection? CardAt(RoutedEventArgs e) =>
         (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as HomeCollection;

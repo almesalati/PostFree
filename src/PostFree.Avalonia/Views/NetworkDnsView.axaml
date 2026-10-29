@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.NetworkDnsView"
+             x:DataType="vm:NetworkDnsTabViewModel">
+    <!-- DNS benchmark (bars per server) and traceroute (live hops). DataContext: NetworkDnsTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="960">
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="GlobeSearch" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="DNS benchmark" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="How fast each DNS server answers a name. Your configured servers are marked; the fastest is highlighted." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding Name}" PlaceholderText="example.com" AutomationProperties.Name="Name to look up" />
+                        <CheckBox Content="Include public resolvers" IsChecked="{Binding IncludePublic}" ToolTip.Tip="Also ask Cloudflare, Google, Quad9 and OpenDNS" />
+                        <Button Classes="accent" Command="{Binding RunBenchmarkCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Run benchmark" />
+                            </StackPanel>
+                        </Button>
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Benchmark.IsBusy}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Benchmark.Error}" IsVisible="{Binding Benchmark.Error, Converter={StaticResource NullToBool}}" />
+                    <ItemsControl ItemsSource="{Binding Servers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DnsRow">
+                                <Grid ColumnDefinitions="220,*,80" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="0,4">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" VerticalAlignment="Center" Text="{Binding Server}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Text="{Binding Label}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Spacing6}" VerticalAlignment="Center">
+                                        <Border Theme="{StaticResource AccentBadgeTheme}" IsVisible="{Binding IsFastest}">
+                                            <TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="Fastest" />
+                                        </Border>
+                                        <Border Theme="{StaticResource BadgeTheme}" IsVisible="{Binding IsConfigured}" ToolTip.Tip="Set on one of this computer's adapters">
+                                            <TextBlock Theme="{StaticResource BadgeTextTheme}" Text="Configured" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource BodyStrongTextTheme}" HorizontalAlignment="Right" Text="{Binding Time}" />
+                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Maximum="1" Value="{Binding Fraction}" MinHeight="6" Margin="0,4"
+                                                 IsVisible="{Binding !HasError}" />
+                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis" Text="{Binding Answers}" ToolTip.Tip="{Binding Answers}" IsVisible="{Binding !HasError}" />
+                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Answers}" IsVisible="{Binding HasError}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="ArrowRouting" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Traceroute" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every router your traffic passes on its way to a host, and how long each one takes to answer. A * is a router that did not answer, which is often normal." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding Host}" PlaceholderText="Host name or address" AutomationProperties.Name="Host to trace" />
+                        <Button Classes="accent" Command="{Binding RunTraceCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Trace route" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding Trace.CancelCommand}" IsVisible="{Binding Trace.IsBusy}" Content="Stop" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding TraceSummary}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Trace.Error}" IsVisible="{Binding Trace.Error, Converter={StaticResource NullToBool}}" />
+                    <Grid ColumnDefinitions="40,200,*,180" ColumnSpacing="{StaticResource Spacing12}" IsVisible="{Binding !!Hops.Count}">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Hop" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Address" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Host name" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Response time" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Hops}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HopRow">
+                                <Grid ColumnDefinitions="40,200,*,180" ColumnSpacing="{StaticResource Spacing12}" Margin="0,3">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Ttl}" VerticalAlignment="Center" />
+                                    <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Address}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding HostName}"
+                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HostName}" VerticalAlignment="Center" />
+                                    <Grid Grid.Column="3" ColumnDefinitions="*,60" ColumnSpacing="{StaticResource Spacing8}">
+                                        <ProgressBar Maximum="1" Value="{Binding Fraction}" MinHeight="6" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding !TimedOut}" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" HorizontalAlignment="Right" Text="{Binding Rtt}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

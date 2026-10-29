@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.InfraMapView"
+             x:DataType="vm:InfraMapViewModel">
+    <!-- Relationship map: drag to pan, wheel to zoom, click a node to edit it, hover to highlight its edges. DataContext: InfraMapViewModel. -->
+    <Grid RowDefinitions="Auto,*">
+        <Border Theme="{StaticResource PaneHeaderTheme}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                <Button Theme="{StaticResource SubtleButtonTheme}" Click="Fit_Click" ToolTip.Tip="Fit the whole map in view">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="ZoomFit" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Text="Fit" />
+                    </StackPanel>
+                </Button>
+                <CheckBox Content="Show networks" IsChecked="{Binding ShowNetworks}" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center"
+                           Text="Solid: runs on · dashed: connected to · dotted arrow: depends on" />
+            </StackPanel>
+        </Border>
+        <views:InfraMapControl x:Name="Map" Grid.Row="1" Layout="{Binding Layout}" AutomationProperties.Name="Relationship map" />
+        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Layout.Nodes.Count}"
+                   Text="Nothing to map yet: add hardware, systems and services, and set what runs on what." />
+    </Grid>
+</UserControl>

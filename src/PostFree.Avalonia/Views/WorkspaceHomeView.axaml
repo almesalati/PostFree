@@ -28,8 +28,16 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,*" MaxWidth="960">
-        <Grid ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap16B}">
+    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,Auto,*" MaxWidth="960">
+        <!-- Up to the workspaces home (every workspace). -->
+        <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Left" Margin="{StaticResource Gap8B}" Click="AllWorkspaces_Click"
+                ToolTip.Tip="Every workspace on this computer">
+            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Grid" />
+                <TextBlock Text="All workspaces" />
+            </StackPanel>
+        </Button>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap16B}">
             <ic:SymbolIcon Symbol="Home" FontSize="28" Margin="{StaticResource Gap8R}" VerticalAlignment="Center"
                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -47,7 +55,7 @@
         </Grid>
 
         <!-- The list's first layout is the page's main cost: its own dispatcher step, after the header has rendered. -->
-        <views:LazyContent Grid.Row="1" IsVisible="{Binding !!Collections.Count}">
+        <views:LazyContent Grid.Row="2" IsVisible="{Binding !!Collections.Count}">
             <DataTemplate x:DataType="vm:WorkspaceHomeViewModel">
                 <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Collections"
                          ItemsSource="{Binding Collections}" SelectedItem="{Binding Current}"
@@ -76,7 +84,7 @@
             </DataTemplate>
         </views:LazyContent>
 
-        <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !Collections.Count}">
+        <StackPanel Grid.Row="2" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !Collections.Count}">
             <ic:SymbolIcon Symbol="Box" />
             <TextBlock Text="No collections yet" />
             <TextBlock Theme="{StaticResource HintTextTheme}" Text="Collections hold your requests and folders." />

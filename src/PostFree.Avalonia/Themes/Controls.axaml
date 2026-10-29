@@ -83,7 +83,7 @@
                      Button: SidebarButtonTheme (filtered class), ToggleButton: SectionToggleTheme, Thumb: SectionGripTheme,
                      Border: SectionDividerTheme, ListBox: SidebarListTheme (rows SidebarListItemTheme; items .dropBefore /
                      .dropInto), TextBox: RenameBoxTheme, TextBlock: CountTextTheme   sidebar
-                     Button: ActionCardTheme (icon ActionCardIconTheme) / RecentCardTheme   start page cards
+                     Button: ActionCardTheme (icon ActionCardIconTheme) / RecentCardTheme / WorkspaceCardTheme (open, missing classes)   start page and workspaces home cards
                      Border: PipelineRuleTheme                           script pipeline
                      Border: ConflictPillTheme / DeletedConflictPillTheme around ConflictPillTextTheme / DeletedConflictPillTextTheme
                                                                          remote-conflict pill
@@ -1050,6 +1050,22 @@
                 <Setter Property="Padding" Value="12,8" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
+            </ControlTheme>
+            <!-- Workspaces home card: name, folder, counts, state; the open workspace has the accent border (open class). -->
+            <ControlTheme x:Key="WorkspaceCardTheme" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Width" Value="300" />
+                <Setter Property="MinHeight" Value="96" />
+                <Setter Property="Margin" Value="0,0,12,12" />
+                <Setter Property="Padding" Value="14,10" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Top" />
+                <Style Selector="^.open">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <Setter Property="BorderThickness" Value="2" />
+                </Style>
+                <Style Selector="^.missing">
+                    <Setter Property="Opacity" Value="0.6" />
+                </Style>
             </ControlTheme>
 
             <!-- ===== Scripts, conflicts, admin ===== -->

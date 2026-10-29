@@ -4,6 +4,8 @@
   href: install.md
 - name: Workspaces
   href: workspaces.md
+- name: Infrastructure inventory
+  href: infrastructure.md
 - name: Requests
   items:
   - name: HTTP requests
@@ -38,6 +40,8 @@
     href: responses.md
   - name: History and compare
     href: response-history.md
+  - name: Console
+    href: console.md
 - name: Scripts and automation
   items:
   - name: Scripts
@@ -66,8 +70,14 @@
     href: command-palette.md
   - name: Preferences
     href: preferences.md
+  - name: Developer tools
+    href: developer-tools.md
+  - name: Assistant
+    href: assistant.md
   - name: MCP server
     href: mcp.md
+  - name: Network tools
+    href: network.md
   - name: Keyboard shortcuts
     href: keyboard-shortcuts.md
   - name: Themes and density

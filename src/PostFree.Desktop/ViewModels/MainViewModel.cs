@@ -17,9 +17,41 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasWorkspace))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkspacesHome))]
     public partial WorkspaceViewModel? Workspace { get; set; }
 
     public bool HasWorkspace => Workspace is not null;
+
+    /// <summary>The workspaces home is shown over the open workspace (File > All workspaces).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWorkspacesHome))]
+    public partial bool ShowWorkspaces { get; set; }
+
+    /// <summary>The workspaces home is the page: no workspace is open, or the user asked for it.</summary>
+    public bool ShowWorkspacesHome => !HasWorkspace || ShowWorkspaces;
+
+    public WorkspacesHomeViewModel WorkspacesHome => field ??= new(this, settings);
+
+    [RelayCommand]
+    void OpenWorkspacesHome()
+    {
+        ShowWorkspaces = true;
+        _ = WorkspacesHome.RefreshAsync();
+    }
+
+    /// <summary>Back from the workspaces home to the open workspace.</summary>
+    [RelayCommand] void CloseWorkspacesHome() => ShowWorkspaces = false;
+
+    /// <summary>A workspaces-home card: opens that workspace (or returns to it) on its collections home.</summary>
+    public async Task OpenWorkspaceHomeAsync(string root)
+    {
+        if (Workspace is not { } current || !SameRoot(current.Workspace.Root, root)) await LoadAsync(root);
+        if (Workspace is { } ws && SameRoot(ws.Workspace.Root, root))
+        {
+            ws.OpenHome();
+            ShowWorkspaces = false;
+        }
+    }
     [ObservableProperty] public partial string? SelectedRecent { get; set; }
 
     /// <summary>Reopens the most recent workspace that still exists.</summary>
@@ -103,6 +135,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
             await Ui.YieldAsync(); // building and binding are each a UI-thread step of their own
             if (Workspace is { } previous) _closing = (previous.Workspace.Root, previous.CloseAsync());
             Workspace = next;
+            ShowWorkspaces = false;
             _ = Workspace.AttachGitAsync(session);
             settings.AddRecent(Workspace.Workspace.Root);
             _ = Perf.OnWorkspaceInteractiveAsync(this);
@@ -116,6 +149,12 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
             openLock?.Dispose();
             LoadingText = null;
         }
+        RefreshRecents();
+    }
+
+    /// <summary>Recent workspaces (menu, picker) from the settings again.</summary>
+    internal void RefreshRecents()
+    {
         RecentWorkspaces.Clear();
         foreach (var r in settings.RecentWorkspaces) RecentWorkspaces.Add(r);
         SyncRecentSelection();

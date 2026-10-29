@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.InfraItemView"
+             x:DataType="vm:InfraItemViewModel"
+             x:Name="Root">
+    <!--
+        Item editor: the common fields, the kind's fields (InfraField list, one template per field type), NICs for hardware,
+        links, notes; service actions. Ctrl+S saves (File → Save). DataContext: InfraItemViewModel.
+    -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="2">
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap12B}">
+                <ic:SymbolIcon Symbol="Server" Theme="{StaticResource EmptyStateIconTheme}" Margin="{StaticResource Gap8R}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource TitleTextTheme}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding CategoryName}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Theme="{StaticResource ButtonRowTheme}" VerticalAlignment="Center">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding SaveCommand}" IsEnabled="{Binding IsDirty}"
+                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save'}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Save" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Save" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding DeleteCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Delete" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Delete" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+            <TextBox x:Name="NameBox" Margin="{StaticResource Gap8B}" Text="{Binding Name}" AutomationProperties.Name="Name" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Tags (comma-separated)" />
+            <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Tags}" AutomationProperties.Name="Tags" />
+            <StackPanel IsVisible="{Binding HasRunsOn}" Spacing="2">
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Runs on" />
+                <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding RunsOnOptions}" SelectedItem="{Binding RunsOn}"
+                          AutomationProperties.Name="Runs on" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding Fields}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" ColumnSpacing="{StaticResource Spacing16}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.DataTemplates>
+                    <DataTemplate DataType="vm:InfraTextField">
+                        <StackPanel Spacing="2" Margin="{StaticResource Gap8B}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Label}" />
+                            <TextBox Text="{Binding Text}" AutomationProperties.Name="{Binding Label}" />
+                            <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Hint}" IsVisible="{Binding HasHint}" />
+                        </StackPanel>
+                    </DataTemplate>
+                    <DataTemplate DataType="vm:InfraChoiceField">
+                        <StackPanel Spacing="2" Margin="{StaticResource Gap8B}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Label}" />
+                            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.DataTemplates>
+            </ItemsControl>
+
+            <!-- Service: endpoint actions -->
+            <StackPanel IsVisible="{Binding IsService}" Spacing="2" Margin="{StaticResource Gap12B}">
+                <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding OpenAsRequestCommand}" ToolTip.Tip="A new HTTP request with the service's URL, in the sidebar's collection">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Globe" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Open as request" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding CheckNowCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="HeartPulse" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Check now" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding HealthStatus}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Hardware: network interfaces -->
+            <StackPanel IsVisible="{Binding IsHardware}" Spacing="2" Margin="{StaticResource Gap12B}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Network interfaces" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddNicCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Add interface" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Grid ColumnDefinitions="*,2*,2*,*,*,Auto" ColumnSpacing="{StaticResource Spacing4}" IsVisible="{Binding !!Nics.Count}">
+                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Name" />
+                    <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="MAC" />
+                    <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="IP" />
+                    <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Speed" />
+                    <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="VLAN" />
+                    <Border Grid.Column="5" Width="{DynamicResource RowHeight}" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Nics}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InfraNicRow">
+                            <Grid ColumnDefinitions="*,2*,2*,*,*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
+                                <TextBox Text="{Binding Name}" PlaceholderText="eth0" AutomationProperties.Name="Interface name" />
+                                <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Mac}" AutomationProperties.Name="MAC address" />
+                                <TextBox Grid.Column="2" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Ip}" AutomationProperties.Name="IP address" />
+                                <TextBox Grid.Column="3" Text="{Binding Speed}" PlaceholderText="1G" AutomationProperties.Name="Speed" />
+                                <TextBox Grid.Column="4" Text="{Binding Vlan}" AutomationProperties.Name="VLAN" />
+                                <Button Grid.Column="5" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove interface" AutomationProperties.Name="Remove interface"
+                                        Command="{Binding #Root.((vm:InfraItemViewModel)DataContext).RemoveNicCommand}" CommandParameter="{Binding}">
+                                    <ic:SymbolIcon Symbol="Delete" Theme="{StaticResource InlineIconTheme}" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- Links -->
+            <StackPanel Spacing="2" Margin="{StaticResource Gap12B}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Links" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddLinkCommand}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Add link" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Grid ColumnDefinitions="*,2*,*,*,Auto" ColumnSpacing="{StaticResource Spacing4}" IsVisible="{Binding !!Links.Count}">
+                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Relation" />
+                    <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Target" />
+                    <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Port" />
+                    <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Target port" />
+                    <Border Grid.Column="4" Width="{DynamicResource RowHeight}" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Links}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:InfraLinkRow">
+                            <Grid ColumnDefinitions="*,2*,*,*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
+                                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" AutomationProperties.Name="Relation" />
+                                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}"
+                                          PlaceholderText="Choose an item" AutomationProperties.Name="Target" />
+                                <TextBox Grid.Column="2" Text="{Binding Port}" PlaceholderText="eth0" AutomationProperties.Name="Port" />
+                                <TextBox Grid.Column="3" Text="{Binding TargetPort}" PlaceholderText="24" AutomationProperties.Name="Target port" />
+                                <Button Grid.Column="4" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove link" AutomationProperties.Name="Remove link"
+                                        Command="{Binding #Root.((vm:InfraItemViewModel)DataContext).RemoveLinkCommand}" CommandParameter="{Binding}">
+                                    <ic:SymbolIcon Symbol="Delete" Theme="{StaticResource InlineIconTheme}" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Notes" />
+            <TextBox Margin="{StaticResource Gap16B}" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinLines="4" AutomationProperties.Name="Notes" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
