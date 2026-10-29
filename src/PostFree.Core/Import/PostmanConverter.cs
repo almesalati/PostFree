@@ -281,7 +281,8 @@ public static class PostmanConverter
         return root;
     }
 
-    static JsonArray Items(Folder folder) => [.. folder.Folders.Select(FolderNode), .. folder.Requests.Select(RequestNode)];
+    // MQTT requests aren't in the collection format: left out rather than written as broken HTTP requests.
+    static JsonArray Items(Folder folder) => [.. folder.Folders.Select(FolderNode), .. folder.Requests.Where(r => r.Kind != RequestKind.Mqtt).Select(RequestNode)];
 
     static JsonObject FolderNode(Folder f) => AddCommon(new JsonObject
     {

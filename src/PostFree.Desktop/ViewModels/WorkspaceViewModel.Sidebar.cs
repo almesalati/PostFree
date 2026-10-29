@@ -91,7 +91,7 @@ public sealed partial class WorkspaceViewModel
         env.Variables = Clone(source.Variables);
         Store.Save(env);
         foreach (var (key, value) in State.CurrentValues(source.Id))
-            State.Set(env.Id, key, value, source.Variables.Any(v => v.Key == key && v.Secret));
+            State.Set(env.Id, key, value, source.Variables.Any(v => v.Key == key && v.Secret), fromScript: State.IsScriptSet(source.Id, key));
         SaveState();
         EnvironmentAdded(env, $"Duplicate environment {source.Name}");
     });

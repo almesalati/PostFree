@@ -84,7 +84,7 @@ public sealed class MonitorScheduler(IServiceScopeFactory scopes, WorkspaceMirro
                 // NOTE: env values are the shared values from the environment file only; secrets never reach the server,
                 // so requests that need a secret fail here unless it's moved into a shared variable.
                 // NOTE: HttpEngine isn't disposable; each run's handler is left to the GC.
-                var summary = await MonitorRunner.RunAsync(ws, monitor, _ => null, new HttpEngine(new CookieContainer()), timeout.Token);
+                var summary = await MonitorRunner.RunAsync(ws, monitor, _ => null, new HttpEngine(new CookieContainer()) { ReadsLocalFiles = false }, timeout.Token);
                 run = new MonitorRun
                 {
                     WorkspaceId = workspaceId, MonitorId = monitor.Id, StartedAt = started, Duration = summary.Duration,

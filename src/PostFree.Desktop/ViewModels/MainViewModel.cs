@@ -131,6 +131,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     [RelayCommand] void NewCollection() => Workspace?.NewCollection();
     [RelayCommand] void OpenEnvironments() => Workspace?.OpenEnvironments();
     [RelayCommand] void OpenHome() => Workspace?.OpenHome();
+    [RelayCommand] Task AddSamples() => Workspace?.AddSamplesAsync() ?? Task.CompletedTask;
     [RelayCommand] void Save() => Workspace?.SelectedTab?.Save();
 
     /// <summary>Ctrl+Enter.</summary>

@@ -19,6 +19,10 @@ public sealed record RunResult(
     public string? NextRequest { get; init; }
     /// <summary>Collection runner iteration (0-based).</summary>
     public int Iteration { get; init; }
+    /// <summary>The response as received; set only when a post-response script changed it (<see cref="Response"/> is then the changed one).</summary>
+    public ResponseData? OriginalResponse { get; init; }
+    /// <summary>HTML from <c>pm.visualizer.set</c>; null if never called or cleared.</summary>
+    public string? Visualizer { get; init; }
 }
 
 /// <summary>Runs one Http/GraphQL request end-to-end: pre-request steps (collection → folders → request), send, post-response steps (same order).</summary>
@@ -83,18 +87,47 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
                 error = ex.Message;
             }
         }
-        // Secret prompt answers never reach the recorded URL, the console or the error in clear.
+        // Secret prompt answers never reach the recorded request, the console, the visualizer or the error in clear.
         if (secrets.Length > 0)
         {
-            if (ctx.Response is { } res) ctx.Response = res with { RequestUrl = Prompts.MaskSecrets(res.RequestUrl, secrets) };
+            // A form body escapes spaces as '+'.
+            secrets = [.. secrets.Concat(secrets.Select(s => Uri.EscapeDataString(s).Replace("%20", "+", StringComparison.Ordinal))).Distinct()];
+            ctx.Response = Mask(ctx.Response, secrets);
+            ctx.OriginalResponse = Mask(ctx.OriginalResponse, secrets);
             for (var i = 0; i < ctx.Console.Count; i++) ctx.Console[i] = Prompts.MaskSecrets(ctx.Console[i], secrets)!;
+            ctx.Visualizer = Prompts.MaskSecrets(ctx.Visualizer, secrets);
             error = Prompts.MaskSecrets(error, secrets);
         }
         return new RunResult(request, ctx.Response, ctx.Tests, ctx.Console, error)
         {
             HasNextRequest = ctx.HasNextRequest,
             NextRequest = ctx.NextRequest,
+            OriginalResponse = ctx.OriginalResponse,
+            Visualizer = ctx.Visualizer,
         };
+    }
+
+    static ResponseData? Mask(ResponseData? r, string[] secrets) => r is null ? null : r with
+    {
+        RequestUrl = Prompts.MaskSecrets(r.RequestUrl, secrets),
+        SentMethod = Prompts.MaskSecrets(r.SentMethod, secrets),
+        SentBody = Prompts.MaskSecrets(r.SentBody, secrets),
+        SentHeaders = r.SentHeaders is null ? null : [.. r.SentHeaders.Select(h => KeyValuePair.Create(h.Key, MaskHeader(h.Value, secrets)))],
+    };
+
+    /// <summary>Also masks a Basic credential whose decoded user:password holds a secret.</summary>
+    static string MaskHeader(string value, string[] secrets)
+    {
+        if (value.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(value[6..].Trim()));
+                if (Prompts.MaskSecrets(decoded, secrets) != decoded) return "Basic " + Prompts.Mask;
+            }
+            catch (FormatException) { } // not Base64: masked as text below
+        }
+        return Prompts.MaskSecrets(value, secrets)!;
     }
 
     /// <summary>Enabled steps of every item in the chain, in order. With several steps in an item's stage, its console lines are

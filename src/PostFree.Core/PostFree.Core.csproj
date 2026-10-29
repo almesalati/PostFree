@@ -7,6 +7,7 @@
     <PackageReference Include="Bogus" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="MQTTnet" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PostFree.Core.Tests" />

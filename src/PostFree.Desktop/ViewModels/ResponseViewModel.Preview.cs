@@ -2,6 +2,7 @@ using System.IO;
 using System.Net;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Http;
 
 namespace PostFree.Desktop.ViewModels;
@@ -9,14 +10,32 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>
 /// Preview body view, picked by <see cref="Kind"/> (Content-Type, else the body's first bytes: <see cref="ContentSniffer"/>).
 /// Images decode off the UI thread; HTML renders in-app without scripts (the view's HtmlPreview lays it out and loads its images
-/// off the UI thread); PDFs render page by page in the view's PdfView; SVG and other binary bodies offer the default app instead.
+/// and stylesheets off the UI thread, zoomed by <see cref="PreviewZoom"/>); PDFs render page by page in the view's PdfView; SVG and other binary bodies offer the default app instead.
 /// </summary>
 public sealed partial class ResponseViewModel
 {
     /// <summary>Over this, HTML isn't rendered in-app (layout takes about a second per MB, on the pool): Open in browser.</summary>
     public const int MaxHtmlPreview = 4 * 1024 * 1024;
 
+    /// <summary>HTML preview zoom (Preview and Visualize): limits and the step of the buttons and keys.</summary>
+    public const double MinZoom = 0.25, MaxZoom = 4, ZoomStep = 1.25;
+
+    /// <summary>The last zoom picked: the next response's preview opens at it too.</summary>
+    static double _lastZoom = 1;
     bool _previewStarted;
+
+    /// <summary>Zoom of the HTML preview (1 = 100%), two-way with the view's HtmlPreview (Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0).</summary>
+    [ObservableProperty] public partial double PreviewZoom { get; set; } = _lastZoom;
+    public string ZoomText => (PreviewZoom * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+    partial void OnPreviewZoomChanged(double value)
+    {
+        _lastZoom = value;
+        OnPropertyChanged(nameof(ZoomText));
+    }
+
+    [RelayCommand] void ZoomIn() => PreviewZoom = Math.Min(MaxZoom, PreviewZoom * ZoomStep);
+    [RelayCommand] void ZoomOut() => PreviewZoom = Math.Max(MinZoom, PreviewZoom / ZoomStep);
+    [RelayCommand] void ZoomReset() => PreviewZoom = 1;
 
     /// <summary>What the body is: picks the Preview view, the Pretty highlighting and the file extension for Save / Open.</summary>
     public BodyKind Kind { get; }
@@ -85,7 +104,7 @@ public sealed partial class ResponseViewModel
             case BodyKind.Html:
                 var raw = _raw;
                 PreviewHtml = await Task.Run(() => WithoutScripts().Replace(raw, ""));
-                PreviewMessage = "Rendered without scripts; only images load from the network.";
+                PreviewMessage = "Rendered without scripts; only images and stylesheets load from the network.";
                 break;
             case BodyKind.Svg:
                 PreviewMessage = "SVG isn't drawn here: open it in the browser. Pretty shows the markup.";

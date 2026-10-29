@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.SseEventsView"
+             x:DataType="vm:RequestTabViewModel">
+    <!-- Server-sent events of an Sse tab (RequestView's second pane): live list (virtualized, filled in batches), filter,
+         copy, clear, and the selected event's data, pretty-printed when it is JSON. Follows the newest event while scrolled to the end. -->
+    <Grid RowDefinitions="Auto,*">
+        <DockPanel Margin="4,0,0,6">
+            <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                <TextBox Theme="{StaticResource SearchBoxTheme}" Width="220" Text="{Binding SseFilter}" PlaceholderText="Filter type, id or data"
+                         AutomationProperties.Name="Filter events" />
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopySseCommand}" ToolTip.Tip="Copy the selected event's data"
+                        AutomationProperties.Name="Copy data">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ClearSseCommand}" ToolTip.Tip="Clear the list" AutomationProperties.Name="Clear events">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Events" />
+                <ContentControl Theme="{StaticResource PillTheme}" Content="{Binding SseCountText}" IsVisible="{Binding HasSseEntries}" />
+                <TextBlock Text="{Binding SseState}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DockPanel>
+
+        <views:SplitPane Grid.Row="1" Key="sse-events" MinFirst="80" MinSecond="60">
+            <Panel>
+                <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding SseEvents}" SelectedItem="{Binding SelectedSseEntry}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SseEntry">
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+                                <!-- Socket.IO rows: sent / received arrow before the time (never shown for SSE). -->
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" IsVisible="{Binding IsSent}" ToolTip.Tip="Sent" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" IsVisible="{Binding IsReceived}" ToolTip.Tip="Received" />
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ContentControl Grid.Column="1" Theme="{StaticResource PillTheme}" Content="{Binding Type}" IsVisible="{Binding !IsNote}" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Id, StringFormat='#{0}'}" VerticalAlignment="Center"
+                                           IsVisible="{Binding Id, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding IdTip}" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource MonoStateTextTheme}" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                           VerticalAlignment="Center" IsVisible="{Binding !IsNote}" />
+                                <!-- Connection note: connected, reconnecting, closed. -->
+                                <TextBlock Grid.Column="1" Grid.ColumnSpan="3" Theme="{StaticResource HintTextTheme}" Text="{Binding Preview}" TextTrimming="CharacterEllipsis"
+                                           TextWrapping="NoWrap" VerticalAlignment="Center" IsVisible="{Binding IsNote}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasSseEntries}"
+                           Text="No events yet. Connect (Ctrl+Enter) to start listening." />
+            </Panel>
+
+            <Border Theme="{StaticResource CardTheme}" Padding="{StaticResource Space8}">
+                <Panel>
+                    <views:CodeEditor IsReadOnly="True" ShowLineNumbers="False" Code="{Binding SseDetail, Mode=OneWay}" Syntax="{Binding SseDetailSyntax}"
+                                      IsVisible="{Binding SelectedSseEntry, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Select an event to see its data." Margin="4,0"
+                               IsVisible="{Binding SelectedSseEntry, Converter={x:Static ObjectConverters.IsNull}}" />
+                </Panel>
+            </Border>
+        </views:SplitPane>
+    </Grid>
+</UserControl>

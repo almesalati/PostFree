@@ -1,0 +1,209 @@
+{
+  "info": {
+    "name": "Sample requests",
+    "description": "Ready-to-send examples against public echo services: methods and bodies, auth, response types, tests, variables, request and response transforms and the visualizer.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "httpbin", "value": "https://httpbin.org" },
+    { "key": "jsonApi", "value": "https://jsonplaceholder.typicode.com" }
+  ],
+  "item": [
+    {
+      "name": "Basics",
+      "item": [
+        {
+          "name": "GET with query parameters",
+          "request": { "method": "GET", "url": "{{httpbin}}/get?search=postfree&page=1" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('query echoed', () => pm.expect(pm.response.json().args.search).to.equal('postfree'));"
+          ] } }]
+        },
+        {
+          "name": "POST JSON",
+          "request": {
+            "method": "POST",
+            "url": "{{httpbin}}/post",
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Ada\",\n  \"id\": \"{{$randomUUID}}\",\n  \"at\": \"{{$isoTimestamp}}\"\n}", "options": { "raw": { "language": "json" } } }
+          }
+        },
+        {
+          "name": "POST form (urlencoded)",
+          "request": {
+            "method": "POST",
+            "url": "{{httpbin}}/post",
+            "body": { "mode": "urlencoded", "urlencoded": [ { "key": "user", "value": "ada" }, { "key": "lang", "value": "en" } ] }
+          }
+        },
+        {
+          "name": "POST multipart form",
+          "request": {
+            "method": "POST",
+            "url": "{{httpbin}}/post",
+            "body": { "mode": "formdata", "formdata": [ { "key": "title", "value": "Hello", "type": "text" }, { "key": "tags", "value": "a,b,c", "type": "text" } ] }
+          }
+        },
+        {
+          "name": "PUT JSON",
+          "request": {
+            "method": "PUT",
+            "url": "{{jsonApi}}/posts/1",
+            "body": { "mode": "raw", "raw": "{\n  \"id\": 1,\n  \"title\": \"Updated\",\n  \"body\": \"New text\",\n  \"userId\": 1\n}", "options": { "raw": { "language": "json" } } }
+          }
+        },
+        {
+          "name": "PATCH JSON",
+          "request": {
+            "method": "PATCH",
+            "url": "{{jsonApi}}/posts/1",
+            "body": { "mode": "raw", "raw": "{ \"title\": \"Patched\" }", "options": { "raw": { "language": "json" } } }
+          }
+        },
+        { "name": "DELETE", "request": { "method": "DELETE", "url": "{{jsonApi}}/posts/1" } },
+        {
+          "name": "Custom headers",
+          "request": { "method": "GET", "url": "{{httpbin}}/headers", "header": [ { "key": "X-Request-Id", "value": "{{$guid}}" }, { "key": "Accept-Language", "value": "en" } ] }
+        },
+        { "name": "Status 404", "request": { "method": "GET", "url": "{{httpbin}}/status/404" } },
+        { "name": "Redirects", "request": { "method": "GET", "url": "{{httpbin}}/redirect/3" } },
+        { "name": "Set cookies", "request": { "method": "GET", "url": "{{httpbin}}/cookies/set?session=abc123&theme=dark" } },
+        { "name": "Slow response (2 s)", "request": { "method": "GET", "url": "{{httpbin}}/delay/2" } }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Basic auth",
+          "request": {
+            "method": "GET",
+            "url": "{{httpbin}}/basic-auth/ada/secret",
+            "auth": { "type": "basic", "basic": [ { "key": "username", "value": "ada" }, { "key": "password", "value": "secret" } ] }
+          }
+        },
+        {
+          "name": "Bearer token",
+          "request": {
+            "method": "GET",
+            "url": "{{httpbin}}/bearer",
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "sample-token" } ] }
+          }
+        },
+        {
+          "name": "API key header",
+          "request": {
+            "method": "GET",
+            "url": "{{httpbin}}/headers",
+            "auth": { "type": "apikey", "apikey": [ { "key": "key", "value": "X-Api-Key" }, { "key": "value", "value": "sample-key" }, { "key": "in", "value": "header" } ] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Response types",
+      "item": [
+        { "name": "HTML page", "request": { "method": "GET", "url": "{{httpbin}}/html" } },
+        { "name": "XML", "request": { "method": "GET", "url": "{{httpbin}}/xml" } },
+        { "name": "PNG image", "request": { "method": "GET", "url": "{{httpbin}}/image/png" } },
+        { "name": "JSON list", "request": { "method": "GET", "url": "{{jsonApi}}/users" } },
+        { "name": "Gzip body", "request": { "method": "GET", "url": "{{httpbin}}/gzip" } }
+      ]
+    },
+    {
+      "name": "Scripts",
+      "item": [
+        {
+          "name": "Chain: save an id, then use it",
+          "request": { "method": "GET", "url": "{{jsonApi}}/posts?_limit=1" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const [post] = pm.response.json();",
+            "pm.collectionVariables.set('postId', post.id);",
+            "console.log('Saved postId', post.id);"
+          ] } }]
+        },
+        {
+          "name": "Chain: read the saved id",
+          "request": { "method": "GET", "url": "{{jsonApi}}/posts/{{postId}}/comments?_limit=3" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('comments belong to the post', () => {",
+            "  for (const c of pm.response.json()) pm.expect(String(c.postId)).to.equal(pm.collectionVariables.get('postId'));",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Request transform: sign before send",
+          "request": {
+            "method": "POST",
+            "url": "{{httpbin}}/anything",
+            "body": { "mode": "raw", "raw": "{ \"amount\": 42 }", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [
+            { "listen": "prerequest", "script": { "exec": [
+              "// Change the request before it goes out: a query parameter, headers and the body.",
+              "const ts = String(Date.now());",
+              "pm.request.url.query.upsert({ key: 'ts', value: ts });",
+              "pm.request.headers.upsert({ key: 'X-Signature', value: btoa(pm.request.method + ':' + ts) });",
+              "const body = JSON.parse(pm.request.body.raw);",
+              "body.currency = 'EUR';",
+              "pm.request.body.raw = JSON.stringify(body);"
+            ] } },
+            { "listen": "test", "script": { "exec": [
+              "pm.test('server saw the transformed request', () => {",
+              "  const echo = pm.response.json();",
+              "  pm.expect(echo.headers).to.have.property('X-Signature');",
+              "  pm.expect(echo.json.currency).to.equal('EUR');",
+              "});"
+            ] } }
+          ]
+        },
+        {
+          "name": "Response transform: reshape the body",
+          "request": { "method": "GET", "url": "{{jsonApi}}/users" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "// Change the response after it arrives: the viewer shows this one; the original stays one click away.",
+            "const users = pm.response.json().map(u => ({ name: u.name, email: u.email, city: u.address.city }));",
+            "pm.response.setBody(users);",
+            "pm.response.headers.upsert({ key: 'X-Transformed', value: 'true' });"
+          ] } }]
+        },
+        {
+          "name": "Visualizer: users table",
+          "request": { "method": "GET", "url": "{{jsonApi}}/users" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const template = `",
+            "<style>table{border-collapse:collapse;font-family:sans-serif}td,th{border:1px solid #8884;padding:4px 8px;text-align:left}</style>",
+            "<table><tr><th>#</th><th>Name</th><th>Email</th><th>Company</th></tr>",
+            "{{#each users}}<tr><td>{{@index}}</td><td>{{name}}</td><td>{{email}}</td><td>{{company.name}}</td></tr>{{/each}}",
+            "</table>`;",
+            "pm.visualizer.set(template, { users: pm.response.json() });"
+          ] } }]
+        },
+        {
+          "name": "sendRequest from a script",
+          "request": { "method": "GET", "url": "{{httpbin}}/uuid" },
+          "event": [{ "listen": "prerequest", "script": { "exec": [
+            "pm.sendRequest({ url: pm.variables.replaceIn('{{httpbin}}/post'), method: 'POST',",
+            "  body: { mode: 'urlencoded', urlencoded: [{ key: 'from', value: 'script' }] } }, (err, res) => {",
+            "  if (err) return console.error(err.message);",
+            "  console.log('side request returned', res.code, res.json().form);",
+            "});"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Countries query",
+          "request": {
+            "method": "POST",
+            "url": "https://countries.trevorblades.com/",
+            "body": { "mode": "graphql", "graphql": { "query": "query ($code: ID!) {\n  country(code: $code) {\n    name\n    capital\n    currency\n    languages { name }\n  }\n}", "variables": "{ \"code\": \"LY\" }" } }
+          }
+        }
+      ]
+    }
+  ]
+}

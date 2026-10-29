@@ -78,6 +78,19 @@ public sealed class PromptTests
         };
         Assert.Equal(["addr", "meta", "message"], Prompts.Find(grpc).Select(f => f.Label));
 
+        var mqtt = new RequestItem
+        {
+            Kind = RequestKind.Mqtt, Url = P("broker"), Auth = new() { Type = AuthType.Basic, Values = { [AuthKeys.Password] = P("pw") } },
+            Mqtt = new()
+            {
+                ClientId = P("id"), Subscriptions = [new() { Topic = P("sub") }, new() { Topic = P("off"), Enabled = false }],
+                Will = new() { Topic = P("will"), UserProperties = [new() { Key = "k", Value = P("wp") }] },
+                Publish = new() { Topic = P("pub"), Payload = P("payload") }, // asked when published, not on connect
+            },
+        };
+        Assert.Equal(["broker", "pw", "id", "sub", "will", "wp"], Prompts.Find(mqtt).Select(f => f.Label));
+        Assert.Equal(["pub", "payload"], Prompts.Find(mqtt.Mqtt.Publish).Select(f => f.Label));
+
         Assert.Empty(Prompts.Find(new RequestItem { Url = "https://x/{{a}}", Body = { Mode = BodyMode.Json, Raw = "{\"a\": 1}" } }));
     }
 
@@ -157,6 +170,16 @@ public sealed class PromptTests
         Assert.Contains("hunter", Assert.Single(echo.Urls)); // sent in clear
         Assert.Equal("https://api.test/login?pw=" + Prompts.Mask, r.Response!.RequestUrl);
         Assert.Equal(Prompts.Mask, Assert.Single(r.Console));
+    }
+
+    // A GraphQL body records the answer JSON-escaped, a visualizer template HTML-escaped: both are masked too.
+    [Theory]
+    [InlineData("abc+123")]
+    [InlineData("päss<w>&rd")]
+    public void Escaped_secrets_are_masked(string secret)
+    {
+        foreach (var form in (string[])[secret, Uri.EscapeDataString(secret), System.Text.Json.JsonEncodedText.Encode(secret).ToString(), System.Net.WebUtility.HtmlEncode(secret)])
+            Assert.Equal($"x {Prompts.Mask} y", Prompts.MaskSecrets($"x {form} y", [secret]));
     }
 
     [Fact]

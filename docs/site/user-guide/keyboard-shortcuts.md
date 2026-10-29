@@ -86,12 +86,12 @@ With focus in the sidebar tree or the environment list.
 
 ## Request
 
-With focus in a request tab (HTTP, GraphQL, WebSocket, gRPC).
+With focus in a request tab (HTTP, GraphQL, WebSocket, gRPC, SSE, Socket.IO, MQTT).
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+Enter` | Send request (WebSocket: connect / send message; gRPC: invoke / send) |
-| `Esc` | Cancel the running request |
+| `Ctrl+Enter` | Send request (WebSocket: connect / send message; gRPC: invoke / send; SSE: connect; Socket.IO: connect / emit; MQTT: connect / publish) |
+| `Esc` | Cancel the running request (SSE, Socket.IO, MQTT: the connect) |
 | `Ctrl+S` | Save request |
 | `Ctrl+L` | Focus the URL |
 | `Ctrl+Alt+1…7` | Params, Headers, Body, Auth, Scripts, Settings, Examples, fixed |
@@ -132,8 +132,12 @@ With focus inside the response pane.
 | `Ctrl+Alt+2` | Body: Raw |
 | `Ctrl+Alt+3` | Body: Tree |
 | `Ctrl+Alt+4` | Body: Preview |
+| `Ctrl+Alt+5` | Body: Visualize |
 | `Ctrl+Shift+H` | Response history |
 | `Ctrl+Shift+Y` | Copy response body |
+| `Ctrl+=` | Preview: zoom in (while an HTML preview has focus) |
+| `Ctrl+-` | Preview: zoom out (while an HTML preview has focus) |
+| `Ctrl+0` | Preview: actual size (while an HTML preview has focus) |
 
 ## Drafts
 

@@ -24,13 +24,14 @@ Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and strin
 | `pm.globals` | both | Workspace-wide global variables. |
 | `pm.iterationData` | both | The current data row of a collection run. |
 | `pm.request` | both | The request being sent. Changes made in pre-request scripts are sent. |
-| `pm.response` | post-response | The response. `undefined` in pre-request scripts. |
+| `pm.response` | post-response | The response. `undefined` in pre-request scripts. Post-response scripts can change it. |
 | `pm.test(name, fn)` | both | Records a named test. |
 | `pm.expect(value)` | both | Starts an assertion chain. |
-| `pm.sendRequest(request, callback)` | both | Sends another HTTP request. |
+| `pm.sendRequest(request, callback?)` | both | Sends another HTTP request. Without a callback, returns a promise. |
+| `pm.visualizer` | post-response | Renders an HTML view of the response from a template. |
 | `pm.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
 
-Completion in the editor offers `pm.response`, `pm.test` and `pm.expect` in post-response scripts only, but `pm.test` and `pm.expect` work in either stage.
+Completion in the editor offers `pm.response`, `pm.test`, `pm.expect` and `pm.visualizer` in post-response scripts only, but all of them except `pm.response` work in either stage.
 
 ## Variable scopes
 
@@ -69,20 +70,98 @@ const url = pm.variables.replaceIn("{{baseUrl}}/users/{{$randomInt 1 10}}");
 
 | Member | Type | Description |
 | --- | --- | --- |
-| `url` | string | The URL as entered, `{{variables}}` unresolved. Assign to change it. |
-| `method` | string | The HTTP method. Assign to change it; it is upper-cased when sent. |
+| `url` | Url | The URL as entered, `{{variables}}` unresolved (see below). Assign a string to change it. |
+| `method` | string | The HTTP method. Assign to change it; a changed method is upper-cased. |
 | `headers` | HeaderList | The request headers, including disabled ones (see below). |
-| `body.mode` | string | `none`, `raw`, `json`, `formurlencoded`, `formdata`, `binary` or `graphql`. Assign one of these to change the mode. |
-| `body.raw` | string or `null` | The raw body text (for GraphQL, the query). Assign to change it. Setting it while the mode is `none` switches the mode to `raw`. |
+| `body` | RequestBody | The body (see below). |
+| `auth` | RequestAuth | The auth this send uses, inherited from a folder or the collection included (see below). |
 
-Unlike Postman, `pm.request.url` is a plain string, not a URL object. Form fields and file bodies are not exposed.
+Everything is read from a copy of the request; only what a script changes is sent differently, and the saved request is never changed.
 
 ```javascript
 pm.request.headers.upsert({ key: "X-Request-Id", value: pm.variables.replaceIn("{{$guid}}") });
-pm.request.url = pm.request.url + "?debug=1";
+pm.request.url.query.upsert({ key: "debug", value: "1" });
 const body = JSON.parse(pm.request.body.raw);
 body.sentAt = new Date().toISOString();
 pm.request.body.raw = JSON.stringify(body);
+```
+
+### Url
+
+`pm.request.url` is an object that reads as its text where a string is expected: `String(pm.request.url)`, `"" + pm.request.url`, template literals and `JSON.stringify` all give the URL. The common string methods (`includes`, `startsWith`, `endsWith`, `indexOf`, `replace`, `split`, `slice`, `match`, `toLowerCase` and so on) and `length` work on it too.
+
+| Member | Description |
+| --- | --- |
+| `toString()` | The URL as text. |
+| `update(url)` | Replaces the whole URL. Assigning a string to `pm.request.url` does the same. |
+| `query` | The query params as a [list](#property-lists). Changing it rewrites the URL. |
+| `getQueryString()` | The enabled params as text, without the `?`. |
+
+The URL text is kept exactly as typed until a script changes the query. A rewritten query keeps `{{variables}}` as they are and escapes only spaces, `&` and `#` (and `=` in names), so values you add are not URL-encoded twice. A param without `=` (such as `?flag`) has the value `null`. Disabled params are not in the list and stay as they are.
+
+```javascript
+const q = pm.request.url.query;
+q.upsert({ key: "page", value: 2 });
+q.remove("debug");
+q.add({ key: "since", value: "{{lastRun}}" });
+console.log(pm.request.url.getQueryString()); // page=2&since={{lastRun}}
+```
+
+### RequestBody
+
+| Member | Description |
+| --- | --- |
+| `mode` | `none`, `raw`, `json`, `urlencoded`, `formdata`, `file` or `graphql`. Assign one of these to change the mode (`formurlencoded` and `binary` are read too). |
+| `raw` | The raw body text (for GraphQL, the query), or `null`. Assign to change it; an object is stored as its JSON text. Setting it while the mode is `none` switches the mode to `raw`. |
+| `urlencoded`, `formdata` | The form fields as a [list](#property-lists) of `{ key, value, type }` items; a file part also has `src`, its path. Both names give the same list (a request has one set of form fields). Assigning a list switches the mode. |
+| `file` | The file body as `{ src }`, or `undefined`. Assigning `{ src }` (or a path string) switches the mode to `file`. |
+| `graphql` | `{ query, variables }`. `variables` is the JSON text; an object assigned to it is sent as JSON. Assigning `{ query, variables }` switches the mode to `graphql`. |
+| `update(body)` | Changes the body: a string replaces the raw text (a JSON body stays JSON, anything else becomes `raw`), an object such as `{ mode: "urlencoded", urlencoded: [...] }` sets the parts it names. |
+| `toString()` | The raw text. |
+
+A script can add file parts (`{ key, type: "file", src }`), point an existing one at another file by changing its `src`, and set a file body. The path follows the [file rules](#files-from-scripts). File parts the request already has are kept as they are unless the script changes their `src`. A script can also remove or reorder them.
+
+```javascript
+pm.request.body.update({ mode: "urlencoded", urlencoded: [{ key: "grant_type", value: "client_credentials" }] });
+pm.request.body.formdata.upsert({ key: "note", value: "sent at " + Date.now() });
+pm.request.body.formdata.add({ key: "avatar", type: "file", src: "fixtures/avatar.png" });
+pm.request.body.formdata.each(p => { if (p.key === "doc") p.src = "fixtures/{{docName}}.pdf"; });
+pm.request.body.file = { src: "fixtures/payload.bin" }; // or body.update({ mode: "file", file: { src } })
+pm.request.body.graphql = { query: "query { me { id } }", variables: { id: 1 } };
+```
+
+### Files from scripts
+
+Postman calls this the working directory. A path set by a script (`src` of a file part or file body, in `pm.request` or `pm.sendRequest`) follows these rules:
+
+- A relative path resolves against the workspace folder (the one holding `workspace.json`). `{{variables}}` in it are resolved first.
+- An absolute path must be inside the workspace folder. To allow other files on this computer, turn on **Allow files outside the workspace** in Preferences > Scripting (off by default).
+- Even with that setting on, scripts can never read the workspace's `.postfree` folder (secrets, cookies, local state), any `.git` folder, or the app's data folder.
+- Symbolic links and junctions are followed before these checks, and the real file is sent. A link inside the workspace can't reach anything the rules forbid.
+- On Windows, 8.3 short names (`POSTFR~1`), alternate data streams (`name:stream`) and `\\?\` device paths are refused. Use the plain long path.
+- Monitors run on the server, so scripts there can't use files at all.
+
+A refused path fails the script with a message such as `pm.sendRequest: file '../notes.txt' is outside the workspace; allow it in Preferences → Scripting`. The file is read when the request is sent, streamed as for a file you pick yourself. The script never sees its contents.
+
+These rules cover only paths set by scripts. Files you choose in the request editor are sent as they are, except when their path uses a variable a script set: `{{upload}}` in a file part, with a script calling `pm.variables.set('upload', …)`, is checked by the same rules. That includes an environment value a script saved in an earlier run; it counts as yours again once you change it in the environment editor. Network shares (`\\server\share`) are refused for script paths even with **Allow files outside the workspace** on.
+
+### RequestAuth
+
+| Member | Description |
+| --- | --- |
+| `type` | `noauth`, `basic`, `bearer`, `apikey`, `digest`, `ntlm` or `oauth2`. Assign to change it; `noauth` sends no auth. |
+| `bearer`, `basic`, `apikey`, ... | The parameters of that type as a [list](#property-lists): `token` (bearer); `username`, `password` (basic, digest, ntlm, plus `domain`); `key`, `value`, `in` (`header` or `query`) for an API key. |
+| `parameters()` | The current type's parameter list. |
+| `update(params, type?)` | Sets parameters (an array of `{ key, value }` or a `name → value` object), switching to `type` when given. |
+| `use(type, params)` | Switches to `type` with exactly these parameters. |
+| `clear(type?)` | Removes the auth (when `type` is given, only if the auth has that type). |
+
+An auth inherited from a folder or the collection reads like the request's own. It is copied onto the request only when a script changes it.
+
+```javascript
+pm.request.auth.update({ token: pm.environment.get("token") }, "bearer");
+pm.request.auth.use("apikey", { key: "X-Api-Key", value: "{{apiKey}}", in: "header" });
+if (pm.request.auth.type === "basic") console.log(pm.request.auth.basic.get("username"));
 ```
 
 ## HeaderList
@@ -97,11 +176,15 @@ pm.request.body.raw = JSON.stringify(body);
 | `each(fn)` | | Calls `fn(header)` for every enabled header. |
 | `count()` | number | Number of enabled headers. |
 | `toObject()` | object | Enabled headers as `name → value`; a repeated name keeps the last value. |
-| `add(header)` | | Request headers: appends a header, keeping existing ones with this name. |
-| `upsert(header)` | | Request headers: sets the value of the first enabled header with this name, or appends one. |
-| `remove(name)` | | Request headers: removes every header with this name, enabled or not. |
+| `add(header)` | | Appends a header, keeping existing ones with this name. |
+| `upsert(header)` | | Sets the value of the first enabled header with this name, or appends one. |
+| `remove(name)` | | Removes every header with this name, enabled or not. A function `(header) => boolean` removes the headers it matches. |
 
-`add` and `upsert` take `{ key, value }` (optionally `enabled: false` or `disabled: true`) or a `"Key: value"` string.
+`add` and `upsert` take `{ key, value }` (optionally `enabled: false` or `disabled: true`) or a `"Key: value"` string. Changing `pm.response.headers` changes the response (see [Changing the response](#changing-the-response)).
+
+### Property lists
+
+Query params, form fields and auth parameters are lists with the same methods, except that keys are case-sensitive. `add` and `upsert` take `{ key, value }` objects; for query params also a `"key=value"` string.
 
 ## pm.response
 
@@ -116,6 +199,8 @@ Available in post-response scripts.
 | `headers` | HeaderList | Response headers. |
 | `text()` | string | The body as text. |
 | `json()` | any | The body parsed as JSON; throws if it isn't JSON. |
+| `setBody(body)` | | Replaces the body. An object is stored as its JSON text. PostFree only, not in Postman. |
+| `setStatus(code, reason?)` | | Replaces the status code and reason phrase (by default the standard phrase, such as `Not Found` for 404). PostFree only. |
 | `to.have.status(code)` | | Throws unless the status matches. A number is compared with `code`, a string with the reason phrase. |
 | `to.have.header(name)` | | Throws unless the response has this header. |
 | `to.be.ok` | | Throws unless the status is 2xx (a property, not a call). |
@@ -125,6 +210,20 @@ pm.test("Created", () => {
     pm.response.to.have.status(201);
     pm.response.to.have.header("Location");
 });
+```
+
+### Changing the response
+
+`setBody`, `setStatus` and the HeaderList methods on `pm.response.headers` change the response. `code`, `status`, `text()`, `json()` and the assertions see the change at once, later post-response steps see the changed response, and it becomes the send's response. The response as received is kept next to it. A script that changes nothing costs nothing extra.
+
+The new body is stored as UTF-8 text, its content type comes from the `Content-Type` header, and a `Content-Length` header is updated to the new size. Changing only headers or the status keeps the received body bytes. Timing, size and the request as sent are those of the real response.
+
+```javascript
+// Unwrap an API envelope so later steps and the viewer see the payload.
+const { data } = pm.response.json();
+pm.response.setBody(data);
+pm.response.headers.upsert({ key: "Content-Type", value: "application/json" });
+pm.response.headers.remove("Set-Cookie");
 ```
 
 ## pm.test
@@ -188,6 +287,7 @@ pm.test("User", () => {
 
 ```javascript
 pm.sendRequest(request, callback)
+pm.sendRequest(request).then(res => ...)
 ```
 
 Sends another HTTP request from a script.
@@ -197,11 +297,36 @@ Sends another HTTP request from a script.
 | Field | Description |
 | --- | --- |
 | `url` | Required. `{{variables}}` are resolved. |
-| `method` | Default `GET`. |
+| `method` | Default `GET` (`POST` for a GraphQL body). |
 | `header` or `headers` | An array of `{ key, value }` objects or `"Key: value"` strings, a `name → value` object, or a HeaderList. |
-| `body` | A string; or an object with `raw` (its text is sent); any other object is sent as its JSON text. The body is always sent as raw text. |
+| `body` | See below. |
+| `auth` | Postman's shape: `{ type: "bearer", bearer: [{ key: "token", value: "..." }] }`. Types: `basic` (`username`, `password`), `bearer` (`token`), `apikey` (`key`, `value`, `in`), `noauth`; the parameters may also be a `name → value` object, or `pm.request.auth`. |
+| `timeout` | Milliseconds for this call; it then fails with "pm.sendRequest timed out after N ms." Default: the request timeout in Preferences. |
 
-`callback(err, res)` receives `err` (an `Error`, with `res` null) when the send failed, otherwise `err` null and `res`, a response object with the same members as `pm.response`.
+`body` is one of:
+
+| Body | Sent as |
+| --- | --- |
+| a string | Raw text (`text/plain`). |
+| `{ mode: "raw", raw }` | Raw text; `raw` may be an object (sent as JSON). With `options: { raw: { language: "json" } }`, as `application/json`. |
+| `{ mode: "urlencoded", urlencoded: [{ key, value }] }` | `application/x-www-form-urlencoded`. |
+| `{ mode: "formdata", formdata: [{ key, value }] }` | `multipart/form-data`. A file part is `{ key, type: "file", src }`. |
+| `{ mode: "file", file: { src } }` | The file as the body. |
+| `{ mode: "graphql", graphql: { query, variables } }` | A GraphQL POST. |
+| any other object | Its JSON text, as raw text. |
+
+`callback(err, res)` receives `err` (an `Error`, with `res` null) when the send failed, otherwise `err` null and `res`, a response object with the same members as `pm.response`. Without a callback, `pm.sendRequest` returns a promise that resolves to `res` or rejects with `err`. Its `then` and `catch` callbacks run after the rest of the script, before the step ends, so tests and variables they set count.
+
+```javascript
+pm.sendRequest({
+    url: "{{authUrl}}/token",
+    method: "POST",
+    auth: { type: "basic", basic: { username: "{{clientId}}", password: "{{clientSecret}}" } },
+    body: { mode: "urlencoded", urlencoded: [{ key: "grant_type", value: "client_credentials" }] },
+    timeout: 5000,
+}).then(res => pm.environment.set("token", res.json().access_token))
+  .catch(err => console.error(err.message));
+```
 
 ```javascript
 pm.sendRequest({
@@ -217,9 +342,47 @@ pm.sendRequest({
 
 Differences from Postman:
 
-- The call is synchronous: the callback runs before `pm.sendRequest` returns, and the function returns `undefined`.
+- The call is synchronous: the callback runs before `pm.sendRequest` returns (which then returns `undefined`), and a returned promise is already settled.
 - Time spent waiting counts toward the script timeout.
+- File paths follow the [file rules](#files-from-scripts). A refused file throws (it doesn't reach the callback), and nothing is sent.
 - It can be turned off in Preferences > Scripting (**Allow pm.sendRequest**); calls then throw "pm.sendRequest is disabled in Preferences → Scripting."
+
+## pm.visualizer
+
+```javascript
+pm.visualizer.set(template, data)
+pm.visualizer.clear()
+```
+
+`set` renders `template` with `data` into HTML, which is shown with the response. The last call wins, across all post-response steps of the send; `clear()` removes it. The template is rendered when `set` is called, so pass the values it needs in `data`.
+
+Templates use a subset of Handlebars:
+
+| Syntax | Output |
+| --- | --- |
+| `{{name}}`, `{{user.address.city}}` | The value, HTML-escaped. Missing values give nothing. |
+| `{{{html}}}` or `{{&html}}` | The value as is, not escaped. |
+| `{{#each list}}...{{/each}}` | The block once per array element or object property. Inside: `{{this}}` (the element), `{{this.name}}` or `{{name}}`, `{{@index}}`, `{{@key}}`, `{{@first}}`, `{{@last}}`, and `{{../name}}` for the enclosing context. Blocks nest. |
+| `{{#if value}}...{{else}}...{{/if}}` | The first part when `value` is truthy (an empty array counts as false), else the `{{else}}` part. |
+| `{{#unless value}}...{{/unless}}` | The opposite of `#if`. |
+| `{{#with object}}...{{/with}}` | The block with `object` as the context. |
+| `{{! comment }}` | Nothing. |
+| `{{@root.name}}` | A value of the top-level data. |
+
+Unlike Postman, helpers, partials and whitespace control (`{{~`) are not available, and the template runs no script of its own: there is no `pm.getData`. Other `{{#block}}` names and unbalanced blocks fail the script with an error.
+
+```javascript
+const users = pm.response.json().users;
+pm.visualizer.set(`
+  <table>
+    <tr><th>#</th><th>Name</th><th>Admin</th></tr>
+    {{#each users}}
+      <tr><td>{{@index}}</td><td>{{name}}</td><td>{{#if admin}}yes{{else}}no{{/if}}</td></tr>
+    {{else}}
+      <tr><td colspan="3">No users</td></tr>
+    {{/each}}
+  </table>`, { users });
+```
 
 ## pm.execution.setNextRequest
 

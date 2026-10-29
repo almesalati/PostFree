@@ -83,7 +83,7 @@ public sealed partial class WorkspaceViewModel
         foreach (var (key, value) in vars.Environment)
         {
             if (before.TryGetValue(key, out var old) && old == value) continue;
-            State.Set(env.Id, key, value, env.Variables.Any(v => v.Key == key && v.Secret));
+            State.Set(env.Id, key, value, env.Variables.Any(v => v.Key == key && v.Secret), fromScript: true);
             changed = true;
         }
         foreach (var key in before.Keys.Where(k => !vars.Environment.ContainsKey(k)))
@@ -156,15 +156,26 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
-    internal async Task ImportFilesAsync(IEnumerable<string> files)
+    internal Task ImportFilesAsync(IEnumerable<string> files) =>
+        ImportAsync(files.Select(f => (Path.GetFileName(f), (Func<Task<string>>)(() => File.ReadAllTextAsync(f)))), summary: true);
+
+    /// <summary>The sample collection embedded in the app (Postman format, through the importer), revealed in the sidebar.</summary>
+    public Task AddSamplesAsync() => ImportAsync([(SamplesResource, async () =>
+    {
+        await using var stream = typeof(WorkspaceViewModel).Assembly.GetManifestResourceStream(SamplesResource)!;
+        return await new StreamReader(stream).ReadToEndAsync();
+    })], summary: false);
+
+    const string SamplesResource = "samples.postman_collection.json";
+
+    async Task ImportAsync(IEnumerable<(string Name, Func<Task<string>> Read)> sources, bool summary)
     {
         Perf.Command("import");
         TreeItem? reveal = null;
         int collections = 0, requests = 0, environments = 0;
         List<string> problems = [];
-        foreach (var file in files)
+        foreach (var (fileName, read) in sources)
         {
-            var fileName = Path.GetFileName(file);
             // Parse and write files on the pool against a scratch copy of the lists; adopt the new items here on the UI thread.
             var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
             scratch.Collections.AddRange(Workspace.Collections);
@@ -173,7 +184,7 @@ public sealed partial class WorkspaceViewModel
             {
                 var (result, nodes) = await Task.Run(async () =>
                 {
-                    var imported = ImportDetector.Import(Store, scratch, await File.ReadAllTextAsync(file), fileName);
+                    var imported = ImportDetector.Import(Store, scratch, await read(), fileName);
                     return (imported, imported.Collections.Select(BuildNode).ToList()); // thousands of row view-models: built here too
                 });
                 var t = Perf.Now;
@@ -204,10 +215,11 @@ public sealed partial class WorkspaceViewModel
             }
         }
         if (reveal is not null) Reveal(reveal);
-        var summary = $"Added {collections} collection(s), {requests} request(s) and {environments} environment(s).";
+        if (!summary && problems.Count == 0) return;
+        var text =$"Added {collections} collection(s), {requests} request(s) and {environments} environment(s).";
         // NOTE: long warning lists are cut to the first 20 lines. Upgrade path: a scrollable import report dialog.
         if (problems.Count > 0)
-            summary += "\n\n" + string.Join("\n", problems.Take(20)) + (problems.Count > 20 ? $"\n… and {problems.Count - 20} more" : "");
-        await Ui.AlertAsync("Import", summary);
+            text += "\n\n" + string.Join("\n", problems.Take(20)) + (problems.Count > 20 ? $"\n… and {problems.Count - 20} more" : "");
+        await Ui.AlertAsync("Import", text);
     }
 }

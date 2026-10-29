@@ -12,6 +12,7 @@ While a request is in flight the pane shows a progress ring with a **Cancel** bu
 | Time | Total time in milliseconds. The tooltip splits it into time to first byte, download and total when the first-byte time was measured. |
 | Size | Body plus headers. The tooltip lists the body and header sizes separately. |
 | History dropdown | `Latest` or the time of the past response being viewed. Opens the list of recorded responses (see [Response history](response-history.md)). |
+| Transformed by script | Shown when a post-response script changed the response with `pm.response.setBody`, its headers or `setStatus`. The status, headers and body show the changed response. The toggle next to the badge shows the original response as received (the badge then reads **Original response**); toggle it again to go back. |
 
 If the send failed, the error message appears in red above the tabs.
 
@@ -33,20 +34,21 @@ The request's send menu also has **Send and download**, which sends the request 
 
 ## Sections
 
-The response has six tabs. Counts appear in the tab headers when there is something to count.
+The response has up to seven tabs. Counts appear in the tab headers when there is something to count.
 
 | Tab | Content |
 | --- | --- |
-| Body | The body, in four views (below). |
+| Body | The body, in up to five views (below). |
 | Headers | Response headers (`Headers 12`). |
 | Cookies | Cookies set by this response (`Cookies 2`). |
 | Tests | Test results (`Tests 3/4` = 3 of 4 passed). |
 | Console | Output of `console.*` calls in the request's scripts. |
+| Request | What was actually sent (see [Request](#request)). Shown only for a response you just sent. |
 | History | Recorded past responses of this request. See [Response history](response-history.md). |
 
 ## Body views
 
-The Body tab has four views. The view you pick is remembered, so the next response opens in the same one. Images and PDFs are remembered separately: they open in Preview until you pick another view for one of them.
+The Body tab has up to five views. The view you pick is remembered, so the next response opens in the same one. Images and PDFs are remembered separately: they open in Preview until you pick another view for one of them. Visualize is the exception: it opens by itself when a script produced a visualization, and it is never carried over to the next response.
 
 | View | Default shortcut | Content |
 | --- | --- | --- |
@@ -54,6 +56,7 @@ The Body tab has four views. The view you pick is remembered, so the next respon
 | Raw | Ctrl+Alt+2 | The body as received. |
 | Tree | Ctrl+Alt+3 | A JSON tree (see [JSON tree](#json-tree)). Shows "Not JSON: …" when the body doesn't parse. |
 | Preview | Ctrl+Alt+4 | Images, HTML pages, PDFs, and SVG or other binary bodies (see [Preview](#preview)). The tab is hidden when there is nothing to preview (JSON, XML, text). |
+| Visualize | Ctrl+Alt+5 | The HTML a script set with `pm.visualizer.set` (see [Visualize](#visualize)). Shown only when there is one. |
 
 Pretty, Raw and Tree are read-only editors.
 
@@ -74,12 +77,24 @@ Every Preview has a button that opens the body in its default app: **Open in bro
 HTML is rendered by a built-in HTML and CSS engine, not a browser, and nothing on the page can run or reach your workspace:
 
 - No JavaScript: `<script>` elements are removed, as are frames, `<object>` and `<embed>`.
-- Images are the only thing loaded from the network: `http` and `https` image URLs, relative ones resolved against the request URL, up to 64 images of at most 5 MB each. They are fetched without your cookies, auth or proxy settings, and the page is laid out again when they arrive. Inline `data:` images show too.
-- Linked stylesheets and `file:` URLs are not loaded; the page's own `<style>` blocks apply.
+- Only images and stylesheets are loaded from the network: `http` and `https` URLs, relative ones resolved against the request URL. That means up to 64 images of at most 5 MB each, and up to 16 stylesheets of at most 1 MB each. They are fetched without your cookies, auth or proxy settings, each within 15 seconds, and the page is laid out again when they arrive.
+- Inline `data:` images show too, and so do the page's own `<style>` blocks.
+- Linked stylesheets (`<link rel="stylesheet">`) apply once downloaded; ones for `media="print"` only are skipped. An `@import` inside a linked stylesheet is followed one level deep; deeper `@import` rules, and `@import` in the page's `<style>` blocks, are ignored.
+- `file:` URLs are never loaded.
 - Links open in your browser; links to `#anchors` scroll the page.
-- Layout happens in the background, so a large page appears after a moment without freezing the window. Pages over 4 MB are not drawn: the view offers **Open in browser**.
+- Layout happens in the background, so a large page appears after a moment without freezing the window. When images or stylesheets arrive, or the pane is resized, the page is laid out again at the same scroll position; a new response starts at the top. Pages over 4 MB are not drawn: the view offers **Open in browser**.
 
 Modern layout (flexbox, grid) and web fonts are not supported, so a page can look plainer than in a browser. You can select text and copy it with Ctrl+C.
+
+Zoom the page with the zoom out / in buttons above it, or with Ctrl+mouse wheel. The percentage between the buttons shows the zoom; click it to go back to 100%. While the page has focus, Ctrl+=, Ctrl+- and Ctrl+0 zoom in, zoom out and reset (there they take over from the window's own zoom). The page is laid out again for the new width once you stop zooming, and the zoom you pick carries over to the next HTML response.
+
+The page's right-click menu has **Copy** (the selected text), **Reload images and styles** (fetches them again, for example after one failed or timed out) and **Reset zoom**.
+
+There is no find in the HTML preview. Ctrl+F switches to Pretty, which searches the page's markup.
+
+### Visualize
+
+A test script can turn the response into its own HTML page with `pm.visualizer.set(template, data)` (see the [pm API reference](pm-api.md)). When it does, the Body tab gets a **Visualize** view, and it opens there. The HTML is drawn by the same engine as the HTML [Preview](#preview), with the same rules: scripts are removed, and images and stylesheets load from `http(s)` URLs, relative ones resolved against the request URL. Zoom works the same way.
 
 ### How the type is detected
 
@@ -174,6 +189,16 @@ The Console tab shows the lines written by `console.log`, `console.info`, `conso
 
 The same lines appear in the **Console** panel (View > Panels > Console), which follows the selected tab.
 
+## Request
+
+The Request tab shows the request as it was sent, after variables, auth and default headers were applied:
+
+- The method and the URL, for example `POST https://api.example.com/items`.
+- The headers that were sent, as a table.
+- The body, when there was a text body, read-only. JSON is pretty-printed. Bodies over 64 KB are not kept.
+
+Answers to secret `{{$prompt}}` fields are masked here, as everywhere else. The tab appears only for a response you just sent. Past responses from the history, and responses restored when PostFree starts, don't record what was sent.
+
 ## Shortcuts
 
 These defaults work while focus is inside the response pane. They can be changed in Preferences (see [Keyboard shortcuts](keyboard-shortcuts.md)).
@@ -182,6 +207,7 @@ These defaults work while focus is inside the response pane. They can be changed
 | --- | --- |
 | Ctrl+F | Find in the response body |
 | Ctrl+Shift+F | JSONPath filter |
-| Ctrl+Alt+1 … Ctrl+Alt+4 | Body: Pretty, Raw, Tree, Preview |
+| Ctrl+Alt+1 … Ctrl+Alt+5 | Body: Pretty, Raw, Tree, Preview, Visualize |
+| Ctrl+=, Ctrl+-, Ctrl+0 | HTML preview: zoom in, zoom out, actual size (while the page has focus) |
 | Ctrl+Shift+H | Response history |
 | Ctrl+Shift+Y | Copy response body |

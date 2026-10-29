@@ -19,9 +19,16 @@ public sealed partial class RequestTabViewModel
         if (_ws is { } ws) _ = ws.DisposeAsync();
         _ws = null;
         IsConnected = false;
+        SseConnectCommand.Cancel();
+        EndSse();
+        SioConnectCommand.Cancel();
+        EndSio();
+        MqttConnectCommand.Cancel();
+        EndMqtt();
     }
 
-    /// <summary>Ctrl+Enter: send (Http/GraphQL), connect or send the composer (WebSocket), invoke or send on the open stream (gRPC).</summary>
+    /// <summary>Ctrl+Enter: send (Http/GraphQL), connect or send the composer (WebSocket), invoke or send on the open stream (gRPC),
+    /// connect (Sse), connect or emit the composer (Socket.IO).</summary>
     [RelayCommand]
     public void ExecutePrimary()
     {
@@ -29,10 +36,28 @@ public sealed partial class RequestTabViewModel
         {
             RequestKind.WebSocket => IsConnected ? SendWsCommand : ConnectCommand,
             RequestKind.Grpc => IsStreamOpen ? SendGrpcCommand : InvokeGrpcCommand,
+            RequestKind.Sse => SseConnectCommand,
+            RequestKind.SocketIo => IsSioConnected ? SioEmitCommand : SioConnectCommand,
+            RequestKind.Mqtt => IsMqttConnected ? MqttPublishCommand : MqttConnectCommand,
             _ => SendCommand,
         };
         if (command.CanExecute(null)) command.Execute(null);
     }
+
+    /// <summary>Esc in the request view: cancel the running send (Http/GraphQL) or the SSE / Socket.IO connect. Unhandled otherwise
+    /// (key bindings ask CanExecute on each key press).</summary>
+    [RelayCommand(CanExecute = nameof(CanCancelPrimary))]
+    void CancelPrimary()
+    {
+        if (IsSending) CancelCommand.Execute(null);
+        else
+        {
+            SseConnectCommand.Cancel();
+            SioConnectCommand.Cancel();
+        }
+    }
+
+    bool CanCancelPrimary => IsSending || SseConnectCommand.IsRunning || SioConnectCommand.IsRunning;
 
     static string Stamp(DateTimeOffset t) => t.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
 

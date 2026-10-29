@@ -63,6 +63,8 @@ public static class CodeGenerator
 
             List<(string, string)> headers =
                 [.. request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)).Select(h => (R(h.Key), R(h.Value)))];
+            if (request.Kind == RequestKind.Sse && !headers.Any(h => h.Item1.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
+                headers.Add(("Accept", "text/event-stream")); // as the app's SSE connect sends it
 
             (AuthType, string, string)? basic = null;
             if (auth.Type is AuthType.Basic or AuthType.Digest or AuthType.Ntlm)

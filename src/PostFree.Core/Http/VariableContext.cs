@@ -46,6 +46,26 @@ public sealed partial class VariableContext
         var off = env?.Variables.Where(v => !v.Enabled).Select(v => v.Key).Except(Environment.Keys).ToHashSet() ?? [];
         foreach (var (k, v) in envValues)
             if (!off.Contains(k)) Environment[k] = v;
+        if (envValues is EnvironmentValues { ScriptSet.Count: > 0 } values)
+            ScriptWritten.UnionWith(values.ScriptSet.Where(k => !off.Contains(k))); // written by a script in an earlier run
+    }
+
+    /// <summary>Names a script set, unset or cleared in this context: a request file path that reads one is checked like a script's
+    /// own file (<see cref="Scripting.ScriptFiles"/>).</summary>
+    public HashSet<string> ScriptWritten { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>True when resolving <paramref name="text"/> reads a name in <see cref="ScriptWritten"/>, directly or through nested values.</summary>
+    public bool UsesScriptWritten(string? text) => ScriptWritten.Count > 0 && UsesScriptWritten(text, 0);
+
+    bool UsesScriptWritten(string? text, int depth)
+    {
+        if (string.IsNullOrEmpty(text) || depth > 10 || !text.Contains("{{", StringComparison.Ordinal)) return false;
+        foreach (Match m in VarPattern().Matches(text))
+        {
+            var name = m.Groups[1].Value;
+            if (name[0] != '$' && (ScriptWritten.Contains(name) || UsesScriptWritten(Get(name), depth + 1))) return true;
+        }
+        return false;
     }
 
     public string? Get(string name) =>

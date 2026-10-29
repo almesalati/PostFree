@@ -55,6 +55,9 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | File › New | GraphQL request | |
 | File › New | WebSocket | |
 | File › New | gRPC request | |
+| File › New | Server-sent events (SSE) | |
+| File › New | Socket.IO | |
+| File › New | MQTT | |
 | File › New | Collection | `Ctrl+Shift+N` |
 | File › New | Folder | |
 | File › New | Environment | |

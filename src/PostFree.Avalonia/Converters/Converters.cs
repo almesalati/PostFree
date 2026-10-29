@@ -78,7 +78,7 @@ public sealed class MethodBrushConverter : IValueConverter
             "PUT" => "MethodPutBrush",
             "PATCH" => "MethodPatchBrush",
             "DEL" or "DELETE" => "MethodDeleteBrush",
-            "WS" => "MethodWsBrush",
+            "WS" or "SSE" or "SIO" or "MQTT" => "MethodWsBrush", // the realtime kinds share a color
             "GQL" => "MethodGqlBrush",
             "GRPC" => "MethodGrpcBrush",
             _ => "MethodOtherBrush",

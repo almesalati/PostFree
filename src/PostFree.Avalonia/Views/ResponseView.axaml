@@ -94,6 +94,15 @@
                                 <ContextMenu />
                             </Button.ContextMenu>
                         </Button>
+                        <!-- A post-response script changed the response (pm.response.setBody / headers / setStatus): the original on demand. -->
+                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" IsVisible="{Binding Response.IsTransformed}">
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="{Binding Response.TransformedLabel}"
+                                            ToolTip.Tip="A post-response script changed the status, headers or body of this response" />
+                            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Response.ShowOriginal}"
+                                          ToolTip.Tip="Show the response as received, before the script changed it">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                            </ToggleButton>
+                        </StackPanel>
                     </DockPanel>
 
                     <!-- Viewing a past response. -->
@@ -223,6 +232,16 @@
                                                         <!-- PDFs: the page viewer's toolbar has the page count, zoom and Open externally. -->
                                                         <DockPanel Margin="{StaticResource Gap4B}" IsVisible="{Binding !Response.Shown.IsPdf}">
                                                             <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                                                <StackPanel Theme="{StaticResource ButtonRowTheme}" IsVisible="{Binding Response.Shown.IsHtml}">
+                                                                    <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomOut}, Label='Zoom out'}" Command="{Binding Response.ZoomOutCommand}">
+                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
+                                                                    </Button>
+                                                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding Response.ZoomText}" Command="{Binding Response.ZoomResetCommand}"
+                                                                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomReset}, Label='Actual size (Ctrl+wheel zooms)'}" />
+                                                                    <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomIn}, Label='Zoom in'}" Command="{Binding Response.ZoomInCommand}">
+                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
+                                                                    </Button>
+                                                                </StackPanel>
                                                                 <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.SaveBodyCommand}"
                                                                         IsVisible="{Binding Response.Shown.IsBinary}" ToolTip.Tip="Save the body to a file">
                                                                     <StackPanel Theme="{StaticResource IconLabelTheme}">
@@ -249,7 +268,7 @@
                                                         <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.Shown.IsHtml}">
                                                             <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
-                                                                    <views:HtmlPreview Html="{Binding Response.Shown.PreviewHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}" />
+                                                                    <views:HtmlPreview Html="{Binding Response.Shown.PreviewHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}" Zoom="{Binding Response.PreviewZoom}" />
                                                                 </ScrollViewer>
                                                             </DataTemplate>
                                                         </views:LazyContent>
@@ -258,6 +277,34 @@
                                                                 <views:PdfView Data="{Binding Response.Shown.PdfBody}" OpenCommand="{Binding Response.OpenExternalCommand}" />
                                                             </DataTemplate>
                                                         </views:LazyContent>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </views:LazyContent>
+                                        </TabItem>
+                                        <!-- Visualize: the HTML a test script set with pm.visualizer.set; offered, and selected, only when there is one. -->
+                                        <TabItem views:TabIcon.Symbol="ChartMultiple" Header="Visualize" IsVisible="{Binding Response.Shown.HasVisualizer}"
+                                                 ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseVisualize}, Label='Set by pm.visualizer.set in a script'}">
+                                            <views:LazyContent>
+                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                    <Grid RowDefinitions="Auto,*">
+                                                        <DockPanel Margin="{StaticResource Gap4B}">
+                                                            <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                                                <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomOut}, Label='Zoom out'}" Command="{Binding Response.ZoomOutCommand}">
+                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
+                                                                </Button>
+                                                                <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding Response.ZoomText}" Command="{Binding Response.ZoomResetCommand}"
+                                                                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomReset}, Label='Actual size (Ctrl+wheel zooms)'}" />
+                                                                <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomIn}, Label='Zoom in'}" Command="{Binding Response.ZoomInCommand}">
+                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
+                                                                </Button>
+                                                            </StackPanel>
+                                                            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="8,0"
+                                                                       Text="Set by pm.visualizer.set; rendered without scripts." />
+                                                        </DockPanel>
+                                                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
+                                                            <views:HtmlPreview Html="{Binding Response.Shown.VisualizerHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}"
+                                                                               Zoom="{Binding Response.PreviewZoom}" />
+                                                        </ScrollViewer>
                                                     </Grid>
                                                 </DataTemplate>
                                             </views:LazyContent>
@@ -395,6 +442,30 @@
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
+                                    </Grid>
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+
+                        <!-- What was actually sent; history entries and restored sessions don't have it. -->
+                        <TabItem views:TabIcon.Symbol="Send" Header="Request" IsVisible="{Binding Response.Shown.HasRequest}" ToolTip.Tip="The request as sent">
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <Grid RowDefinitions="Auto,Auto,Auto,*">
+                                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Response.Shown.RequestLine}"
+                                                             TextWrapping="Wrap" Margin="{StaticResource Space8}" />
+                                        <!-- NOTE: reflection bindings for KeyValuePair<string, string> rows (no generic x:DataType); two columns, cheap. -->
+                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Response.Shown.SentHeaders}" AutoGenerateColumns="False" MaxHeight="240"
+                                                  IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Extended" ClipboardCopyMode="ExcludeHeader">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Header" Binding="{ReflectionBinding Key}" Width="*" />
+                                                <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Grid.Row="2" Theme="{StaticResource FieldLabelTheme}" Text="Body" Margin="8,8,0,4"
+                                                   IsVisible="{Binding Response.Shown.HasSentBody}" />
+                                        <views:CodeEditor Grid.Row="3" IsReadOnly="True" Document="{Binding Response.Shown.SentBodyDocument}"
+                                                          Syntax="{Binding Response.Shown.SentBodyLanguage}" IsVisible="{Binding Response.Shown.HasSentBody}" />
                                     </Grid>
                                 </DataTemplate>
                             </views:LazyContent>

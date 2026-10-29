@@ -20,7 +20,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
         nameof(Method), nameof(Url), nameof(BodyMode), nameof(BodyRaw), nameof(GraphQLVariables), nameof(ContentType), nameof(FilePath),
         nameof(Description), nameof(Subprotocols),
         nameof(GrpcService), nameof(GrpcMethod), nameof(UseReflection), nameof(Plaintext), nameof(GrpcMessage),
-        nameof(SkipTlsVerify), nameof(GrpcTimeoutSeconds),
+        nameof(SkipTlsVerify), nameof(GrpcTimeoutSeconds), nameof(SseAutoReconnect),
+        nameof(SioNamespace), nameof(SioPath), nameof(SioVersion), nameof(SioAuth), nameof(SioReconnect), nameof(SioAllEvents), nameof(SioEvent), nameof(SioAck),
+        nameof(MqttProtocol), nameof(MqttClientId), nameof(MqttCleanStart), nameof(MqttKeepAlive), nameof(MqttAutoReconnect), nameof(MqttWillTopic), nameof(MqttWillPayload), nameof(MqttWillQos), nameof(MqttWillRetain), nameof(MqttTopic), nameof(MqttPayload), nameof(MqttQos), nameof(MqttRetain), nameof(MqttContentType),
         nameof(FollowRedirectsChoice), nameof(ValidateCertificatesChoice), nameof(HttpVersionChoice), nameof(TimeoutSetting), nameof(MaxRedirectsSetting),
     ];
 
@@ -50,8 +52,12 @@ public sealed partial class RequestTabViewModel : TabViewModel
         WsMessages.Changed += MarkDirty;
         ProtoFiles.Changed += MarkDirty;
         ImportPaths.Changed += MarkDirty;
+        SioListeners.Changed += MarkDirty;
+        SioArgs.Changed += MarkDirty;
+        SioListeners.Changed += (_, _) => OnPropertyChanged(nameof(SioEventsHeader));
         Auth.PropertyChanged += MarkDirty;
         Scripts.Changed += MarkDirty;
+        InitMqtt();
         InitEditor();
     }
 
@@ -104,6 +110,10 @@ public sealed partial class RequestTabViewModel : TabViewModel
         GrpcTimeoutSeconds = grpc.TimeoutSeconds ?? DefaultGrpcTimeout;
         ProtoFiles.ReplaceAll(grpc.ProtoFiles.Select(p => new TextItemViewModel { Text = p }));
         ImportPaths.ReplaceAll((grpc.ImportPaths ?? []).Select(p => new TextItemViewModel { Text = p }));
+
+        SseAutoReconnect = item.Sse?.AutoReconnect ?? true;
+        FillSocketIo(item.SocketIo);
+        FillMqtt(item.Mqtt);
     }
 
     public override object Item => _item;
@@ -123,6 +133,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     public RequestKind Kind { get; }
     public bool IsHttpLike => Kind is RequestKind.Http or RequestKind.GraphQL;
+    /// <summary>The method box is editable: Http/GraphQL and Sse (GET, or POST with a body).</summary>
+    public bool HasMethod => IsHttpLike || Kind == RequestKind.Sse;
 
     [ObservableProperty] public partial string Method { get; set; } = "GET";
     [ObservableProperty] public partial string Url { get; set; } = "";
@@ -259,6 +271,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
                 TimeoutSeconds = GrpcTimeoutSeconds == DefaultGrpcTimeout ? null : Math.Max(0, GrpcTimeoutSeconds),
                 SkipTlsVerify = SkipTlsVerify,
             };
+        if (Kind == RequestKind.Sse) r.Sse = new SseSettings { AutoReconnect = SseAutoReconnect };
+        if (Kind == RequestKind.SocketIo) r.SocketIo = SocketIoModel();
+        if (Kind == RequestKind.Mqtt) r.Mqtt = MqttModel();
         return r;
     }
 
@@ -279,6 +294,13 @@ public sealed partial class RequestTabViewModel : TabViewModel
     /// null when nothing was sent (not HTTP-like, already sending); a send that failed is a result with an Error and no Response.</summary>
     internal async Task<RunResult?> SendCoreAsync(EnvironmentModel? env)
     {
+        ResponseData? Masked(ResponseData? r) => r is null ? null : r with
+        {
+            RequestUrl = r.RequestUrl is { } u ? Owner.MaskSecrets(u) : null,
+            SentHeaders = r.SentHeaders is { } h ? [.. h.Select(p => new KeyValuePair<string, string>(p.Key, Owner.MaskSecrets(p.Value)))] : null,
+            SentBody = r.SentBody is { } body ? Owner.MaskSecrets(body) : null,
+        };
+
         // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
         if (!IsHttpLike || IsSending) return null;
         var request = BuildRequest();
@@ -294,12 +316,14 @@ public sealed partial class RequestTabViewModel : TabViewModel
             {
                 var result = await Owner.Runner.RunAsync(request, vars, cts.Token);
                 var received = Perf.Now;
-                // Secret {{$prompt}} answers never reach the console panel, the shown URL or the history.
+                // Secret {{$prompt}} answers never reach the console panel, the shown URL and request, the visualizer or the history.
                 if (Owner.HasSecretAnswers) result = result with
                 {
                     Console = [.. result.Console.Select(Owner.MaskSecrets)],
                     Error = result.Error is { } e ? Owner.MaskSecrets(e) : null,
-                    Response = result.Response is { RequestUrl: { } u } r ? r with { RequestUrl = Owner.MaskSecrets(u) } : result.Response,
+                    Response = Masked(result.Response),
+                    OriginalResponse = Masked(result.OriginalResponse),
+                    Visualizer = result.Visualizer is { } v ? Owner.MaskSecrets(v) : null,
                 };
                 return (new ResponseViewModel(result, ui), result, received);
             }, cts.Token);

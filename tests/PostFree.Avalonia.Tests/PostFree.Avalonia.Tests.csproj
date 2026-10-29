@@ -10,6 +10,8 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Skia" />
+    <!-- In-process MQTT broker for the MQTT tab test. -->
+    <PackageReference Include="MQTTnet.Server" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -9,12 +9,12 @@
              xmlns:codegen="using:PostFree.Core.CodeGen"
              x:Class="PostFree.Desktop.Views.RequestView"
              x:DataType="vm:RequestTabViewModel">
-    <!-- Http / GraphQL request editor + response. DataContext: RequestTabViewModel. Shortcuts: Shortcuts/Shortcuts.Request.cs
-         (Ctrl+L in RequestView.axaml.cs; Ctrl becomes Cmd on macOS through ShortcutText.Adapt). -->
+    <!-- Http / GraphQL request editor + response; Sse: the same editor + the event list. DataContext: RequestTabViewModel.
+         Shortcuts: Shortcuts/Shortcuts.Request.cs (Ctrl+L in RequestView.axaml.cs; Ctrl becomes Cmd on macOS through ShortcutText.Adapt). -->
     <UserControl.KeyBindings>
-        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding SendCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding ExecutePrimaryCommand}" />
         <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
-        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}}" Command="{Binding CancelCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}}" Command="{Binding CancelPrimaryCommand}" />
         <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.Beautify}}" Command="{Binding BeautifyCommand}" />
         <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleCode}}" Command="{Binding ToggleCodeCommand}" />
         <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CopyAsCurl}}" Command="{Binding CopyAsCurlCommand}" />
@@ -36,7 +36,7 @@
             <Panel Width="108" Margin="0,0,6,0">
                 <Border Background="{Binding #MethodBox.Foreground}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
                 <ComboBox x:Name="MethodBox" Theme="{StaticResource MethodBoxTheme}" ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True"
-                          Text="{Binding Method}" IsEnabled="{Binding IsHttpLike}" ToolTip.Tip="Method (type any custom method)">
+                          Text="{Binding Method}" IsEnabled="{Binding HasMethod}" ToolTip.Tip="Method (type any custom method)">
                     <conv:ThemeBrush.Foreground>
                         <MultiBinding Converter="{x:Static views:RequestViewConverters.MethodTint}">
                             <Binding Path="Method" />
@@ -57,8 +57,36 @@
 
             <views:UrlBox x:Name="Url" Grid.Column="1" PlaceholderText="Enter URL or paste a cURL command, e.g. {{baseUrl}}/users" Text="{Binding Url}" CurlCommand="{Binding ImportCurlCommand}" />
 
+            <!-- Sse: Connect (Cancel while connecting) / Disconnect. Lazy: never built in an HTTP tab. -->
+            <views:LazyContent Grid.Column="2" IsVisible="{Binding IsSse}">
+                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                    <StackPanel Orientation="Horizontal" Margin="6,0,0,0" Spacing="6">
+                        <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding SseConnectCommand}" IsVisible="{Binding !IsSseConnected}"
+                                ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Connect'}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
+                                <TextBlock Text="Connect" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding SseConnectCancelCommand}" IsVisible="{Binding SseConnectCommand.IsRunning}"
+                                ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                <TextBlock Text="Cancel" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding SseDisconnectCommand}" IsVisible="{Binding IsSseConnected}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugDisconnected" />
+                                <TextBlock Text="Disconnect" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </DataTemplate>
+            </views:LazyContent>
+
             <!-- Send ▾ (Cancel while running) -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="1" IsVisible="{Binding !IsSse}">
                 <Panel>
                     <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Send'}" Command="{Binding SendCommand}" IsVisible="{Binding !IsSending}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -253,7 +281,7 @@
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <TabItem AutomationProperties.Name="Scripts" ToolTip.Tip="Pre-request and test scripts (Ctrl+Alt+5)">
+                            <TabItem AutomationProperties.Name="Scripts" ToolTip.Tip="Pre-request and test scripts (Ctrl+Alt+5)" IsVisible="{Binding !IsSse}">
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="Code" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -295,6 +323,21 @@
                                                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
                                                 <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
                                                          MinHeight="96" MaxHeight="320" PlaceholderText="Describe this request" AutomationProperties.Name="Description" />
+
+                                                <StackPanel IsVisible="{Binding IsSse}">
+                                                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Event stream" />
+                                                    <Border Theme="{StaticResource SettingsCardTheme}">
+                                                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                                            <StackPanel>
+                                                                <TextBlock Text="Reconnect automatically" />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                                                           Text="When the stream ends or the network fails, wait for the server's retry delay (3 s unless it sent one), then reconnect with Last-Event-ID." />
+                                                            </StackPanel>
+                                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding SseAutoReconnect}" MinWidth="0" OnContent="{x:Null}" OffContent="{x:Null}"
+                                                                          AutomationProperties.Name="Reconnect automatically" />
+                                                        </Grid>
+                                                    </Border>
+                                                </StackPanel>
 
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Request settings" />
@@ -362,7 +405,7 @@
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>
-                            <TabItem AutomationProperties.Name="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)">
+                            <TabItem AutomationProperties.Name="Examples" ToolTip.Tip="Saved example responses, served by mocks (Ctrl+Alt+7)" IsVisible="{Binding !IsSse}">
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
                                         <ic:SymbolIcon Symbol="Lightbulb" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -630,7 +673,14 @@
                         </views:LazyContent>
                     </Grid>
 
-                    <views:ResponseView />
+                    <Panel>
+                        <views:ResponseView IsVisible="{Binding !IsSse}" />
+                        <views:LazyContent IsVisible="{Binding IsSse}">
+                            <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                <views:SseEventsView />
+                            </DataTemplate>
+                        </views:LazyContent>
+                    </Panel>
                 </views:SplitPane>
             </DataTemplate>
         </views:LazyContent>

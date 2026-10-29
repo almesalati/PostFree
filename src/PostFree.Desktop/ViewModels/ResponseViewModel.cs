@@ -19,8 +19,8 @@ public sealed partial class ResponseViewModel : ObservableObject
     public const int LargeBody = 2 * 1024 * 1024;
 
     /// <summary>Response sections (outer tabs) and body views (inner tabs), as tab indexes.</summary>
-    public const int BodySection = 0, HeadersSection = 1, CookiesSection = 2, TestsSection = 3, ConsoleSection = 4, HistorySection = 5;
-    public const int PrettyView = 0, RawView = 1, TreeView = 2, PreviewView = 3;
+    public const int BodySection = 0, HeadersSection = 1, CookiesSection = 2, TestsSection = 3, ConsoleSection = 4, RequestSection = 5, HistorySection = 6;
+    public const int PrettyView = 0, RawView = 1, TreeView = 2, PreviewView = 3, VisualizeView = 4;
 
     /// <summary>
     /// The body view last picked by the user, on an image or PDF and on any other body: the next response of that sort opens in it
@@ -32,7 +32,14 @@ public sealed partial class ResponseViewModel : ObservableObject
     readonly Thread? _owner;
     readonly string _raw = "";
 
-    public ResponseViewModel(RunResult result, Thread? owner = null) : this(result.Response, result.Error, result.Tests, result.Console, owner) { }
+    /// <summary>A send's result: also its visualizer (selected when set) and, when a script changed the response, the original.</summary>
+    public ResponseViewModel(RunResult result, Thread? owner = null) : this(result.Response, result.Error, result.Tests, result.Console, owner)
+    {
+        if (result.OriginalResponse is { } original) Original = new ResponseViewModel(original, null, [], [], owner);
+        if (result.Visualizer is not { } html) return;
+        VisualizerHtml = WithoutScripts().Replace(html, "");
+        BodyView = VisualizeView;
+    }
 
     public ResponseViewModel(ResponseData? data, string? error, IReadOnlyList<TestResult> tests, IReadOnlyList<string> console, Thread? owner = null)
     {
@@ -60,6 +67,8 @@ public sealed partial class ResponseViewModel : ObservableObject
         SizeDetails = $"Body  {FormatSize(data.Body.Length)}\nHeaders  {FormatSize(headerBytes)}";
         Headers = data.Headers;
         Cookies = [.. data.Headers.Where(h => h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)).Select(h => ResponseCookie.Parse(h.Value))];
+        (HasRequest, RequestLine, SentHeaders) = (data.SentMethod is not null || data.SentHeaders is not null || data.SentBody is not null,
+            $"{data.SentMethod} {data.RequestUrl}".Trim(), data.SentHeaders ?? []);
         _raw = data.BodyText;
         RawDocument = Document(_raw, owner);
         IsLarge = data.Body.Length > LargeBody;
@@ -117,13 +126,13 @@ public sealed partial class ResponseViewModel : ObservableObject
     /// <summary>Body text as received (no display line breaks).</summary>
     public string BodyText => _raw;
 
-    /// <summary>Outer tab: Body / Headers / Cookies / Tests / Console / History.</summary>
+    /// <summary>Outer tab: Body / Headers / Cookies / Tests / Console / Request / History.</summary>
     [ObservableProperty] public partial int Section { get; set; }
-    /// <summary>Body tab: Pretty / Raw / Tree / Preview.</summary>
+    /// <summary>Body tab: Pretty / Raw / Tree / Preview / Visualize.</summary>
     [ObservableProperty] public partial int BodyView { get; set; }
     partial void OnBodyViewChanged(int value)
     {
-        if (!_ready) return;
+        if (!_ready || value == VisualizeView) return; // only offered with a visualizer: never the next response's view
         if (Kind is BodyKind.Image or BodyKind.Pdf) _lastPreviewView = value;
         else _lastBodyView = value;
     }

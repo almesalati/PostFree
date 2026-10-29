@@ -20,8 +20,11 @@ public sealed partial class ResponseViewModel
     bool _historyLoaded;
     ResponseHistoryEntry? _latestEntry;
 
-    /// <summary>The response the body, headers and status show: a past one picked from the history, else this (the latest).</summary>
-    public ResponseViewModel Shown => Viewing ?? this;
+    /// <summary>
+    /// The response the body, headers and status show: a past one picked from the history, else the original one when asked for
+    /// (ResponseViewModel.Run.cs), else this (the latest).
+    /// </summary>
+    public ResponseViewModel Shown => Viewing ?? (ShowOriginal ? Original : null) ?? this;
     /// <summary>When this instance is a history entry being viewed: when it was received (local time).</summary>
     public DateTime? HistoryAt { get; private init; }
 
@@ -32,10 +35,7 @@ public sealed partial class ResponseViewModel
     public string HistoryLabel => Viewing?.HistoryAt is { } at ? at.ToString("HH:mm:ss") : "Latest";
     public string HistoryBanner => Viewing?.HistoryAt is { } at ? $"Viewing history from {at:HH:mm}" + (at.Date == DateTime.Today ? "" : $" on {at:d}") : "";
 
-    partial void OnViewingChanged(ResponseViewModel? value)
-    {
-        if (FilterText.Length > 0) _ = RunFilterAsync(FilterText);
-    }
+    partial void OnViewingChanged(ResponseViewModel? value) => OnShownChanged();
 
     public ObservableCollection<HistoryEntryViewModel> History { get; } = [];
     [ObservableProperty] public partial string HistoryStatus { get; private set; } = "";

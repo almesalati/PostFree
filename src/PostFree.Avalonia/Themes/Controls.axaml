@@ -49,7 +49,7 @@
                                                                          set by Ui.ApplyPreferences); add revealPasswordButton for the eye toggle
                      TextBox: NumberFieldTheme                           short numeric field (120px)
           Lists      ListBox: FlatListTheme                              list without its own background or border (history, console)
-          Badges     ContentControl: MethodBadgeTheme                    tinted method pill; Content GET, POST, PUT, PATCH, DELETE/DEL, WS, GQL, gRPC
+          Badges     ContentControl: MethodBadgeTheme                    tinted method pill; Content GET, POST, PUT, PATCH, DELETE/DEL, WS, SSE, SIO, GQL, gRPC
                      ContentControl: StatusPillTheme                     tinted status pill; add Classes success / info / warning / error, or
                                                                          set Foreground (conv:ThemeBrush.Foreground + StatusBrush) and the tint follows
                      Border: BadgeTheme / AccentBadgeTheme around a TextBlock: BadgeTextTheme / AccentBadgeTextTheme   count badge
@@ -529,6 +529,9 @@
                 <Style Selector="^[Content=DELETE]"><Setter Property="Foreground" Value="{DynamicResource MethodDeleteBrush}" /></Style>
                 <Style Selector="^[Content=DEL]"><Setter Property="Foreground" Value="{DynamicResource MethodDeleteBrush}" /></Style>
                 <Style Selector="^[Content=WS]"><Setter Property="Foreground" Value="{DynamicResource MethodWsBrush}" /></Style>
+                <Style Selector="^[Content=SSE]"><Setter Property="Foreground" Value="{DynamicResource MethodWsBrush}" /></Style>
+                <Style Selector="^[Content=SIO]"><Setter Property="Foreground" Value="{DynamicResource MethodWsBrush}" /></Style>
+                <Style Selector="^[Content=MQTT]"><Setter Property="Foreground" Value="{DynamicResource MethodWsBrush}" /></Style>
                 <Style Selector="^[Content=GQL]"><Setter Property="Foreground" Value="{DynamicResource MethodGqlBrush}" /></Style>
                 <Style Selector="^[Content=gRPC]"><Setter Property="Foreground" Value="{DynamicResource MethodGrpcBrush}" /></Style>
             </ControlTheme>

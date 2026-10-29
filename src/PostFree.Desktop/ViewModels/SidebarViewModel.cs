@@ -64,7 +64,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     partial void OnSortChanged(SidebarSort value) => RowsChanged();
 
     public IReadOnlyList<SidebarFilter> MethodFilters { get; } = [.. "GET POST PUT PATCH DELETE HEAD OPTIONS".Split(' ').Select(m => new SidebarFilter(m))];
-    public IReadOnlyList<SidebarFilter> KindFilters { get; } = [new("HTTP", RequestKind.Http), new("GraphQL", RequestKind.GraphQL), new("WebSocket", RequestKind.WebSocket), new("gRPC", RequestKind.Grpc)];
+    public IReadOnlyList<SidebarFilter> KindFilters { get; } = [new("HTTP", RequestKind.Http), new("GraphQL", RequestKind.GraphQL), new("WebSocket", RequestKind.WebSocket), new("gRPC", RequestKind.Grpc), new("SSE", RequestKind.Sse), new("Socket.IO", RequestKind.SocketIo), new("MQTT", RequestKind.Mqtt)];
 
     [ObservableProperty] public partial bool UnsavedOnly { get; set; }
     partial void OnUnsavedOnlyChanged(bool value) => FiltersChanged();

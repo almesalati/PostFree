@@ -130,6 +130,9 @@ public static class RequestDiff
             Body(a?.Body, b?.Body);
             Node("WebSocket", ToNode(a?.WebSocket), ToNode(b?.WebSocket));
             Node("gRPC", ToNode(a?.Grpc), ToNode(b?.Grpc));
+            Node("SSE", ToNode(a?.Sse), ToNode(b?.Sse));
+            Node("Socket.IO", ToNode(a?.SocketIo), ToNode(b?.SocketIo));
+            Node("MQTT", ToNode(a?.Mqtt), ToNode(b?.Mqtt));
             Node("Settings", ToNode(a?.Settings), ToNode(b?.Settings));
             Examples(a?.Examples, b?.Examples);
         }

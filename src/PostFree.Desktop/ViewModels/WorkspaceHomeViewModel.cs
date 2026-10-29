@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
 
 namespace PostFree.Desktop.ViewModels;
@@ -47,6 +48,8 @@ public sealed partial class WorkspaceHomeViewModel : TabViewModel
         Select(card);
         Owner.Open(card.Model);
     }
+
+    [RelayCommand] Task AddSamples() => Owner.AddSamplesAsync();
 
     protected override bool IsModelProperty(string? name) => false;
     protected override object SnapshotModel() => Title;

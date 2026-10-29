@@ -127,6 +127,9 @@ public sealed class WorkspaceStore(string root)
         var req = new RequestItem { Name = name, Kind = kind, Parent = parent, Seq = NextSeq(parent.Requests) };
         if (kind == RequestKind.WebSocket) req.WebSocket = new();
         if (kind == RequestKind.Grpc) req.Grpc = new();
+        if (kind == RequestKind.Sse) req.Sse = new();
+        if (kind == RequestKind.SocketIo) req.SocketIo = new();
+        if (kind == RequestKind.Mqtt) req.Mqtt = new();
         if (kind == RequestKind.GraphQL) { req.Method = "POST"; req.Body.Mode = BodyMode.GraphQL; }
         req.Path = UniquePath(parent.Path, name, RequestExt);
         Save(req);

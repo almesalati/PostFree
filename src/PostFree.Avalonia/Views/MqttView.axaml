@@ -1,0 +1,307 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.MqttView"
+             x:DataType="vm:RequestTabViewModel"
+             x:Name="Root">
+    <!-- MQTT editor. DataContext: RequestTabViewModel with Kind = Mqtt. Ctrl+Enter connects / publishes the composer.
+         The message log is virtualized and filled in batches; it follows the newest message while scrolled to the end. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}}" Command="{Binding MqttConnectCancelCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}}" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+    </UserControl.KeyBindings>
+
+    <UserControl.Styles>
+        <Style Selector="Button ic|SymbolIcon">
+            <Setter Property="FontSize" Value="{StaticResource IconSize}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
+        <views:RequestBreadcrumb />
+
+        <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto">
+            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="MQTT" FontSize="12" MinWidth="56" Margin="0,0,6,0" />
+            <views:UrlBox Grid.Column="1" PlaceholderText="mqtt://localhost:1883, mqtts://, ws://host/mqtt or wss://" Text="{Binding Url}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding MqttConnectCommand}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Connect'}" IsVisible="{Binding !IsMqttConnected}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="PlugConnected" />
+                        <TextBlock Text="Connect" />
+                    </StackPanel>
+                </Button>
+                <Button Margin="6,0,0,0" Command="{Binding MqttConnectCancelCommand}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}"
+                        IsVisible="{Binding MqttConnectCommand.IsRunning}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="Dismiss" />
+                        <TextBlock Text="Cancel" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding MqttDisconnectCommand}" IsVisible="{Binding IsMqttConnected}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="PlugDisconnected" />
+                        <TextBlock Text="Disconnect" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0">
+                <Button ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}, Label='Save'}" Command="{Binding SaveCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ic:SymbolIcon Symbol="Save" />
+                        <TextBlock Text="Save" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Margin="4,0,0,0" Command="{x:Static vm:RequestLayout.ToggleCommand}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Messages below / beside'}" AutomationProperties.Name="Messages below / beside">
+                    <ic:SymbolIcon Symbol="SplitVertical" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <views:SplitPane Grid.Row="2" Key="mqtt" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+            <TabControl SelectedIndex="{Binding SubTab, Mode=TwoWay}">
+                <TabItem views:TabIcon.Symbol="Send" Header="Publish">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="{StaticResource Gap8B}">
+                            <TextBox views:VariableHighlight.IsEnabled="True" Text="{Binding MqttTopic}" PlaceholderText="Topic, e.g. sensors/kitchen/temp"
+                                     AutomationProperties.Name="Topic" />
+                            <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:RequestTabViewModel.QosLevels}" SelectedItem="{Binding MqttQos}"
+                                      ToolTip.Tip="Quality of service: 0 at most once, 1 at least once, 2 exactly once" AutomationProperties.Name="QoS" />
+                            <CheckBox Grid.Column="2" Content="Retain" IsChecked="{Binding MqttRetain}" ToolTip.Tip="The broker keeps it and sends it to new subscribers" />
+                            <Button Grid.Column="3" Classes="accent" Command="{Binding MqttPublishCommand}"
+                                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Publish; {{variables}} are resolved'}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ic:SymbolIcon Symbol="Send" />
+                                    <TextBlock Text="Publish" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <views:CodeEditor Grid.Row="1" Code="{Binding MqttPayload, Mode=TwoWay}" Syntax="Json" />
+                        <Expander Grid.Row="2" Header="MQTT 5 properties" Margin="0,6,0,0" IsVisible="{Binding IsMqtt5}">
+                            <StackPanel>
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Content type" />
+                                <TextBox views:VariableHighlight.IsEnabled="True" Text="{Binding MqttContentType}" PlaceholderText="application/json"
+                                         Margin="{StaticResource Gap8B}" AutomationProperties.Name="Content type" />
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="User properties" />
+                                <views:KeyValueGrid DataContext="{Binding MqttUserProperties}" MaxHeight="200" />
+                            </StackPanel>
+                        </Expander>
+                    </Grid>
+                </TabItem>
+
+                <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="Subscriptions">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddMqttSubscriptionCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ic:SymbolIcon Symbol="Add" />
+                                    <TextBlock Text="Add subscription" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding MqttApplySubscriptionsCommand}" ToolTip.Tip="Subscribe and unsubscribe now, to match the enabled rows">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ic:SymbolIcon Symbol="ArrowSync" />
+                                    <TextBlock Text="Apply" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <Panel>
+                            <ScrollViewer>
+                                <ItemsControl x:Name="Subscriptions" ItemsSource="{Binding MqttSubscriptions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:MqttSubscriptionViewModel">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,4">
+                                                <CheckBox IsChecked="{Binding Enabled}" ToolTip.Tip="Subscribed on connect and Apply" AutomationProperties.Name="Enabled" />
+                                                <TextBox Grid.Column="1" views:VariableHighlight.IsEnabled="True" Text="{Binding Topic}"
+                                                         PlaceholderText="Topic filter: + one level, # the rest" AutomationProperties.Name="Topic filter" />
+                                                <ComboBox Grid.Column="2" ItemsSource="{x:Static vm:RequestTabViewModel.QosLevels}" SelectedItem="{Binding Qos}"
+                                                          ToolTip.Tip="Maximum QoS to receive" AutomationProperties.Name="QoS" />
+                                                <Button Grid.Column="3" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove"
+                                                        Command="{Binding #Subscriptions.((vm:RequestTabViewModel)DataContext).RemoveMqttSubscriptionCommand}" CommandParameter="{Binding}">
+                                                    <ic:SymbolIcon Symbol="Delete" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="4,0" IsVisible="{Binding !MqttSubscriptions.Count}"
+                                       Text="No subscriptions. Add a topic filter; enabled ones are subscribed on connect." />
+                        </Panel>
+                    </DockPanel>
+                </TabItem>
+
+                <TabItem views:TabIcon.Symbol="LockClosed" Header="Auth" ToolTip.Tip="Username and password: Basic auth (other types are not used by MQTT)">
+                    <views:LazyContent>
+                        <DataTemplate x:DataType="vm:RequestTabViewModel">
+                            <views:AuthEditor DataContext="{Binding Auth}" />
+                        </DataTemplate>
+                    </views:LazyContent>
+                </TabItem>
+
+                <TabItem views:TabIcon.Symbol="Settings" Header="Settings">
+                    <ScrollViewer>
+                        <StackPanel MaxWidth="720" HorizontalAlignment="Left" Margin="0,0,12,12">
+                            <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Connection" />
+                            <Border Theme="{StaticResource SettingsCardTheme}">
+                                <StackPanel>
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="Protocol version" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:RequestTabViewModel.MqttProtocols}" SelectedItem="{Binding MqttProtocol}"
+                                                  AutomationProperties.Name="Protocol version" />
+                                    </Grid>
+                                    <Border Theme="{StaticResource SettingDividerTheme}" />
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Client ID" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Empty: a new random ID on every connect." />
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Width="240" views:VariableHighlight.IsEnabled="True" Text="{Binding MqttClientId}"
+                                                 PlaceholderText="Generated" AutomationProperties.Name="Client ID" />
+                                    </Grid>
+                                    <Border Theme="{StaticResource SettingDividerTheme}" />
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Clean start" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                                       Text="Start a new session (3.1.1: clean session). Off resumes the broker's session for this client ID." />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding MqttCleanStart}" MinWidth="0" OnContent="{x:Null}" OffContent="{x:Null}"
+                                                      AutomationProperties.Name="Clean start" />
+                                    </Grid>
+                                    <Border Theme="{StaticResource SettingDividerTheme}" />
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Keep alive (s)" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Ping interval; 0 = none." />
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" Text="{Binding MqttKeepAlive}"
+                                                 AutomationProperties.Name="Keep alive in seconds" />
+                                    </Grid>
+                                    <Border Theme="{StaticResource SettingDividerTheme}" />
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Reconnect automatically" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                                       Text="When the connection drops, retry after 1 s, doubling up to 30 s (with jitter), and subscribe again." />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding MqttAutoReconnect}" MinWidth="0" OnContent="{x:Null}" OffContent="{x:Null}"
+                                                      AutomationProperties.Name="Reconnect automatically" />
+                                    </Grid>
+                                    <Border Theme="{StaticResource SettingDividerTheme}" />
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Connect timeout (ms)" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Empty: the app-wide request timeout, or 10 s when there is none." />
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" Text="{Binding TimeoutSetting}"
+                                                 PlaceholderText="{Binding TimeoutPlaceholder}" AutomationProperties.Name="Connect timeout in milliseconds" />
+                                    </Grid>
+                                    <Border Theme="{StaticResource SettingDividerTheme}" />
+                                    <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                        <StackPanel>
+                                            <TextBlock Text="Verify SSL certificates" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="mqtts:// and wss://. Off accepts any broker certificate (development only)." />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding ValidateCertificatesChoices}" SelectedItem="{Binding ValidateCertificatesChoice}"
+                                                  AutomationProperties.Name="Verify SSL certificates" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Last will" />
+                            <Border Theme="{StaticResource SettingsCardTheme}" Padding="{StaticResource Space8}">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Margin="{StaticResource Gap8B}"
+                                               Text="Published by the broker if this connection drops without a clean disconnect. Empty topic: no will." />
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="{StaticResource Gap8B}">
+                                        <TextBox views:VariableHighlight.IsEnabled="True" Text="{Binding MqttWillTopic}" PlaceholderText="Will topic" AutomationProperties.Name="Will topic" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:RequestTabViewModel.QosLevels}" SelectedItem="{Binding MqttWillQos}" AutomationProperties.Name="Will QoS" />
+                                        <CheckBox Grid.Column="2" Content="Retain" IsChecked="{Binding MqttWillRetain}" />
+                                    </Grid>
+                                    <TextBox views:VariableHighlight.IsEnabled="True" Text="{Binding MqttWillPayload}" PlaceholderText="Will payload" AcceptsReturn="True"
+                                             TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="Will payload" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" Margin="0,12,0,0" />
+                            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" VerticalContentAlignment="Top"
+                                     PlaceholderText="Describe this connection" AutomationProperties.Name="Description" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+
+            <!-- Message log -->
+            <Grid RowDefinitions="Auto,*">
+                <DockPanel Margin="4,0,0,6">
+                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                        <TextBox Theme="{StaticResource SearchBoxTheme}" Width="220" Text="{Binding MqttFilter}" PlaceholderText="Filter topic or payload"
+                                 AutomationProperties.Name="Filter messages" />
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyMqttCommand}" ToolTip.Tip="Copy the selected payload"
+                                AutomationProperties.Name="Copy payload">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ClearMqttCommand}" ToolTip.Tip="Clear the list" AutomationProperties.Name="Clear messages">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Messages" />
+                        <ContentControl Theme="{StaticResource PillTheme}" Content="{Binding MqttCountText}" IsVisible="{Binding HasMqttEntries}" />
+                        <TextBlock Text="{Binding MqttState}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+
+                <views:SplitPane Grid.Row="1" Key="mqtt-messages" MinFirst="80" MinSecond="60">
+                    <Panel>
+                        <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding MqttMessages}" SelectedItem="{Binding SelectedMqttEntry}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MqttEntry">
+                                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+                                        <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource MonoStateTextTheme}" Text="{Binding Arrow}" VerticalAlignment="Center"
+                                                   IsVisible="{Binding !IsNote}" ToolTip.Tip="↑ published, ↓ received" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Topic}" VerticalAlignment="Center"
+                                                   MaxWidth="260" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsNote}" ToolTip.Tip="{Binding Topic}" />
+                                        <ContentControl Grid.Column="3" Theme="{StaticResource PillTheme}" Content="{Binding QosText}" IsVisible="{Binding !IsNote}" />
+                                        <ContentControl Grid.Column="4" Theme="{StaticResource PillTheme}" Content="retained" IsVisible="{Binding Retain}" />
+                                        <TextBlock Grid.Column="5" Theme="{StaticResource MonoStateTextTheme}" Text="{Binding Preview}" TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap" VerticalAlignment="Center" IsVisible="{Binding !IsNote}" />
+                                        <!-- Connection and subscription notes. -->
+                                        <TextBlock Grid.Column="1" Grid.ColumnSpan="5" Theme="{StaticResource HintTextTheme}" Text="{Binding Preview}" TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap" VerticalAlignment="Center" IsVisible="{Binding IsNote}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasMqttEntries}"
+                                   Text="No messages yet. Connect (Ctrl+Enter) to subscribe, then publish from the composer." />
+                    </Panel>
+
+                    <Border Theme="{StaticResource CardTheme}" Padding="{StaticResource Space8}">
+                        <Panel>
+                            <DockPanel IsVisible="{Binding SelectedMqttEntry, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <StackPanel DockPanel.Dock="Top" Margin="4,0,0,6">
+                                    <SelectableTextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding SelectedMqttEntry.Topic, FallbackValue={x:Null}}" />
+                                    <SelectableTextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding SelectedMqttEntry.Properties, FallbackValue={x:Null}}"
+                                                         Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding SelectedMqttEntry.HasProperties, FallbackValue=False}" />
+                                </StackPanel>
+                                <views:CodeEditor IsReadOnly="True" ShowLineNumbers="False" Code="{Binding MqttDetail, Mode=OneWay}" Syntax="{Binding MqttDetailSyntax}" />
+                            </DockPanel>
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Select a message to see its payload." Margin="4,0"
+                                       IsVisible="{Binding SelectedMqttEntry, Converter={x:Static ObjectConverters.IsNull}}" />
+                        </Panel>
+                    </Border>
+                </views:SplitPane>
+            </Grid>
+        </views:SplitPane>
+    </Grid>
+</UserControl>

@@ -69,6 +69,19 @@ public sealed class StorageTests : IDisposable
         req.ResponseSchemas = [new() { Status = "2XX", Schema = JsonSerializer.SerializeToElement(new { type = "object", required = new[] { "id" } }) }];
         req.WebSocket = new WebSocketSettings { Messages = ["hi"], Subprotocols = ["chat"] };
         req.Grpc!.ProtoFiles.Add("a.proto");
+        req.Sse = new SseSettings { AutoReconnect = false };
+        req.SocketIo = new SocketIoSettings
+        {
+            Namespace = "/chat", Listeners = [new() { Event = "news", Enabled = false }],
+            Emit = new() { Event = "say", Args = [new() { Value = "hi", Json = false }], Ack = true },
+        };
+        req.Mqtt = new MqttSettings
+        {
+            Version = MqttVersion.V311, ClientId = "c1", KeepAliveSeconds = 30, AutoReconnect = true,
+            Subscriptions = [new() { Topic = "a/#", Qos = 1 }, new() { Topic = "b/+", Enabled = false }],
+            Publish = new() { Topic = "a/1", Payload = "{}", Qos = 2, Retain = true, ContentType = "application/json", UserProperties = [new() { Key = "k", Value = "v" }] },
+            Will = new() { Topic = "a/will", Payload = "gone" },
+        };
         store.Save(req);
         var env = store.CreateEnvironment(ws, "Dev");
         env.Variables.Add(new EnvVariable { Key = "k", Value = "v", Secret = true });
@@ -87,6 +100,37 @@ public sealed class StorageTests : IDisposable
         Assert.DoesNotContain((byte)'\r', File.ReadAllBytes(req.Path)); // LF on every OS
         Assert.Contains("\"kind\": \"Grpc\"", File.ReadAllText(req.Path)); // camelCase + string enums
         Assert.DoesNotContain("\"description\"", File.ReadAllText(req.Path)); // nulls omitted
+        Assert.Contains("\"sse\": {\n    \"autoReconnect\": false\n  }", File.ReadAllText(req.Path));
+        Assert.Equal(RequestKind.Sse, JsonSerializer.Deserialize<RequestItem>("""{"kind":"Sse"}""", WorkspaceStore.Json)!.Kind);
+        Assert.Contains("""
+              "socketIo": {
+                "namespace": "/chat",
+                "path": "/socket.io",
+                "engineIo": 4,
+                "reconnect": true,
+                "allEvents": true,
+                "listeners": [
+                  {
+                    "event": "news",
+                    "enabled": false
+                  }
+                ],
+                "emit": {
+                  "event": "say",
+                  "args": [
+                    {
+                      "value": "hi",
+                      "json": false
+                    }
+                  ],
+                  "ack": true
+                }
+              }
+            """.ReplaceLineEndings("\n"), File.ReadAllText(req.Path));
+        Assert.Equal(RequestKind.SocketIo, JsonSerializer.Deserialize<RequestItem>("""{"kind":"SocketIo"}""", WorkspaceStore.Json)!.Kind);
+        Assert.Contains("\"mqtt\": {\n    \"version\": \"V311\",\n    \"clientId\": \"c1\",", File.ReadAllText(req.Path));
+        Assert.Contains("\"subscriptions\": [\n      {\n        \"topic\": \"a/#\",\n        \"qos\": 1,\n        \"enabled\": true\n      },", File.ReadAllText(req.Path));
+        Assert.Equal(RequestKind.Mqtt, JsonSerializer.Deserialize<RequestItem>("""{"kind":"Mqtt"}""", WorkspaceStore.Json)!.Kind);
 
         var loaded = store.Load().Collections.Single().Requests.Single();
         Assert.Equal(JsonSerializer.Serialize(req, Reference), JsonSerializer.Serialize(loaded, Reference));

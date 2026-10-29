@@ -536,6 +536,14 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
+                                    <TextBlock Text="Allow files outside the workspace" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Scripts may upload files from anywhere on this computer, not just the workspace folder. Secrets, .git and app data stay off limits." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowFilesOutsideWorkspace}" AutomationProperties.Name="Allow files outside the workspace" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
                                     <TextBlock Text="Strict mode" />
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Run scripts as &quot;use strict&quot; JavaScript (undeclared variables are errors)." />
                                 </StackPanel>

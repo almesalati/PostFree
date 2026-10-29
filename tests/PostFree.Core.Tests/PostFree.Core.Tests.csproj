@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="MQTTnet.Server" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

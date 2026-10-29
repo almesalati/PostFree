@@ -77,6 +77,9 @@ public sealed partial class MainViewModel
             new("File/New/GraphQL request", NewRequestCommand, null, RequestKind.GraphQL, "DataUsage24"),
             new("File/New/WebSocket", NewRequestCommand, null, RequestKind.WebSocket, "PlugConnected24"),
             new("File/New/gRPC request", NewRequestCommand, null, RequestKind.Grpc, "Flow20"),
+            new("File/New/Server-sent events (SSE)", NewRequestCommand, null, RequestKind.Sse, "Rss24"),
+            new("File/New/Socket.IO", NewRequestCommand, null, RequestKind.SocketIo, "ArrowSwap24"),
+            new("File/New/MQTT", NewRequestCommand, null, RequestKind.Mqtt, "Router24"),
             Sep("File/New"),
             new("File/New/Collection", NewCollectionCommand, AppShortcuts.NewCollection, null, "Album24"),
             new("File/New/Folder", NewFolderCommand, null, null, "FolderAdd24"),
@@ -179,6 +182,7 @@ public sealed partial class MainViewModel
             new("Workspace/Sign out", SignOutCommand, null, null, "SignOut24"),
 
             new("Help/Keyboard shortcuts", ShowCheatSheetCommand, AppShortcuts.CheatSheet, null, "Keyboard24"),
+            new("Help/Add sample requests", AddSamplesCommand, null, null, "BookOpen24"),
             Sep("Help"),
             new("Help/About PostFree", AboutCommand, null, null, "Info24"),
         ];

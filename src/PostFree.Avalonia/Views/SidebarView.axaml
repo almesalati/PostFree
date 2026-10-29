@@ -24,6 +24,9 @@
                 <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
                 <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
                 <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <MenuItem Header="SSE stream" Icon="{icm:SymbolIcon Symbol=Rss}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Sse}" />
+                <MenuItem Header="Socket.IO request" Icon="{icm:SymbolIcon Symbol=ArrowSwap}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.SocketIo}" />
+                <MenuItem Header="MQTT connection" Icon="{icm:SymbolIcon Symbol=Router}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Mqtt}" />
                 <Separator />
                 <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding NewFolderCommand}" />
             </MenuItem>
@@ -52,6 +55,9 @@
                 <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
                 <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
                 <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <MenuItem Header="SSE stream" Icon="{icm:SymbolIcon Symbol=Rss}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Sse}" />
+                <MenuItem Header="Socket.IO request" Icon="{icm:SymbolIcon Symbol=ArrowSwap}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.SocketIo}" />
+                <MenuItem Header="MQTT connection" Icon="{icm:SymbolIcon Symbol=Router}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Mqtt}" />
                 <Separator />
                 <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding NewFolderCommand}" />
             </MenuItem>
@@ -316,7 +322,10 @@
                         <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
                         <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
                         <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
-                        <Separator />
+                        <MenuItem Header="SSE stream" Icon="{icm:SymbolIcon Symbol=Rss}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Sse}" />
+                        <MenuItem Header="Socket.IO request" Icon="{icm:SymbolIcon Symbol=ArrowSwap}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.SocketIo}" />
+                        <MenuItem Header="MQTT connection" Icon="{icm:SymbolIcon Symbol=Router}" Command="{Binding Workspace.Sidebar.NewRequestCommand, FallbackValue={x:Null}}" CommandParameter="{x:Static model:RequestKind.Mqtt}" />
+<Separator />
                         <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding Workspace.Sidebar.NewFolderCommand, FallbackValue={x:Null}}" />
                         <MenuItem Header="Collection" Icon="{icm:SymbolIcon Symbol=Box}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.NewCollection}}" Command="{Binding Workspace.Sidebar.NewCollectionCommand, FallbackValue={x:Null}}" />
                         <MenuItem Header="Environment" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}" />

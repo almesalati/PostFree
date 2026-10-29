@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -110,6 +112,105 @@ public sealed class ResponsePreviewTests
     });
 
     /// <summary>
+    /// A linked stylesheet is downloaded (its @import followed one level, not two) and the page laid out again; zoom repaints at
+    /// once at the new scale with pointer positions in page units; a re-layout keeps the scroll position, a new page starts at the top.
+    /// </summary>
+    [Fact]
+    public Task Html_preview_loads_stylesheets_zooms_and_keeps_the_scroll_position() => Sta.Run(async () =>
+    {
+        using var server = new CssServer(new()
+        {
+            ["/page.css"] = "@import \"more.css\";\nbody { margin: 0 }",
+            ["/more.css"] = "@import url(deep.css);\n.box { height: 3000px }",
+            ["/deep.css"] = ".deep { height: 50000px }",
+        });
+        var preview = new HtmlPreview
+        {
+            BaseUrl = server.Url + "index.html",
+            Html = "<html><head><link rel=\"stylesheet\" href=\"page.css\"></head><body><div class=box>x</div><div class=deep>y</div></body></html>",
+        };
+        var scroller = new ScrollViewer { Content = preview };
+        var window = new Window { Content = scroller, Width = 800, Height = 600 };
+        window.Show();
+        for (var i = 0; i < 200 && preview.DesiredSize.Height < 3000; i++) await Sta.Idle(20);
+        var height = preview.DesiredSize.Height;
+        Assert.InRange(height, 3000, 10000); // more.css applied, deep.css (a second-level @import) not
+        Assert.DoesNotContain("/deep.css", server.Requests);
+
+        preview.Zoom = 2;
+        await Sta.Idle(); // before the debounced layout: the shown one, scaled
+        Assert.Equal(height * 2, preview.DesiredSize.Height, 0);
+        var child = preview.GetVisualChildren().OfType<Control>().Single();
+        Assert.Equal(new Point(50, 60), preview.TranslatePoint(new Point(100, 120), child));
+
+        scroller.Offset = new Vector(0, 1000);
+        window.Width = 700; // a new layout at the new width
+        for (var i = 0; i < 20; i++) await Sta.Idle(20);
+        Assert.Equal(1000, scroller.Offset.Y);
+
+        preview.Html = "<p>another page</p>";
+        await Sta.Idle();
+        Assert.Equal(0, scroller.Offset.Y);
+        window.Close();
+    });
+
+    /// <summary>A minimal HTTP/1.1 server on loopback serving CSS by path (404 otherwise), recording the paths asked for.</summary>
+    sealed class CssServer : IDisposable
+    {
+        readonly TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+        readonly CancellationTokenSource _stop = new();
+        public readonly System.Collections.Concurrent.ConcurrentBag<string> Requests = [];
+        public string Url => $"http://127.0.0.1:{((System.Net.IPEndPoint)_listener.LocalEndpoint).Port}/";
+
+        public CssServer(Dictionary<string, string> files)
+        {
+            _listener.Start();
+            _ = Task.Run(async () =>
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    using var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                    var stream = client.GetStream();
+                    var reader = new StreamReader(stream);
+                    var path = (await reader.ReadLineAsync())?.Split(' ')[1] ?? "/";
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+                    Requests.Add(path);
+                    var body = Encoding.UTF8.GetBytes(files.GetValueOrDefault(path, ""));
+                    var status = files.ContainsKey(path) ? "200 OK" : "404 Not Found";
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: text/css\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+                    await stream.WriteAsync(body);
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _listener.Stop();
+        }
+    }
+
+    [Fact]
+    public void Preview_zoom_steps_within_limits_and_carries_to_the_next_response()
+    {
+        var html = Response("text/html", "<p>hi</p>");
+        try
+        {
+            Assert.Equal("100%", html.ZoomText);
+            html.ZoomInCommand.Execute(null);
+            Assert.Equal("125%", html.ZoomText);
+            Assert.Equal(1.25, Response("text/html", "<p>next</p>").PreviewZoom); // the last zoom picked
+            for (var i = 0; i < 20; i++) html.ZoomOutCommand.Execute(null);
+            Assert.Equal(ResponseViewModel.MinZoom, html.PreviewZoom);
+        }
+        finally
+        {
+            html.ZoomResetCommand.Execute(null);
+        }
+        Assert.Equal(1, html.PreviewZoom);
+    }
+
+    /// <summary>
     /// The real response pane with live responses (example.com, a public PDF), as PNGs in %TEMP%/postfree-preview, with the
     /// time to show each and the worst UI-thread stall. Run on demand:
     /// dotnet test --project tests/PostFree.Avalonia.Tests --filter-class "*ResponsePreviewTests" -- --explicit only
@@ -173,8 +274,20 @@ public sealed class ResponsePreviewTests
             // Shown: an HTML page once laid out (on the pool), a PDF once its first page is drawn.
             for (var i = 0; i < 200 && !Shown(window, model.Kind); i++) await Settle(window, 1);
             var ms = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
-            await Settle(window, 4);
-            Console.WriteLine($"PREVIEW {name,-10} {model.Kind,-6} {body.Length,9:N0} B  shown {ms,7:0} ms  worst UI stall {worst,4:0} ms  {model.PreviewMessage}");
+            await Settle(window, 80); // images and stylesheets arrive and the page is laid out again
+            var zoomStall = 0d;
+            if (model.Kind == BodyKind.Html)
+            {
+                (zoomStall, worst) = (worst, 0);
+                foreach (var zoom in new[] { 1.1, 1.21, 1.331, 1 }) // a Ctrl+wheel burst, then back
+                {
+                    model.PreviewZoom = zoom;
+                    await Settle(window, 2);
+                }
+                await Settle(window, 40);
+                (zoomStall, worst) = (worst, Math.Max(worst, zoomStall));
+            }
+            Console.WriteLine($"PREVIEW {name,-10} {model.Kind,-6} {body.Length,9:N0} B  shown {ms,7:0} ms  worst UI stall {worst,4:0} ms  zooming {zoomStall,4:0} ms  {model.PreviewMessage}");
             using var frame = window.CaptureRenderedFrame()!;
             frame.Save(Path.Combine(output, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             response.Dispose();

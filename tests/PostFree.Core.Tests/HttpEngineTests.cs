@@ -51,6 +51,23 @@ public sealed class HttpEngineTests : IDisposable
     static RequestItem Req(BodyMode mode = BodyMode.None, string method = "POST") =>
         new() { Method = method, Url = "{{host}}/things?x=1", Body = new RequestBody { Mode = mode } };
 
+    // Server monitors: a request's file paths name files on the server's disk, so they're refused, not uploaded.
+    [Fact]
+    public async Task Engine_without_local_files_refuses_file_bodies()
+    {
+        var file = Path.Combine(_root, "a.txt");
+        await File.WriteAllTextAsync(file, "server file", TestContext.Current.CancellationToken);
+        var engine = new HttpEngine(new CookieContainer(), _server) { ReadsLocalFiles = false };
+        var binary = new RequestItem { Method = "POST", Url = "{{host}}/up", Body = new() { Mode = BodyMode.Binary, FilePath = file } };
+        var form = new RequestItem { Method = "POST", Url = "{{host}}/up", Body = new() { Mode = BodyMode.FormData, Form = [new() { Key = "f", Value = file, IsFile = true }] } };
+        var text = new RequestItem { Method = "POST", Url = "{{host}}/up", Body = new() { Mode = BodyMode.FormData, Form = [new() { Key = "t", Value = "x" }] } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.SendAsync(binary, _vars, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => engine.SendAsync(form, _vars, TestContext.Current.CancellationToken));
+        await engine.SendAsync(text, _vars, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(_server.Requests, r => r.Body.Contains("server file", StringComparison.Ordinal));
+        Assert.Single(_server.Requests);
+    }
+
     [Fact]
     public async Task Raw_and_json_bodies_resolve_variables_and_honor_content_type()
     {

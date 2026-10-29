@@ -298,6 +298,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public int ScriptMemoryMb { get => P.Scripting.MemoryMb; set => Set(Math.Clamp(value, 16, 4096), ScriptMemoryMb, v => Scripting = P.Scripting with { MemoryMb = v }); }
     public int ScriptRecursionLimit { get => P.Scripting.RecursionLimit; set => Set(Math.Clamp(value, 16, 10_000), ScriptRecursionLimit, v => Scripting = P.Scripting with { RecursionLimit = v }); }
     public bool AllowSendRequest { get => P.Scripting.AllowSendRequest; set => Set(value, AllowSendRequest, v => Scripting = P.Scripting with { AllowSendRequest = v }); }
+    public bool AllowFilesOutsideWorkspace { get => P.Scripting.AllowFilesOutsideWorkspace; set => Set(value, AllowFilesOutsideWorkspace, v => Scripting = P.Scripting with { AllowFilesOutsideWorkspace = v }); }
     public bool ScriptStrictMode { get => P.Scripting.StrictMode; set => Set(value, ScriptStrictMode, v => Scripting = P.Scripting with { StrictMode = v }); }
 
     // ---- Data ----

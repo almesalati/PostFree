@@ -55,7 +55,9 @@ public sealed partial class RequestTabViewModel
     [RelayCommand]
     void SelectSubTab(object? index)
     {
-        if (int.TryParse(index?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) && i is >= 0 and <= ExamplesTab) SubTab = i;
+        if (int.TryParse(index?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) && i is >= 0 and <= ExamplesTab
+            && !(IsSse && i is ScriptsTab or ExamplesTab)) // hidden: an event stream runs no scripts and has no examples
+            SubTab = i;
     }
 
     // ---- Breadcrumb ----
@@ -304,6 +306,9 @@ public sealed partial class RequestTabViewModel
         to.ResponseSchemas = from.ResponseSchemas;
         to.WebSocket = from.WebSocket;
         to.Grpc = from.Grpc;
+        to.Sse = from.Sse;
+        to.SocketIo = from.SocketIo;
+        to.Mqtt = from.Mqtt;
         to.Settings = from.Settings;
     }
 

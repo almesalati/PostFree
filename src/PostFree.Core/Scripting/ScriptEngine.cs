@@ -15,8 +15,12 @@ public sealed class ScriptContext(VariableContext vars, RequestItem request)
     public VariableContext Vars { get; } = vars;
     /// <summary>The working clone; pre-request scripts mutate it via <c>pm.request</c>.</summary>
     public RequestItem Request { get; } = request;
-    /// <summary>Null during pre-request scripts.</summary>
+    /// <summary>Null during pre-request scripts. Replaced when a post-response script changes the response.</summary>
     public ResponseData? Response { get; set; }
+    /// <summary>The response as received; set only once a post-response script changed <see cref="Response"/>.</summary>
+    public ResponseData? OriginalResponse { get; set; }
+    /// <summary>HTML from the last <c>pm.visualizer.set</c>; null if never called or cleared.</summary>
+    public string? Visualizer { get; set; }
     public List<TestResult> Tests { get; } = [];
     public List<string> Console { get; } = [];
     /// <summary>True once a script called setNextRequest; <see cref="NextRequest"/> null then means stop.</summary>
@@ -63,9 +67,22 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 
         engine.SetValue("__pf_get", new Func<string, string, string?>((scope, key) =>
             scope == "variables" ? vars.Get(key) : Scope(vars, scope).GetValueOrDefault(key)));
-        engine.SetValue("__pf_set", new Action<string, string, string>((scope, key, value) => Scope(vars, scope)[key] = value));
-        engine.SetValue("__pf_unset", new Action<string, string>((scope, key) => Scope(vars, scope).Remove(key)));
-        engine.SetValue("__pf_clear", new Action<string>(scope => Scope(vars, scope).Clear()));
+        engine.SetValue("__pf_set", new Action<string, string, string>((scope, key, value) =>
+        {
+            Scope(vars, scope)[key] = value;
+            vars.ScriptWritten.Add(key);
+        }));
+        engine.SetValue("__pf_unset", new Action<string, string>((scope, key) =>
+        {
+            Scope(vars, scope).Remove(key);
+            vars.ScriptWritten.Add(key); // another scope's value shows through now
+        }));
+        engine.SetValue("__pf_clear", new Action<string>(scope =>
+        {
+            var values = Scope(vars, scope);
+            vars.ScriptWritten.UnionWith(values.Keys);
+            values.Clear();
+        }));
         engine.SetValue("__pf_all", new Func<string, string>(scope => JsonSerializer.Serialize(scope == "variables" ? Merged(vars) : Scope(vars, scope))));
         engine.SetValue("__pf_resolve", new Func<string, string>(vars.Resolve));
         engine.SetValue("__pf_log", new Action<string, string>((level, text) => ctx.Console.Add(level == "log" ? text : $"[{level}] {text}")));
@@ -76,14 +93,20 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             : new Func<string, string>(_ => throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.")));
         engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
         engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
-        engine.SetValue("__pf_request", ToJson(ctx.Request));
-        engine.SetValue("__pf_response", ctx.Response is null ? "null" : JsonSerializer.Serialize(ToDto(ctx.Response), WorkspaceStore.Json));
+        engine.SetValue("__pf_vis", new Action<string?>(html => ctx.Visualizer = html));
+        engine.SetValue("__pf_reason", new Func<int, string>(Reason));
+        // Serialized only when the script reads pm.request (its body and auth: only when read) / pm.response.
+        engine.SetValue("__pf_request", new Func<string>(() => JsonSerializer.Serialize(new RequestDto(ctx.Request.Url, ctx.Request.Method, ctx.Request.Headers, null, null), WorkspaceStore.Json)));
+        engine.SetValue("__pf_body", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.Body), WorkspaceStore.Json)));
+        engine.SetValue("__pf_auth", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.EffectiveAuth()), WorkspaceStore.Json)));
+        engine.SetValue("__pf_response", new Func<string>(() => ctx.Response is null ? "null" : JsonSerializer.Serialize(ToDto(ctx.Response), WorkspaceStore.Json)));
 
         try
         {
             engine.Execute(Prelude.Value);
             engine.Execute(Prepare(script, so.StrictMode));
-            ApplyJson(ctx.Request, engine.Invoke("__pf_export").AsString());
+            // Null unless the script touched pm.request or changed pm.response: no cost otherwise.
+            if (engine.Invoke("__pf_export") is var exported && exported.IsString()) Apply(ctx, exported.AsString(), Files(vars, "pm.request.body"));
             return null;
         }
         catch (TimeoutException)
@@ -114,22 +137,42 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         return all;
     }
 
+    /// <summary>Checks a script's file path (<see cref="ScriptFiles"/>); a refused one throws, failing the script.</summary>
+    Func<string, string> Files(VariableContext vars, string api) =>
+        src => ScriptFiles.Resolve(vars.Resolve(src), http.WorkspaceRoot, http.ScriptOptions.AllowFilesOutsideWorkspace, api);
+
     string Send(string json, VariableContext vars, CancellationToken ct)
     {
+        var spec = JsonSerializer.Deserialize<SendDto>(json, WorkspaceStore.Json)!;
+        int? timeoutMs = spec.Timeout is > 0 and var t ? (int)Math.Min(t, int.MaxValue) : null;
+        var req = new RequestItem
+        {
+            Url = spec.Url,
+            Method = string.IsNullOrEmpty(spec.Method) ? "GET" : spec.Method,
+            Headers = spec.Headers ?? [],
+            Auth = spec.Auth is null ? new() : ToAuth(spec.Auth),
+            Settings = timeoutMs is null ? null : new() { TimeoutMs = timeoutMs },
+        };
+        if (spec.Body is { } b)
+        {
+            // Built before the send's try: a refused file fails the script rather than reaching the callback as a request error.
+            var files = Files(vars, "pm.sendRequest");
+            req.Body.Mode = ParseMode(b.Mode) ?? BodyMode.Raw;
+            req.Body.Raw = b.Raw;
+            req.Body.GraphQLVariables = b.Variables;
+            req.Body.Form = ToForm(b.Form, [], files);
+            if (b.File is not null) req.Body.FilePath = files(b.File);
+        }
         try
         {
-            var spec = JsonSerializer.Deserialize<SendDto>(json, WorkspaceStore.Json)!;
-            var req = new RequestItem
-            {
-                Url = spec.Url,
-                Method = string.IsNullOrEmpty(spec.Method) ? "GET" : spec.Method,
-                Headers = spec.Headers ?? [],
-                Body = spec.Body is null ? new() : new() { Mode = BodyMode.Raw, Raw = spec.Body },
-            };
             // NOTE: sync over async inside the Jint callback (Jint scripts are synchronous). Task.Run dodges UI
             // sync-context deadlocks; time spent here counts toward the script timeout. Go async via Jint promises if it matters.
             var res = Task.Run(() => http.SendAsync(req, vars, ct), ct).GetAwaiter().GetResult();
             return JsonSerializer.Serialize(new { response = ToDto(res) }, WorkspaceStore.Json);
+        }
+        catch (HttpRequestException ex) when (ex.InnerException is TimeoutException && timeoutMs is not null)
+        {
+            return JsonSerializer.Serialize(new { error = $"pm.sendRequest timed out after {timeoutMs} ms." });
         }
         catch (Exception ex)
         {
@@ -137,28 +180,126 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         }
     }
 
+    /// <summary>The standard reason phrase of <paramref name="code"/>; "" for an unknown code.</summary>
+    static string Reason(int code)
+    {
+        using var m = new HttpResponseMessage((System.Net.HttpStatusCode)code);
+        return m.ReasonPhrase ?? "";
+    }
+
     static ResponseDto ToDto(ResponseData r) => new(r.StatusCode, r.ReasonPhrase,
         [.. r.Headers.Select(h => new KeyValue { Key = h.Key, Value = h.Value })], r.BodyText,
         (long)r.Elapsed.TotalMilliseconds, r.Body.Length);
 
-    static string ToJson(RequestItem r) => JsonSerializer.Serialize(
-        new RequestDto(r.Url, r.Method, r.Headers, new BodyDto(r.Body.Mode.ToString().ToLowerInvariant(), r.Body.Raw)), WorkspaceStore.Json);
-
-    static void ApplyJson(RequestItem r, string json)
+    // Postman's names (urlencoded, formdata, file); the model's own names are read too.
+    static string ModeName(BodyMode m) => m switch
     {
-        var dto = JsonSerializer.Deserialize<RequestDto>(json, WorkspaceStore.Json)!;
-        r.Url = dto.Url;
-        r.Method = dto.Method;
-        r.Headers = dto.Headers ?? [];
-        if (Enum.TryParse<BodyMode>(dto.Body?.Mode, ignoreCase: true, out var mode)) r.Body.Mode = mode;
-        r.Body.Raw = dto.Body?.Raw;
-        if (r.Body.Mode == BodyMode.None && !string.IsNullOrEmpty(r.Body.Raw)) r.Body.Mode = BodyMode.Raw;
+        BodyMode.Raw => "raw", BodyMode.Json => "json", BodyMode.FormUrlEncoded => "urlencoded", BodyMode.FormData => "formdata",
+        BodyMode.Binary => "file", BodyMode.GraphQL => "graphql", _ => "none",
+    };
+
+    static BodyMode? ParseMode(string? mode) => mode?.ToLowerInvariant() switch
+    {
+        "none" => BodyMode.None, "raw" => BodyMode.Raw, "json" => BodyMode.Json, "urlencoded" or "formurlencoded" => BodyMode.FormUrlEncoded,
+        "formdata" => BodyMode.FormData, "file" or "binary" => BodyMode.Binary, "graphql" => BodyMode.GraphQL, _ => null,
+    };
+
+    static string AuthName(AuthType t) => t switch
+    {
+        AuthType.Basic => "basic", AuthType.Bearer => "bearer", AuthType.ApiKey => "apikey", AuthType.Digest => "digest",
+        AuthType.Ntlm => "ntlm", AuthType.OAuth2 => "oauth2", _ => "noauth",
+    };
+
+    static AuthConfig ToAuth(AuthDto a)
+    {
+        var type = a.Type?.ToLowerInvariant() switch
+        {
+            "basic" => AuthType.Basic, "bearer" => AuthType.Bearer, "apikey" => AuthType.ApiKey, "digest" => AuthType.Digest,
+            "ntlm" => AuthType.Ntlm, "oauth2" => AuthType.OAuth2, "inherit" => AuthType.Inherit, _ => AuthType.None,
+        };
+        Dictionary<string, string> values = [];
+        if (type is not (AuthType.None or AuthType.Inherit))
+            foreach (var kv in a.Values ?? []) if (kv.Key.Length > 0) values[kv.Key] = kv.Value;
+        return new AuthConfig { Type = type, Values = values };
     }
 
-    sealed record RequestDto(string Url, string Method, List<KeyValue>? Headers, BodyDto? Body);
-    sealed record BodyDto(string? Mode, string? Raw);
-    sealed record SendDto(string Url, string? Method, List<KeyValue>? Headers, string? Body);
+    /// <summary>Text parts as the script left them. A file part the script kept (found by its index, src unchanged) stays as the user
+    /// set it; a new or re-pointed one goes through <paramref name="file"/>, which refuses paths a script may not read.</summary>
+    static List<KeyValue> ToForm(List<FormDto>? form, List<KeyValue> original, Func<string, string> file)
+    {
+        List<KeyValue> list = [];
+        foreach (var f in form ?? [])
+        {
+            if (f.File is { } i && i >= 0 && i < original.Count && original[i].IsFile && (f.Src is null || f.Src == original[i].Value))
+                list.Add(original[i]);
+            else if (f.Type == "file")
+                list.Add(new KeyValue { Key = f.Key ?? "", Value = file(f.Src ?? ""), IsFile = true, Enabled = f.Enabled, ContentType = f.ContentType, Description = f.Description });
+            else
+                list.Add(new KeyValue { Key = f.Key ?? "", Value = f.Value ?? "", Enabled = f.Enabled, ContentType = f.ContentType, Description = f.Description });
+        }
+        return list;
+    }
+
+    static BodyDto ToDto(RequestBody b) => new(ModeName(b.Mode), b.Raw,
+        [.. b.Form.Select((f, i) => f.IsFile
+            ? new FormDto(f.Key, f.Value, f.Enabled, "file", f.ContentType, f.Description, i, f.Value)
+            : new FormDto(f.Key, f.Value, f.Enabled, "text", f.ContentType, f.Description))],
+        b.GraphQLVariables, b.FilePath);
+
+    static AuthDto ToDto(AuthConfig a) => new(AuthName(a.Type), [.. a.Values.Select(kv => new KeyValue { Key = kv.Key, Value = kv.Value })]);
+
+    static void Apply(ScriptContext ctx, string json, Func<string, string> file)
+    {
+        var dto = JsonSerializer.Deserialize<ExportDto>(json, WorkspaceStore.Json)!;
+        if (dto.Request is { } q)
+        {
+            var r = ctx.Request;
+            r.Url = q.Url;
+            r.Method = q.Method;
+            r.Headers = q.Headers ?? [];
+            if (q.Body is { } b) // null when the script never read pm.request.body
+            {
+                if (ParseMode(b.Mode) is { } mode) r.Body.Mode = mode;
+                r.Body.Raw = b.Raw;
+                r.Body.GraphQLVariables = b.Variables;
+                r.Body.Form = ToForm(b.Form, r.Body.Form, file);
+                if (b.File != r.Body.FilePath) r.Body.FilePath = b.File is null ? null : file(b.File); // unchanged: kept as the user set it
+            }
+            if (q.Auth is not null) r.Auth = ToAuth(q.Auth); // null unless changed, so an inherited auth stays inherited
+        }
+        if (dto.Response is { } s && ctx.Response is { } res)
+        {
+            List<KeyValuePair<string, string>> headers = [.. (s.Headers ?? []).Where(h => h.Enabled && h.Key.Length > 0).Select(h => KeyValuePair.Create(h.Key, h.Value))];
+            var body = s.Body is null ? res.Body : Encoding.UTF8.GetBytes(s.Body); // headers or status only: the bytes stay as received
+            if (s.Body is not null)
+                for (var i = 0; i < headers.Count; i++)
+                    if (headers[i].Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                        headers[i] = KeyValuePair.Create(headers[i].Key, body.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            ctx.OriginalResponse ??= res;
+            ctx.Response = res with
+            {
+                StatusCode = s.Code,
+                ReasonPhrase = s.Status ?? "",
+                Headers = headers,
+                Body = body,
+                ContentType = headers.FirstOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Value,
+            };
+        }
+    }
+
+    sealed record ExportDto(RequestDto? Request, ResponseOut? Response);
+    sealed record RequestDto(string Url, string Method, List<KeyValue>? Headers, BodyDto? Body, AuthDto? Auth);
+    /// <param name="File">The file body's path (Postman's file.src).</param>
+    sealed record BodyDto(string? Mode, string? Raw, List<FormDto>? Form, string? Variables, string? File = null);
+    /// <param name="File">A file part's index in the model's form list.</param>
+    /// <param name="Src">A file part's path.</param>
+    sealed record FormDto(string? Key, string? Value, bool Enabled = true, string? Type = null, string? ContentType = null, string? Description = null,
+        int? File = null, string? Src = null);
+    sealed record AuthDto(string? Type, List<KeyValue>? Values);
+    sealed record SendDto(string Url, string? Method, List<KeyValue>? Headers, BodyDto? Body, AuthDto? Auth, double? Timeout);
     sealed record ResponseDto(int Code, string Status, List<KeyValue> Headers, string Body, long ResponseTime, int ResponseSize);
+    /// <param name="Body">Null when only the status or headers changed.</param>
+    sealed record ResponseOut(int Code, string? Status, List<KeyValue>? Headers, string? Body);
 
     const string PreludeJs = """
         (() => {
@@ -246,40 +387,262 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             if (typeof h === 'string') { const i = h.indexOf(':'); return { key: h.slice(0, i).trim(), value: h.slice(i + 1).trim(), enabled: true }; }
             return { key: String(h.key), value: str(h.value), enabled: h.enabled !== false && !h.disabled };
           };
+          // Headers (case-insensitive names) and, with ci false, query params, form fields and auth parameters. _c: change hook.
           class HeaderList {
-            constructor(items) { this._h = items || []; }
-            _find(k) { k = String(k).toLowerCase(); return this._h.filter(h => h.enabled !== false && h.key.toLowerCase() === k); }
+            constructor(items, n, ci) { this._h = items || []; this._n = n || norm; this._ci = ci !== false; }
+            _k(k) { return this._ci ? String(k).toLowerCase() : String(k); }
+            _find(k) { k = this._k(k); return this._h.filter(h => h.enabled !== false && this._k(h.key) === k); }
             get(k) { const f = this._find(k); return f.length ? f[0].value : undefined; }
             has(k) { return this._find(k).length > 0; }
-            add(h) { this._h.push(norm(h)); }
-            upsert(h) { h = norm(h); const f = this._find(h.key); if (f.length) f[0].value = h.value; else this._h.push(h); }
-            remove(k) { k = String(k).toLowerCase(); this._h = this._h.filter(h => h.key.toLowerCase() !== k); }
+            add(h) { this._h.push(this._n(h)); this._c && this._c(); }
+            upsert(h) {
+              h = this._n(h);
+              const f = this._find(h.key);
+              if (f.length) { f[0].value = h.value; if (h.src !== undefined) f[0].src = h.src; } else this._h.push(h);
+              this._c && this._c();
+            }
+            remove(k) {
+              const match = typeof k === 'function' ? k : (k = this._k(k), h => this._k(h.key) === k);
+              this._h = this._h.filter(h => !match(h));
+              this._c && this._c();
+            }
             all() { return this._h.filter(h => h.enabled !== false); }
             each(fn) { this.all().forEach(fn); }
             count() { return this.all().length; }
             toObject() { const o = {}; this.all().forEach(h => { o[h.key] = h.value; }); return o; }
           }
+          // [{ key, value }] from a HeaderList (kept as is), an array of items or "Key: value" strings, or a name → value object.
+          const toPairs = (v, n) => v == null ? [] : v instanceof HeaderList ? v._h
+            : Array.isArray(v) ? v.map(n || norm) : Object.keys(v).map(k => (n || norm)({ key: k, value: v[k] }));
 
-          const makeResponse = r => ({
-            code: r.code, status: r.status, responseTime: r.responseTime, responseSize: r.responseSize,
-            headers: new HeaderList(r.headers),
-            text: () => r.body,
-            json: () => JSON.parse(r.body),
-            to: {
-              have: {
-                status(n) {
-                  if (typeof n === 'number' ? r.code !== n : r.status !== n)
-                    throw new AssertionError('expected response to have status ' + n + ' but got ' + r.code);
+          const makeResponse = (r, touch) => {
+            const headers = new HeaderList(r.headers);
+            headers._c = touch;
+            touch = touch || (() => {});
+            return {
+              get code() { return r.code; },
+              get status() { return r.status; },
+              responseTime: r.responseTime, responseSize: r.responseSize,
+              headers,
+              text: () => r.body,
+              json: () => JSON.parse(r.body),
+              setBody(v) { r.body = str(v); r.bodySet = true; touch(); },
+              setStatus(code, reason) {
+                const c = Math.trunc(Number(code));
+                if (!(c >= 100 && c <= 999)) throw new Error('setStatus: invalid status code ' + code);
+                r.code = c;
+                r.status = reason === undefined ? __pf_reason(c) : String(reason);
+                touch();
+              },
+              to: {
+                have: {
+                  status(n) {
+                    if (typeof n === 'number' ? r.code !== n : r.status !== n)
+                      throw new AssertionError('expected response to have status ' + n + ' but got ' + r.code);
+                  },
+                  header(k) {
+                    if (!headers.has(k)) throw new AssertionError("expected response to have header '" + k + "'");
+                  },
                 },
-                header(k) {
-                  if (!new HeaderList(r.headers).has(k)) throw new AssertionError("expected response to have header '" + k + "'");
+                be: {
+                  get ok() { if (r.code < 200 || r.code > 299) throw new AssertionError('expected response to be 2xx but got ' + r.code); },
                 },
               },
-              be: {
-                get ok() { if (r.code < 200 || r.code > 299) throw new AssertionError('expected response to be 2xx but got ' + r.code); },
-              },
-            },
-          });
+            };
+          };
+
+          // Each class is built on first use of its member, so a script that only adds a header pays for none of the others.
+          const list = (items, n) => new HeaderList(items, n, false);
+          let requestClass, urlClass, bodyClass, authClass;
+          const defineUrl = () => {
+            // Escapes only what would break the query's structure; {{variables}} stay as typed.
+            const enc = (s, re) => String(s).split(/(\{\{[^}]*\}\})/).map((p, i) => i % 2 ? p : p.replace(re, encodeURIComponent)).join('');
+            const unparse = q => enc(q.key, /[&#=\s]/g) + (q.value == null ? '' : '=' + enc(q.value, /[&#\s]/g));
+            const normQ = q => {
+              if (typeof q !== 'string') return { ...norm(q), value: q.value == null ? null : str(q.value) };
+              const i = q.indexOf('=');
+              return { key: i < 0 ? q : q.slice(0, i), value: i < 0 ? null : q.slice(i + 1), enabled: true };
+            };
+
+            // The URL text is kept as is until the query is read; query edits then rewrite it.
+            // NOTE: the query list holds the URL's own (enabled) params; RequestItem.DisabledParams stay untouched and unseen, and their
+            // saved positions may shift if a script removes params before them. Merge them into the list if scripts need disabled rows.
+            class Url {
+              constructor(s) { this._raw = s; }
+              _split() {
+                let s = this._raw;
+                const h = s.indexOf('#');
+                this._hash = h < 0 ? '' : s.slice(h);
+                if (h >= 0) s = s.slice(0, h);
+                const q = s.indexOf('?');
+                this._base = q < 0 ? s : s.slice(0, q);
+                this._q = list(q < 0 ? [] : s.slice(q + 1).split('&').filter(p => p).map(normQ), normQ);
+              }
+              get query() { if (!this._q) this._split(); return this._q; }
+              getQueryString() { return this.query.all().map(unparse).join('&'); }
+              update(s) { this._raw = str(s); this._q = undefined; }
+              toString() {
+                if (!this._q) return this._raw;
+                const qs = this.getQueryString();
+                return this._base + (qs ? '?' + qs : '') + this._hash;
+              }
+              toJSON() { return this.toString(); }
+            }
+            // pm.request.url used to be a string: keep its common string methods working.
+            for (const m of ['includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', 'replace', 'replaceAll', 'split', 'slice',
+              'substring', 'match', 'toLowerCase', 'toUpperCase', 'trim'])
+              Url.prototype[m] = function (...a) { return String.prototype[m].apply(this.toString(), a); };
+            Object.defineProperty(Url.prototype, 'length', { get() { return this.toString().length; } });
+            return Url;
+          };
+
+          const defineBody = () => {
+            // file: a kept file part's index in the model's list; src: a file part's path (checked against the workspace when applied).
+            const normF = f => typeof f === 'string' ? norm(f)
+              : { ...norm(f), type: f.type === 'file' ? 'file' : 'text', contentType: f.contentType, src: f.src == null ? undefined : str(f.src), file: f.file };
+            // urlencoded and formdata are views of the model's one form list; file is the file (binary) body as { src }.
+            return class Body {
+              constructor(b) {
+                this.mode = b.mode; this._raw = b.raw; this._form = list(b.form, normF); this._vars = b.variables;
+                this._file = b.file == null ? undefined : { src: b.file };
+              }
+              get file() { return this._file; }
+              set file(v) { if (v == null) { this._file = undefined; return; } this._file = typeof v === 'string' ? { src: v } : v; this.mode = 'file'; }
+              get raw() { return this._raw; }
+              set raw(v) { this._raw = v; if (this.mode === 'none' && v != null && v !== '') this.mode = 'raw'; }
+              get urlencoded() { return this._form; }
+              set urlencoded(v) { this._form = list(toPairs(v, normF), normF); this.mode = 'urlencoded'; }
+              get formdata() { return this._form; }
+              set formdata(v) { this._form = list(toPairs(v, normF), normF); this.mode = 'formdata'; }
+              get graphql() {
+                const b = this;
+                return { get query() { return b._raw; }, set query(v) { b._raw = v; }, get variables() { return b._vars; }, set variables(v) { b._vars = v; } };
+              }
+              set graphql(v) { v = v || {}; this._raw = v.query; this._vars = v.variables; this.mode = 'graphql'; }
+              update(o) {
+                if (typeof o === 'string') o = { mode: this.mode === 'json' ? 'json' : 'raw', raw: o };
+                o = o || {};
+                if ('raw' in o) this.raw = o.raw;
+                if (o.urlencoded !== undefined) this.urlencoded = o.urlencoded;
+                if (o.formdata !== undefined) this.formdata = o.formdata;
+                if (o.graphql !== undefined) this.graphql = o.graphql;
+                if (o.file !== undefined) this.file = o.file;
+                if (o.mode !== undefined) this.mode = String(o.mode);
+              }
+              toString() { return this._raw == null ? '' : str(this._raw); }
+              _export() {
+                const v = this._vars, f = this._file;
+                return { mode: String(this.mode), raw: this._raw == null ? null : str(this._raw), form: this._form._h,
+                  variables: v == null ? null : typeof v === 'string' ? v : JSON.stringify(v), file: f == null || f.src == null ? null : str(f.src) };
+              }
+            };
+          };
+
+          const defineAuth = () => {
+            // One parameter list per type, as in Postman (auth.bearer, auth.basic, ...); the model keeps the current type's.
+            class Auth {
+              constructor(a) { this.type = a.type; this._p = { [a.type]: list(a.values) }; this._o = JSON.stringify(this._export()); }
+              parameters() { return this._p[this.type] ??= list([]); }
+              update(params, type) {
+                if (type !== undefined) this.type = String(type);
+                const l = this.parameters();
+                toPairs(params).forEach(p => l.upsert(p));
+              }
+              use(type, params) { this.type = String(type); this._p[this.type] = list(toPairs(params)); }
+              clear(type) { if (type === undefined || type === this.type) this.type = 'noauth'; }
+              toJSON() { return { type: this.type, [this.type]: this.parameters().all() }; }
+              _export() { return { type: String(this.type), values: this.type === 'noauth' ? [] : this.parameters()._h }; }
+            }
+            for (const t of ['basic', 'bearer', 'apikey', 'digest', 'ntlm', 'oauth2'])
+              Object.defineProperty(Auth.prototype, t, { get() { return this._p[t] ??= list([]); } });
+            return Auth;
+          };
+
+          const defineRequest = () => class Request {
+            constructor(rq) { this._rq = rq; this.method = rq.method; this.headers = new HeaderList(rq.headers); }
+            get url() { return this._url ??= new (urlClass ??= defineUrl())(this._rq.url); }
+            // A string is kept as text until url is read again.
+            set url(v) { if (urlClass && v instanceof urlClass) this._url = v; else { this._url = undefined; this._rq.url = str(v); } }
+            get body() { return this._body ??= new (bodyClass ??= defineBody())(JSON.parse(__pf_body())); }
+            set body(v) { this.body.update(v); }
+            get auth() { return this._auth ??= new (authClass ??= defineAuth())(JSON.parse(__pf_auth())); }
+            set auth(v) { v == null ? this.auth.clear() : this.auth.use(v.type, v[v.type]); }
+            _export() {
+              const m = String(this.method), a = this._auth && this._auth._export();
+              return {
+                url: this._url === undefined ? this._rq.url : String(this._url), method: m === this._rq.method ? m : m.toUpperCase(),
+                headers: this.headers._h, body: this._body && this._body._export(), auth: a && JSON.stringify(a) !== this._auth._o ? a : null,
+              };
+            }
+          };
+
+          // Built on first pm.visualizer.set.
+          // NOTE: a Handlebars subset ({{path}}, {{{raw}}}, {{&raw}}, #each/#if/#unless/#with with {{else}}, @index/@key/@first/@last/@root,
+          // ../ and comments): no helpers, partials or whitespace control. The template runs no script (no pm.getData); the HTML is rendered
+          // here and handed over as is. Swap in a full Handlebars build if scripts need more.
+          let render;
+          const defineTemplates = () => {
+            const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;', '`': '&#x60;', '=': '&#x3D;' };
+            const esc = v => String(v).replace(/[&<>"'`=]/g, c => entities[c]);
+            const blocks = ['each', 'if', 'unless', 'with'];
+            const parse = t => {
+              const root = { yes: [] }, stack = [root], re = /\{\{\{\s*([\s\S]*?)\s*\}\}\}|\{\{\s*([\s\S]*?)\s*\}\}/g;
+              const out = () => { const n = stack[stack.length - 1]; return n.e ? n.no : n.yes; };
+              let last = 0, m;
+              while ((m = re.exec(t))) {
+                if (m.index > last) out().push(t.slice(last, m.index));
+                last = re.lastIndex;
+                if (m[1] !== undefined) { out().push({ v: m[1], raw: true }); continue; }
+                const tag = m[2], c = tag[0];
+                if (c === '!') continue;
+                if (c === '#') {
+                  const [name, ...arg] = tag.slice(1).trim().split(/\s+/);
+                  if (!blocks.includes(name)) throw new Error('pm.visualizer: unsupported block {{#' + name + '}}');
+                  const n = { b: name, arg: arg.join(' '), yes: [], no: [] };
+                  out().push(n);
+                  stack.push(n);
+                } else if (c === '/') {
+                  const n = stack.pop();
+                  if (stack.length === 0 || n.b !== tag.slice(1).trim()) throw new Error('pm.visualizer: unexpected {{' + tag + '}}');
+                } else if (tag === 'else') {
+                  if (stack.length < 2) throw new Error('pm.visualizer: {{else}} outside a block');
+                  stack[stack.length - 1].e = true;
+                } else out().push(c === '&' ? { v: tag.slice(1).trim(), raw: true } : { v: tag });
+              }
+              if (stack.length > 1) throw new Error('pm.visualizer: unclosed {{#' + stack[stack.length - 1].b + '}}');
+              if (last < t.length) root.yes.push(t.slice(last));
+              return root.yes;
+            };
+            const lookup = (path, f) => {
+              while (path.startsWith('../')) { f = f.parent || f; path = path.slice(3); }
+              if (path === 'this' || path === '.') return f.ctx;
+              const segs = path.split('.');
+              let v = segs[0].startsWith('@') ? f[segs.shift()] : f.ctx;
+              if (segs[0] === 'this') segs.shift();
+              for (const k of segs) { if (v == null) return undefined; v = v[k]; }
+              return v;
+            };
+            const truthy = v => Array.isArray(v) ? v.length > 0 : !!v;
+            const run = (nodes, f) => {
+              let s = '';
+              for (const n of nodes) {
+                if (typeof n === 'string') { s += n; continue; }
+                const v = lookup(n.v ?? n.arg, f);
+                if (n.v !== undefined) s += v == null ? '' : n.raw ? String(v) : esc(v);
+                else if (n.b === 'if' || n.b === 'unless') s += run(truthy(v) === (n.b === 'if') ? n.yes : n.no, f);
+                else if (n.b === 'with') s += truthy(v) ? run(n.yes, { ...f, ctx: v, parent: f }) : run(n.no, f);
+                else {
+                  const keys = v !== null && typeof v === 'object' ? Array.isArray(v) ? v.map((_, i) => i) : Object.keys(v) : [];
+                  if (keys.length === 0) s += run(n.no, f);
+                  keys.forEach((k, i) => {
+                    s += run(n.yes, { ctx: v[k], parent: f, '@root': f['@root'], '@index': i, '@key': k, '@first': i === 0, '@last': i === keys.length - 1 });
+                  });
+                }
+              }
+              return s;
+            };
+            return (t, data) => run(parse(t), { ctx: data, '@root': data });
+          };
 
           class Scope {
             constructor(name) { this._s = name; }
@@ -292,12 +655,36 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             replaceIn(t) { return __pf_resolve(str(t)); }
           }
 
-          const rq = JSON.parse(__pf_request), rs = JSON.parse(__pf_response);
-          const request = { url: rq.url, method: rq.method, headers: new HeaderList(rq.headers), body: rq.body || {} };
-          globalThis.__pf_export = () => JSON.stringify({
-            url: String(request.url), method: String(request.method).toUpperCase(), headers: request.headers._h,
-            body: { mode: request.body.mode, raw: request.body.raw == null ? null : str(request.body.raw) },
+          // pm.request / pm.response are parsed on first use; __pf_export returns null when neither was touched (no cost then).
+          let request, rs, response, responseChanged = false;
+          globalThis.__pf_export = () => request === undefined && !responseChanged ? null : JSON.stringify({
+            request: request && request._export(),
+            response: responseChanged ? { code: rs.code, status: rs.status, headers: response.headers._h, body: rs.bodySet ? rs.body : null } : null,
           });
+
+          const sendBody = b => {
+            if (b == null) return null;
+            if (typeof b === 'string') return { mode: 'raw', raw: b };
+            const mode = b.mode;
+            if (mode === 'urlencoded' || mode === 'formdata') {
+              // File parts ({ type: 'file', src }) are checked against the workspace before the send (ScriptFiles).
+              const form = toPairs(b[mode], f => typeof f === 'string' ? norm(f)
+                : { ...norm(f), type: mode === 'formdata' && f.type === 'file' ? 'file' : 'text', contentType: f.contentType, src: f.src == null ? undefined : str(f.src) });
+              return { mode, form };
+            }
+            if (mode === 'graphql') {
+              const g = b.graphql || {}, v = g.variables;
+              return { mode, raw: str(g.query), variables: v == null ? null : typeof v === 'string' ? v : JSON.stringify(v) };
+            }
+            if (mode === 'file') {
+              const f = b.file, src = f == null ? null : typeof f === 'string' ? f : f.src;
+              if (src == null || src === '') throw new Error('pm.sendRequest: a file body needs file.src');
+              return { mode, file: str(src) };
+            }
+            if (mode === 'raw' || b.raw != null)
+              return { mode: b.options && b.options.raw && b.options.raw.language === 'json' ? 'json' : 'raw', raw: str(b.raw) };
+            return { mode: 'raw', raw: JSON.stringify(b) };
+          };
 
           const setNextRequest = n => __pf_next(n == null ? null : String(n));
           globalThis.pm = {
@@ -306,23 +693,33 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             collectionVariables: new Scope('collectionVariables'),
             globals: new Scope('globals'),
             iterationData: new Scope('iterationData'),
-            request,
-            response: rs === null ? undefined : makeResponse(rs),
+            get request() { return request ??= new (requestClass ??= defineRequest())(JSON.parse(__pf_request())); },
+            get response() {
+              if (rs === undefined) {
+                rs = JSON.parse(__pf_response());
+                response = rs === null ? undefined : makeResponse(rs, () => { responseChanged = true; });
+              }
+              return response;
+            },
             test(name, fn) {
               try { fn(); __pf_test(String(name), true, null); }
               catch (e) { __pf_test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
             },
             expect: v => new (assertionClass ??= defineAssertion())(v),
             sendRequest(req, cb) {
-              const spec = typeof req === 'string' ? { url: req } : req;
-              let hs = spec.header || spec.headers || [];
-              if (hs instanceof HeaderList) hs = hs.all();
-              else if (!Array.isArray(hs)) hs = Object.keys(hs).map(k => ({ key: k, value: hs[k] }));
-              const body = spec.body == null ? null : typeof spec.body === 'string' ? spec.body
-                : spec.body.raw != null ? str(spec.body.raw) : JSON.stringify(spec.body);
-              const r = JSON.parse(__pf_send(JSON.stringify({ url: String(spec.url), method: spec.method || 'GET', headers: hs.map(norm), body })));
-              if (typeof cb !== 'function') return;
-              if (r.error !== undefined) cb(new Error(r.error), null); else cb(null, makeResponse(r.response));
+              const spec = typeof req === 'string' ? { url: req } : req, a = spec.auth;
+              const r = JSON.parse(__pf_send(JSON.stringify({
+                url: String(spec.url), method: spec.method || 'GET', headers: toPairs(spec.header || spec.headers), body: sendBody(spec.body),
+                auth: a == null ? null : { type: String(a.type), values: toPairs(a[a.type]) }, timeout: spec.timeout,
+              })));
+              const err = r.error === undefined ? null : new Error(r.error), res = err ? null : makeResponse(r.response);
+              if (typeof cb === 'function') { cb(err, res); return; }
+              // Settled already (the send is synchronous); .then callbacks run before the script ends.
+              return err ? Promise.reject(err) : Promise.resolve(res);
+            },
+            visualizer: {
+              set(template, data) { __pf_vis((render ??= defineTemplates())(str(template), data === undefined ? {} : data)); },
+              clear() { __pf_vis(null); },
             },
             execution: { setNextRequest },
           };

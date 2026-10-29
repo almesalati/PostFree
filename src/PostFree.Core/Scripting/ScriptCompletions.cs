@@ -96,6 +96,27 @@ public static class ScriptCompletions
         new("count", "count(): number", "Number of enabled headers."),
     ];
 
+    /// <summary>Query params, form fields and auth parameters: a list like the headers, with case-sensitive names.</summary>
+    static readonly Member[] ParamList =
+    [
+        new("get", "get(key: string): string | undefined", "The value of the first enabled entry with this key.", PreBoost: true),
+        new("has", "has(key: string): boolean", "Whether an enabled entry with this key exists.", PreBoost: true),
+        new("upsert", "upsert(entry: { key, value })", "Sets the entry's value, or appends it.", PreBoost: true),
+        new("add", "add(entry: { key, value })", "Appends an entry (keeps existing ones with this key).", PreBoost: true),
+        new("remove", "remove(key: string | (entry) => boolean)", "Removes every entry with this key (or matching the predicate).", PreBoost: true),
+        new("toObject", "toObject(): object", "Enabled entries as a key → value object."),
+        new("all", "all(): { key, value }[]", "Enabled entries."),
+        new("each", "each(fn: (entry) => void)", "Calls fn for every enabled entry."),
+        new("count", "count(): number", "Number of enabled entries."),
+    ];
+
+    static readonly Member[] HeaderWrites =
+    [
+        new("upsert", "upsert(header: { key, value } | 'Key: value')", "Sets the header, replacing an existing one with this name.", PreBoost: true),
+        new("add", "add(header: { key, value } | 'Key: value')", "Adds a header (keeps existing ones with this name).", PreBoost: true),
+        new("remove", "remove(name: string)", "Removes every header with this name.", PreBoost: true),
+    ];
+
     static readonly Member[] Assertion =
     [
         new("to", "to: Assertion", "Readable chain word (no effect).", "assertion"),
@@ -173,9 +194,15 @@ public static class ScriptCompletions
             new("response", "response: Response", "The response received.", "response", PostOnly: true),
             new("test", "test(name: string, fn: () => void)", "Records a named test: it passes unless fn throws.", PostOnly: true),
             new("expect", "expect(value): Assertion", "Starts a Chai-style assertion chain.", "assertion", PostOnly: true),
-            new("sendRequest", "sendRequest(request: string | { url, method, header, body }, callback?: (err, res: Response) => void)",
-                "Sends another request (synchronously); the callback gets the response."),
+            new("sendRequest", "sendRequest(request: string | { url, method, header, body, auth, timeout }, callback?: (err, res: Response) => void): Promise<Response> | undefined",
+                "Sends another request (synchronously); the callback gets the response. Without a callback, returns a promise of it."),
+            new("visualizer", "visualizer", "Renders an HTML view of the response from a template and data.", "visualizer", PostOnly: true),
             new("execution", "execution", "Controls the collection run.", "execution"),
+        ],
+        ["visualizer"] =
+        [
+            new("set", "set(template: string, data?: object)", "Renders the Handlebars-style template with data ({{x}} escaped, {{{x}}} raw, #each, #if, #unless, #with); the last call wins."),
+            new("clear", "clear()", "Removes the visualization."),
         ],
         ["environment"] = ScopeMembers,
         ["variables"] = ScopeMembers,
@@ -184,30 +211,56 @@ public static class ScriptCompletions
         ["iterationData"] = ScopeMembers,
         ["request"] =
         [
-            new("url", "url: string", "The request URL; assign to change it.", PreBoost: true),
+            new("url", "url: Url", "The request URL (a string where one is expected); assign a string to change it.", "url", PreBoost: true),
             new("method", "method: string", "The HTTP method; assign to change it.", PreBoost: true),
             new("headers", "headers: HeaderList", "The request headers.", "requestHeaders", PreBoost: true),
-            new("body", "body: { mode, raw }", "The request body; set body.raw to change it.", "body", PreBoost: true),
+            new("body", "body: RequestBody", "The request body: mode, raw, urlencoded, formdata, file, graphql, update().", "body", PreBoost: true),
+            new("auth", "auth: RequestAuth", "The auth used for this send (inherited auth included): type and its parameters.", "auth", PreBoost: true),
+        ],
+        ["url"] =
+        [
+            new("query", "query: PropertyList", "The query params; edits rewrite the URL ({{variables}} are kept).", "params", PreBoost: true),
+            new("toString", "toString(): string", "The URL as text."),
+            new("update", "update(url: string)", "Replaces the whole URL.", PreBoost: true),
+            new("getQueryString", "getQueryString(): string", "The enabled query params as text, without '?'."),
         ],
         ["body"] =
         [
-            new("raw", "raw: string | null", "The raw body text; assign to change it.", PreBoost: true),
-            new("mode", "mode: string", "'none', 'raw', 'json', 'formurlencoded', 'formdata', 'binary' or 'graphql'", PreBoost: true),
+            new("mode", "mode: string", "'none', 'raw', 'json', 'urlencoded', 'formdata', 'file' or 'graphql'; assign to change it.", PreBoost: true),
+            new("raw", "raw: string | null", "The raw body text (for GraphQL, the query); assign to change it.", PreBoost: true),
+            new("urlencoded", "urlencoded: PropertyList", "The form fields (shared with formdata).", "params", PreBoost: true),
+            new("formdata", "formdata: PropertyList", "The form fields; add a file part as { key, type: 'file', src } (src relative to the workspace folder).", "params", PreBoost: true),
+            new("file", "file: { src } | undefined", "The file body; assign { src } (relative to the workspace folder) to switch to a file body.", PreBoost: true),
+            new("graphql", "graphql: { query, variables }", "The GraphQL query and variables; assign to switch to GraphQL.", "graphql", PreBoost: true),
+            new("update", "update(body: string | { mode, raw, urlencoded, formdata, file, graphql })", "Changes the body; a string replaces the raw text.", PreBoost: true),
         ],
-        ["requestHeaders"] =
+        ["graphql"] =
         [
-            new("upsert", "upsert(header: { key, value } | 'Key: value')", "Sets the header, replacing an existing one with this name.", PreBoost: true),
-            new("add", "add(header: { key, value } | 'Key: value')", "Adds a header (keeps existing ones with this name).", PreBoost: true),
-            new("remove", "remove(name: string)", "Removes every header with this name.", PreBoost: true),
-            .. HeaderReads,
+            new("query", "query: string", "The GraphQL query.", PreBoost: true),
+            new("variables", "variables: string | object", "The variables (an object is sent as JSON).", PreBoost: true),
         ],
-        ["responseHeaders"] = HeaderReads,
+        ["auth"] =
+        [
+            new("type", "type: string", "'noauth', 'basic', 'bearer', 'apikey', 'digest', 'ntlm' or 'oauth2'; 'noauth' removes the auth.", PreBoost: true),
+            new("parameters", "parameters(): PropertyList", "The current type's parameters.", "params"),
+            new("update", "update(params: { key, value }[] | object, type?: string)", "Sets parameters (and the type, if given).", PreBoost: true),
+            new("use", "use(type: string, params: { key, value }[] | object)", "Switches to the type with exactly these parameters.", PreBoost: true),
+            new("clear", "clear(type?: string)", "Removes the auth (only if it has this type, when given)."),
+            new("bearer", "bearer: PropertyList", "Bearer parameters: token.", "params"),
+            new("basic", "basic: PropertyList", "Basic parameters: username, password.", "params"),
+            new("apikey", "apikey: PropertyList", "API key parameters: key, value, in ('header' or 'query').", "params"),
+        ],
+        ["params"] = ParamList,
+        ["requestHeaders"] = [.. HeaderWrites, .. HeaderReads],
+        ["responseHeaders"] = [.. HeaderWrites, .. HeaderReads],
         ["response"] =
         [
             new("code", "code: number", "The HTTP status code."),
             new("json", "json(): any", "The body parsed as JSON.", "json"),
             new("text", "text(): string", "The body as text."),
-            new("headers", "headers: HeaderList", "The response headers.", "responseHeaders"),
+            new("headers", "headers: HeaderList", "The response headers; changes show in the response.", "responseHeaders"),
+            new("setBody", "setBody(body: string | object)", "Replaces the body shown and seen by later scripts (objects become JSON)."),
+            new("setStatus", "setStatus(code: number, reason?: string)", "Replaces the status (the reason defaults to the standard phrase)."),
             new("to", "to", "Response assertions: to.have.status(n), to.have.header(name), to.be.ok.", "responseTo"),
             new("status", "status: string", "The reason phrase, e.g. 'OK'."),
             new("responseTime", "responseTime: number", "Time taken, in milliseconds."),

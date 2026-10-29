@@ -40,6 +40,9 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
         RequestKind.WebSocket => "WS",
         RequestKind.GraphQL => "GQL",
         RequestKind.Grpc => "gRPC",
+        RequestKind.Sse => "SSE",
+        RequestKind.SocketIo => "SIO",
+        RequestKind.Mqtt => "MQTT",
         _ => r.Method.Equals("DELETE", StringComparison.OrdinalIgnoreCase) ? "DEL" : r.Method.ToUpperInvariant(),
     };
 

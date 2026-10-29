@@ -21,7 +21,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Workspace = loaded.Workspace;
         Store = new WorkspaceStore(Workspace.Root);
         State = loaded.State;
-        Engine = new HttpEngine(loaded.Cookies);
+        Engine = new HttpEngine(loaded.Cookies) { WorkspaceRoot = Workspace.Root };
         if (AppSettings.Current is { } settings) PreferencesViewModel.ApplyTo(Engine, settings.Preferences);
         Runner = new RequestRunner(Engine) { Prompt = AskPromptsAsync };
         SelectedEnvironment = Workspace.Environments.FirstOrDefault(e => e.Id == State.ActiveEnvironmentId) ?? NoEnvironment;
@@ -170,6 +170,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             RequestKind.GraphQL => "New GraphQL Request",
             RequestKind.WebSocket => "New WebSocket",
             RequestKind.Grpc => "New gRPC Request",
+            RequestKind.Sse => "New SSE Stream",
+            RequestKind.SocketIo => "New Socket.IO",
+            RequestKind.Mqtt => "New MQTT Connection",
             _ => "New Request",
         };
         var req = await CreateAsync(parent, $"Add request to {parent.Name}", (_, p) => Store.CreateRequest(p!, name, kind));

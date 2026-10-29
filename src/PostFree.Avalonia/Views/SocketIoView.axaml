@@ -1,0 +1,241 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.SocketIoView"
+             x:DataType="vm:RequestTabViewModel"
+             x:Name="Root">
+    <!-- Socket.IO editor. DataContext: RequestTabViewModel with Kind = SocketIo. Ctrl+Enter connects, then emits the composer;
+         the log is the SSE tab's event list (SseEventsView). Ctrl becomes Cmd on macOS (ShortcutText.Adapt in the code-behind). -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SendRequest}}" Command="{Binding ExecutePrimaryCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}}" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}}" Command="{Binding CancelPrimaryCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}}" Command="{x:Static vm:RequestLayout.ToggleCommand}" />
+        <KeyBinding Gesture="Ctrl+Alt+D1" Command="{Binding SelectSubTabCommand}" CommandParameter="0" />
+        <KeyBinding Gesture="Ctrl+Alt+D2" Command="{Binding SelectSubTabCommand}" CommandParameter="1" />
+        <KeyBinding Gesture="Ctrl+Alt+D3" Command="{Binding SelectSubTabCommand}" CommandParameter="2" />
+        <KeyBinding Gesture="Ctrl+Alt+D4" Command="{Binding SelectSubTabCommand}" CommandParameter="3" />
+        <KeyBinding Gesture="Ctrl+Alt+D5" Command="{Binding SelectSubTabCommand}" CommandParameter="4" />
+        <KeyBinding Gesture="Ctrl+Alt+D6" Command="{Binding SelectSubTabCommand}" CommandParameter="5" />
+    </UserControl.KeyBindings>
+
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
+        <views:RequestBreadcrumb />
+
+        <!-- Badge · URL · Connect / Cancel / Disconnect · Save · Layout -->
+        <Grid Grid.Row="1" Margin="{StaticResource Gap8B}" ColumnDefinitions="Auto,*,Auto,Auto">
+            <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="SIO" MinWidth="56" Margin="0,0,6,0" ToolTip.Tip="Socket.IO" />
+            <views:UrlBox Grid.Column="1" PlaceholderText="Server URL, e.g. http://localhost:3000 or {{baseUrl}}/admin (the path is the namespace)" Text="{Binding Url}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0" Spacing="6">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding SioConnectCommand}" IsVisible="{Binding !IsSioConnected}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Connect'}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
+                        <TextBlock Text="Connect" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding SioConnectCancelCommand}" IsVisible="{Binding SioConnectCommand.IsRunning}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                        <TextBlock Text="Cancel" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding SioDisconnectCommand}" IsVisible="{Binding IsSioConnected}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugDisconnected" />
+                        <TextBlock Text="Disconnect" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="6,0,0,0" Spacing="4">
+                <Button ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SaveRequest}, Label='Save'}" Command="{Binding SaveCommand}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                        <TextBlock Text="Save" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{x:Static vm:RequestLayout.ToggleCommand}"
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ToggleResponseLayout}, Label='Messages below / beside'}" AutomationProperties.Name="Messages below / beside">
+                    <Panel>
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="SplitVertical" IsVisible="{Binding !IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="SplitHorizontal" IsVisible="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}" />
+                    </Panel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Editor and log: built in a step after the URL bar has rendered (LazyContent). -->
+        <views:LazyContent Grid.Row="2">
+            <DataTemplate x:DataType="vm:RequestTabViewModel">
+                <views:SplitPane Key="socketio" MinFirst="160" MinSecond="120" IsHorizontal="{Binding IsSideBySide, Source={x:Static vm:RequestLayout.Current}}">
+                    <TabControl SelectedIndex="{Binding SubTab}">
+                        <TabItem views:TabIcon.Symbol="Chat" Header="Message" ToolTip.Tip="Compose an event to emit (Ctrl+Alt+1)">
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <Grid RowDefinitions="Auto,*,Auto">
+                                        <StackPanel Spacing="2" Margin="{StaticResource Gap8B}">
+                                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Event" />
+                                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" views:VariableHighlight.IsEnabled="True" Text="{Binding SioEvent}"
+                                                     PlaceholderText="Event name, e.g. chat message" AutomationProperties.Name="Event name" />
+                                        </StackPanel>
+                                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel Spacing="6">
+                                                <ItemsControl x:Name="Args" ItemsSource="{Binding SioArgs}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:SioArgViewModel">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                                                <ComboBox ItemsSource="{x:Static vm:SioArgViewModel.Types}" SelectedIndex="{Binding TypeIndex}" VerticalAlignment="Top"
+                                                                          ToolTip.Tip="JSON: sent as written. Text: sent as a string." AutomationProperties.Name="Argument type" />
+                                                                <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" views:VariableHighlight.IsEnabled="True"
+                                                                         Text="{Binding Value}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                                                         PlaceholderText="{} {&quot;text&quot;: &quot;hello&quot;}" AutomationProperties.Name="Argument" />
+                                                                <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" VerticalAlignment="Top" ToolTip.Tip="Remove argument"
+                                                                        AutomationProperties.Name="Remove argument"
+                                                                        Command="{Binding #Args.((vm:RequestTabViewModel)DataContext).RemoveSioArgCommand}" CommandParameter="{Binding}">
+                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding !SioArgs.Count}"
+                                                           Text="No arguments: the event is emitted alone. Add one for each value the server's handler takes." />
+                                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddSioArgCommand}" HorizontalAlignment="Left">
+                                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                                        <TextBlock Text="Add argument" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                        <StackPanel Grid.Row="2" Theme="{StaticResource ButtonRowTheme}" Margin="0,6,0,0">
+                                            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding SioEmitCommand}"
+                                                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SendRequest}, Label='Emit; {{variables}} are resolved'}">
+                                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Send" />
+                                                    <TextBlock Text="Emit" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <CheckBox IsChecked="{Binding SioAck}" Content="With ack" VerticalAlignment="Center"
+                                                      ToolTip.Tip="Ask the server to acknowledge; its answer shows in the log with the same ack ID" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+                        <TabItem views:TabIcon.Symbol="Options" Header="{Binding ParamsHeader}" ToolTip.Tip="Handshake query parameters (Ctrl+Alt+2)">
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <views:KeyValueGrid DataContext="{Binding Params}" />
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+                        <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="{Binding HeadersHeader}" ToolTip.Tip="Handshake headers (Ctrl+Alt+3)">
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <views:KeyValueGrid DataContext="{Binding Headers}" HeaderNames="{x:Static views:HttpHeaders.Names}" />
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+                        <TabItem AutomationProperties.Name="Auth" ToolTip.Tip="Handshake authorization: Basic, Bearer, API key or OAuth2 (Ctrl+Alt+4)">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <ic:SymbolIcon Symbol="LockClosed" FontSize="{StaticResource IconSizeSmall}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="Auth" VerticalAlignment="Center" />
+                                    <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding HasAuth}" />
+                                </StackPanel>
+                            </TabItem.Header>
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <views:AuthEditor DataContext="{Binding Auth}" />
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+                        <TabItem views:TabIcon.Symbol="Filter" Header="{Binding SioEventsHeader}" ToolTip.Tip="Events to show in the log (Ctrl+Alt+5)">
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel MaxWidth="720" HorizontalAlignment="Left" Spacing="6" Margin="0,0,12,12">
+                                            <CheckBox IsChecked="{Binding SioAllEvents}" Content="Show all events" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}"
+                                                       Text="Socket.IO delivers every event the server emits; these listeners only choose which ones the log shows. Sent events and acks always show." />
+                                            <ItemsControl x:Name="Listeners" ItemsSource="{Binding SioListeners}" IsEnabled="{Binding !SioAllEvents}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:SioListenerViewModel">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                                            <CheckBox IsChecked="{Binding Enabled}" AutomationProperties.Name="Listen" ToolTip.Tip="Show this event" />
+                                                            <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Event}" AutomationProperties.Name="Event name" />
+                                                            <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove listener" AutomationProperties.Name="Remove listener"
+                                                                    Command="{Binding #Listeners.((vm:RequestTabViewModel)DataContext).RemoveSioListenerCommand}" CommandParameter="{Binding}">
+                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsEnabled="{Binding !SioAllEvents}">
+                                                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding SioNewListener}" PlaceholderText="Event name to listen to"
+                                                         AutomationProperties.Name="New listener">
+                                                    <TextBox.KeyBindings>
+                                                        <KeyBinding Gesture="Enter" Command="{Binding AddSioListenerCommand}" />
+                                                    </TextBox.KeyBindings>
+                                                </TextBox>
+                                                <Button Grid.Column="1" Command="{Binding AddSioListenerCommand}">
+                                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                                        <TextBlock Text="Listen" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+                        <TabItem views:TabIcon.Symbol="Settings" Header="Settings" ToolTip.Tip="Namespace, handshake path, protocol, auth payload and reconnect (Ctrl+Alt+6)">
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel MaxWidth="720" HorizontalAlignment="Stretch" Spacing="2" Margin="0,0,12,12">
+                                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Namespace" />
+                                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" views:VariableHighlight.IsEnabled="True" Text="{Binding SioNamespace}" Margin="{StaticResource Gap8B}"
+                                                     PlaceholderText="/ (or the URL's path), e.g. /admin" AutomationProperties.Name="Namespace" />
+                                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Handshake path" />
+                                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" views:VariableHighlight.IsEnabled="True" Text="{Binding SioPath}" Margin="{StaticResource Gap8B}"
+                                                     PlaceholderText="/socket.io" AutomationProperties.Name="Handshake path" />
+                                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Server version" />
+                                            <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.SioVersions}" SelectedIndex="{Binding SioVersion}" MinWidth="200" Margin="{StaticResource Gap8B}"
+                                                      AutomationProperties.Name="Server version" />
+                                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Auth payload (JSON)" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Sent with the namespace connect; the server reads it as socket.handshake.auth. v3 / v4 servers only." />
+                                            <Border Theme="{StaticResource PaneTheme}" Height="120" Margin="{StaticResource Gap8B}">
+                                                <views:CodeEditor Code="{Binding SioAuth, Mode=TwoWay}" Syntax="Json" ShowLineNumbers="False" />
+                                            </Border>
+                                            <CheckBox IsChecked="{Binding SioReconnect}" Content="Reconnect automatically"
+                                                      ToolTip.Tip="When the connection drops, reconnect after 1 s, doubling up to 5 s, with jitter. Not after the server disconnects the client." />
+                                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" Margin="0,8,0,0" />
+                                            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                                     MinHeight="96" PlaceholderText="Describe this connection" AutomationProperties.Name="Description" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </TabItem>
+                    </TabControl>
+
+                    <views:SseEventsView />
+                </views:SplitPane>
+            </DataTemplate>
+        </views:LazyContent>
+    </Grid>
+</UserControl>

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace PostFree.Core.Model;
 
-public enum RequestKind { Http, GraphQL, WebSocket, Grpc }
+public enum RequestKind { Http, GraphQL, WebSocket, Grpc, Sse, SocketIo, Mqtt }
 
 public enum BodyMode { None, Raw, Json, FormUrlEncoded, FormData, Binary, GraphQL }
 
@@ -178,6 +178,99 @@ public sealed class WebSocketSettings
     public List<string> Subprotocols { get; set; } = [];
 }
 
+public sealed class SseSettings
+{
+    /// <summary>Reconnect when the stream ends or the network fails, after the server's retry delay, with Last-Event-ID.</summary>
+    public bool AutoReconnect { get; set; } = true;
+}
+
+/// <summary>A Socket.IO connection: where to connect and what to show and send. Engine.IO 4 is Socket.IO v3/v4, 3 is v2.</summary>
+public sealed class SocketIoSettings
+{
+    /// <summary>Namespace to join, e.g. "/admin"; empty: the URL's path, else "/".</summary>
+    public string Namespace { get; set; } = "";
+    /// <summary>The server's handshake path (its <c>path</c> option).</summary>
+    public string Path { get; set; } = "/socket.io";
+    /// <summary>Engine.IO protocol: 4 (Socket.IO v3/v4 servers) or 3 (v2 servers, where the client sends the pings).</summary>
+    public int EngineIo { get; set; } = 4;
+    /// <summary>JSON sent with the namespace connect (the server's <c>socket.handshake.auth</c>; v3/v4 only). Null when none.</summary>
+    public string? Auth { get; set; }
+    /// <summary>Reconnect with exponential backoff when the connection drops (not after the server disconnects the client).</summary>
+    public bool Reconnect { get; set; } = true;
+    /// <summary>Show every received event; false: only the enabled <see cref="Listeners"/>.</summary>
+    public bool AllEvents { get; set; } = true;
+    public List<SocketIoListener> Listeners { get; set; } = [];
+    /// <summary>The composer's message.</summary>
+    public SocketIoEmit Emit { get; set; } = new();
+}
+
+public sealed class SocketIoListener
+{
+    public string Event { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+}
+
+public sealed class SocketIoEmit
+{
+    public string Event { get; set; } = "message";
+    public List<SocketIoArg> Args { get; set; } = [];
+    /// <summary>Ask the server for an acknowledgement.</summary>
+    public bool Ack { get; set; }
+}
+
+/// <summary>One argument of an emit: JSON (sent as is) or text (sent as a string).</summary>
+public sealed class SocketIoArg
+{
+    public string Value { get; set; } = "";
+    public bool Json { get; set; } = true;
+}
+
+public enum MqttVersion { V311, V5 }
+
+/// <summary>An MQTT connection: broker URL in <see cref="RequestItem.Url"/>, username and password from the request's Basic auth
+/// (so they inherit, take variables and stay out of the file like any auth secret).</summary>
+public sealed class MqttSettings
+{
+    public MqttVersion Version { get; set; } = MqttVersion.V5;
+    /// <summary>Empty: a new random id per connect.</summary>
+    public string ClientId { get; set; } = "";
+    /// <summary>Clean start (MQTT 5) / clean session (3.1.1).</summary>
+    public bool CleanStart { get; set; } = true;
+    /// <summary>0 = no keep-alive.</summary>
+    public int KeepAliveSeconds { get; set; } = 60;
+    /// <summary>Reconnect after a dropped connection, with exponential backoff and jitter, and subscribe again.</summary>
+    public bool AutoReconnect { get; set; }
+    public List<MqttSubscription> Subscriptions { get; set; } = [];
+    /// <summary>The publish composer.</summary>
+    public MqttMessageSettings Publish { get; set; } = new();
+    /// <summary>Last will, published by the broker when the connection drops. Null when none.</summary>
+    public MqttMessageSettings? Will { get; set; }
+}
+
+public sealed class MqttSubscription
+{
+    /// <summary>Topic filter; <c>+</c> and <c>#</c> wildcards.</summary>
+    public string Topic { get; set; } = "";
+    /// <summary>0, 1 or 2.</summary>
+    public int Qos { get; set; }
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>A message to publish (the composer, or the last will).</summary>
+public sealed class MqttMessageSettings
+{
+    public string Topic { get; set; } = "";
+    /// <summary>Text, sent as UTF-8.</summary>
+    public string Payload { get; set; } = "";
+    /// <summary>0, 1 or 2.</summary>
+    public int Qos { get; set; }
+    public bool Retain { get; set; }
+    /// <summary>MQTT 5 content type. Null when unset.</summary>
+    public string? ContentType { get; set; }
+    /// <summary>MQTT 5 user properties. Null when none.</summary>
+    public List<KeyValue>? UserProperties { get; set; }
+}
+
 public sealed class GrpcSettings
 {
     /// <summary>Fully qualified, e.g. "greet.Greeter".</summary>
@@ -249,7 +342,7 @@ public sealed class RequestItem : TreeItem
 {
     public RequestKind Kind { get; set; } = RequestKind.Http;
     public string Method { get; set; } = "GET";
-    /// <summary>Http/GraphQL: URL. WebSocket: ws(s):// URL. Grpc: host address, e.g. https://localhost:5001.</summary>
+    /// <summary>Http/GraphQL/Sse: URL. WebSocket: ws(s):// URL. Grpc: host address, e.g. https://localhost:5001.</summary>
     public string Url { get; set; } = "";
     /// <summary>Disabled query params: kept here because the URL holds only the enabled ones. Null when there are none.</summary>
     public List<KeyValue>? DisabledParams { get; set; }
@@ -262,7 +355,10 @@ public sealed class RequestItem : TreeItem
     public List<ResponseSchema>? ResponseSchemas { get; set; }
     public WebSocketSettings? WebSocket { get; set; }
     public GrpcSettings? Grpc { get; set; }
-    /// <summary>Http/GraphQL overrides of the app-wide defaults. Null when none is set.</summary>
+    public SseSettings? Sse { get; set; }
+    public SocketIoSettings? SocketIo { get; set; }
+    public MqttSettings? Mqtt { get; set; }
+    /// <summary>Http/GraphQL/Sse overrides of the app-wide defaults. Null when none is set.</summary>
     public RequestSettings? Settings { get; set; }
 }
 

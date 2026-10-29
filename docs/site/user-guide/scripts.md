@@ -93,11 +93,21 @@ Scripts read and write the same scopes as `{{variable}}` references (see [Variab
 | `pm.variables` (`set`) | The send, or the whole collection run. |
 | `pm.iterationData` | The current iteration of a collection run. |
 
-Pre-request changes to `pm.request` (URL, method, headers, raw body) are what gets sent. They apply to a copy of the request; the saved request is never changed.
+Pre-request changes to `pm.request` (URL and query params, method, headers, body, auth) are what gets sent. They apply to a copy of the request; the saved request is never changed.
+
+## Changing the response
+
+Post-response scripts can rewrite the response with `pm.response.setBody`, `pm.response.setStatus` and the `pm.response.headers` methods, for example to unwrap an API envelope or drop a noisy header. Later post-response steps see the changed response and it becomes the send's response; the response as received is kept as well. See [Changing the response](pm-api.md#changing-the-response).
+
+`pm.visualizer.set(template, data)` renders an HTML view of the response from a Handlebars-style template. See [pm.visualizer](pm-api.md#pmvisualizer).
+
+## The request as sent
+
+Each send records what actually went out: the method, the final headers (including auth, cookies from the jar, `User-Agent` and the body's content headers) and the body. Text bodies (raw, JSON, GraphQL, URL-encoded forms) are kept up to 64 KB; a multipart body is recorded as a short description such as `multipart/form-data, 3 parts` and a file body as `file name.ext`. Answers to secret `{{$prompt}}` variables are masked, also inside a Basic `Authorization` header.
 
 ## Sandbox and limits
 
-Each step runs in its own fresh JavaScript engine. A variable or function declared in one step is not visible in the next; pass values between steps through `pm.variables` or another scope. Scripts have no access to .NET, the file system or modules (`require` is not defined); the only way out is `pm.sendRequest`.
+Each step runs in its own fresh JavaScript engine. A variable or function declared in one step is not visible in the next; pass values between steps through `pm.variables` or another scope. Scripts have no access to .NET, the file system or modules (`require` is not defined); the only way out is `pm.sendRequest`. A script can't read files, but it can name a file to upload (a form-data file part or a file body). Only files in the workspace folder are allowed, and never its `.postfree` or `.git` folders. See [Files from scripts](pm-api.md#files-from-scripts).
 
 Limits are set in Preferences > Scripting > Sandbox:
 
@@ -107,6 +117,7 @@ Limits are set in Preferences > Scripting > Sandbox:
 | Memory limit (MB) | 256 | 16 to 4096 | A script allocating more is stopped. |
 | Recursion limit | 256 | 16 to 10000 | Deepest call stack a script may build. |
 | Allow pm.sendRequest | On | | Off: `pm.sendRequest` throws "pm.sendRequest is disabled in Preferences → Scripting." |
+| Allow files outside the workspace | Off | | On: scripts may upload files from anywhere on this computer. `.postfree`, `.git` and the app data folder stay off limits. |
 | Strict mode | Off | | Runs scripts as `"use strict"` JavaScript (undeclared variables are errors). |
 
 The timeout applies to each step separately, and time spent waiting for `pm.sendRequest` counts toward it. Cancelling the request also stops a running script.

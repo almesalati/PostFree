@@ -83,6 +83,9 @@
             <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Create a collection"
                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewCollection}, Label='New collection'}"
                     Command="{Binding Owner.Sidebar.NewCollectionCommand}" />
+            <Button Theme="{StaticResource DialogButtonTheme}" Content="Add sample requests"
+                    ToolTip.Tip="A collection of ready-to-send examples: bodies, auth, response types, scripts and GraphQL"
+                    Command="{Binding AddSamplesCommand}" />
         </StackPanel>
     </Grid>
 </UserControl>

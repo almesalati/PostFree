@@ -217,12 +217,15 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                 SidebarViewModel.AllCollections), Score(query, "All collections"))));
     }
 
-    /// <summary>Method badge text: "WS", "GQL", "gRPC", else the HTTP method ("DEL" for DELETE).</summary>
+    /// <summary>Method badge text: "WS", "GQL", "gRPC", "SSE", "SIO", else the HTTP method ("DEL" for DELETE).</summary>
     public static string Badge(RequestKind kind, string method) => kind switch
     {
         RequestKind.WebSocket => "WS",
         RequestKind.GraphQL => "GQL",
         RequestKind.Grpc => "gRPC",
+        RequestKind.Sse => "SSE",
+        RequestKind.SocketIo => "SIO",
+        RequestKind.Mqtt => "MQTT",
         _ => method.Equals("DELETE", StringComparison.OrdinalIgnoreCase) ? "DEL" : method.ToUpperInvariant(),
     };
 

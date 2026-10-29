@@ -36,6 +36,7 @@ public partial class ResponseView : UserControl
         Shortcut(AppShortcuts.ResponseRaw, () => ShowBody(ResponseViewModel.RawView));
         Shortcut(AppShortcuts.ResponseTree, () => ShowBody(ResponseViewModel.TreeView));
         Shortcut(AppShortcuts.ResponsePreview, () => ShowBody(ResponseViewModel.PreviewView));
+        Shortcut(AppShortcuts.ResponseVisualize, () => ShowBody(ResponseViewModel.VisualizeView));
         Shortcut(AppShortcuts.ResponseHistory, ShowHistory);
         Shortcut(AppShortcuts.ResponseCopyBody, () => Vm?.CopyBodyCommand.Execute(null));
         ShortcutText.Adapt(this);
@@ -74,7 +75,8 @@ public partial class ResponseView : UserControl
 
     void ShowBody(int view)
     {
-        if (Vm is not { } vm || view == ResponseViewModel.PreviewView && !vm.Shown.CanPreview) return; // the Preview tab is hidden
+        if (Vm is not { } vm || view == ResponseViewModel.PreviewView && !vm.Shown.CanPreview
+            || view == ResponseViewModel.VisualizeView && !vm.Shown.HasVisualizer) return; // the tab is hidden
         (vm.Section, vm.BodyView) = (ResponseViewModel.BodySection, view);
     }
 

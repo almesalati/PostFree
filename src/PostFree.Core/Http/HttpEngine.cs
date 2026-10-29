@@ -26,6 +26,14 @@ public sealed record ResponseData(
     public TimeSpan? TimeToFirstByte { get; init; }
     /// <summary>The request URL as resolved for this send (before a query API key is appended), so callers needn't resolve it again.</summary>
     public string? RequestUrl { get; init; }
+    /// <summary>The method as sent (GraphQL is always POST). Null for responses not produced by <see cref="HttpEngine.SendAsync(RequestItem, VariableContext, CancellationToken)"/>.</summary>
+    public string? SentMethod { get; init; }
+    /// <summary>The final request headers as sent: the request's, auth, User-Agent, cookies added by the jar and the body's content headers.
+    /// Taken after the send, so a redirect's changes (such as a dropped Authorization header) show.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>>? SentHeaders { get; init; }
+    /// <summary>The body as sent when it is text (raw, JSON, GraphQL, URL-encoded form) of at most <see cref="HttpEngine.MaxSentBody"/> UTF-8 bytes;
+    /// a short description for multipart ("multipart/form-data, 3 parts") and file bodies ("file photo.png"); null for no body or a larger text body.</summary>
+    public string? SentBody { get; init; }
 }
 
 /// <summary>A fetched OAuth2 access token. <see cref="ExpiresAt"/> is null when the token response had no <c>expires_in</c>.</summary>
@@ -35,9 +43,11 @@ public sealed record OAuth2Token(string Token, DateTimeOffset FetchedAt, DateTim
 }
 
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
-public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? handler = null)
+public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandler? handler = null)
 {
     public const string DefaultUserAgent = "PostFree/1.0";
+    /// <summary>Largest text body (UTF-8 bytes) kept in <see cref="ResponseData.SentBody"/>.</summary>
+    public const int MaxSentBody = 64 * 1024;
 
     /// <summary>Set only for a handler passed in (tests); otherwise built from <see cref="Options"/> on demand.</summary>
     readonly HttpClient? _custom = handler is null ? null : new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
@@ -53,6 +63,20 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
 
     /// <summary>Sandbox limits for scripts run against this engine.</summary>
     public Scripting.ScriptOptions ScriptOptions { get; set; } = Scripting.ScriptOptions.Default;
+
+    /// <summary>The workspace folder (holding workspace.json): scripts' file paths resolve against it. Null (server monitors, tests):
+    /// scripts can't upload files.</summary>
+    public string? WorkspaceRoot { get; init; }
+
+    /// <summary>False on the server (hosted monitors): a request's file body or file form parts are refused instead of being read
+    /// from the server's own disk, so a workspace member can't make the server upload its files.</summary>
+    public bool ReadsLocalFiles { get; init; } = true;
+
+    void CheckLocalFiles(RequestBody body)
+    {
+        if (!ReadsLocalFiles && (body.Mode == BodyMode.Binary || body.Mode == BodyMode.FormData && body.Form.Any(f => f.Enabled && f.IsFile)))
+            throw new InvalidOperationException("File bodies and file form parts aren't sent here: run this request in the app.");
+    }
 
     SocketsHttpHandler CreateHandler(HttpOptions options)
     {
@@ -101,10 +125,10 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
         var resolvedUrl = vars.Resolve(request.Url);
         var url = WithQueryAuth(resolvedUrl, auth, vars);
         var graphQL = request.Kind == RequestKind.GraphQL || request.Body.Mode == BodyMode.GraphQL;
-        using var msg = new HttpRequestMessage(graphQL ? HttpMethod.Post : new HttpMethod(request.Method), url)
-        {
-            Content = BuildContent(request.Body, graphQL, vars),
-        };
+        CheckLocalFiles(request.Body);
+        var content = BuildContent(request.Body, graphQL, vars, out var sentBody);
+        using var msg = new HttpRequestMessage(graphQL ? HttpMethod.Post : new HttpMethod(request.Method), url) { Content = content };
+        var sentMethod = msg.Method.Method;
         options.ApplyVersion(msg);
 
         foreach (var h in request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)))
@@ -148,16 +172,26 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
             sw.Stop();
             var headers = res.Headers.Concat(res.Content.Headers)
                 .SelectMany(h => h.Value.Select(v => KeyValuePair.Create(h.Key, v))).ToList();
+            // NonValidated: the raw values as sent (parsing would split User-Agent and the like into tokens). The content's headers
+            // come from our own object: a redirect to GET drops msg.Content.
+            List<KeyValuePair<string, string>> sent = [];
+            foreach (var h in msg.Headers.NonValidated) sent.Add(KeyValuePair.Create(h.Key, h.Value.ToString()));
+            if (content is not null)
+                foreach (var h in content.Headers.NonValidated) sent.Add(KeyValuePair.Create(h.Key, h.Value.ToString()));
             return new ResponseData((int)res.StatusCode, res.ReasonPhrase ?? "", headers, body, sw.Elapsed, res.Content.Headers.ContentType?.ToString())
             {
                 TimeToFirstByte = ttfb,
                 RequestUrl = resolvedUrl,
+                SentMethod = sentMethod,
+                SentHeaders = sent,
+                SentBody = sentBody,
             };
         }
         finally { perRequest?.Dispose(); }
     }
 
-    static HttpContent? BuildContent(RequestBody body, bool graphQL, VariableContext vars)
+    /// <param name="sent">What <see cref="ResponseData.SentBody"/> records.</param>
+    HttpContent? BuildContent(RequestBody body, bool graphQL, VariableContext vars, out string? sent)
     {
         if (graphQL)
         {
@@ -167,32 +201,57 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
                 ["query"] = vars.Resolve(body.Raw),
                 ["variables"] = string.IsNullOrWhiteSpace(variables) ? null : JsonNode.Parse(variables),
             };
-            return new StringContent(json.ToJsonString(), Encoding.UTF8, "application/json");
+            var text = json.ToJsonString();
+            sent = Capped(text);
+            return new StringContent(text, Encoding.UTF8, "application/json");
         }
 
         var form = body.Form.Where(f => f.Enabled && !string.IsNullOrEmpty(f.Key)).ToList();
-        HttpContent? content = body.Mode switch
+        sent = null;
+        HttpContent? content;
+        switch (body.Mode)
         {
-            BodyMode.Raw => new StringContent(vars.Resolve(body.Raw), Encoding.UTF8, "text/plain"),
-            BodyMode.Json => new StringContent(vars.Resolve(body.Raw), Encoding.UTF8, "application/json"),
-            BodyMode.FormUrlEncoded => new FormUrlEncodedContent(form.Select(f => KeyValuePair.Create(vars.Resolve(f.Key), vars.Resolve(f.Value)))),
-            BodyMode.FormData => Multipart(form, vars),
-            BodyMode.Binary => FileContent(vars.Resolve(body.FilePath), "application/octet-stream"),
-            _ => null,
-        };
+            case BodyMode.Raw or BodyMode.Json:
+                var raw = vars.Resolve(body.Raw);
+                sent = Capped(raw);
+                content = new StringContent(raw, Encoding.UTF8, body.Mode == BodyMode.Json ? "application/json" : "text/plain");
+                break;
+            case BodyMode.FormUrlEncoded:
+                var pairs = form.Select(f => KeyValuePair.Create(vars.Resolve(f.Key), vars.Resolve(f.Value))).ToList();
+                // The same encoding FormUrlEncodedContent writes.
+                static string Enc(string s) => Uri.EscapeDataString(s).Replace("%20", "+", StringComparison.Ordinal);
+                sent = Capped(string.Join('&', pairs.Select(p => Enc(p.Key) + "=" + Enc(p.Value))));
+                content = new FormUrlEncodedContent(pairs);
+                break;
+            case BodyMode.FormData:
+                sent = $"multipart/form-data, {form.Count} part{(form.Count == 1 ? "" : "s")}";
+                content = Multipart(form, vars);
+                break;
+            case BodyMode.Binary:
+                var path = FilePath(body.FilePath, vars);
+                content = FileContent(path, "application/octet-stream");
+                sent = "file " + Path.GetFileName(path);
+                break;
+            default:
+                content = null;
+                break;
+        }
         if (content is not null && !string.IsNullOrWhiteSpace(body.ContentType) && body.Mode is BodyMode.Raw or BodyMode.Json or BodyMode.Binary)
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(vars.Resolve(body.ContentType));
         return content;
     }
 
+    static string? Capped(string text) =>
+        text.Length <= MaxSentBody && (text.Length <= MaxSentBody / 3 || Encoding.UTF8.GetByteCount(text) <= MaxSentBody) ? text : null;
+
     /// <summary>One part per enabled field, in row order; repeat a key for several files under one name.</summary>
-    internal static MultipartFormDataContent Multipart(List<KeyValue> form, VariableContext vars)
+    MultipartFormDataContent Multipart(List<KeyValue> form, VariableContext vars)
     {
         var mp = new MultipartFormDataContent(); // generates the boundary and the multipart Content-Type
         foreach (var f in form)
         {
             string key = vars.Resolve(f.Key), value = vars.Resolve(f.Value), type = vars.Resolve(f.ContentType);
-            if (f.IsFile) { mp.Add(FileContent(value, type), key, Path.GetFileName(value)); continue; }
+            if (f.IsFile && FilePath(f.Value, vars) is var path) { mp.Add(FileContent(path, type), key, Path.GetFileName(path)); continue; }
             var text = new StringContent(value);
             if (type.Length > 0) SetContentType(text, type);
             mp.Add(text, key);
@@ -201,6 +260,17 @@ public sealed class HttpEngine(CookieContainer cookies, HttpMessageHandler? hand
     }
 
     /// <summary>Streams the file from disk while sending (never read into memory).</summary>
+    /// <summary>The file to read for a request's file path. A path that reads a variable a script set in this context is checked like
+    /// a script's own file (<see cref="Scripting.ScriptFiles"/>), so a script can't point the user's file part at another file.</summary>
+    // Environment values a script wrote in an earlier run count too: local state keeps their mark (LocalState.ScriptSet).
+    string FilePath(string? raw, VariableContext vars)
+    {
+        var path = vars.Resolve(raw);
+        return vars.UsesScriptWritten(raw)
+            ? Scripting.ScriptFiles.Resolve(path, WorkspaceRoot, ScriptOptions.AllowFilesOutsideWorkspace, "A file path using a variable set by a script")
+            : path;
+    }
+
     static StreamContent FileContent(string path, string? contentType)
     {
         if (!File.Exists(path)) throw new FileNotFoundException($"File not found: {path}", path);

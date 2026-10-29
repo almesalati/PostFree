@@ -155,11 +155,11 @@ public static partial class Exporter
 
     static string? AsString(JsonNode? n) => n is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;
 
-    /// <summary>Every HTTP and GraphQL request under <paramref name="roots"/>, with its folder path ("Collection / Folder").</summary>
+    /// <summary>Every HTTP, GraphQL and SSE request under <paramref name="roots"/>, with its folder path ("Collection / Folder").</summary>
     static IEnumerable<(RequestItem Request, string Path)> HttpRequests(IEnumerable<Folder> roots) => roots.SelectMany(r => Walk(r, r.Name));
 
     static IEnumerable<(RequestItem, string)> Walk(Folder f, string path) =>
-        f.Requests.Where(r => r.Kind is RequestKind.Http or RequestKind.GraphQL).Select(r => (r, path))
+        f.Requests.Where(r => r.Kind is RequestKind.Http or RequestKind.GraphQL or RequestKind.Sse).Select(r => (r, path))
             .Concat(f.Folders.SelectMany(s => Walk(s, path + " / " + s.Name)));
 
     /// <summary>What the engine would send (effective auth, enabled headers, body defaults), with unresolved <c>{{placeholders}}</c> kept readable.</summary>

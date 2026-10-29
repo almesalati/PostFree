@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using PostFree.Core.Model;
 
@@ -68,7 +70,7 @@ public static partial class Prompts
 
     /// <summary>
     /// Calls <paramref name="visit"/> on each non-empty request field the senders resolve (<see cref="HttpEngine"/>,
-    /// <see cref="WebSocketSession"/>, <c>GrpcSession</c>) until it returns true. Plain loops, so a send without prompts allocates nothing.
+    /// <see cref="WebSocketSession"/>, <c>GrpcSession</c>, <see cref="SocketIoSession"/>) until it returns true. Plain loops, so a send without prompts allocates nothing.
     /// NOTE: kept in step with the senders by hand; a field a sender starts resolving must be added here too.
     /// </summary>
     static bool Walk(RequestItem r, Func<string, bool> visit)
@@ -95,7 +97,13 @@ public static partial class Prompts
                 foreach (var p in g.ProtoFiles) if (V(p)) return true;
                 foreach (var p in g.ImportPaths ?? []) if (V(p)) return true;
                 return false;
-            case RequestKind.Http or RequestKind.GraphQL:
+            case RequestKind.SocketIo when r.SocketIo is { } sio: // the composer's event and args prompt when emitted
+                return V(sio.Namespace) || V(sio.Path) || V(sio.Auth);
+            case RequestKind.Mqtt when r.Mqtt is { } m: // the connect's fields; the composer is resolved (and prompts) when published
+                if (V(m.ClientId)) return true;
+                foreach (var s in m.Subscriptions) if (s.Enabled && V(s.Topic)) return true;
+                return m.Will is { } will && Walk(will, visit);
+            case RequestKind.Http or RequestKind.GraphQL or RequestKind.Sse:
                 var body = r.Body;
                 if (r.Kind == RequestKind.GraphQL || body.Mode == BodyMode.GraphQL) return V(body.Raw) || V(body.GraphQLVariables);
                 switch (body.Mode)
@@ -110,6 +118,26 @@ public static partial class Prompts
                 }
                 return false;
         }
+        return false;
+    }
+
+    /// <summary>An MQTT message's resolved fields (the composer when published, the last will on connect).</summary>
+    public static IReadOnlyList<PromptField> Find(MqttMessageSettings message)
+    {
+        List<PromptField> found = [];
+        Walk(message, text =>
+        {
+            Collect(text, found);
+            return false;
+        });
+        return found;
+    }
+
+    static bool Walk(MqttMessageSettings m, Func<string, bool> visit)
+    {
+        bool V(string? s) => !string.IsNullOrEmpty(s) && visit(s);
+        if (V(m.Topic) || V(m.Payload) || V(m.ContentType)) return true;
+        foreach (var p in m.UserProperties ?? []) if (p.Enabled && (V(p.Key) || V(p.Value))) return true;
         return false;
     }
 
@@ -171,7 +199,9 @@ public static partial class Prompts
         foreach (var s in secrets.Where(s => s.Length > 0).OrderByDescending(s => s.Length))
         {
             text = text.Replace(s, Mask, StringComparison.Ordinal);
-            if (Uri.EscapeDataString(s) is var escaped && escaped != s) text = text.Replace(escaped, Mask, StringComparison.Ordinal);
+            // As a URL, JSON (a GraphQL body) or HTML (a visualizer template) escapes it.
+            foreach (var escaped in (string[])[Uri.EscapeDataString(s), JsonEncodedText.Encode(s).ToString(), WebUtility.HtmlEncode(s)])
+                if (escaped != s) text = text.Replace(escaped, Mask, StringComparison.Ordinal);
         }
         return text;
     }

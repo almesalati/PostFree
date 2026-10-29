@@ -280,6 +280,34 @@ public sealed class PerfTests : IDisposable
     }
 
     [Fact(Explicit = true)]
+    public void Script_engine_per_script_cost()
+    {
+        var engine = new ScriptEngine(new HttpEngine(new CookieContainer(), new FakeHandler()));
+        var folder = new Folder { Name = "C" };
+        var response = new ResponseData(200, "OK", [new("Content-Type", "application/json")], """{"id": 1, "name": "ann"}"""u8.ToArray(), TimeSpan.FromMilliseconds(5), "application/json");
+        var ct = TestContext.Current.CancellationToken;
+        (string Name, string Script, bool Post)[] cases =
+        [
+            ("variables only", "pm.variables.set('run', 'yes');", false),
+            ("request header", "pm.request.headers.add({ key: 'X-Ts', value: '1' });", false),
+            ("response test", "pm.test('status ok', () => pm.response.to.have.status(200));", true),
+        ];
+        ScriptContext Ctx(bool post) => new(new VariableContext(), RealisticRequest(folder, 1)) { Response = post ? response : null };
+        foreach (var c in cases)
+            for (var i = 0; i < 2000; i++) Assert.Null(engine.Run(c.Script, Ctx(c.Post), ct));
+        // Interleaved rounds, so tiering and GC phases hit every case alike.
+        var best = cases.Select(_ => TimeSpan.MaxValue).ToArray();
+        for (var round = 0; round < 30; round++)
+            for (var n = 0; n < cases.Length; n++)
+            {
+                var c = cases[n];
+                var t = Time(() => { for (var i = 0; i < 300; i++) engine.Run(c.Script, Ctx(c.Post), ct); });
+                if (t < best[n]) best[n] = t;
+            }
+        for (var n = 0; n < cases.Length; n++) Report($"Script {cases[n].Name} (best of 30)", best[n], 300);
+    }
+
+    [Fact(Explicit = true)]
     public void Prompt_scan_100k_without_prompts()
     {
         var col = new Folder { Name = "C" };

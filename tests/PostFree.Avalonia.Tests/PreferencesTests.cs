@@ -68,16 +68,20 @@ public sealed class PreferencesTests
             AppSettings.Current = settings;
             var ws = main.Workspace = new WorkspaceViewModel(await Task.Run(() => WorkspaceViewModel.Load(root)));
             Assert.Equal(2500, ws.Engine.ScriptOptions.TimeoutMs);
+            Assert.Equal(ws.Workspace.Root, ws.Engine.WorkspaceRoot); // scripts' file paths resolve against it
+            Assert.False(ws.Engine.ScriptOptions.AllowFilesOutsideWorkspace);
 
             // On change.
             vm.TimeoutMs = 1234;
             vm.ValidateCertificates = false;
             vm.AllowSendRequest = false;
+            vm.AllowFilesOutsideWorkspace = true;
             vm.ProxyMode = "Manual";
             vm.HttpsProxy = "https://proxy.local:8443";
             Assert.Equal(1234, ws.Engine.Options.TimeoutMs);
             Assert.False(ws.Engine.Options.ValidateCertificates);
             Assert.False(ws.Engine.ScriptOptions.AllowSendRequest);
+            Assert.True(ws.Engine.ScriptOptions.AllowFilesOutsideWorkspace);
             Assert.Equal("https://proxy.local:8443", ws.Engine.Options.Proxy.Https);
 
             vm.HttpsProxy = "proxy.local"; // no port: shown as an error, the last valid value stays in effect

@@ -25,6 +25,8 @@ public sealed class ViewMap : IDataTemplate
         {
             RequestKind.WebSocket => new WebSocketView(),
             RequestKind.Grpc => new GrpcView(),
+            RequestKind.SocketIo => new SocketIoView(),
+            RequestKind.Mqtt => new MqttView(),
             _ => new RequestView(),
         },
         [typeof(FolderTabViewModel)] = _ => new FolderView(),

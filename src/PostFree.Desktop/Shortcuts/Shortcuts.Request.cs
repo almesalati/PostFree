@@ -1,13 +1,13 @@
 namespace PostFree.Desktop.Shortcuts;
 
-// Bound in Views/RequestView.axaml (+ RequestView.axaml.cs for Ctrl+L), WebSocketView.axaml, GrpcView.axaml, CodeEditor.Editing.cs
+// Bound in Views/RequestView.axaml (Http, GraphQL, Sse; + RequestView.axaml.cs for Ctrl+L), WebSocketView.axaml, GrpcView.axaml, SocketIoView.axaml, MqttView.axaml, CodeEditor.Editing.cs
 // (script steps) ScriptStagesView.axaml.cs and (key-value rows: the row check box) KeyValueGrid.axaml.
 public static partial class AppShortcuts
 {
     const string RequestArea = "Request";
 
-    public static readonly Shortcut SendRequest = new("Ctrl+Enter", "Send request (WebSocket: connect / send message; gRPC: invoke / send)", RequestArea);
-    public static readonly Shortcut CancelRequest = new("Esc", "Cancel the running request", RequestArea);
+    public static readonly Shortcut SendRequest = new("Ctrl+Enter", "Send request (WebSocket: connect / send message; gRPC: invoke / send; SSE: connect; Socket.IO: connect / emit; MQTT: connect / publish)", RequestArea);
+    public static readonly Shortcut CancelRequest = new("Esc", "Cancel the running request (SSE, Socket.IO, MQTT: the connect)", RequestArea);
     public static readonly Shortcut SaveRequest = new("Ctrl+S", "Save request", RequestArea);
     public static readonly Shortcut FocusUrl = new("Ctrl+L", "Focus the URL", RequestArea);
     public static readonly Shortcut Beautify = new("Ctrl+Alt+F", "Beautify JSON body", RequestArea);

@@ -14,6 +14,12 @@
     href: websocket.md
   - name: gRPC
     href: grpc.md
+  - name: Server-sent events
+    href: sse.md
+  - name: Socket.IO
+    href: socket-io.md
+  - name: MQTT
+    href: mqtt.md
   - name: Authentication
     href: authentication.md
   - name: Code snippets

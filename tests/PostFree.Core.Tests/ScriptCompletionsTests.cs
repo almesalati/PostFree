@@ -49,7 +49,14 @@ public sealed class ScriptCompletionsTests
         Assert.Contains("ok", Labels(At("pm.response.to.be.")));
         Assert.Contains("equal", Labels(At("pm.expect(pm.response.code).to.")));
         Assert.Contains("upsert", Labels(At("pm.request.headers.", ScriptStage.PreRequest)));
-        Assert.DoesNotContain("upsert", Labels(At("pm.response.headers.")));
+        Assert.Contains("upsert", Labels(At("pm.response.headers."))); // post-response scripts may change the response
+        Assert.Contains("setBody", Labels(At("pm.response.")));
+        Assert.Equal(["clear", "set"], Labels(At("pm.visualizer.")).Order());
+        Assert.DoesNotContain("visualizer", pre);
+        Assert.Contains("upsert", Labels(At("pm.request.url.query.", ScriptStage.PreRequest)));
+        Assert.Contains("formdata", Labels(At("pm.request.body.", ScriptStage.PreRequest)));
+        Assert.Contains("use", Labels(At("pm.request.auth.", ScriptStage.PreRequest)));
+        Assert.Contains("get", Labels(At("pm.request.auth.bearer.", ScriptStage.PreRequest)));
     }
 
     [Fact]

@@ -74,7 +74,7 @@ public static partial class Exporter
             });
             InsomniaItems(sub, id, into);
         }
-        foreach (var r in f.Requests) InsomniaRequest(r, parentId, sort++, into);
+        foreach (var r in f.Requests.Where(r => r.Kind != RequestKind.Mqtt)) InsomniaRequest(r, parentId, sort++, into); // no MQTT in Insomnia
     }
 
     /// <summary>The item's auth; for a top-level item that inherits, the collection's (Insomnia workspaces have none).</summary>

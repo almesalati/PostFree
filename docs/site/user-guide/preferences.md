@@ -109,6 +109,7 @@ These limits apply to pre-request and post-response scripts. See [Scripts](scrip
 | Memory limit (MB) | A script allocating more is stopped. Range 16 to 4096. | 256 |
 | Recursion limit | Deepest call stack a script may build. Range 16 to 10000. | 256 |
 | Allow pm.sendRequest | Scripts may send their own HTTP requests. | On |
+| Allow files outside the workspace | Scripts may upload files from anywhere on this computer, not just the workspace folder. Secrets, `.git` and app data stay off limits. See [Files from scripts](pm-api.md#files-from-scripts). | Off |
 | Strict mode | Run scripts as `"use strict"` JavaScript (undeclared variables are errors). | Off |
 
 Number fields are clamped to their range: a value outside it is stored as the nearest limit.

@@ -15,6 +15,8 @@ public sealed class LocalState
         public Dictionary<Guid, Dictionary<string, string>> Secrets { get; set; } = [];
         public Dictionary<string, string> PromptValues { get; set; } = [];
         public Dictionary<Guid, TokenEntry> Tokens { get; set; } = [];
+        /// <summary>Per environment, the current values a script wrote (and nobody changed since).</summary>
+        public Dictionary<Guid, HashSet<string>> ScriptSet { get; set; } = [];
     }
 
     sealed class TokenEntry
@@ -37,6 +39,7 @@ public sealed class LocalState
     readonly Dictionary<Guid, Dictionary<string, Secret>> _secrets;
     readonly Dictionary<Guid, (Secret Token, DateTimeOffset FetchedAt, DateTimeOffset? ExpiresAt)> _tokens; // guarded by _gate: read on send threads
     readonly Lock _gate = new();
+    readonly Dictionary<Guid, HashSet<string>> _scriptSet;
     readonly List<string> _orphans = []; // removed secrets' keyring entries, deleted once state.json no longer points at them
 
     LocalState(string path, StateFile file)
@@ -45,6 +48,7 @@ public sealed class LocalState
         ActiveEnvironmentId = file.ActiveEnvironmentId;
         PromptValues = file.PromptValues;
         _values = file.Values;
+        _scriptSet = file.ScriptSet;
         _secrets = file.Secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => new Secret(SecretProtector.Unprotect(kv.Value), kv.Value)));
         _tokens = file.Tokens.ToDictionary(e => e.Key, e => (new Secret(SecretProtector.Unprotect(e.Value.Token), e.Value.Token), e.Value.FetchedAt, e.Value.ExpiresAt));
     }
@@ -75,6 +79,7 @@ public sealed class LocalState
                 Values = _values,
                 PromptValues = PromptValues,
                 Secrets = _secrets.ToDictionary(e => e.Key, e => e.Value.ToDictionary(kv => kv.Key, kv => kv.Value.Stored!)),
+                ScriptSet = _scriptSet.Where(e => e.Value.Count > 0).ToDictionary(),
                 Tokens = _tokens.ToDictionary(e => e.Key, e => new TokenEntry { Token = e.Value.Token.Stored!, FetchedAt = e.Value.FetchedAt, ExpiresAt = e.Value.ExpiresAt }),
             };
             WorkspaceStore.WriteAtomic(_path, JsonSerializer.SerializeToUtf8Bytes(file, WorkspaceStore.Json)); // a torn write would lose the secrets
@@ -83,16 +88,32 @@ public sealed class LocalState
         }
     }
 
-    /// <summary>Current values (secrets included, decrypted) for <c>VariableContext.For(..., envValues)</c>.</summary>
+    /// <summary>Current values (secrets included, decrypted) for <c>VariableContext.For(..., envValues)</c>; the ones a script wrote
+    /// are listed in <see cref="EnvironmentValues.ScriptSet"/>, so a context built from them still knows (file paths check them).</summary>
     public IReadOnlyDictionary<string, string> CurrentValues(Guid envId)
     {
-        var result = new Dictionary<string, string>(_values.GetValueOrDefault(envId) ?? []);
+        var result = new EnvironmentValues(_values.GetValueOrDefault(envId) ?? []);
         foreach (var (k, s) in _secrets.GetValueOrDefault(envId) ?? [])
             if (s.Value is not null) result[k] = s.Value;
+        if (_scriptSet.GetValueOrDefault(envId) is { } set) result.ScriptSet.UnionWith(set);
         return result;
     }
 
-    public void Set(Guid envId, string key, string value, bool secret = false)
+    /// <param name="fromScript">The value comes from a script (a run's environment changes). Otherwise a script mark stays only
+    /// while the value is unchanged (saving the editor rewrites every value).</param>
+    public void Set(Guid envId, string key, string value, bool secret = false, bool fromScript = false)
+    {
+        var marked = fromScript || IsScriptSet(envId, key) && CurrentValue(envId, key) == value;
+        SetValue(envId, key, value, secret);
+        if (marked) (_scriptSet.TryGetValue(envId, out var set) ? set : _scriptSet[envId] = []).Add(key);
+    }
+
+    public bool IsScriptSet(Guid envId, string key) => _scriptSet.GetValueOrDefault(envId)?.Contains(key) == true;
+
+    string? CurrentValue(Guid envId, string key) =>
+        _secrets.GetValueOrDefault(envId)?.GetValueOrDefault(key) is { } secret ? secret.Value : _values.GetValueOrDefault(envId)?.GetValueOrDefault(key);
+
+    void SetValue(Guid envId, string key, string value, bool secret)
     {
         var old = _secrets.GetValueOrDefault(envId)?.GetValueOrDefault(key);
         if (secret && old is not null)
@@ -107,6 +128,7 @@ public sealed class LocalState
 
     public void Remove(Guid envId, string key)
     {
+        _scriptSet.GetValueOrDefault(envId)?.Remove(key);
         _values.GetValueOrDefault(envId)?.Remove(key);
         if (_secrets.GetValueOrDefault(envId) is { } secrets && secrets.Remove(key, out var gone) && gone.Stored is { } stored) _orphans.Add(stored);
     }
@@ -134,4 +156,10 @@ public sealed class LocalState
         lock (_gate)
             if (_tokens.Remove(ownerId, out var gone) && gone.Token.Stored is { } stored) _orphans.Add(stored);
     }
+}
+
+/// <summary>An environment's current values, with the names whose value a script wrote.</summary>
+public sealed class EnvironmentValues(IDictionary<string, string> values) : Dictionary<string, string>(values)
+{
+    public HashSet<string> ScriptSet { get; } = new(StringComparer.Ordinal);
 }

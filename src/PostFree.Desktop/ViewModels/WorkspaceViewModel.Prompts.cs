@@ -8,7 +8,6 @@ namespace PostFree.Desktop.ViewModels;
 /// </summary>
 public sealed partial class WorkspaceViewModel
 {
-    const string SecretMask = "••••••••";
 
     // NOTE: secret answers are kept in memory for the session to mask them in what is shown or recorded (console, URL, history);
     // a value typed again after a restart is masked again from then on.
@@ -73,7 +72,6 @@ public sealed partial class WorkspaceViewModel
     {
         if (!HasSecretAnswers) return text;
         lock (_secretAnswers)
-            foreach (var s in _secretAnswers) text = text.Replace(s, SecretMask, StringComparison.Ordinal);
-        return text;
+            return Prompts.MaskSecrets(text, _secretAnswers)!;
     }
 }

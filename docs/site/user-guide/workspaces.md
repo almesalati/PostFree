@@ -18,6 +18,10 @@ It then opens the workspace and initialises a git repository in it.
 
 **Import** on the welcome view creates a workspace first and then imports Postman, Insomnia, OpenAPI or cURL files into it. See [Import and export](import-export.md).
 
+## Sample requests
+
+**Help > Add sample requests** (also in the command palette, and a button on the home page of a workspace with no collections) adds a **Sample requests** collection: ready-to-send examples against public echo services (httpbin.org, jsonplaceholder.typicode.com, a public GraphQL API). It covers methods and body types, auth, HTML/XML/image responses, chained requests through variables, request and response transforms, the visualizer and `pm.sendRequest`. It's an ordinary collection: edit or delete it like any other.
+
 ## Opening a workspace
 
 - **Open folder** (welcome view) or **File > Open workspace folder…**: pick a folder that contains a `workspace.json`. Any other folder is refused with a hint to use **New workspace** instead.

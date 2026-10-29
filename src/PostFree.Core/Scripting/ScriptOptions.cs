@@ -11,6 +11,9 @@ public sealed record ScriptOptions
     public int RecursionLimit { get; set; } = 256;
     /// <summary><c>pm.sendRequest</c>: scripts may make their own HTTP calls.</summary>
     public bool AllowSendRequest { get; set; } = true;
+    /// <summary>Scripts may upload files from outside the workspace folder (never from .postfree, .git or the app data folder).
+    /// See <see cref="ScriptFiles"/>.</summary>
+    public bool AllowFilesOutsideWorkspace { get; set; }
     /// <summary>Wraps scripts in "use strict".</summary>
     public bool StrictMode { get; set; }
 }

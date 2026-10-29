@@ -53,7 +53,7 @@ A local run:
 
 ## Running on the server
 
-**Run on server** syncs the workspace first (so the server sees your latest edits), then asks the server to run the monitor once and adds the result to the history. It needs a workspace linked to a server and a signed-in account. Secrets are not available on the server, since they never leave your machine.
+**Run on server** syncs the workspace first (so the server sees your latest edits), then asks the server to run the monitor once and adds the result to the history. It needs a workspace linked to a server and a signed-in account. Secrets are not available on the server, since they never leave your machine. Requests with a file body or file form parts fail there (the paths name files on your machine, and the server never reads its own files for them); scripts can't upload files on the server either.
 
 The server also runs enabled monitors on its own schedule. See [Mocks and monitors](../server/mocks-and-monitors.md).
 
