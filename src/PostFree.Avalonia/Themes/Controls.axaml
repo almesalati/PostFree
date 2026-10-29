@@ -43,6 +43,7 @@
                      Button: IconButtonTheme, ToggleButton: IconToggleButtonTheme   square transparent icon action (ControlHeight); a
                                                                          checked toggle shows a subtle fill and an accent icon. Set ToolTip.Tip.
                      Button: RowIconButtonTheme                          icon action inside list / grid rows (RowHeight square, no transitions)
+                     ToggleButton: ChipToggleTheme                       rounded filter chip (label, count); checked: accent border and text
                      Border: ToolbarSeparatorTheme                       1px vertical divider between toolbar groups
           Inputs     TextBox: SearchBoxTheme                             filter / search box with a leading search icon
                      TextBox.password (class)                            masked (•) unless Preferences → Reveal passwords (Window.revealPasswords,
@@ -385,6 +386,17 @@
                 <Style Selector="^:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, ^:checked:pressed /template/ ContentPresenter#PART_ContentPresenter">
                     <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
                     <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorSecondaryBrush}" />
+                </Style>
+            </ControlTheme>
+            <!-- Filter chip: rounded, label and count, subtle until checked (accent tint). The network map's kind legend. -->
+            <ControlTheme x:Key="ChipToggleTheme" TargetType="ToggleButton" BasedOn="{StaticResource IconToggleButtonTheme}">
+                <Setter Property="Width" Value="NaN" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                <Style Selector="^:checked /template/ ContentPresenter#PART_ContentPresenter">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                 </Style>
             </ControlTheme>
             <!-- Small icon action inside list / grid rows: no transition. -->

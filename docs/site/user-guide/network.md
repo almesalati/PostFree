@@ -38,7 +38,13 @@ Each device shows its kind, name, IP address, MAC address, the vendor of its net
 
 ### The map
 
-Press **Map** to see the network as a diagram: the internet at the top, the traceroute hops, your router, then each segment (subnet or VLAN) as a coloured region with its devices inside.
+Press **Map** to see the network as a diagram: the internet at the top, the route to it, your router, then each segment (subnet or VLAN) as a region with its name and device count, its devices inside.
+
+- **Devices** are coloured by kind (computers and servers blue, phones green, cameras red, TVs and speakers purple, printers amber, network gear teal, smart-home pink, unknown grey), with the name on top and the IP address below. Devices of the same kind sit together. This computer has a double ring.
+- **The dot** on a device, router or hop is its response time: green under 20 ms, amber under 150 ms, red slower.
+- **The route** is one pill with the number of hops and the last hop's time; hover it to list the hops, click it (or the **Show every hop** button) to see each hop with its time.
+- **The legend** above the map lists the kinds found with their counts. Click a kind to show only it, and click it again to show everything. The search box works on the map too: devices it leaves out are dimmed.
+- **Links** from the router to a segment are labelled with the adapter or VLAN.
 
 | Action | How |
 | --- | --- |
@@ -46,7 +52,7 @@ Press **Map** to see the network as a diagram: the internet at the top, the trac
 | Move | Drag, or the mouse wheel (`Shift`+wheel moves sideways) |
 | Fit the whole map | The **Fit** button |
 | Details | Hover over a node |
-| Select | Click a node. The list and the details panel follow, and selecting in the list selects on the map. |
+| Select | Click a node. The list and the details panel follow; selecting in the list selects on the map and scrolls to it. |
 | Check ports | Double-click a device |
 | Save as an image | The **Export as PNG** button |
 

@@ -356,6 +356,16 @@ public sealed class NetworkTabsTests
                 await Shot(devices, "devices");
                 devices.ShowMap = true;
                 await Shot(devices, "map");
+                if (width >= 1400)
+                {
+                    var view = ViewOf<NetworkMapView>(window);
+                    view.ShowRoute = true;
+                    await Shot(devices, "map-route");
+                    view.ShowRoute = false;
+                    devices.ToggleKindCommand.Execute(devices.Legend[0].Choice);
+                    await Shot(devices, "map-filter");
+                    devices.ToggleKindCommand.Execute(devices.Legend[0].Choice);
+                }
                 await Shot(vlans, "vlans");
                 await Shot(dns, "dns");
             }

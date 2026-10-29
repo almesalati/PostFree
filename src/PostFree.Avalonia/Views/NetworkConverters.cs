@@ -15,6 +15,9 @@ public static class NetworkConverters
         _ => Symbol.SubtractCircle,
     });
 
+    /// <summary>Device kind → its map colour's brush key (for <c>conv:ThemeBrush.Foreground</c>): the legend matches the map.</summary>
+    public static IValueConverter KindBrush { get; } = new FuncValueConverter<DeviceKind, string>(NetworkMapView.KindBrushKey);
+
     public static IValueConverter CheckBrush { get; } = new FuncValueConverter<CheckStatus, string>(s => s switch
     {
         CheckStatus.Pass => "SystemFillColorSuccessBrush",

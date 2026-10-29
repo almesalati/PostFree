@@ -114,8 +114,9 @@ public sealed record LanScanProgress(int Scanned, int Total, LanDevice? Device);
 
 public enum MapNodeKind { Internet, Hop, Router, Segment, Device, ThisComputer }
 
-/// <summary>A node of the network map. <see cref="Group"/> is the segment (subnet or VLAN) it belongs to, for layout and colour.</summary>
-public sealed record MapNode(string Id, string Label, MapNodeKind Kind, DeviceKind Device, string? Detail, string? Group);
+/// <summary>A node of the network map. <see cref="Group"/> is the segment (subnet or VLAN) it belongs to, for layout and colour;
+/// <see cref="Address"/> and <see cref="RttMs"/> (devices, routers and hops) are drawn under the label and as its status.</summary>
+public sealed record MapNode(string Id, string Label, MapNodeKind Kind, DeviceKind Device, string? Detail, string? Group, string? Address = null, double? RttMs = null);
 
 public sealed record MapEdge(string From, string To, string? Label);
 

@@ -57,7 +57,7 @@
                     <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Content="Load models" Margin="8,0,0,0"
                             Command="{Binding LoadModelsCommand}" ToolTip.Tip="Ask the provider which models it offers" />
                     <AutoCompleteBox Text="{Binding Model}" ItemsSource="{Binding Models}" FilterMode="ContainsOrdinal" MinimumPrefixLength="0"
-                                     Watermark="Model id" AutomationProperties.Name="Model" />
+                                     PlaceholderText="Model id" AutomationProperties.Name="Model" />
                 </DockPanel>
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="API key" />
                 <TextBox Classes="password revealPasswordButton" Text="{Binding ApiKey}" PlaceholderText="Not needed for local servers"

@@ -48,7 +48,7 @@ public static class NetworkMapBuilder
             var local = LanUtil.TryParseIp(h.Address!, out var v) && segments.Any(s => s.Contains(v));
             var id = "hop:" + h.Address;
             if (local || gateways.Contains(h.Address!) || !used.Add(id)) continue;
-            hopNodes.Add(new(id, ShortName(h.HostName) ?? h.Address!, MapNodeKind.Hop, DeviceKind.Unknown, HopDetail(h), null));
+            hopNodes.Add(new(id, ShortName(h.HostName) ?? h.Address!, MapNodeKind.Hop, DeviceKind.Unknown, HopDetail(h), null, h.Address, h.RttMs));
         }
 
         List<MapNode> routerNodes = [];
@@ -60,7 +60,7 @@ public static class NetworkMapBuilder
             used.Add(id);
             routers[gw] = (id, segment);
             var label = ShortName(device?.HostName) ?? (device?.Vendor is { } vendor && vendor != OuiVendors.Randomized ? vendor + " router" : "Router");
-            routerNodes.Add(new(id, label, MapNodeKind.Router, DeviceKind.Router, device is null ? $"Gateway {gw}" : Detail(device), segment?.Id));
+            routerNodes.Add(new(id, label, MapNodeKind.Router, DeviceKind.Router, device is null ? $"Gateway {gw}" : Detail(device), segment?.Id, gw, device?.RttMs));
         }
 
         // Internet ← hops ← default router; other routers straight to the Internet.
@@ -91,7 +91,7 @@ public static class NetworkMapBuilder
             populated.Add(segment.Id);
             var id = d.Mac is { Length: > 0 } mac && used.Add("dev:" + mac) ? "dev:" + mac : "dev:" + d.IpAddress;
             used.Add(id);
-            deviceNodes.Add(new(id, Label(d), d.IsSelf ? MapNodeKind.ThisComputer : MapNodeKind.Device, d.IsSelf ? DeviceKind.ThisComputer : d.Kind, Detail(d), segment.Id));
+            deviceNodes.Add(new(id, Label(d), d.IsSelf ? MapNodeKind.ThisComputer : MapNodeKind.Device, d.IsSelf ? DeviceKind.ThisComputer : d.Kind, Detail(d), segment.Id, d.IpAddress, d.RttMs));
             deviceEdges.Add(new(segment.Id, id, null));
         }
 
@@ -182,14 +182,9 @@ public static class NetworkMapBuilder
         return null;
     }
 
-    /// <summary>The host name's first label, else the vendor and last octet ("Apple .23"), else the IP.</summary>
-    static string Label(LanDevice d)
-    {
-        if (ShortName(d.HostName) is { } name) return name;
-        var dot = d.IpAddress.LastIndexOf('.');
-        if (d.Vendor is { Length: > 0 } vendor && vendor != OuiVendors.Randomized && dot >= 0) return $"{vendor} {d.IpAddress[dot..]}";
-        return d.IpAddress;
-    }
+    /// <summary>The host name's first label, else the vendor, else the IP (the node's address is drawn under it).</summary>
+    static string Label(LanDevice d) =>
+        ShortName(d.HostName) ?? (d.Vendor is { Length: > 0 } vendor && vendor != OuiVendors.Randomized ? vendor : d.IpAddress);
 
     static string? ShortName(string? host)
     {

@@ -65,6 +65,10 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
     [ObservableProperty] public partial bool ShowMap { get; set; }
     [ObservableProperty] public partial bool TraceInternet { get; set; } = true;
     [ObservableProperty] public partial NetworkMap? Map { get; private set; }
+    /// <summary>The map nodes of the devices the search and kind filter let through; null when nothing is filtered.</summary>
+    [ObservableProperty] public partial IReadOnlySet<string>? MapMatches { get; private set; }
+    /// <summary>The kinds found by the scan with their counts, most first: the map's legend and kind filter.</summary>
+    public ObservableCollection<KindCount> Legend { get; } = [];
 
     [ObservableProperty] public partial double Progress { get; private set; }
     [ObservableProperty] public partial string ProgressText { get; private set; } = "";
@@ -158,6 +162,10 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
             }
         Map = map;
         OnSelectedChanged(Selected); // the selected device's node in the new map
+        Legend.Clear();
+        foreach (var g in _all.GroupBy(r => r.Model.Kind).OrderByDescending(g => g.Count()).ThenBy(g => g.Key))
+            Legend.Add(new KindCount(Kinds.First(k => k.Kind == g.Key), g.Count(), Network.Icon(g.Key)));
+        FilterMap();
     }
 
     /// <summary>The device a map node stands for. NetworkMapBuilder ids are "router:&lt;ip&gt;", "dev:&lt;ip&gt;" or "dev:&lt;mac&gt;"
@@ -204,10 +212,24 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
 
     void Filter()
     {
+        var selected = Selected;
         Devices.Clear();
         foreach (var row in _all)
             if (Matches(row)) Devices.Add(row);
+        if (selected is not null && Devices.Contains(selected)) Selected = selected; // the list dropped it while refilling
+        FilterMap();
     }
+
+    void FilterMap()
+    {
+        MapMatches = SelectedKind?.Kind is null && Search.Trim().Length == 0 ? null
+            : Devices.Select(d => _ipToNode.GetValueOrDefault(d.Ip)).OfType<string>().ToHashSet();
+        foreach (var item in Legend) item.IsActive = item.Choice == SelectedKind;
+    }
+
+    /// <summary>A legend chip: show only that kind, or everything again when it already is.</summary>
+    [RelayCommand]
+    void ToggleKind(KindChoice? choice) => SelectedKind = choice is null || choice == SelectedKind ? Kinds[0] : choice;
 
     /// <summary>Double-click on the map: a port check of that device.</summary>
     [RelayCommand]
@@ -262,6 +284,16 @@ public sealed record SubnetChoice(string Label, string? Subnet, bool IsCustom)
 public sealed record KindChoice(string Label, DeviceKind? Kind)
 {
     public override string ToString() => Label;
+}
+
+/// <summary>A kind in the map's legend: how many devices of it the scan found; <see cref="IsActive"/> when it is the filter.</summary>
+public sealed partial class KindCount(KindChoice choice, int count, string icon) : ObservableObject
+{
+    public KindChoice Choice { get; } = choice;
+    public DeviceKind Kind => Choice.Kind ?? DeviceKind.Unknown;
+    public int Count { get; } = count;
+    public string Icon { get; } = icon;
+    [ObservableProperty] public partial bool IsActive { get; set; }
 }
 
 /// <summary>A found device as a list row, and its details as copyable fields.</summary>

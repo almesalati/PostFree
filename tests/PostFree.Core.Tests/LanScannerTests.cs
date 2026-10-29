@@ -286,7 +286,7 @@ public sealed class LanScannerTests
             "dev:11:22:33:44:55:66", "dev:3E:22:FB:01:02:03", "dev:192.168.1.40"], map.Nodes.Select(n => n.Id));
         Assert.Equal([MapNodeKind.Internet, MapNodeKind.Hop, MapNodeKind.Hop, MapNodeKind.Router, MapNodeKind.Segment,
             MapNodeKind.ThisComputer, MapNodeKind.Device, MapNodeKind.Device], map.Nodes.Select(n => n.Kind));
-        Assert.Equal(["Internet", "isp-gw", "203.0.113.9", "TP-Link router", "192.168.1.0/24", "me", "Johns-iPhone", "Brother .40"], map.Nodes.Select(n => n.Label));
+        Assert.Equal(["Internet", "isp-gw", "203.0.113.9", "TP-Link router", "192.168.1.0/24", "me", "Johns-iPhone", "Brother"], map.Nodes.Select(n => n.Label));
         Assert.Equal([
             new MapEdge("router:192.168.1.1", "hop:10.20.0.1", null), new MapEdge("hop:10.20.0.1", "hop:203.0.113.9", null),
             new MapEdge("hop:203.0.113.9", "internet", null), new MapEdge("router:192.168.1.1", "seg:192.168.1.0/24", "Wi-Fi"),
@@ -297,6 +297,8 @@ public sealed class LanScannerTests
 
         var printer = map.Nodes.Single(n => n.Id == "dev:192.168.1.40");
         Assert.Equal(DeviceKind.Printer, printer.Device);
+        Assert.Equal(("192.168.1.40", 1.5), (printer.Address, printer.RttMs));
+        Assert.Equal(("203.0.113.9", 12.0), (map.Nodes.Single(n => n.Id == "hop:203.0.113.9").Address, map.Nodes.Single(n => n.Id == "hop:203.0.113.9").RttMs));
         Assert.Equal("IP 192.168.1.40\nVendor Brother\nKind Printer\nRTT 1.5 ms\nAdapter Wi-Fi", printer.Detail);
 
         // The phone got a new address: same id, so the view keeps its position.

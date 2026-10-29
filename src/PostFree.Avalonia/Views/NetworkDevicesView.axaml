@@ -4,6 +4,7 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
              x:Class="PostFree.Desktop.Views.NetworkDevicesView"
              x:DataType="vm:NetworkDevicesTabViewModel">
     <UserControl.Styles>
@@ -77,9 +78,27 @@
 
         <WrapPanel Grid.Row="2" ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}" IsVisible="{Binding HasScanned}">
             <TextBox Theme="{StaticResource SearchBoxTheme}" Width="300" PlaceholderText="Search name, address, MAC, vendor" Text="{Binding Search}" AutomationProperties.Name="Search devices" />
-            <ComboBox Width="200" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" AutomationProperties.Name="Device kind" />
-            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" IsVisible="{Binding ShowMap}" TextWrapping="Wrap"
-                       Text="Drag to move · Ctrl+wheel to zoom · click to select · double-click a device to check its ports" />
+            <ComboBox Width="200" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" AutomationProperties.Name="Device kind" IsVisible="{Binding !ShowMap}" />
+            <!-- Map: the legend is the kind filter; its colours are the map's. -->
+            <ItemsControl ItemsSource="{Binding Legend}" IsVisible="{Binding ShowMap}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing6}" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:KindCount">
+                        <ToggleButton Theme="{StaticResource ChipToggleTheme}" IsChecked="{Binding IsActive, Mode=OneWay}"
+                                      Command="{Binding $parent[UserControl].((vm:NetworkDevicesTabViewModel)DataContext).ToggleKindCommand}" CommandParameter="{Binding Choice}"
+                                      ToolTip.Tip="{Binding Choice.Label, StringFormat='Show only: {0} (click again for all)'}" AutomationProperties.Name="{Binding Choice.Label}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}"
+                                               conv:ThemeBrush.Foreground="{Binding Kind, Converter={x:Static views:NetworkConverters.KindBrush}}" />
+                                <TextBlock Text="{Binding Choice.Label}" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Count}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </WrapPanel>
 
         <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}" IsVisible="{Binding HasScanned}">
@@ -126,13 +145,18 @@
             <!-- Map. -->
             <Border Theme="{StaticResource PaneTheme}" IsVisible="{Binding ShowMap}">
                 <Panel>
-                    <views:NetworkMapView x:Name="Map" Map="{Binding Map}" SelectedId="{Binding SelectedNodeId}" ActivateCommand="{Binding ActivateNodeCommand}"
+                    <views:NetworkMapView x:Name="Map" Map="{Binding Map}" SelectedId="{Binding SelectedNodeId}" ActivateCommand="{Binding ActivateNodeCommand}" Matches="{Binding MapMatches}"
                                           AutomationProperties.Name="Network map" />
                     <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding Map, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
                         <ui:FAProgressRing IsIndeterminate="True" Width="32" Height="32" HorizontalAlignment="Center" />
                         <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="The map appears when the scan has finished." />
                     </StackPanel>
                     <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="{StaticResource Space8}">
+                        <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding #Map.ShowRoute}" ToolTip.Tip="Show every hop of the route to the internet"
+                                      AutomationProperties.Name="Show every hop">
+                            <ic:SymbolIcon Symbol="Directions" Theme="{StaticResource InlineIconTheme}" />
+                        </ToggleButton>
+                        <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
                         <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomIn_Click" ToolTip.Tip="Zoom in (Ctrl+wheel)" AutomationProperties.Name="Zoom in">
                             <ic:SymbolIcon Symbol="ZoomIn" Theme="{StaticResource InlineIconTheme}" />
                         </Button>
@@ -146,6 +170,8 @@
                                 IsEnabled="{Binding Map, Converter={StaticResource NullToBool}}">
                             <ic:SymbolIcon Symbol="Image" Theme="{StaticResource InlineIconTheme}" />
                         </Button>
+                        <ic:SymbolIcon Symbol="Info" Theme="{StaticResource InlineIconTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="4,0"
+                                       ToolTip.Tip="Drag to move · wheel to scroll · Ctrl+wheel to zoom · click to select · double-click a device to check its ports. Colours are device kinds; the dot is the response time (green fast, amber slow, red very slow)." />
                     </StackPanel>
                 </Panel>
             </Border>
