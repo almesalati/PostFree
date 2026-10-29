@@ -3,6 +3,7 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
              x:Class="PostFree.Desktop.Views.NetworkPaneView"
              x:DataType="vm:NetworkPaneViewModel">
     <!-- The sidebar's Network pane: a status card, the Network tabs, and the last scan's devices by kind (a virtualized list of
@@ -86,7 +87,8 @@
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             </Panel>
                             <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center"
-                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}"
+                                           conv:ThemeBrush.Foreground="{Binding Tag, Converter={x:Static views:NetworkConverters.KindBrush}}" />
                             <TextBlock Grid.Column="2" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Text="{Binding Count}" />
@@ -95,7 +97,7 @@
                     <DataTemplate DataType="vm:DeviceRow">
                         <Grid Background="Transparent" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="20,0,0,0" Tapped="Device_Tapped"
                               ToolTip.Tip="{Binding Ip}">
-                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Ip}" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </Grid>

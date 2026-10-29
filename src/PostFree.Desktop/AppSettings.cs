@@ -56,6 +56,8 @@ public sealed class AppSettings
     public List<string> ToolFavorites { get; set; } = [];
     public List<Core.Tools.ToolRecipe> ToolRecipes { get; set; } = [];
     public string? LastTool { get; set; }
+    /// <summary>The tools used last, most recent first (the sidebar's Recent group).</summary>
+    public List<string> RecentTools { get; set; } = [];
     public Dictionary<string, List<string>> ToolHistory { get; set; } = [];
 
     /// <summary>The assistant's API key as a <see cref="Core.Http.SecretProtector"/> token (DPAPI / OS keyring), never in clear.</summary>

@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using PostFree.Core.Http;
 using PostFree.Core.Infra;
 using PostFree.Core.Model;
+using PostFree.Core.Network;
 
 namespace PostFree.Core.Tests;
 
@@ -199,5 +200,26 @@ public sealed class InfraIntegrationTests : IDisposable
         Assert.Empty(again.Added);
         Assert.Empty(again.Updated);
         Assert.Equal(4, inv.Items.Count);
+    }
+
+    [Fact]
+    public void Lan_scan_results_map_to_discovered_hardware()
+    {
+        static LanDevice Lan(string ip, DeviceKind kind, string? vendor = null, string? host = null, int[]? ports = null) =>
+            new(ip, "AA:BB:CC:00:00:" + ip[^2..], vendor, host, kind, ports ?? [], 1, false, false, "Ethernet", null, ["ping"], DateTimeOffset.UnixEpoch);
+
+        var router = InfraImport.FromLan(Lan("10.0.0.1", DeviceKind.Router, "TP-Link", "gw.lan", [53, 80]));
+        Assert.Equal(("10.0.0.1", "AA:BB:CC:00:00:.1", "TP-Link", "gw.lan", HardwareKind.Router), (router.Ip, router.Mac, router.Vendor, router.Hostname, router.Kind));
+        Assert.Equal([53, 80], router.OpenPorts);
+        Assert.Equal(HardwareKind.Switch, InfraImport.FromLan(Lan("10.0.0.2", DeviceKind.NetworkGear)).Kind);
+        Assert.Equal(HardwareKind.Desktop, InfraImport.FromLan(Lan("10.0.0.3", DeviceKind.ThisComputer)).Kind);
+        Assert.Null(InfraImport.FromLan(Lan("10.0.0.4", DeviceKind.Unknown)).Kind); // guessed from its ports on import
+        Assert.Null(InfraImport.FromLan(Lan("10.0.0.5", DeviceKind.Phone, OuiVendors.Randomized)).Vendor);
+
+        Assert.True(InfraImport.IsPersonal(DeviceKind.Phone));
+        Assert.False(InfraImport.IsPersonal(DeviceKind.Camera));
+        var inv = new InfraInventory();
+        var result = InfraImport.ImportDiscoveredDevices(inv, [router]);
+        Assert.Equal("gw.lan", Assert.Single(result.Added).Name);
     }
 }

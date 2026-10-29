@@ -1,3 +1,5 @@
+using PostFree.Core.Network;
+
 namespace PostFree.Core.Infra;
 
 /// <summary>A device found by a network scan (the app's LAN scanner maps its results to this).</summary>
@@ -71,6 +73,22 @@ public static class InfraImport
 
     // NOTE: two port heuristics only (DNS + DHCP: router; SMB with a web UI: NAS), anything else is Other. Fingerprinting
     // (SNMP sysDescr, mDNS service types, HTTP banners) is the upgrade.
+    /// <summary>A LAN scanner result as a discovered device: the scanner's kind mapped to hardware (null: guessed from the ports).</summary>
+    public static DiscoveredDevice FromLan(LanDevice d) => new(d.IpAddress, d.Mac,
+        d.Vendor is { Length: > 0 } vendor && vendor != OuiVendors.Randomized ? vendor : null, d.HostName, d.Kind switch
+        {
+            DeviceKind.Router => HardwareKind.Router,
+            DeviceKind.NetworkGear => HardwareKind.Switch,
+            DeviceKind.Server => HardwareKind.Server,
+            DeviceKind.Nas => HardwareKind.Nas,
+            DeviceKind.Computer or DeviceKind.ThisComputer => HardwareKind.Desktop,
+            DeviceKind.Unknown => null,
+            _ => HardwareKind.Other,
+        }, d.OpenPorts);
+
+    /// <summary>Personal and entertainment devices (phones, tablets, TVs, speakers, consoles): left out of an "infrastructure only" import.</summary>
+    public static bool IsPersonal(DeviceKind kind) => kind is DeviceKind.Phone or DeviceKind.Tablet or DeviceKind.Tv or DeviceKind.Speaker or DeviceKind.GameConsole;
+
     static HardwareKind Guess(IReadOnlyList<int>? ports)
     {
         if (ports is null) return HardwareKind.Other;

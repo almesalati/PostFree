@@ -58,7 +58,7 @@
                                             <Grid ColumnDefinitions="Auto,2*,140,150,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,3">
                                                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                                Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding Ip}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="3" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Mac}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="4" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Kind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

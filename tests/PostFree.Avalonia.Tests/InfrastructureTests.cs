@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
 using FluentAvalonia.UI.Controls;
 using PostFree.Core.Infra;
+using PostFree.Core.Network;
 using PostFree.Core.Storage;
 using PostFree.Desktop.ViewModels;
 using PostFree.Desktop.Views;
@@ -364,6 +365,32 @@ public sealed class InfrastructureTests
             var written = await ws.Infra.ImportDiscoveredDevicesAsync([new DiscoveredDevice("10.0.0.77", "aa:bb:cc:00:00:77", Hostname: "printer")]);
             Assert.True(written >= 0);
             Assert.True(Directory.GetFiles(hardwareDir).Length >= before);
+
+            // A scan with phones asks "infrastructure only or all"; Cancel writes nothing, Infrastructure only leaves the phone out.
+            static LanDevice Lan(string ip, DeviceKind kind, string host) =>
+                new(ip, "AA:BB:CC:00:01:" + ip[^2..], null, host, kind, [], 1, false, false, "Ethernet", null, ["ping"], DateTimeOffset.UnixEpoch);
+            LanDevice[] scan = [Lan("10.0.1.10", DeviceKind.Nas, "storage"), Lan("10.0.1.11", DeviceKind.Phone, "pixel"), Lan("10.0.1.12", DeviceKind.Server, "build")];
+            List<string> asked = [];
+            var answer = FAContentDialogResult.None;
+            Ui.ContentDialogOverride = d =>
+            {
+                asked.Add($"{d.PrimaryButtonText} / {d.SecondaryButtonText}");
+                return Task.FromResult(answer);
+            };
+            try
+            {
+                Assert.Equal(0, await ws.Infra.ImportLanDevicesAsync(scan, "The scan"));
+                Assert.Equal(["Infrastructure only (2) / All 3"], asked);
+                answer = FAContentDialogResult.Primary;
+                Assert.Equal(2, await ws.Infra.ImportLanDevicesAsync(scan, "The scan"));
+                Assert.Contains(ws.Infra.Inventory.Hardware, h => h.Name == "storage" && h.Kind == HardwareKind.Nas && h.Tags.Contains(InfraImport.DiscoveredTag));
+                Assert.Contains(ws.Infra.Inventory.Hardware, h => h.Name == "build" && h.Kind == HardwareKind.Server);
+                Assert.DoesNotContain(ws.Infra.Inventory.Hardware, h => h.Name == "pixel");
+                Assert.Equal("Imported 2 devices.", ws.Infra.ScanStatus);
+                Assert.Equal(0, await ws.Infra.ImportLanDevicesAsync(scan[..1], "The scan")); // already there: nothing new
+                Assert.StartsWith("Nothing new", ws.Infra.ScanStatus, StringComparison.Ordinal);
+            }
+            finally { Ui.ContentDialogOverride = null; }
 
             var export = Path.Combine(f.Root, "export.yaml");
             await ws.Infra.ExportAsync(export, InfraExport.ToYaml);

@@ -16,6 +16,7 @@ Every tool is also in the command palette (Ctrl+Shift+P, type `Developer tools`)
 
 The sidebar has a **Tools** tab next to Collections and Source Control (the wrench icon; **View > Panels > Developer tools** shows it too). It lists every tool under its category, with the number of tools beside each one.
 
+- **Pinned** (the tools you starred in the Developer tools tab) and **Recent** (the last six you used) come first, above the categories, when you aren't searching.
 - Click a category to collapse or expand it.
 - Type in the search box to find a tool. The search is fuzzy: the letters only have to appear in order, so `b64` finds *Base64* and `jdv` finds *JWT decode / verify*. Keywords and category names match too. The best matches come first. Esc clears the search, and Down moves into the list.
 - Click a tool, or press Enter on it, to open it in the Developer tools tab. If the tab is already open, it switches to that tool.

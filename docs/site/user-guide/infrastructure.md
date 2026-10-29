@@ -158,7 +158,13 @@ For example, an environment variable `baseUrl` set to `https://{{infra.pve-1.ip}
 | **Import YAML** | Reads such a document. Items with an id the inventory already has are updated; the others are added. |
 | **Export CSV** | One row per item: category, kind, name, id, addresses, MACs, rack position, URL, what it runs on, tags and notes. |
 
-Devices discovered by a network scan are merged into the hardware list: a device whose MAC address, or else IP address, matches an existing item fills in that item's missing fields; the others become new items tagged `discovered`.
+### Import from a network scan
+
+**Import from scan** on the inventory toolbar adds the devices of the last scan made in **Devices & map** (see [Network tools](network.md)). With no scan yet, it scans your local networks first; the progress shows beside the button, and **Stop** cancels. In **Devices & map** itself, **Export > Add to the infrastructure inventory** adds the devices the list shows, so the search and kind filter choose which ones.
+
+Before anything is written, PostFree says how many devices it found. When they include phones, tablets, TVs, speakers or game consoles, choose **Infrastructure only** to leave those out, or **All** to add everything.
+
+Devices are merged into the hardware list: a device whose MAC address, or else IP address, matches an existing item fills in that item's missing fields and nothing else; the others become new items tagged `discovered`, named after their host name (or vendor and address), with their MAC, IP, vendor and open ports. The scanner's kind becomes the hardware kind (router, switch, server, NAS, desktop); other devices get **Other**, or a kind guessed from their open ports. Run the import again after a later scan: devices already there aren't duplicated.
 
 ## Git and sync
 

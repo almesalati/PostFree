@@ -28,6 +28,11 @@ public sealed partial class ToolsPaneViewModel : ObservableObject
     {
         _main = main;
         Rows = Build();
+        // Lives as long as the main window (one per app), so the static event holds nothing longer than that.
+        ToolsViewModel.Used += () =>
+        {
+            if (Search.Trim().Length == 0) Rows = Build();
+        };
     }
 
     [ObservableProperty] public partial string Search { get; set; } = "";
@@ -47,13 +52,26 @@ public sealed partial class ToolsPaneViewModel : ObservableObject
     {
         var words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var hits = _tools.Select(t => (Item: t, Score: Score(words, t.Tool))).Where(h => h.Score >= 0).ToList();
-        return PaneGroup.Flatten(hits
+        return PaneGroup.Flatten(Shortcuts(words.Length == 0).Concat(hits
             .GroupBy(h => h.Item.Category)
             .OrderByDescending(g => g.Max(h => h.Score))
             .ThenBy(g => CategoryIndex(g.Key))
             .Select(g => new PaneGroup(g.Key, ToolCatalog.CategoryIcon(g.Key), [.. g.OrderByDescending(h => h.Score).Select(h => h.Item)],
-                words.Length > 0 || !_collapsed.Contains(g.Key))));
+                words.Length > 0 || !_collapsed.Contains(g.Key)))));
     }
+
+    /// <summary>Above the categories (not while searching): the pinned tools, then the recent ones not pinned.</summary>
+    IEnumerable<PaneGroup> Shortcuts(bool show)
+    {
+        if (!show || AppSettings.Current is not { } settings) yield break;
+        var byId = ToolCatalog.All.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        List<object> pinned = [.. settings.ToolFavorites.Where(byId.ContainsKey).Select(id => new ToolItem(byId[id]) { IsFavorite = true })];
+        List<object> recent = [.. settings.RecentTools.Where(id => byId.ContainsKey(id) && !settings.ToolFavorites.Contains(id)).Select(id => new ToolItem(byId[id]))];
+        if (pinned.Count > 0) yield return new PaneGroup(PinnedGroup, "Pin", pinned, !_collapsed.Contains(PinnedGroup));
+        if (recent.Count > 0) yield return new PaneGroup(RecentGroup, "History", recent, !_collapsed.Contains(RecentGroup));
+    }
+
+    const string PinnedGroup = "Pinned", RecentGroup = "Recent";
 
     static int CategoryIndex(string category)
     {
@@ -91,7 +109,9 @@ public sealed partial class ToolsPaneViewModel : ObservableObject
     [RelayCommand]
     void Open(ToolItem? item)
     {
-        if (item is not null) _main.OpenToolsCommand.Execute(item.Tool.Id);
+        if (item is null) return;
+        _main.OpenToolsCommand.Execute(item.Tool.Id);
+        if (AppSettings.Current is { } settings) ToolsViewModel.Use(settings, item.Tool.Id);
     }
 
     [RelayCommand] void ClearSearch() => Search = "";
@@ -106,6 +126,8 @@ public sealed partial class PaneGroup(string name, string icon, IReadOnlyList<ob
     public string Name { get; } = name;
     /// <summary>A Fluent icon name ("Code", "Router").</summary>
     public string Icon { get; } = icon;
+    /// <summary>What the group stands for, for its look (a device kind: the map's colour); null for none.</summary>
+    public object? Tag { get; init; }
     public IReadOnlyList<object> Items { get; } = items;
     public string Count { get; } = items.Count.ToString(CultureInfo.CurrentCulture);
     [ObservableProperty] public partial bool IsExpanded { get; private set; } = isExpanded;

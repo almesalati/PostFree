@@ -65,6 +65,16 @@
                 </StackPanel>
             </Button>
             <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ImportScanCommand}" IsEnabled="{Binding !Infra.IsScanning}"
+                    ToolTip.Tip="Add the devices of the last network scan (Devices &amp; map), or scan the local network now">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Radar" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Import from scan" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CancelScanCommand}" IsVisible="{Binding Infra.IsScanning}" Content="Stop" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Infra.ScanStatus}"
+                       IsVisible="{Binding Infra.ScanStatus, Converter={StaticResource NullToBool}}" />
             <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ImportYamlCommand}" ToolTip.Tip="Merge a whole-inventory YAML file by id">
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
                     <ic:SymbolIcon Symbol="ArrowImport" Theme="{StaticResource InlineIconTheme}" />

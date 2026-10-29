@@ -66,7 +66,20 @@ public sealed partial class ToolsViewModel : ObservableObject
         var input = Session?.Input ?? "";
         if (Session is { } previous) Remember(previous);
         Session = newValue is null ? null : new ToolSession(newValue.Tool, this, input);
-        if (newValue is not null) _settings.LastTool = newValue.Tool.Id;
+        if (newValue is not null) Use(_settings, newValue.Tool.Id);
+    }
+
+    /// <summary>Raised after a tool is used (the sidebar refreshes its Recent group).</summary>
+    public static event Action? Used;
+
+    /// <summary>Remembers <paramref name="id"/> as the last tool and first of the recent ones (six kept).</summary>
+    public static void Use(AppSettings settings, string id)
+    {
+        settings.LastTool = id;
+        settings.RecentTools.Remove(id);
+        settings.RecentTools.Insert(0, id);
+        if (settings.RecentTools.Count > 6) settings.RecentTools.RemoveRange(6, settings.RecentTools.Count - 6);
+        Used?.Invoke();
     }
 
     /// <summary>"Open in Tools" with text: the best matching tool, else the current one.</summary>

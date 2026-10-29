@@ -231,6 +231,14 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
     [RelayCommand]
     void ToggleKind(KindChoice? choice) => SelectedKind = choice is null || choice == SelectedKind ? Kinds[0] : choice;
 
+    /// <summary>The devices shown (search and kind filter applied) into the workspace's infrastructure inventory.</summary>
+    [RelayCommand]
+    async Task AddToInventory()
+    {
+        var source = Devices.Count == _all.Count ? "This scan" : "The filter";
+        if (await Owner.Infra.ImportLanDevicesAsync([.. Devices.Select(d => d.Model)], source) > 0) Owner.OpenInfrastructure(InfraView.Home);
+    }
+
     /// <summary>Double-click on the map: a port check of that device.</summary>
     [RelayCommand]
     Task ActivateNode(string? id) => id is not null && _nodeToIp.TryGetValue(id, out var ip) && _byIp.TryGetValue(ip, out var row) ? CheckPorts(row) : Task.CompletedTask;
@@ -302,6 +310,8 @@ public sealed class DeviceRow(LanDevice model)
     public LanDevice Model { get; } = model;
     public string Ip => Model.IpAddress;
     public string Name => Model.HostName ?? Model.Vendor ?? Model.IpAddress;
+    /// <summary>For rows that show the IP beside it: the name, else what the device is ("Camera"), never the IP twice.</summary>
+    public string Label => Model.HostName ?? Model.Vendor ?? (Model.Kind == DeviceKind.Unknown ? "Unknown device" : Kind);
     public string Icon => Network.Icon(Model.Kind);
     public string Kind => Network.KindName(Model.Kind);
     public string Mac => Model.Mac ?? "";

@@ -112,6 +112,11 @@ public sealed class SidebarPanesTests
         var (window, main, ws, root) = await Open();
         try
         {
+            if (AppSettings.Current is { } settings)
+            {
+                settings.RecentTools.Clear(); // other tests' tools would show as a Recent group
+                settings.ToolFavorites.Clear();
+            }
             var view = await ShowPane<ToolsPaneView>(window, main, MainViewModel.ToolsPanel);
             var pane = main.ToolsPane;
             Assert.Equal(ToolCatalog.All.Count, pane.Rows.OfType<ToolItem>().Count());
@@ -155,6 +160,12 @@ public sealed class SidebarPanesTests
             Assert.Same(tab, ws.SelectedTab);
             Assert.Equal(other.Tool.Id, tab.Tools.Selected?.Tool.Id);
             Assert.Single(ws.Tabs.OfType<ToolsTabViewModel>());
+
+            // Without a search, the tools used last lead the pane, most recent first.
+            pane.ClearSearchCommand.Execute(null);
+            var recent = Assert.IsType<PaneGroup>(pane.Rows[0]);
+            Assert.Equal("Recent", recent.Name);
+            Assert.Equal([other.Tool.Id, tool.Tool.Id], recent.Items.Cast<ToolItem>().Select(t => t.Tool.Id).Take(2));
         }
         finally { Close(window, root); }
     });

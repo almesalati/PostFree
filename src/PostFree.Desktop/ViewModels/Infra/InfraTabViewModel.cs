@@ -32,6 +32,8 @@ public abstract partial class InfraTabViewModel : TabViewModel
     [RelayCommand] Task CheckAllServices() => Infra.CheckAllServicesAsync();
     [RelayCommand] void CancelCheck() => Infra.CancelCheck();
     [RelayCommand] Task ImportYaml() => Infra.ImportYamlAsync();
+    [RelayCommand] Task ImportScan() => Infra.ImportFromScanAsync();
+    [RelayCommand] void CancelScan() => Infra.CancelScan();
     [RelayCommand] Task ExportYaml() => Infra.ExportYamlAsync();
     [RelayCommand] Task ExportCsv() => Infra.ExportCsvAsync();
 

@@ -91,7 +91,7 @@ public sealed partial class NetworkPaneViewModel : ObservableObject
             .OrderBy(g => g.Key)
             .Select(g => new PaneGroup(Network.KindName(g.Key), Network.Icon(g.Key),
                 [.. g.OrderBy(d => Network.SortKey(d.IpAddress)).ThenBy(d => d.IpAddress, StringComparer.Ordinal).Select(d => new DeviceRow(d))],
-                !_collapsed.Contains(Network.KindName(g.Key)))));
+                !_collapsed.Contains(Network.KindName(g.Key))) { Tag = g.Key }));
     }
 
     [RelayCommand]
