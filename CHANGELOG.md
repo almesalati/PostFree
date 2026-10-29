@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-10-29
+
+Network tools for diagnosing remote hosts: ping, a telnet-style TCP console, TCP and UDP port scans, TLS certificate checks, DNS record lookups, whois and a continuous traceroute (MTR); VLANs tagged by the access point or switch can be recorded, and the LAN scan finds slow and routed devices.
+
 ### Added
 
 - **Ping & ports** network tab (**Tools > Network**, and **Ping & ports** on a device in Devices & map): ping with live replies, loss, min/avg/max, jitter and TTL (a count or continuous, interval, size, don't-fragment); a telnet-style TCP connection that shows a service's banner and sends what you type; a port scan of the common ports or any list and ranges (open, closed, no answer); and a TLS certificate check (protocol, cipher, ALPN, subject, issuer, names, chain, expiry and why it isn't trusted). **Check all** runs ping, scan and TLS together. The port scan also does **UDP**: a request each service understands (DNS, NTP, SNMP, NetBIOS, SSDP, mDNS, TFTP, STUN), so answering ports show as open.
@@ -105,6 +109,7 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/almesalati/PostFree/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/almesalati/PostFree/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/almesalati/PostFree/releases/tag/v0.1.0
