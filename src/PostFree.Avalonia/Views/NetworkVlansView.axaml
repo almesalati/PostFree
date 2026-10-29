@@ -34,14 +34,19 @@
                     <DataTemplate x:DataType="vm:VlanCard">
                         <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap12B}">
                             <StackPanel Spacing="{StaticResource Spacing8}">
-                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}">
                                     <ContentControl Theme="{StaticResource StatusPillTheme}" Classes.info="{Binding IsTagged}" Content="{Binding Id}" MinWidth="72" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Source, StringFormat='Found by: {0}'}" />
                                     </StackPanel>
                                     <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" Text="{Binding DeviceCount}" />
-                                    <ToggleButton Grid.Column="3" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsExpanded}" IsEnabled="{Binding HasDevices}"
+                                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" IsVisible="{Binding CanSetVlan}"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkVlansTabViewModel)DataContext).SetVlanCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="Set VLAN: record the VLAN id the access point or switch tags this segment with" AutomationProperties.Name="Set VLAN">
+                                        <ic:SymbolIcon Symbol="Tag" Theme="{StaticResource InlineIconTheme}" />
+                                    </Button>
+                                    <ToggleButton Grid.Column="4" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsExpanded}" IsEnabled="{Binding HasDevices}"
                                                   ToolTip.Tip="Show its devices" AutomationProperties.Name="Show its devices">
                                         <ic:SymbolIcon Symbol="ChevronDown" Theme="{StaticResource InlineIconTheme}" />
                                     </ToggleButton>

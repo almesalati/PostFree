@@ -182,12 +182,27 @@ public sealed class NetworkEngineTests
             Adapter("lo", AdapterKind.Loopback, "127.0.0.1", 8));
         var devices = new[] { Device("192.168.1.1"), Device("192.168.1.50"), Device("192.168.1.50"), Device("192.168.20.9"), Device("10.0.0.7", vlan: 20), Device("8.8.8.8") };
 
-        var vlans = VlanDetector.Detect(snapshot, devices);
+        var vlans = VlanDetector.Detect(snapshot, devices, []);
 
         Assert.Equal(3, vlans.Count);
         Assert.Equal(new VlanInfo(20, "VLAN 20 · 192.168.20.0/24", ["eth0.20"], ["192.168.20.0/24"], 2, "802.1Q interface"), vlans[0], VlanComparer);
         Assert.Equal(new VlanInfo(null, "Untagged · 192.168.1.0/24", ["Ethernet", "Wi-Fi"], ["192.168.1.0/24"], 2, "subnet"), vlans[1], VlanComparer);
         Assert.Equal(new VlanInfo(null, "Bridge · 172.17.0.0/16", ["docker0"], ["172.17.0.0/16"], 0, "subnet"), vlans[2], VlanComparer);
+    }
+
+    [Fact]
+    public void Vlan_tagged_upstream_comes_from_the_recorded_subnet()
+    {
+        // Wi-Fi on an SSID the access point maps to VLAN 20: the adapter itself has no tag.
+        var snapshot = Snapshot(
+            Adapter("Ethernet", AdapterKind.Ethernet, "192.168.0.5", 24, defaultRoute: true, gateway: "192.168.0.1"),
+            Adapter("Wi-Fi", AdapterKind.Wifi, "192.168.20.6", 24));
+
+        var vlans = VlanDetector.Detect(snapshot, [Device("192.168.20.1")], [("192.168.20.0/24", 20), ("not a subnet", 30), ("10.0.0.0/8", 0)]);
+
+        Assert.Equal(2, vlans.Count);
+        Assert.Equal(new VlanInfo(20, "VLAN 20 · 192.168.20.0/24", ["Wi-Fi"], ["192.168.20.0/24"], 1, VlanDetector.InventorySource), vlans[0], VlanComparer);
+        Assert.Null(vlans[1].VlanId);
     }
 
     static readonly EqualityComparer<VlanInfo> VlanComparer = EqualityComparer<VlanInfo>.Create(
@@ -330,7 +345,7 @@ public sealed class NetworkEngineTests
         var s = await NetworkInfo.SnapshotAsync(TestContext.Current.CancellationToken);
         Assert.False(string.IsNullOrEmpty(s.HostName));
         Assert.All(s.Adapters, a => Assert.All(a.Addresses, x => Assert.InRange(x.PrefixLength, 0, 128)));
-        var vlans = await VlanDetector.DetectAsync(s, null, TestContext.Current.CancellationToken);
+        var vlans = await VlanDetector.DetectAsync(s, null, ct: TestContext.Current.CancellationToken);
         Assert.NotNull(vlans);
     }
 

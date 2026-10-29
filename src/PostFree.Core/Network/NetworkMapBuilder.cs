@@ -82,6 +82,15 @@ public static class NetworkMapBuilder
         {
             if (d.IsGateway && routers.ContainsKey(d.IpAddress)) continue; // drawn as its router node
             var segment = SegmentOf(segments, d);
+            if (segment is null && string.IsNullOrEmpty(d.Interface) && LanUtil.TryParseIp(d.IpAddress, out var routedIp))
+            {
+                // Not on any local subnet: reached through the router (another VLAN or site). NOTE: grouped by /24, the usual size;
+                // the real prefix isn't visible from here. Upgrade: the subnet of a matching inventory network.
+                var net = routedIp & 0xFFFFFF00;
+                var cidr = $"{LanUtil.Format(net)}/24";
+                segment = segments.FirstOrDefault(s => s.Id == "seg:routed:" + cidr);
+                if (segment is null) segments.Add(segment = new Segment("seg:routed:" + cidr, $"{cidr} · routed", null, [(net, 24)], [], "Reached through the router"));
+            }
             if (segment is null)
             {
                 var name = string.IsNullOrEmpty(d.Interface) ? "Other" : d.Interface;
@@ -102,6 +111,7 @@ public static class NetworkMapBuilder
             var routersIn = routers.Values.Where(r => r.Segment?.Id == s.Id).ToList();
             if (routersIn.Count == 0 && !populated.Contains(s.Id)) continue;
             segmentNodes.Add(new(s.Id, s.Label, MapNodeKind.Segment, DeviceKind.Unknown, s.Detail, s.Id));
+            if (s.Id.StartsWith("seg:routed:", StringComparison.Ordinal) && routers.Count > 0) routersIn = [routers.Values.First()]; // the default router
             var edgeLabel = s.VlanId is int vlan ? $"VLAN {vlan}" : s.Interfaces.Count > 0 ? string.Join(", ", s.Interfaces) : null;
             foreach (var r in routersIn) edges.Add(new(r.Id, s.Id, edgeLabel));
         }

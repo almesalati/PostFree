@@ -3,13 +3,20 @@ using System.Net.Sockets;
 
 namespace PostFree.Core.Network;
 
-/// <summary>Groups the adapters into VLANs (tagged) and untagged segments (by IPv4 subnet) and counts the devices in each.</summary>
+/// <summary>
+/// Groups the adapters into VLANs (tagged) and untagged segments (by IPv4 subnet) and counts the devices in each. A tag the
+/// computer can't see (Wi-Fi: the access point tags and untags; an access switch port) comes from <c>known</c>: subnets with a
+/// VLAN id recorded elsewhere, such as the infrastructure inventory's networks.
+/// </summary>
 public static class VlanDetector
 {
-    public static Task<IReadOnlyList<VlanInfo>> DetectAsync(NetworkSnapshot snapshot, IReadOnlyList<LanDevice>? devices = null, CancellationToken ct = default)
+    public const string InventorySource = "infrastructure inventory";
+
+    public static Task<IReadOnlyList<VlanInfo>> DetectAsync(NetworkSnapshot snapshot, IReadOnlyList<LanDevice>? devices = null,
+        IReadOnlyList<(string Subnet, int Vlan)>? known = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(Detect(snapshot, devices ?? []));
+        return Task.FromResult(Detect(snapshot, devices ?? [], known ?? []));
     }
 
     sealed record Segment(int? VlanId, string Prefix, string Source, int Order)
@@ -18,8 +25,12 @@ public static class VlanDetector
         public List<IPNetwork> Subnets { get; } = [];
     }
 
-    internal static IReadOnlyList<VlanInfo> Detect(NetworkSnapshot snapshot, IReadOnlyList<LanDevice> devices)
+    internal static IReadOnlyList<VlanInfo> Detect(NetworkSnapshot snapshot, IReadOnlyList<LanDevice> devices, IReadOnlyList<(string Subnet, int Vlan)> known)
     {
+        var knownNets = known
+            .Select(k => (Net: IPNetwork.TryParse(k.Subnet.Trim(), out var n) ? n : (IPNetwork?)null, k.Vlan))
+            .Where(k => k.Net is not null && k.Vlan is >= 1 and <= 4094)
+            .ToList();
         var segments = new Dictionary<string, Segment>(StringComparer.Ordinal);
         foreach (var a in snapshot.Adapters)
         {
@@ -33,11 +44,12 @@ public static class VlanDetector
 
             string key;
             Segment segment;
-            if (a.VlanId is { } id)
+            var recorded = a.VlanId is null ? knownNets.FirstOrDefault(k => subnets.Contains(k.Net!.Value)) : default;
+            if ((a.VlanId ?? (recorded.Net is null ? null : recorded.Vlan)) is { } id)
             {
                 key = $"vlan:{id}";
-                var source = NetworkInfo.VlanFromName(a.Name) is not null || a.Name.StartsWith("vlan", StringComparison.OrdinalIgnoreCase)
-                    ? "802.1Q interface" : "adapter setting";
+                var source = a.VlanId is null ? InventorySource
+                    : NetworkInfo.VlanFromName(a.Name) is not null || a.Name.StartsWith("vlan", StringComparison.OrdinalIgnoreCase) ? "802.1Q interface" : "adapter setting";
                 segment = segments.TryGetValue(key, out var s) ? s : segments[key] = new Segment(id, $"VLAN {id}", source, 0);
             }
             else

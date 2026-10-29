@@ -107,7 +107,8 @@ public sealed record LanScanOptions(
     bool UseMdns = true,
     bool UseSsdp = true,
     int Concurrency = 128,
-    int TimeoutMs = 800);
+    int TimeoutMs = 800,
+    IReadOnlyList<string>? AlsoScan = null);
 
 /// <summary>Scan progress: addresses probed so far, the total, and a device found or updated (null for a plain tick).</summary>
 public sealed record LanScanProgress(int Scanned, int Total, LanDevice? Device);

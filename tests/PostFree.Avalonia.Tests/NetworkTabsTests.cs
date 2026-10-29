@@ -4,6 +4,8 @@ using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using FluentAvalonia.UI.Controls;
+using PostFree.Core.Infra;
 using PostFree.Core.Network;
 using PostFree.Core.Storage;
 using PostFree.Desktop.ViewModels;
@@ -84,6 +86,9 @@ public sealed class NetworkTabsTests
             OpenTab<NetworkTroubleshootTabViewModel>(main, "Connectivity & troubleshoot");
             OpenTab<NetworkDevicesTabViewModel>(main, "Devices & map");
             OpenTab<NetworkVlansTabViewModel>(main, "VLANs & segments");
+            OpenTab<NetworkHostTabViewModel>(main, "Ping & ports");
+            await Settle(6);
+            ViewOf<NetworkHostView>(window);
             var dns = OpenTab<NetworkDnsTabViewModel>(main, "DNS & route");
             await Settle(6);
             ViewOf<NetworkDnsView>(window);
@@ -251,6 +256,84 @@ public sealed class NetworkTabsTests
             Assert.Contains(vlans.Vlans, v => v.IsTagged && v.HasDevices);
             Assert.Equal(NetworkDevicesTabViewModel.LastScan!.Count, vlans.Vlans.Sum(v => v.Devices.Count));
             ViewOf<NetworkVlansView>(window);
+
+            // Set VLAN: a segment tagged upstream (Wi-Fi SSID, access port) gets its id from the inventory from then on.
+            var untagged = vlans.Vlans.First(v => v.CanSetVlan && !v.IsTagged);
+            var subnet = untagged.Model.Subnets[0];
+            Ui.ContentDialogOverride = d =>
+            {
+                ((StackPanel)d.Content!).Children.OfType<TextBox>().Single().Text = "4000";
+                return Task.FromResult(FAContentDialogResult.Primary);
+            };
+            try { await vlans.SetVlanCommand.ExecuteAsync(untagged); }
+            finally { Ui.ContentDialogOverride = null; }
+            await Until(() => !vlans.Detect.IsBusy && vlans.Vlans.Any(v => v.Model.VlanId == 4000 && v.Source == VlanDetector.InventorySource && v.Model.Subnets.Contains(subnet)),
+                "the recorded VLAN");
+            Assert.Contains(main.Workspace!.Infra.Inventory.Items.OfType<NetworkItem>(), n => n.Subnet == subnet && n.Vlan == 4000 && n.Path.Length > 0);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Ping_and_ports_ping_connect_type_and_scan() => Sta.Run(async () =>
+    {
+        var (window, main, _, root) = await Open();
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            var stream = client.GetStream();
+            await stream.WriteAsync("+OK ready\r\n"u8.ToArray());
+            var buffer = new byte[64];
+            var n = await stream.ReadAsync(buffer);
+            await stream.WriteAsync(buffer.AsMemory(0, n));
+        });
+        try
+        {
+            var tab = OpenTab<NetworkHostTabViewModel>(main, "Ping & ports");
+            tab.Host = "127.0.0.1";
+            (tab.Count, tab.IntervalMs) = (2, 100);
+            await tab.PingCommand.ExecuteAsync(null);
+            Assert.Null(tab.PingJob.Error);
+            Assert.Equal(2, tab.PingRows.Count);
+            Assert.StartsWith("Sent 2, received 2", tab.PingStats, StringComparison.Ordinal);
+
+            tab.Host = $"127.0.0.1:{port}"; // the port in the host wins
+            await tab.ConnectCommand.ExecuteAsync(null);
+            Assert.Null(tab.ConnectJob.Error);
+            await Until(() => tab.Output.Contains("+OK ready", StringComparison.Ordinal), "the banner");
+            Assert.True(tab.IsConnected);
+            tab.Input = "PING";
+            await tab.SendCommand.ExecuteAsync(null);
+            await server;
+            await Until(() => !tab.IsConnected, "the server closing");
+            Assert.Equal("+OK ready\n> PING\nPING\n", tab.Output);
+            Assert.Equal("The server closed the connection.", tab.ConnectStatus);
+
+            using (var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0)))
+            {
+                var udpPort = ((System.Net.IPEndPoint)udp.Client.LocalEndPoint!).Port;
+                var echo = Task.Run(async () =>
+                {
+                    var r = await udp.ReceiveAsync();
+                    await udp.SendAsync(new byte[] { 1 }, 1, r.RemoteEndPoint);
+                });
+                (tab.Host, tab.Protocol, tab.Ports) = ("127.0.0.1", "UDP", udpPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                await tab.ScanCommand.ExecuteAsync(null);
+                await echo;
+                Assert.False(Assert.Single(tab.OpenPorts).IsTcp);
+                Assert.StartsWith("1 answering UDP port of 1", tab.ScanSummary, StringComparison.Ordinal);
+                tab.Protocol = "TCP";
+            }
+
+            tab.Host = "127.0.0.1"; // after the console: the server accepts one connection
+            tab.Ports = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await tab.ScanCommand.ExecuteAsync(null);
+            Assert.Equal(port, Assert.Single(tab.OpenPorts).Port);
+            await Settle(3);
+            ViewOf<NetworkHostView>(window);
         }
         finally { Close(window, root); }
     });
@@ -277,6 +360,31 @@ public sealed class NetworkTabsTests
             Assert.Equal(Enumerable.Range(1, tab.Hops.Count).Select(i => i.ToString(System.Globalization.CultureInfo.CurrentCulture)), tab.Hops.Select(h => h.Ttl));
             Assert.All(tab.Hops.Where(h => h.TimedOut), h => Assert.Equal("*", h.Address));
             ViewOf<NetworkDnsView>(window);
+
+            // DNS lookup (this computer's server), a PTR for an address, whois, MTR until Stop.
+            await tab.RunLookupCommand.ExecuteAsync(null);
+            Assert.Null(tab.Lookup.Error);
+            Assert.Contains(tab.Records, r => r.Type == "A");
+            Assert.Contains(" answered in ", tab.LookupSummary, StringComparison.Ordinal);
+            (tab.LookupName, tab.LookupServer) = ("1.1.1.1", "1.1.1.1");
+            await tab.RunLookupCommand.ExecuteAsync(null);
+            Assert.Equal("PTR", Assert.Single(tab.Records).Type);
+
+            tab.WhoisQuery = "8.8.8.8";
+            await tab.RunWhoisCommand.ExecuteAsync(null);
+            Assert.Null(tab.WhoisJob.Error);
+            Assert.StartsWith("8.8.8.8: whois.iana.org → whois.arin.net", tab.WhoisPath, StringComparison.Ordinal);
+            Assert.Contains(tab.WhoisFields, f => f.Label == "Organisation");
+
+            tab.Host = "127.0.0.1";
+            var mtr = tab.RunMtrCommand.ExecuteAsync(null);
+            await Until(() => tab.MtrHops.Count == 1 && tab.MtrHops[0].Sent == "2", "two MTR rounds");
+            Assert.True(tab.MtrJob.IsBusy);
+            tab.MtrJob.Cancel();
+            await mtr;
+            Assert.False(tab.MtrJob.IsBusy);
+            Assert.Equal(("127.0.0.1", "0%"), (tab.MtrHops[0].Address, tab.MtrHops[0].Loss));
+            await Settle(3);
         }
         finally { Close(window, root); }
     });

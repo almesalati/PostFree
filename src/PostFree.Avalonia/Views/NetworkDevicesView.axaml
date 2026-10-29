@@ -27,7 +27,7 @@
             <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
                 <ComboBox Width="260" ItemsSource="{Binding Subnets}" SelectedItem="{Binding SelectedSubnet}" AutomationProperties.Name="Subnet to scan" VerticalAlignment="Center" />
                 <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding CustomSubnet}" IsVisible="{Binding IsCustom}"
-                         PlaceholderText="192.168.1.0/24 or 192.168.1.10-192.168.1.50" AutomationProperties.Name="Custom subnet or range" />
+                         PlaceholderText="192.168.1.0/24, 192.168.30.0/24 or 10.0.0.5-40" AutomationProperties.Name="Custom subnets or ranges" />
                 <CheckBox Content="Trace route to the internet" IsChecked="{Binding TraceInternet}" VerticalAlignment="Center"
                           ToolTip.Tip="{Binding Source={x:Static vm:NetworkDevicesTabViewModel.TraceTarget}, StringFormat='Also trace the route to {0}, and show the hops on the map'}" />
                 <Button Classes="accent" Command="{Binding ScanCommand}" IsVisible="{Binding !ScanJob.IsBusy}">
@@ -208,6 +208,12 @@
                             <StackPanel Theme="{StaticResource IconLabelTheme}">
                                 <ic:SymbolIcon Symbol="PlugConnected" Theme="{StaticResource InlineIconTheme}" />
                                 <TextBlock Text="Check ports" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding DiagnoseCommand}" CommandParameter="{Binding Selected}" ToolTip.Tip="Ping it, connect to a port, scan ports or check its TLS certificate">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Pulse" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Ping &amp; ports" />
                             </StackPanel>
                         </Button>
                         <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding PortsJob.IsBusy}" />

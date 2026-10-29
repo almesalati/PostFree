@@ -30,8 +30,8 @@ public static class LanScanner
         adapters.Any(a => a.Gateways.Count > 0) ? [.. adapters.Where(a => a.Gateways.Count > 0)] : adapters;
 
     /// <summary>Scans <see cref="LanScanOptions.Subnets"/> (default: every local subnet, capped to
-    /// <see cref="LanScanOptions.MaxHosts"/> around this machine) and returns the devices found, sorted by address.
-    /// Throws <see cref="ArgumentException"/> for a malformed target or one over 4096 addresses.</summary>
+    /// <see cref="LanScanOptions.MaxHosts"/> around this machine, plus <see cref="LanScanOptions.AlsoScan"/>) and returns the
+    /// devices found, sorted by address. Throws <see cref="ArgumentException"/> for a malformed target or one over 4096 addresses.</summary>
     public static async Task<IReadOnlyList<LanDevice>> ScanAsync(LanScanOptions options, IProgress<LanScanProgress>? progress = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -45,7 +45,11 @@ public static class LanScanner
     {
         List<(uint First, uint Last)> ranges = [];
         if (o.Subnets is { Count: > 0 } subnets) foreach (var s in subnets) ranges.Add(LanUtil.ParseTarget(s));
-        else foreach (var a in DefaultAdapters(adapters)) ranges.Add(LanUtil.CapAround(a.Ip, a.Prefix, o.MaxHosts));
+        else
+        {
+            foreach (var a in DefaultAdapters(adapters)) ranges.Add(LanUtil.CapAround(a.Ip, a.Prefix, o.MaxHosts));
+            foreach (var s in o.AlsoScan ?? []) ranges.Add(LanUtil.ParseTarget(s));
+        }
         HashSet<uint> set = [];
         foreach (var (first, last) in ranges)
             for (var ip = (ulong)first; ip <= last; ip++) set.Add((uint)ip);
@@ -125,6 +129,7 @@ public static class LanScanner
             {
                 foreach (var ip in _self.Keys) if (_targets.Contains(ip)) Report(Add(ip, out _), true);
                 await SweepAsync(ct).ConfigureAwait(false);
+                await RetryAsync(ct).ConfigureAwait(false);
             }
             finally
             {
@@ -226,14 +231,38 @@ public static class LanScanner
             }).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// A second, slower ping of every address the sweep didn't hear from, all at once: a phone or IoT device in Wi-Fi power
+        /// save wakes only every few beacons and answers after the sweep's timeout. It also gives late ARP replies to the sweep
+        /// time to land in the ARP cache, which is read next.
+        /// </summary>
+        async Task RetryAsync(CancellationToken ct)
+        {
+            var missing = Array.FindAll(targets, ip => !_found.ContainsKey(ip));
+            if (missing.Length == 0) return;
+            var timeout = Math.Max(1500, _timeout * 2);
+            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(512, o.Concurrency), CancellationToken = ct };
+            await Parallel.ForEachAsync(missing, options, async (ip, token) =>
+            {
+                if (await PingAsync(LanUtil.ToIp(ip), token, timeout).ConfigureAwait(false) is not { } rtt) return;
+                var f = Add(ip, out var isNew);
+                lock (f.Gate)
+                {
+                    f.Rtt ??= rtt;
+                    f.AddSource("ping");
+                }
+                Report(f, isNew);
+            }).ConfigureAwait(false);
+        }
+
         // NOTE: on Linux without raw-socket rights or ping_group_range, .NET's Ping runs the ping binary per call; the sweep then
         // leans on the TCP fallback and the ARP cache. Upgrade path: a shared unprivileged ICMP socket.
-        async Task<double?> PingAsync(IPAddress address, CancellationToken ct)
+        async Task<double?> PingAsync(IPAddress address, CancellationToken ct, int timeoutMs = 0)
         {
             var ping = _pings.TryTake(out var p) ? p : new Ping();
             try
             {
-                var reply = await ping.SendPingAsync(address, TimeSpan.FromMilliseconds(_timeout), PingPayload, null, ct).ConfigureAwait(false);
+                var reply = await ping.SendPingAsync(address, TimeSpan.FromMilliseconds(timeoutMs > 0 ? timeoutMs : _timeout), PingPayload, null, ct).ConfigureAwait(false);
                 _pings.Add(ping);
                 return reply.Status == IPStatus.Success ? reply.RoundtripTime : null;
             }

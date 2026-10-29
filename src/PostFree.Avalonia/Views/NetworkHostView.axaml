@@ -1,0 +1,213 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.NetworkHostView"
+             x:DataType="vm:NetworkHostTabViewModel">
+    <!-- Ping & ports: one host, four tools (ping, TCP console, port scan, TLS). DataContext: NetworkHostTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="960">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}">
+                <ic:SymbolIcon Symbol="PlugConnected" FontSize="28" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Ping and ports" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Is a host up, which ports answer, what a service says and whether its certificate is good." />
+                </StackPanel>
+            </Grid>
+            <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="360" Text="{Binding Host}" PlaceholderText="Host, address, host:port or URL" AutomationProperties.Name="Host" />
+                <Button Classes="accent" Command="{Binding CheckAllCommand}" ToolTip.Tip="Ping, scan the common ports and check TLS at once">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="Stethoscope" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Text="Check all" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+
+            <!-- ===== Ping ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="Pulse" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Ping" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="ICMP echo: whether the host answers, how fast and how steadily. Many hosts and firewalls ignore ping, so no answer doesn't always mean down." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" VerticalAlignment="Center" Text="Count" />
+                            <TextBox Theme="{StaticResource NumberFieldTheme}" Width="70" Text="{Binding Count}" IsEnabled="{Binding !Continuous}" AutomationProperties.Name="Count" />
+                        </StackPanel>
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" VerticalAlignment="Center" Text="Interval (ms)" />
+                            <TextBox Theme="{StaticResource NumberFieldTheme}" Width="80" Text="{Binding IntervalMs}" AutomationProperties.Name="Interval in milliseconds" />
+                        </StackPanel>
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" VerticalAlignment="Center" Text="Size (bytes)" />
+                            <TextBox Theme="{StaticResource NumberFieldTheme}" Width="80" Text="{Binding Size}" AutomationProperties.Name="Payload size in bytes" />
+                        </StackPanel>
+                        <CheckBox Content="Continuous" IsChecked="{Binding Continuous}" ToolTip.Tip="Keep pinging until Stop" />
+                        <CheckBox Content="Don't fragment" IsChecked="{Binding DontFragment}" ToolTip.Tip="Set the DF bit: with a large size, finds the path MTU" />
+                        <Button Classes="accent" Command="{Binding PingCommand}" IsVisible="{Binding !PingJob.IsBusy}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Ping" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding PingJob.CancelCommand}" IsVisible="{Binding PingJob.IsBusy}" Content="Stop" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding PingJob.Error}" IsVisible="{Binding PingJob.Error, Converter={StaticResource NullToBool}}" />
+                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding PingStats}" TextWrapping="Wrap" IsVisible="{Binding !!PingStats.Length}" />
+                    <Grid ColumnDefinitions="50,200,*,80,60" ColumnSpacing="{StaticResource Spacing12}" IsVisible="{Binding !!PingRows.Count}">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="#" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="From" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Result" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Time" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="TTL" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ScrollViewer MaxHeight="260" IsVisible="{Binding !!PingRows.Count}">
+                        <ItemsControl ItemsSource="{Binding PingRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PingRow">
+                                    <Grid ColumnDefinitions="50,200,*,80,60" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Sequence}" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding From}" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource CaptionPassFailTextTheme}" Classes.failed="{Binding !Ok}" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Time}" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="4" Theme="{StaticResource MonoTextTheme}" Text="{Binding Ttl}" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== TCP console ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="WindowConsole" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="TCP connect (telnet)" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Opens a connection to a port, shows what the service sends (its banner) and lets you type to it: SMTP, HTTP, Redis, a telnet server." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" VerticalAlignment="Center" Text="Port" />
+                            <TextBox Theme="{StaticResource NumberFieldTheme}" Width="80" Text="{Binding Port}" AutomationProperties.Name="Port" />
+                        </StackPanel>
+                        <Button Classes="accent" Command="{Binding ConnectCommand}" IsVisible="{Binding !IsConnected}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="PlugConnected" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Connect" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding DisconnectCommand}" IsVisible="{Binding IsConnected}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="PlugDisconnected" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Disconnect" />
+                            </StackPanel>
+                        </Button>
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding ConnectJob.IsBusy}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding ConnectStatus}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding ConnectJob.Error}" IsVisible="{Binding ConnectJob.Error, Converter={StaticResource NullToBool}}" />
+                    <TextBox x:Name="OutputBox" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Output}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="220" VerticalContentAlignment="Top" TextChanged="Output_TextChanged" AutomationProperties.Name="Received" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Input}" IsEnabled="{Binding IsConnected}" PlaceholderText="Type a line and press Enter"
+                                 AutomationProperties.Name="Line to send">
+                            <TextBox.KeyBindings>
+                                <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
+                            </TextBox.KeyBindings>
+                        </TextBox>
+                        <CheckBox Grid.Column="1" Content="CR LF" IsChecked="{Binding SendNewline}" ToolTip.Tip="End each line with CR LF" />
+                        <Button Grid.Column="2" Command="{Binding SendCommand}" IsEnabled="{Binding IsConnected}" Content="Send" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Port scan ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="ScanDash" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Port scan" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="TCP: which ports accept a connection. UDP: which ports answer a request their service understands (DNS, NTP, SNMP, NetBIOS, SSDP, mDNS, TFTP, STUN). Closed: the host refused it (it's up). No answer: a firewall drops it, the host is down, or (UDP) the service ignored the request. Only scan hosts you're allowed to." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <ComboBox ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}" AutomationProperties.Name="Protocol" />
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding Ports}" PlaceholderText="common, or 22, 80, 8000-8100" AutomationProperties.Name="Ports" />
+                        <Button Classes="accent" Command="{Binding ScanCommand}" IsVisible="{Binding !ScanJob.IsBusy}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Scan" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ScanJob.CancelCommand}" IsVisible="{Binding ScanJob.IsBusy}" Content="Stop" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding ScanSummary}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding ScanJob.Error}" IsVisible="{Binding ScanJob.Error, Converter={StaticResource NullToBool}}" />
+                    <ItemsControl ItemsSource="{Binding OpenPorts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PortRow">
+                                <Grid ColumnDefinitions="80,*,80,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding PortText}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Service}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <Button Grid.Column="3" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Connect to it (TCP connect above)" IsVisible="{Binding IsTcp}"
+                                            AutomationProperties.Name="{Binding PortText, StringFormat='Connect to port {0}'}"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkHostTabViewModel)DataContext).ConnectToCommand}" CommandParameter="{Binding}">
+                                        <ic:SymbolIcon Symbol="PlugConnected" Theme="{StaticResource InlineIconTheme}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== TLS ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="LockClosed" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="TLS certificate" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Runs a TLS handshake and checks the server's certificate: who it's for, who issued it, when it expires and whether this computer trusts it." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" VerticalAlignment="Center" Text="Port" />
+                            <TextBox Theme="{StaticResource NumberFieldTheme}" Width="80" Text="{Binding TlsPort}" AutomationProperties.Name="TLS port" />
+                        </StackPanel>
+                        <Button Classes="accent" Command="{Binding TlsCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Check certificate" />
+                            </StackPanel>
+                        </Button>
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding TlsJob.IsBusy}" />
+                        <ContentControl Theme="{StaticResource StatusPillTheme}" Classes.success="{Binding TlsTrusted}" Classes.error="{Binding !TlsTrusted}"
+                                        Content="{Binding TlsVerdict}" IsVisible="{Binding !!TlsVerdict.Length}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding TlsJob.Error}" IsVisible="{Binding TlsJob.Error, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding TlsProblem}" IsVisible="{Binding TlsProblem, Converter={StaticResource NullToBool}}" />
+                    <ItemsControl ItemsSource="{Binding TlsFields}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NetworkField">
+                                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Label}" VerticalAlignment="Top" />
+                                    <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Copy" AutomationProperties.Name="{Binding Label, StringFormat='Copy {0}'}"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkTabViewModel)DataContext).CopyCommand}" CommandParameter="{Binding Value}">
+                                        <ic:SymbolIcon Symbol="Copy" Theme="{StaticResource InlineIconTheme}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

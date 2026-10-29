@@ -6,6 +6,18 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Ping & ports** network tab (**Tools > Network**, and **Ping & ports** on a device in Devices & map): ping with live replies, loss, min/avg/max, jitter and TTL (a count or continuous, interval, size, don't-fragment); a telnet-style TCP connection that shows a service's banner and sends what you type; a port scan of the common ports or any list and ranges (open, closed, no answer); and a TLS certificate check (protocol, cipher, ALPN, subject, issuer, names, chain, expiry and why it isn't trusted). **Check all** runs ping, scan and TLS together. The port scan also does **UDP**: a request each service understands (DNS, NTP, SNMP, NetBIOS, SSDP, mDNS, TFTP, STUN), so answering ports show as open.
+- **DNS & route:** **DNS lookup** of A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, CAA and PTR records (or all at once) against this computer's DNS server or any other, repeated over TCP when the answer is too big for UDP; **Whois** for domains and IP addresses (IANA, then the registry and registrar it points to) with registrar, dates, status, name servers, network, organisation and abuse contact picked out; and **Route quality (MTR)**, a traceroute that keeps going with loss, last, average, best and worst time per hop.
+- **Devices & map:** the subnet list offers the infrastructure inventory's networks (other VLANs and sites, scanned through the router) and **Local and inventory networks**; a custom target takes several subnets and ranges separated by commas. Devices outside the local subnets get a "routed" segment per /24 on the map.
+- **VLANs & segments:** **Set VLAN** records the VLAN id of a segment the computer can't see tagged (Wi-Fi, where the access point tags each SSID, or an access switch port) on that subnet's network in the infrastructure inventory.
+
+### Fixed
+
+- Devices & map missed devices that answer slowly, such as phones and smart-home devices in Wi-Fi power save: addresses that stay silent get a second, longer ping, and the ARP cache is read after it, so late answers count.
+- A Wi-Fi network (or a cable on an access port) that is tagged upstream showed as untagged in VLANs & segments and on the map even when the infrastructure inventory had its subnet and VLAN id; it now shows as that VLAN.
+
 ## [0.2.0] - 2026-10-29
 
 Developer tools, network tools and an infrastructure inventory: over 70 offline encoding, crypto, security, data and web tools in the app and in scripts (CryptoJS, lodash, moment, uuid, `pm.crypto`, `pm.tools`), network diagnostics with a LAN scanner and an interactive network map, a git-versioned inventory of your hardware, systems and services, a console panel, an optional bring-your-own-key assistant, and Socket.IO, MQTT and SSE requests.

@@ -99,17 +99,33 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
     {
         var local = await Task.Run(LanScanner.LocalSubnets);
         for (var i = 0; i < local.Count; i++) Subnets.Insert(1 + i, new($"{local[i].Subnet} · {local[i].Interface}", local[i].Subnet, false));
+        // The inventory's networks (other VLANs, other sites) that aren't local: scanned through the router.
+        await Owner.Infra.WhenIdle;
+        var inventory = InventorySubnets().Where(n => !local.Any(l => l.Subnet == n.Subnet)).ToList();
+        if (inventory.Count == 0) return;
+        var at = 1 + local.Count;
+        Subnets.Insert(at++, new("Local and inventory networks", null, false, WithInventory: true));
+        foreach (var (subnet, name) in inventory) Subnets.Insert(at++, new($"{subnet} · {name} (inventory)", subnet, false));
     }
+
+    /// <summary>The inventory's IPv4 networks small enough to scan (at most 4096 addresses), normalised ("192.168.30.0/24").</summary>
+    IEnumerable<(string Subnet, string Name)> InventorySubnets() =>
+        Owner.Infra.Inventory.Items.OfType<PostFree.Core.Infra.NetworkItem>()
+            .Select(n => (Net: System.Net.IPNetwork.TryParse(n.Subnet?.Trim(), out var net) ? net : (System.Net.IPNetwork?)null, n.Name))
+            .Where(n => n.Net is { BaseAddress.AddressFamily: System.Net.Sockets.AddressFamily.InterNetwork, PrefixLength: >= 20 })
+            .Select(n => (n.Net!.Value.ToString(), n.Name))
+            .DistinctBy(n => n.Item1);
 
     [RelayCommand]
     Task Scan() => ScanJob.RunAsync(async ct =>
     {
-        IReadOnlyList<string>? subnets = SelectedSubnet switch
+        (IReadOnlyList<string>? subnets, IReadOnlyList<string>? also) = SelectedSubnet switch
         {
-            { IsCustom: true } when CustomSubnet.Trim() is { Length: > 0 } custom => [custom],
-            { IsCustom: true } => throw new ArgumentException("Enter a subnet (192.168.1.0/24) or a range (192.168.1.10-192.168.1.50)."),
-            { Subnet: { } s } => [s],
-            _ => null,
+            { IsCustom: true } when CustomSubnet.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } custom => (custom, null),
+            { IsCustom: true } => throw new ArgumentException("Enter subnets (192.168.1.0/24) or ranges (192.168.1.10-192.168.1.50), separated by commas."),
+            { Subnet: { } s } => ([s], null),
+            { WithInventory: true } => (null, [.. InventorySubnets().Select(n => n.Subnet)]),
+            _ => ((IReadOnlyList<string>?)null, (IReadOnlyList<string>?)null),
         };
         _byIp.Clear();
         _all.Clear();
@@ -121,7 +137,7 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
         var trace = TraceInternet ? Task.Run(() => Traceroute.RunAsync(TraceTarget, ct: ct), ct) : null;
         var snapshot = Task.Run(() => NetworkInfo.SnapshotAsync(ct), ct);
         var progress = new UiBatch<LanScanProgress>(Apply, ct);
-        var devices = await Task.Run(() => LanScanner.ScanAsync(new LanScanOptions(Subnets: subnets), progress, ct), ct);
+        var devices = await Task.Run(() => LanScanner.ScanAsync(new LanScanOptions(Subnets: subnets, AlsoScan: also), progress, ct), ct);
         progress.Flush();
         foreach (var d in devices) Upsert(d);
         Progress = 1;
@@ -146,10 +162,10 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
 
     async Task BuildMapAsync(NetworkSnapshot snapshot, IReadOnlyList<LanDevice> devices, CancellationToken ct)
     {
-        var hops = _hops;
+        var (hops, known) = (_hops, Owner.Infra.KnownVlans());
         var map = await Task.Run(async () =>
         {
-            var vlans = await VlanDetector.DetectAsync(snapshot, devices, ct);
+            var vlans = await VlanDetector.DetectAsync(snapshot, devices, known, ct);
             return NetworkMapBuilder.Build(snapshot, devices, hops, vlans);
         }, ct);
         _nodeToIp.Clear();
@@ -243,6 +259,14 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
     [RelayCommand]
     Task ActivateNode(string? id) => id is not null && _nodeToIp.TryGetValue(id, out var ip) && _byIp.TryGetValue(ip, out var row) ? CheckPorts(row) : Task.CompletedTask;
 
+    /// <summary>The device in Ping &amp; ports.</summary>
+    [RelayCommand]
+    void Diagnose(DeviceRow? row)
+    {
+        if (row is null) return;
+        Owner.OpenNetwork(w => new NetworkHostTabViewModel(w)).Host = row.Ip;
+    }
+
     [RelayCommand]
     Task CheckPorts(DeviceRow? row) => row is null ? Task.CompletedTask : PortsJob.RunAsync(async ct =>
     {
@@ -284,7 +308,7 @@ public sealed partial class NetworkDevicesTabViewModel : NetworkTabViewModel
     }
 }
 
-public sealed record SubnetChoice(string Label, string? Subnet, bool IsCustom)
+public sealed record SubnetChoice(string Label, string? Subnet, bool IsCustom, bool WithInventory = false)
 {
     public override string ToString() => Label;
 }

@@ -38,6 +38,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(NetworkDevicesTabViewModel)] = _ => new NetworkDevicesView(),
         [typeof(NetworkVlansTabViewModel)] = _ => new NetworkVlansView(),
         [typeof(NetworkDnsTabViewModel)] = _ => new NetworkDnsView(),
+        [typeof(NetworkHostTabViewModel)] = _ => new NetworkHostView(),
         [typeof(ToolsTabViewModel)] = vm => new ToolsView { DataContext = ((ToolsTabViewModel)vm).Tools },
         [typeof(AssistantTabViewModel)] = vm => new AssistantView { DataContext = ((AssistantTabViewModel)vm).Assistant },
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesView(),

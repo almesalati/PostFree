@@ -10,7 +10,15 @@ namespace PostFree.Core.Network;
 /// <summary>A minimal DNS client (RFC 1035) over UDP: query encoding, reply decoding with name compression, and one query.</summary>
 internal static class DnsWire
 {
-    public const ushort A = 1, Ns = 2, Cname = 5, Ptr = 12, Aaaa = 28;
+    public const ushort A = 1, Ns = 2, Cname = 5, Soa = 6, Ptr = 12, Mx = 15, Txt = 16, Aaaa = 28, Srv = 33, Caa = 257;
+
+    /// <summary>The record types by name ("MX" → 15), for lookups.</summary>
+    public static readonly IReadOnlyDictionary<string, ushort> Types = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["A"] = A, ["AAAA"] = Aaaa, ["CNAME"] = Cname, ["MX"] = Mx, ["NS"] = Ns, ["TXT"] = Txt, ["SOA"] = Soa, ["SRV"] = Srv, ["CAA"] = Caa, ["PTR"] = Ptr,
+    };
+
+    public static string TypeName(ushort type) => Types.FirstOrDefault(t => t.Value == type).Key ?? $"TYPE{type}";
 
     public sealed record Record(string Name, ushort Type, uint Ttl, string Data);
 
@@ -76,6 +84,11 @@ internal static class DnsWire
                 A when len == 4 => new IPAddress(data).ToString(),
                 Aaaa when len == 16 => new IPAddress(data).ToString(),
                 Cname or Ptr or Ns => ReadNameAt(msg, pos),
+                Mx when len > 2 => $"{BinaryPrimitives.ReadUInt16BigEndian(data)} {ReadNameAt(msg, pos + 2)}",
+                Txt => Strings(data),
+                Soa => SoaText(msg, pos),
+                Srv when len > 6 => $"{BinaryPrimitives.ReadUInt16BigEndian(data)} {BinaryPrimitives.ReadUInt16BigEndian(data[2..])} {BinaryPrimitives.ReadUInt16BigEndian(data[4..])} {ReadNameAt(msg, pos + 6)}",
+                Caa when len > 2 && 2 + data[1] <= len => $"{data[0]} {Encoding.ASCII.GetString(data.Slice(2, data[1]))} \"{Encoding.UTF8.GetString(data[(2 + data[1])..])}\"",
                 _ => Convert.ToHexString(data),
             };
             answers.Add(new Record(owner, type, ttl, text));
@@ -85,6 +98,29 @@ internal static class DnsWire
     }
 
     static string ReadNameAt(ReadOnlySpan<byte> msg, int pos) => ReadName(msg, ref pos);
+
+    /// <summary>TXT: each character-string quoted, space-separated.</summary>
+    static string Strings(ReadOnlySpan<byte> data)
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < data.Length; i += 1 + data[i])
+        {
+            if (i + 1 + data[i] > data.Length) throw new FormatException("DNS TXT string is truncated.");
+            parts.Add($"\"{Encoding.UTF8.GetString(data.Slice(i + 1, data[i]))}\"");
+        }
+        return string.Join(' ', parts);
+    }
+
+    /// <summary>SOA: "primary-ns admin-mailbox serial refresh retry expire minimum".</summary>
+    static string SoaText(ReadOnlySpan<byte> msg, int pos)
+    {
+        var mname = ReadName(msg, ref pos);
+        var rname = ReadName(msg, ref pos);
+        if (pos + 20 > msg.Length) throw new FormatException("DNS SOA record is truncated.");
+        var n = new uint[5];
+        for (var i = 0; i < 5; i++) n[i] = BinaryPrimitives.ReadUInt32BigEndian(msg[(pos + 4 * i)..]);
+        return $"{mname} {rname} {string.Join(' ', n)}";
+    }
 
     /// <summary>Reads a (possibly compressed) name at <paramref name="pos"/> and moves past it.</summary>
     static string ReadName(ReadOnlySpan<byte> msg, ref int pos)
@@ -132,8 +168,7 @@ internal static class DnsWire
     public static async Task<(Response? Reply, double Milliseconds, string? Error)> QueryAsync(
         IPAddress server, string name, ushort type, int timeoutMs = 2000, CancellationToken ct = default)
     {
-        // NOTE: UDP only. A truncated (TC) reply is returned as it is, without retrying over TCP; fine for A/AAAA probes.
-        // Upgrade: repeat the query over TCP port 53 with a 2-byte length prefix when Truncated is set.
+        // A truncated (TC) reply is returned as it is; callers that need the whole answer repeat it with QueryTcpAsync.
         var id = (ushort)RandomNumberGenerator.GetInt32(ushort.MaxValue + 1);
         byte[] query;
         try { query = EncodeQuery(id, name, type); }
@@ -172,6 +207,53 @@ internal static class DnsWire
                 _ => e.Message,
             };
             return (null, NetworkUtil.Ms(start), text);
+        }
+    }
+
+    /// <summary>The same query over TCP (2-byte length prefix), for replies too big for UDP.</summary>
+    public static async Task<(Response? Reply, double Milliseconds, string? Error)> QueryTcpAsync(
+        IPAddress server, string name, ushort type, int timeoutMs = 4000, CancellationToken ct = default)
+    {
+        var id = (ushort)RandomNumberGenerator.GetInt32(ushort.MaxValue + 1);
+        byte[] query;
+        try { query = EncodeQuery(id, name, type); }
+        catch (ArgumentException e) { return (null, 0, e.Message); }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeoutMs);
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            using var socket = new Socket(server.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(server, 53, cts.Token).ConfigureAwait(false);
+            var framed = new byte[query.Length + 2];
+            BinaryPrimitives.WriteUInt16BigEndian(framed, (ushort)query.Length);
+            query.CopyTo(framed, 2);
+            await socket.SendAsync(framed, SocketFlags.None, cts.Token).ConfigureAwait(false);
+            var length = new byte[2];
+            await ReceiveExactlyAsync(socket, length, cts.Token).ConfigureAwait(false);
+            var reply = new byte[BinaryPrimitives.ReadUInt16BigEndian(length)];
+            await ReceiveExactlyAsync(socket, reply, cts.Token).ConfigureAwait(false);
+            var ms = NetworkUtil.Ms(start);
+            try
+            {
+                var decoded = Decode(reply);
+                return (decoded, ms, decoded.Rcode == 0 ? null : RcodeText(decoded.Rcode));
+            }
+            catch (FormatException e) { return (null, ms, "Malformed reply: " + e.Message); }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, NetworkUtil.Ms(start), "Timed out"); }
+        catch (SocketException e) { return (null, NetworkUtil.Ms(start), e.Message); }
+        catch (EndOfStreamException) { return (null, NetworkUtil.Ms(start), "The server closed the connection."); }
+    }
+
+    static async Task ReceiveExactlyAsync(Socket socket, Memory<byte> buffer, CancellationToken ct)
+    {
+        while (buffer.Length > 0)
+        {
+            var n = await socket.ReceiveAsync(buffer, SocketFlags.None, ct).ConfigureAwait(false);
+            if (n == 0) throw new EndOfStreamException();
+            buffer = buffer[n..];
         }
     }
 }

@@ -50,7 +50,7 @@ public static class Traceroute
         progress?.Report(await hop.ConfigureAwait(false));
     }
 
-    static async Task<IPAddress?> ResolveAsync(string host, int timeoutMs, CancellationToken ct)
+    internal static async Task<IPAddress?> ResolveAsync(string host, int timeoutMs, CancellationToken ct)
     {
         if (IPAddress.TryParse(host, out var literal)) return literal;
         try
@@ -61,7 +61,7 @@ public static class Traceroute
         catch (Exception e) when (e is TimeoutException or SocketException or ArgumentException) { return null; }
     }
 
-    static async Task<(IPAddress? Address, IPStatus Status, double Ms)> ProbeAsync(IPAddress target, int ttl, int timeoutMs, CancellationToken ct)
+    internal static async Task<(IPAddress? Address, IPStatus Status, double Ms)> ProbeAsync(IPAddress target, int ttl, int timeoutMs, CancellationToken ct)
     {
         try
         {
@@ -77,14 +77,18 @@ public static class Traceroute
         catch (PingException) { return (null, IPStatus.Unknown, 0); }
     }
 
-    static async Task<TraceHop> NameAsync(TraceHop hop, IPAddress address, CancellationToken ct)
+    static async Task<TraceHop> NameAsync(TraceHop hop, IPAddress address, CancellationToken ct) =>
+        await ReverseAsync(address, ct).ConfigureAwait(false) is { } name ? hop with { HostName = name } : hop;
+
+    /// <summary>The host name of <paramref name="address"/>, or null (no PTR record, or no answer within 1.5 s).</summary>
+    internal static async Task<string?> ReverseAsync(IPAddress address, CancellationToken ct)
     {
         try
         {
             // Reverse lookups ignore the token on some platforms, so the wait itself is bounded.
             var entry = await Dns.GetHostEntryAsync(address).WaitAsync(TimeSpan.FromMilliseconds(ReverseDnsTimeoutMs), ct).ConfigureAwait(false);
-            return string.IsNullOrEmpty(entry.HostName) || entry.HostName == address.ToString() ? hop : hop with { HostName = entry.HostName };
+            return string.IsNullOrEmpty(entry.HostName) || entry.HostName == address.ToString() ? null : entry.HostName;
         }
-        catch (Exception e) when (e is TimeoutException or SocketException or ArgumentException) { return hop; }
+        catch (Exception e) when (e is TimeoutException or SocketException or ArgumentException) { return null; }
     }
 }

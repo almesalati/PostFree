@@ -113,6 +113,12 @@
                         <TextBlock Text="DNS &amp; route" />
                     </StackPanel>
                 </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Host" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
+                        <TextBlock Text="Ping &amp; ports" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
 

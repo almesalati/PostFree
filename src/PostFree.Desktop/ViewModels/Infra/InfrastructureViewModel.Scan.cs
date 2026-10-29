@@ -61,6 +61,33 @@ public sealed partial class InfrastructureViewModel
         return count;
     }
 
+    /// <summary>The networks with a subnet and a VLAN id, for <see cref="VlanDetector"/> (UI thread: reads the live items).</summary>
+    public IReadOnlyList<(string Subnet, int Vlan)> KnownVlans() =>
+        [.. Inventory.Items.OfType<NetworkItem>().Where(n => n is { Subnet.Length: > 0, Vlan: not null }).Select(n => (n.Subnet!, n.Vlan!.Value))];
+
+    /// <summary>Records the VLAN a subnet is tagged with upstream (VLANs &amp; segments, Set VLAN): on the network with that subnet,
+    /// or on a new network "VLAN n".</summary>
+    public Task SetSubnetVlanAsync(string subnet, int vlan) => Track(Locked(async () =>
+    {
+        var net = System.Net.IPNetwork.Parse(subnet);
+        var live = Inventory.Items.OfType<NetworkItem>().FirstOrDefault(n => System.Net.IPNetwork.TryParse(n.Subnet?.Trim(), out var s) && s == net);
+        var existed = live is not null;
+        live ??= new NetworkItem { Name = $"VLAN {vlan}", Subnet = subnet };
+        var copy = InfraStore.Clone(live);
+        copy.Vlan = vlan;
+        var text = await Task.Run(() =>
+        {
+            Store.Save(copy);
+            return InfraStore.Serialize(copy);
+        });
+        if (!existed) Inventory.Items.Add(live);
+        CopyInto(live, copy);
+        live.Path = copy.Path;
+        _texts[live.Id] = text;
+        if (existed) Owner.PublishInfra(live, ChangeKind.Updated, remote: true);
+        Owner.Changed($"Set VLAN {vlan} on {subnet}");
+    }));
+
     async Task<IReadOnlyList<LanDevice>?> ScanAsync()
     {
         _scan?.Cancel();

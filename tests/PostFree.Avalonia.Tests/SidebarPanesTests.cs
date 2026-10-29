@@ -188,9 +188,9 @@ public sealed class SidebarPanesTests
             Assert.False(pane.HasScan);
 
             // Each entry opens its tab.
-            Assert.Equal(["Network overview", "Connectivity & troubleshoot", "Devices & map", "VLANs & segments", "DNS & route"], pane.Entries.Select(e => e.Title));
+            Assert.Equal(["Network overview", "Connectivity & troubleshoot", "Devices & map", "VLANs & segments", "DNS & route", "Ping & ports"], pane.Entries.Select(e => e.Title));
             Type[] tabs = [typeof(NetworkOverviewTabViewModel), typeof(NetworkTroubleshootTabViewModel), typeof(NetworkDevicesTabViewModel),
-                typeof(NetworkVlansTabViewModel), typeof(NetworkDnsTabViewModel)];
+                typeof(NetworkVlansTabViewModel), typeof(NetworkDnsTabViewModel), typeof(NetworkHostTabViewModel)];
             foreach (var (entry, type) in pane.Entries.Zip(tabs))
             {
                 pane.OpenCommand.Execute(entry);

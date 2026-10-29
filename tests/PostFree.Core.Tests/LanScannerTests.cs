@@ -374,5 +374,21 @@ public sealed class LanScannerTests
         Assert.All(targets, ip => Assert.Equal(Ip("192.168.1.0"), ip & 0xFFFFFF00));
         // No adapter with a gateway: everything is scanned.
         Assert.True(LanScanner.Targets(new LanScanOptions(), [hyperV]).Length > 1000);
+        // Routed networks (other VLANs from the inventory) come on top of the default ones.
+        var also = LanScanner.Targets(new LanScanOptions(AlsoScan: ["192.168.30.0/24", "10.9.9.9"]), [hyperV, lan]);
+        Assert.Equal(254 + 254 + 1, also.Length);
+        Assert.Contains(Ip("192.168.30.77"), also);
+    }
+
+    [Fact]
+    public void Map_puts_routed_devices_in_a_segment_per_24_under_the_router()
+    {
+        LanDevice Routed(string ip) => Device(ip, null, null, null, DeviceKind.Unknown) with { Interface = "" };
+        var map = NetworkMapBuilder.Build(Snapshot(), [.. Devices(), Routed("192.168.30.5"), Routed("192.168.30.9"), Routed("10.0.7.1")]);
+
+        Assert.Equal(["10.0.7.0/24 · routed", "192.168.30.0/24 · routed"], // by address
+            map.Nodes.Where(n => n.Id.StartsWith("seg:routed:", StringComparison.Ordinal)).Select(n => n.Label));
+        Assert.Contains(new MapEdge("router:192.168.1.1", "seg:routed:192.168.30.0/24", null), map.Edges);
+        Assert.Equal(2, map.Edges.Count(e => e.From == "seg:routed:192.168.30.0/24"));
     }
 }

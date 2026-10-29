@@ -3,11 +3,89 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:core="using:PostFree.Core.Network"
              x:Class="PostFree.Desktop.Views.NetworkDnsView"
              x:DataType="vm:NetworkDnsTabViewModel">
-    <!-- DNS benchmark (bars per server) and traceroute (live hops). DataContext: NetworkDnsTabViewModel. -->
+    <!-- DNS lookup, whois, DNS benchmark (bars per server), traceroute (live hops) and MTR. DataContext: NetworkDnsTabViewModel. -->
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="960">
+            <!-- ===== DNS lookup ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="BookSearch" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="DNS lookup" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="The records of a name: addresses, mail servers (MX), name servers, TXT (SPF, verification), SOA, SRV and CAA. An IP address looks up its name (PTR). Leave the server empty to ask this computer's DNS server." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding LookupName}" PlaceholderText="example.com or an IP address" AutomationProperties.Name="Name to look up" />
+                        <ComboBox ItemsSource="{Binding RecordTypes}" SelectedItem="{Binding RecordType}" AutomationProperties.Name="Record type" />
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="160" Text="{Binding LookupServer}" PlaceholderText="DNS server" AutomationProperties.Name="DNS server" />
+                        <Button Classes="accent" Command="{Binding RunLookupCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Look up" />
+                            </StackPanel>
+                        </Button>
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Lookup.IsBusy}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding LookupSummary}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Lookup.Error}" IsVisible="{Binding Lookup.Error, Converter={StaticResource NullToBool}}" />
+                    <ItemsControl ItemsSource="{Binding Records}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="core:DnsRecordInfo">
+                                <Grid ColumnDefinitions="64,*,80,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="{Binding Type}" VerticalAlignment="Top" HorizontalAlignment="Left" />
+                                    <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Data}" TextWrapping="Wrap" ToolTip.Tip="{Binding Name}" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Ttl, StringFormat='TTL {0}'}" HorizontalAlignment="Right" />
+                                    <Button Grid.Column="3" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Copy" AutomationProperties.Name="Copy record"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkTabViewModel)DataContext).CopyCommand}" CommandParameter="{Binding Data}">
+                                        <ic:SymbolIcon Symbol="Copy" Theme="{StaticResource InlineIconTheme}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Whois ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="PersonSearch" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Whois" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Who a domain or an IP address belongs to: registrar, dates and name servers, or the network, organisation and abuse contact. Asks IANA, then the registry and registrar it points to." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding WhoisQuery}" PlaceholderText="Domain or IP address" AutomationProperties.Name="Whois query" />
+                        <Button Classes="accent" Command="{Binding RunWhoisCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Whois" />
+                            </StackPanel>
+                        </Button>
+                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding WhoisJob.IsBusy}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding WhoisPath}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding WhoisJob.Error}" IsVisible="{Binding WhoisJob.Error, Converter={StaticResource NullToBool}}" />
+                    <ItemsControl ItemsSource="{Binding WhoisFields}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NetworkField">
+                                <Grid ColumnDefinitions="140,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Label}" />
+                                    <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Expander Header="Full answers" IsVisible="{Binding !!WhoisText.Length}" HorizontalAlignment="Stretch">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding WhoisText}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MaxHeight="360" AutomationProperties.Name="Whois answers" />
+                    </Expander>
+                </StackPanel>
+            </Border>
+
             <Border Theme="{StaticResource CardTheme}">
                 <StackPanel Spacing="{StaticResource Spacing12}">
                     <StackPanel Theme="{StaticResource IconLabelTheme}">
@@ -93,6 +171,59 @@
                                         <ProgressBar Maximum="1" Value="{Binding Fraction}" MinHeight="6" MinWidth="0" VerticalAlignment="Center" IsVisible="{Binding !TimedOut}" />
                                         <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" HorizontalAlignment="Right" Text="{Binding Rtt}" VerticalAlignment="Center" />
                                     </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== MTR ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing12}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Symbol="DataLine" Theme="{StaticResource InlineIconTheme}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Route quality (MTR)" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="A traceroute that keeps going: every hop is probed once a second, so loss and slow links show up hop by hop. Loss at one router that later hops don't share is that router limiting its replies, not a problem." />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing8}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Width="260" Text="{Binding Host}" PlaceholderText="Host name or address" AutomationProperties.Name="Host to measure" />
+                        <Button Classes="accent" Command="{Binding RunMtrCommand}" IsVisible="{Binding !MtrJob.IsBusy}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Symbol="Play" Theme="{StaticResource InlineIconTheme}" />
+                                <TextBlock Text="Start" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding MtrJob.CancelCommand}" IsVisible="{Binding MtrJob.IsBusy}" Content="Stop" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding MtrSummary}" />
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding MtrJob.Error}" IsVisible="{Binding MtrJob.Error, Converter={StaticResource NullToBool}}" />
+                    <Grid ColumnDefinitions="36,*,60,50,70,70,70,70" ColumnSpacing="{StaticResource Spacing8}" IsVisible="{Binding !!MtrHops.Count}">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Hop" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Address" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Loss" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Sent" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="Last" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Text="Avg" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="6" Theme="{StaticResource ColumnHeaderTheme}" Text="Best" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="7" Theme="{StaticResource ColumnHeaderTheme}" Text="Worst" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding MtrHops}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MtrRow">
+                                <Grid ColumnDefinitions="36,*,60,50,70,70,70,70" ColumnSpacing="{StaticResource Spacing8}" Margin="0,2">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Ttl}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Address}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding HostName}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HostName}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionPassFailTextTheme}" Classes.failed="{Binding Lossy}" Text="{Binding Loss}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Sent}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="4" Theme="{StaticResource MonoTextTheme}" Text="{Binding Last}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="5" Theme="{StaticResource MonoTextTheme}" Text="{Binding Avg}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="6" Theme="{StaticResource MonoTextTheme}" Text="{Binding Best}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="7" Theme="{StaticResource MonoTextTheme}" Text="{Binding Worst}" HorizontalAlignment="Right" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
