@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
@@ -42,7 +43,15 @@ namespace PostFree.Desktop.Views;
 public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
-        DocumentsId = "documents";
+        ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DocumentsId = "documents";
+
+    /// <summary>The panes that share the sidebar's tab strip, in order: id, title and icon (the strip shows the icon, and the title of
+    /// the selected one; the others have it as a tooltip).</summary>
+    static readonly (string Id, string Title, Symbol Icon)[] SidebarPanes =
+    [
+        (SidebarId, "Collections", Symbol.Box), (SourceControlId, "Source Control", Symbol.BranchFork),
+        (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck),
+    ];
 
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
 
@@ -261,8 +270,15 @@ public sealed partial class DockShell : UserControl
             SidebarId => Sidebar(),
             ConsoleId => Host("Workspace.Console", ConsoleTemplate),
             SourceControlId => Host("Workspace.SourceControl", SourceControlTemplate),
+            ToolsPaneId => Host(nameof(MainViewModel.ToolsPane), ToolsPaneTemplate),
+            NetworkPaneId => Host(nameof(MainViewModel.NetworkPane), NetworkPaneTemplate),
             _ => null,
         }));
+        // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
+        app.Styles.Add(new Style(x => x.OfType<ToolControl>())
+        {
+            Setters = { new Setter(ToolControl.HeaderTemplateProperty, new FuncDataTemplate<IDockable>((tool, _) => ToolHeader(tool))) },
+        });
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
             doc is not null && _tabs.TryGetValue(doc, out var tab) ? DocumentCard(tab) : null));
         // Tab headers: badge, title, dirty dot, close / pin (Themes/Shell.axaml shows one of them per state).
@@ -315,6 +331,40 @@ public sealed partial class DockShell : UserControl
 
     /// <summary>The Source Control pane of the open workspace.</summary>
     static readonly IDataTemplate SourceControlTemplate = new FuncDataTemplate<SourceControlViewModel?>((_, _) => new SourceControlView(), supportsRecycling: true);
+
+    /// <summary>The sidebar's Developer tools and Network panes (app-wide, built the first time they show).</summary>
+    static readonly IDataTemplate ToolsPaneTemplate = new FuncDataTemplate<ToolsPaneViewModel?>((_, _) => new ToolsPaneView(), supportsRecycling: true);
+    static readonly IDataTemplate NetworkPaneTemplate = new FuncDataTemplate<NetworkPaneViewModel?>((_, _) => new NetworkPaneView(), supportsRecycling: true);
+
+    /// <summary>A tool pane's tab header: its icon, with the title beside it only while the tab is selected; always as the tooltip.</summary>
+    static Control ToolHeader(IDockable? tool)
+    {
+        var pane = SidebarPanes.FirstOrDefault(p => p.Id == tool?.Id);
+        var title = new TextBlock { Text = tool?.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (pane.Id is null) return title; // the console, and any other tool: its title as before
+        var icon = new SymbolIcon { Symbol = pane.Icon, Theme = AppThemes.Get("InlineIconTheme") };
+        var root = new StackPanel { Theme = AppThemes.Get("IconLabelTheme"), Background = Brushes.Transparent, Children = { icon, title } };
+        ToolTip.SetTip(root, tool!.Title);
+        AutomationProperties.SetName(root, tool.Title);
+        ListBoxItem? item = null;
+        void Show() => title.IsVisible = item?.IsSelected != false;
+        void ItemChanged(object? s, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == ListBoxItem.IsSelectedProperty) Show();
+        }
+        root.AttachedToVisualTree += (_, _) =>
+        {
+            item = root.FindAncestorOfType<ListBoxItem>();
+            if (item is not null) item.PropertyChanged += ItemChanged;
+            Show();
+        };
+        root.DetachedFromVisualTree += (_, _) =>
+        {
+            if (item is not null) item.PropertyChanged -= ItemChanged;
+            item = null;
+        };
+        return root;
+    }
 
     /// <summary>The console pane: the workspace's console (every send of the session).</summary>
     static readonly IDataTemplate ConsoleTemplate = new FuncDataTemplate<ConsoleViewModel?>((_, _) => new ConsoleView(), supportsRecycling: true);
@@ -566,9 +616,10 @@ public sealed partial class DockShell : UserControl
         // Documents never come from the layout file: tabs come back from the session.
         StripDocuments(root);
         _tabs.Clear();
-        // A layout saved before the Source Control pane existed: add it as a tab next to the sidebar.
-        if (Find(root, SourceControlId) is null && Find(root, SidebarId) is { Owner: IDock sidebarDock })
-            sidebarDock.VisibleDockables?.Add(new Tool { Id = SourceControlId, Title = "Source Control", CanClose = false, Owner = sidebarDock, Factory = _factory });
+        // A layout saved before a sidebar pane existed: add it as a tab next to the sidebar.
+        foreach (var (id, title, _) in SidebarPanes)
+            if (Find(root, id) is null && Find(root, SidebarId) is { Owner: IDock sidebarDock })
+                sidebarDock.VisibleDockables?.Add(new Tool { Id = id, Title = title, CanClose = false, Owner = sidebarDock, Factory = _factory });
         _dock.Layout = root;
         if (Find(root, ConsoleId) is { } console)
         {
@@ -621,13 +672,12 @@ public sealed partial class DockShell : UserControl
         /// <summary>The built-in layout ("Reset layout"): sidebar | documents over a bottom console dock.</summary>
         public override IRootDock CreateLayout()
         {
-            var sidebar = new Tool { Id = SidebarId, Title = "Collections", CanClose = false };
-            var sourceControl = new Tool { Id = SourceControlId, Title = "Source Control", CanClose = false };
+            var panes = SidebarPanes.Select(p => (IDockable)new Tool { Id = p.Id, Title = p.Title, CanClose = false }).ToArray();
             var console = new Tool { Id = ConsoleId, Title = "Console", CanClose = false };
             var left = new ToolDock
             {
                 Id = "left", Proportion = 0.22, Alignment = Alignment.Left,
-                VisibleDockables = CreateList<IDockable>(sidebar, sourceControl), ActiveDockable = sidebar,
+                VisibleDockables = CreateList(panes), ActiveDockable = panes[0],
             };
             var bottom = new ToolDock
             {

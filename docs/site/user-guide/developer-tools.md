@@ -12,6 +12,14 @@
 
 Every tool is also in the command palette (Ctrl+Shift+P, type `Developer tools`).
 
+## The Tools pane
+
+The sidebar has a **Tools** tab next to Collections and Source Control (the wrench icon; **View > Panels > Developer tools** shows it too). It lists every tool under its category, with the number of tools beside each one.
+
+- Click a category to collapse or expand it.
+- Type in the search box to find a tool. The search is fuzzy: the letters only have to appear in order, so `b64` finds *Base64* and `jdv` finds *JWT decode / verify*. Keywords and category names match too. The best matches come first. Esc clears the search, and Down moves into the list.
+- Click a tool, or press Enter on it, to open it in the Developer tools tab. If the tab is already open, it switches to that tool.
+
 ## Smart input
 
 Paste anything and PostFree recognizes what it is: a JWT, Base64, a Unix timestamp, a PEM certificate or key, an `otpauth://` URI, a data URI, gzip data, a URL, JSON, YAML or XML. The matching tools are offered above the options ("Looks like input for…").

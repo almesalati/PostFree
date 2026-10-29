@@ -42,7 +42,8 @@ public sealed partial class MainViewModel
     const int MaxClosed = 20;
 
     /// <summary>Dock content ids of the tool panels (<see cref="ShellViewAction.TogglePanel"/>).</summary>
-    public const string SidebarPanel = "sidebar", ConsolePanel = "console", SourceControlPanel = "sourcecontrol";
+    public const string SidebarPanel = "sidebar", ConsolePanel = "console", SourceControlPanel = "sourcecontrol", ToolsPanel = "toolspane",
+        NetworkPanel = "networkpane";
 
     readonly List<TabViewModel> _mru = [];
     readonly Stack<Guid?> _closed = new(); // item id; null = the environments tab
@@ -128,6 +129,10 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(ConsolePanel) == true },
             new("View/Panels/Source control", TogglePanelCommand, AppShortcuts.SourceControl, SourceControlPanel, "BranchFork24")
                 { IsChecked = () => IsPanelVisible?.Invoke(SourceControlPanel) == true },
+            new("View/Panels/Developer tools", TogglePanelCommand, null, ToolsPanel, "Wrench24")
+                { IsChecked = () => IsPanelVisible?.Invoke(ToolsPanel) == true },
+            new("View/Panels/Network", TogglePanelCommand, null, NetworkPanel, "NetworkCheck24")
+                { IsChecked = () => IsPanelVisible?.Invoke(NetworkPanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },

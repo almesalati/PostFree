@@ -1,0 +1,116 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.NetworkPaneView"
+             x:DataType="vm:NetworkPaneViewModel">
+    <!-- The sidebar's Network pane: a status card, the Network tabs, and the last scan's devices by kind (a virtualized list of
+         kind headers and devices). DataContext: MainViewModel.NetworkPane. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,Auto,*">
+        <!-- ===== Status ===== -->
+        <Border Theme="{StaticResource CardTheme}" Padding="{StaticResource Space8}" Margin="{StaticResource Gap8B}">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                <StackPanel Theme="{StaticResource IconLabelTheme}" VerticalAlignment="Center">
+                    <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IconVariant="Filled" IsVisible="{Binding IsOnline}" />
+                    <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="DismissCircle" IconVariant="Filled"
+                                   IsVisible="{Binding !IsOnline}" />
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+                </StackPanel>
+                <Panel Grid.Column="1">
+                    <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh the network status"
+                            Command="{Binding RefreshCommand}" IsVisible="{Binding !Load.IsBusy}">
+                        <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+                    </Button>
+                    <ProgressBar IsIndeterminate="True" Width="{StaticResource IconSize}" VerticalAlignment="Center" IsVisible="{Binding Load.IsBusy}" />
+                </Panel>
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
+                      ColumnSpacing="{StaticResource Spacing8}" RowSpacing="2">
+                    <TextBlock Theme="{StaticResource CountTextTheme}" Text="IP address" />
+                    <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Address}" TextTrimming="CharacterEllipsis"
+                                         VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Theme="{StaticResource CountTextTheme}" Text="Adapter" />
+                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing6}" Background="Transparent"
+                          ToolTip.Tip="{Binding Adapter}">
+                        <ic:SymbolIcon Theme="{StaticResource TertiaryIconTheme}" Symbol="{Binding AdapterIcon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Adapter}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Grid.Row="2" Theme="{StaticResource CountTextTheme}" Text="Gateway" />
+                    <SelectableTextBlock Grid.Row="2" Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Gateway}"
+                                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Theme="{StaticResource CountTextTheme}" Text="Public IP" IsVisible="{Binding !!PublicIp.Length, FallbackValue=False}" />
+                    <SelectableTextBlock Grid.Row="3" Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding PublicIp}"
+                                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !!PublicIp.Length, FallbackValue=False}" />
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- ===== The Network tabs ===== -->
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Entries}" Margin="{StaticResource Gap8B}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ShellCommand">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Command="{Binding $parent[views:NetworkPaneView].((vm:NetworkPaneViewModel)DataContext).OpenCommand, FallbackValue={x:Null}}"
+                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Title}">
+                        <!-- A Grid, not a StackPanel: a narrow sidebar trims the title instead of clipping it. -->
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing6}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- ===== Devices of the last scan ===== -->
+        <Border Grid.Row="2" Theme="{StaticResource SectionDividerTheme}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing4}">
+                <TextBlock Theme="{StaticResource CountTextTheme}" FontWeight="SemiBold" Text="DEVICES" Margin="4,0,0,0" />
+                <TextBlock Grid.Column="1" Theme="{StaticResource CountTextTheme}" Text="{Binding DeviceCount}" />
+                <Button Grid.Column="2" Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Scan the network again" AutomationProperties.Name="Scan again"
+                        Command="{Binding ScanCommand}" IsVisible="{Binding HasScan}">
+                    <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+                </Button>
+            </Grid>
+        </Border>
+        <Panel Grid.Row="3">
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Devices}" AutomationProperties.Name="Devices"
+                     AutoScrollToSelectedItem="False" IsVisible="{Binding HasScan}">
+                <ListBox.DataTemplates>
+                    <DataTemplate DataType="vm:PaneGroup">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}" Tapped="Group_Tapped">
+                            <Panel Width="{StaticResource IconSizeSmall}">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" IsVisible="{Binding IsExpanded}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" IsVisible="{Binding !IsExpanded}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Panel>
+                            <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center"
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Text="{Binding Count}" />
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate DataType="vm:DeviceRow">
+                        <Grid Background="Transparent" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="20,0,0,0" Tapped="Device_Tapped"
+                              ToolTip.Tip="{Binding Ip}">
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Ip}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.DataTemplates>
+            </ListBox>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding !HasScan}">
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="Find the devices on your network: computers, phones, printers, cameras and more." />
+                <Button HorizontalAlignment="Center" Command="{Binding ScanCommand}" AutomationProperties.Name="Scan the network">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Search" />
+                        <TextBlock Text="Scan the network" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>

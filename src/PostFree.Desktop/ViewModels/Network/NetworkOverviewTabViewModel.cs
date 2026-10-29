@@ -72,7 +72,7 @@ public sealed partial class NetworkOverviewTabViewModel : NetworkTabViewModel
         _shownText = text;
         _all = cards;
         HostName = snapshot.DomainName is { Length: > 0 } d ? $"{snapshot.HostName}.{d}" : snapshot.HostName;
-        IsOnline = snapshot.Adapters.Any(a => a is { IsUp: true, Kind: not AdapterKind.Loopback } && (a.IsDefaultRoute || a.Gateways.Count > 0));
+        IsOnline = IsOnlineIn(snapshot);
         ActiveVpn = snapshot.Adapters.FirstOrDefault(a => a is { IsVpn: true, IsUp: true }) is { } vpn ? vpn.VpnProduct ?? vpn.Name : null;
         Filter();
     });
@@ -90,6 +90,15 @@ public sealed partial class NetworkOverviewTabViewModel : NetworkTabViewModel
     }
 
     static string AdapterCount(int n) => WorkspaceHomeViewModel.Plural(n, "adapter");
+
+    /// <summary>Online: an up, non-loopback adapter carries the default route or has a gateway (also the sidebar's Network pane).</summary>
+    internal static bool IsOnlineIn(NetworkSnapshot s) =>
+        s.Adapters.Any(a => a is { IsUp: true, Kind: not AdapterKind.Loopback } && (a.IsDefaultRoute || a.Gateways.Count > 0));
+
+    /// <summary>The adapter the traffic leaves through: the default route's, else the first up one with a gateway.</summary>
+    internal static AdapterInfo? PrimaryIn(NetworkSnapshot s) =>
+        s.Adapters.FirstOrDefault(a => a is { IsUp: true, IsDefaultRoute: true })
+        ?? s.Adapters.FirstOrDefault(a => a is { IsUp: true, Kind: not AdapterKind.Loopback } && a.Gateways.Count > 0);
 
     [RelayCommand]
     Task CopyAll() => Snapshot is { } s ? Ui.CopyTextAsync(Describe(s, counters: true)) : Task.CompletedTask;

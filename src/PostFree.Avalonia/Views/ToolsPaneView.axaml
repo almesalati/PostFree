@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.ToolsPaneView"
+             x:DataType="vm:ToolsPaneViewModel">
+    <!-- The sidebar's Developer tools pane: a fuzzy search over the tools, then one virtualized list of category headers (click to
+         collapse) and tools (click to open the Developer tools tab on it). DataContext: MainViewModel.ToolsPane. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,*">
+        <TextBox x:Name="SearchBox" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" Margin="0,0,0,4"
+                 PlaceholderText="Search tools" AutomationProperties.Name="Search tools"
+                 ToolTip.Tip="Search the tools by name, keyword or category; Down moves into the list, Esc clears">
+            <TextBox.InnerRightContent>
+                <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Clear search (Esc)" AutomationProperties.Name="Clear search" Margin="0,0,2,0"
+                        Command="{Binding ClearSearchCommand}" IsVisible="{Binding !!Search.Length}">
+                    <ic:SymbolIcon Symbol="Dismiss" FontSize="{StaticResource IconSizeSmall}" />
+                </Button>
+            </TextBox.InnerRightContent>
+        </TextBox>
+        <Panel Grid.Row="1">
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" AutomationProperties.Name="Developer tools"
+                     AutoScrollToSelectedItem="False">
+                <ListBox.DataTemplates>
+                    <DataTemplate DataType="vm:PaneGroup">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}" Tapped="Group_Tapped"
+                              ToolTip.Tip="{Binding Name}">
+                            <Panel Width="{StaticResource IconSizeSmall}">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" IsVisible="{Binding IsExpanded}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" IsVisible="{Binding !IsExpanded}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Panel>
+                            <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center"
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Text="{Binding Count}" />
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate DataType="vm:ToolItem">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing6}" Margin="20,0,0,0" Tapped="Tool_Tapped"
+                              ToolTip.Tip="{Binding Tool.Description}">
+                            <ic:SymbolIcon Theme="{StaticResource TertiaryIconTheme}" VerticalAlignment="Center"
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.DataTemplates>
+            </ListBox>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0" IsVisible="{Binding IsEmpty}">
+                <TextBlock Text="No tool matches the search." Theme="{StaticResource BodyTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           HorizontalAlignment="Center" />
+                <Button Content="Clear search" Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Center" Margin="0,4,0,0"
+                        Command="{Binding ClearSearchCommand}" />
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>

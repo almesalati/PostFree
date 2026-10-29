@@ -10,6 +10,14 @@ When a request fails and you can't tell whether the API or the network is to bla
 | **VLANs & segments** | The network segments this computer is part of |
 | **DNS & route** | A DNS speed test and a traceroute |
 
+## The Network pane
+
+The sidebar has a **Network** tab next to Collections and Source Control (**View > Panels > Network** shows it too). It keeps the basics in view while you work:
+
+- **Status:** whether this computer is online, its IP address, the adapter it uses and the default gateway. The public IP shows once **Network overview** or **Connectivity & troubleshoot** has looked it up; the pane itself never contacts an outside service. **Refresh** reads the settings again.
+- **The Network tabs:** one click opens each of the tabs above, or switches to it if it is already open.
+- **Devices:** the devices found by the last scan, grouped by kind (routers, computers, phones, printers…) with a count for each. Click a kind to collapse it. Click a device to open **Devices & map** with that device selected. Before the first scan, **Scan the network** opens Devices & map and starts one. The list updates after every scan.
+
 ## Network overview
 
 The header shows the computer's name, whether it's online, the active VPN, and the public IP address once you've run a quick check. Each adapter gets a card with:
