@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-29
+
+Developer tools, network tools and an infrastructure inventory: over 70 offline encoding, crypto, security, data and web tools in the app and in scripts (CryptoJS, lodash, moment, uuid, `pm.crypto`, `pm.tools`), network diagnostics with a LAN scanner and an interactive network map, a git-versioned inventory of your hardware, systems and services, a console panel, an optional bring-your-own-key assistant, and Socket.IO, MQTT and SSE requests.
+
 ### Added
 
 - **Infrastructure inventory:** document hardware (servers, switches, routers, firewalls, access points, NAS, desktops, laptops, UPS), systems (hosts, hypervisors, VMs, containers), services and networks in the workspace, one YAML file per item under `infrastructure/`, versioned and synced with git; an inventory tab with counts, search and filters, an editor per item, a rack view, a relationship map with pan and zoom, and a validation issues list (unknown references, duplicate IP and MAC addresses, undefined VLANs, rack overlaps, plain-text credentials); services open as HTTP requests and get up/down health checks; `{{infra.<slug>.ip}}`-style variables; YAML import and export, CSV export, and **Import from scan**: the last network scan (or a new one) merged into the hardware by MAC, then IP, with a choice between infrastructure only and all devices; Devices & map adds the devices it shows too.
@@ -89,5 +93,6 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/almesalati/PostFree/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/almesalati/PostFree/releases/tag/v0.1.0
