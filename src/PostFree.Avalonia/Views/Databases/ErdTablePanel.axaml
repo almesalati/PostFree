@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.ErdTablePanel"
+             x:DataType="vm:ErdTableEditor">
+    <!-- The selected table's properties: name, comment, columns (expand a row for unique, identity, default, comment), foreign
+         keys with their actions, indexes and checks. Text fields commit when they lose focus: one undo step each. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="{StaticResource Space12}" Spacing="2" IsEnabled="{Binding !IsReadOnly}">
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Table" />
+            <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Theme="{StaticResource MonoTextBoxTheme}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Table name" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Schema}" Margin="{StaticResource Gap8B}" />
+            <TextBox Text="{Binding Comment, UpdateSourceTrigger=LostFocus}" PlaceholderText="Comment" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Table comment" />
+
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Columns" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" ToolTip.Tip="Make the key a generated uuid (references follow)">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Key" />
+                        <TextBlock Text="Uuid key" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="Uuid primary key" Command="{Binding UuidKeyCommand}" CommandParameter="text" IsVisible="{Binding !Owner.IsSqlite}" />
+                            <MenuItem Header="As TEXT (36 characters, checked)" Command="{Binding UuidKeyCommand}" CommandParameter="text" IsVisible="{Binding Owner.IsSqlite}" />
+                            <MenuItem Header="As BLOB (16 bytes, checked)" Command="{Binding UuidKeyCommand}" CommandParameter="blob" IsVisible="{Binding Owner.IsSqlite}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding AddColumnCommand}" ToolTip.Tip="Add a column" AutomationProperties.Name="Add a column">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Columns}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ErdColumnRow">
+                        <StackPanel Margin="0,1">
+                            <Grid ColumnDefinitions="Auto,*,110,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing4}">
+                                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding PrimaryKey}" ToolTip.Tip="Primary key" AutomationProperties.Name="Primary key">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Key" />
+                                </ToggleButton>
+                                <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Column name" />
+                                <AutoCompleteBox Grid.Column="2" Text="{Binding Type, UpdateSourceTrigger=LostFocus}" ItemsSource="{Binding Types}" FilterMode="StartsWith"
+                                                 MinimumPrefixLength="0" AutomationProperties.Name="Column type" ToolTip.Tip="Type (pick one or write any)" />
+                                <CheckBox Grid.Column="3" IsChecked="{Binding NotNull}" ToolTip.Tip="Not null" AutomationProperties.Name="Not null" MinWidth="0" />
+                                <ToggleButton x:Name="More" Grid.Column="4" Theme="{StaticResource IconToggleButtonTheme}" ToolTip.Tip="Unique, identity, default, comment" AutomationProperties.Name="More">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronDown" />
+                                </ToggleButton>
+                                <Button Grid.Column="5" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the column" AutomationProperties.Name="Delete the column">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                </Button>
+                            </Grid>
+                            <StackPanel Margin="28,2,0,6" Spacing="2" IsVisible="{Binding #More.IsChecked}">
+                                <WrapPanel ItemSpacing="{StaticResource Spacing12}">
+                                    <CheckBox Content="Unique" IsChecked="{Binding Unique}" />
+                                    <CheckBox Content="Identity" IsChecked="{Binding Identity}" ToolTip.Tip="PostgreSQL: generated by default as identity; SQLite: autoincrement" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding MoveUpCommand}" Content="Move up" />
+                                </WrapPanel>
+                                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Default, UpdateSourceTrigger=LostFocus}" PlaceholderText="Default expression" AutomationProperties.Name="Default" />
+                                <TextBox Text="{Binding Comment, UpdateSourceTrigger=LostFocus}" PlaceholderText="Comment" AutomationProperties.Name="Column comment" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Relationships" Margin="0,12,0,0" IsVisible="{Binding !!ForeignKeys.Count}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Drag the dot at a column's right end onto another table's column to add one." IsVisible="{Binding !ForeignKeys.Count}" Margin="0,12,0,0" />
+            <ItemsControl ItemsSource="{Binding ForeignKeys}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ErdForeignKeyRow">
+                        <StackPanel Margin="0,2,0,6" Spacing="2">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
+                                <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the relationship" AutomationProperties.Name="Delete the relationship">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                </Button>
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="{StaticResource Spacing6}">
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="On delete" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ErdTableEditor.Actions}" SelectedItem="{Binding OnDelete}" HorizontalAlignment="Stretch" AutomationProperties.Name="On delete" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="On update" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ErdTableEditor.Actions}" SelectedItem="{Binding OnUpdate}" HorizontalAlignment="Stretch" AutomationProperties.Name="On update" />
+                            </Grid>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Indexes" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding AddIndexCommand}" ToolTip.Tip="Add an index" AutomationProperties.Name="Add an index">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Indexes}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ErdIndexRow">
+                        <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="0,1">
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Index name" />
+                            <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Columns, UpdateSourceTrigger=LostFocus}" PlaceholderText="a, b" AutomationProperties.Name="Index columns"
+                                     ToolTip.Tip="Columns or expressions, separated by commas" />
+                            <CheckBox Grid.Column="2" Content="Unique" IsChecked="{Binding Unique}" />
+                            <Button Grid.Column="3" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the index" AutomationProperties.Name="Delete the index">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Checks" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding AddCheckCommand}" ToolTip.Tip="Add a check constraint" AutomationProperties.Name="Add a check">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Checks}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ErdCheckRow">
+                        <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="0,1">
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Check name" />
+                            <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Expression, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Check expression" />
+                            <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete the check" AutomationProperties.Name="Delete the check">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

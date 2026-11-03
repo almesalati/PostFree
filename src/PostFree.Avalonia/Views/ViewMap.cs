@@ -49,6 +49,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(TableDataTabViewModel)] = _ => new TableDataView(),
         [typeof(DbObjectTabViewModel)] = _ => new DbObjectView(),
         [typeof(DbDashboardTabViewModel)] = _ => new DbDashboardView(),
+        [typeof(ErdTabViewModel)] = _ => new ErdView(),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

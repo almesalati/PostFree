@@ -88,12 +88,14 @@ public partial class DatabasesPaneView : UserControl
             }
             else if (node.Kind == DbNodeKind.Column) Add("Table properties", "Info", vm.PropertiesCommand);
             if (node.IsPostgres && node.Kind is DbNodeKind.Connection or DbNodeKind.Database) Add("Server dashboard", "DataLine", vm.DashboardCommand);
+            if (node.CanDiagram) Add("Open diagram", "Organization", vm.OpenDiagramCommand);
             Sep();
             Add("Refresh", "ArrowClockwise", vm.RefreshCommand);
             Add("Copy name", "Copy", vm.CopyNameCommand);
             if (node.Kind is DbNodeKind.Object or DbNodeKind.Schema) { Sep(); Add("Drop…", "Delete", vm.DropCommand); }
         }
         if (node?.Kind == DbNodeKind.Query) Add("Open", "DocumentText", vm.ActivateCommand);
+        if (node?.Kind == DbNodeKind.Diagram) Add("Open", "Organization", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Connection) { Sep(); Add("Edit connection…", "Edit", vm.EditConnectionCommand); }
         if (node?.IsEditable == true)
         {
@@ -104,6 +106,7 @@ public partial class DatabasesPaneView : UserControl
         Sep();
         Add("New connection…", "DatabaseLink", vm.NewConnectionCommand);
         Add("New group…", "FolderAdd", vm.NewGroupCommand, node?.Kind == DbNodeKind.Group ? node : null);
+        Add("New diagram…", "TableAdd", vm.NewDiagramCommand);
         menu.Open(List);
         e.Handled = true;
     }

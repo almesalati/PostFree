@@ -146,10 +146,11 @@ public sealed class ErdScene
     public ErdNode? Find(string key) => _byKey.GetValueOrDefault(key);
 
     /// <summary>
-    /// Builds the scene. Nodes of <paramref name="previous"/> showing the same table instance are reused (the view keeps their
-    /// shaped text); positions come from <paramref name="diagram"/>'s placements, else from <paramref name="previous"/>, else the layout.
+    /// Builds the scene (any thread: it changes none of <paramref name="known"/>). A table <paramref name="known"/> has a node for (by
+    /// identity: an edited or renamed table, one deleted and brought back by undo) keeps that position and look; others take
+    /// <paramref name="diagram"/>'s placement, else the layout.
     /// </summary>
-    public static ErdScene Build(ErdModel model, ErdDiagram diagram, ErdScene? previous = null)
+    public static ErdScene Build(ErdModel model, ErdDiagram diagram, IReadOnlyDictionary<object, ErdNode>? known = null)
     {
         var scene = new ErdScene();
         var placements = diagram.Tables.ToDictionary(p => p.Table, StringComparer.Ordinal);
@@ -157,22 +158,19 @@ public sealed class ErdScene
         foreach (var schema in model.Tables.Select(t => t.Schema).Distinct().Order(StringComparer.Ordinal)) scene.Schemas.Add(schema);
         foreach (var t in model.Tables.OrderBy(t => t.Key, StringComparer.Ordinal))
         {
-            var old = previous?.Find(t.Key);
-            var node = old is not null && ReferenceEquals(old.Table, t) ? old : new ErdNode(t) { Cache = null };
-            node.Table = t;
-            if (placements.TryGetValue(t.Key, out var p))
-            {
+            // The same table before this edit (a rename changes its key, not its identity) keeps its place and look; a placement
+            // from the file otherwise (a remote change wins over an older scene); else the layout places it.
+            var old = known?.GetValueOrDefault(t.Identity);
+            var node = new ErdNode(t);
+            if (old is not null)
+                (node.X, node.Y, node.Color, node.Collapsed, node.Placed) = (old.X, old.Y, old.Color, old.Collapsed, true);
+            else if (placements.TryGetValue(t.Key, out var p))
                 (node.X, node.Y, node.Color, node.Collapsed, node.Placed) = (p.X, p.Y, p.Color, p.Collapsed, true);
-            }
-            else if (old is not null)
-            {
-                (node.X, node.Y, node.Placed) = (old.X, old.Y, true);
-                (node.Color, node.Collapsed) = (old.Color, old.Collapsed);
-            }
-            else node.Placed = false;
             node.Hidden = hidden.Contains(t.Schema);
             node.SchemaIndex = scene.Schemas.IndexOf(t.Schema);
             node.Measure();
+            // Unchanged table, unchanged size: the view's shaped text is still right.
+            if (old is not null && ReferenceEquals(old.Table, t) && old.Collapsed == node.Collapsed) node.Cache = old.Cache;
             if (!scene._byKey.TryAdd(t.Key, node)) continue; // a repeated name (validation reports it)
             node.Order = scene.Nodes.Count;
             scene.Nodes.Add(node);

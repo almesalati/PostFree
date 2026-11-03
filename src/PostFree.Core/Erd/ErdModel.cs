@@ -102,6 +102,8 @@ public sealed class ErdTable
     /// <summary>Read from the database: the primary key constraint's name; SQLite: the table's triggers (re-created after a rebuild).</summary>
     [JsonIgnore] public string? PrimaryKeyName { get; set; }
     [JsonIgnore] public List<string> Triggers { get; set; } = [];
+    /// <summary>The same table across edits (clones keep it): a renamed table keeps its place on the canvas.</summary>
+    [JsonIgnore] public object Identity { get; private init; } = new();
 
     public static string KeyOf(string schema, string name) => schema.Length == 0 || schema == SqliteEngine.Main ? name : schema + "." + name;
 
@@ -111,7 +113,7 @@ public sealed class ErdTable
     {
         Schema = Schema, Name = Name, IsView = IsView, Comment = Comment, Was = Was, PrimaryKeyName = PrimaryKeyName,
         Columns = [.. Columns.Select(c => c.Clone())], ForeignKeys = [.. ForeignKeys.Select(f => f.Clone())],
-        Indexes = [.. Indexes.Select(i => i.Clone())], Checks = [.. Checks.Select(c => c.Clone())], Triggers = Triggers,
+        Indexes = [.. Indexes.Select(i => i.Clone())], Checks = [.. Checks.Select(c => c.Clone())], Triggers = Triggers, Identity = Identity,
     };
 }
 

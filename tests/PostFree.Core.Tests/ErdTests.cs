@@ -175,7 +175,7 @@ public sealed class ErdTests(ITestOutputHelper output) : IAsyncLifetime
         var diagram = new ErdDiagram { Tables = first.Placements() };
         diagram.Tables[0].X += 500;
         model.Tables.Add(new ErdTable { Schema = "public", Name = "zz_new", Columns = [new ErdColumn { Name = "id", Type = "int" }] });
-        var second = ErdScene.Build(model, diagram, first);
+        var second = ErdScene.Build(model, diagram); // a reload: placements from the file
         Assert.Equal(diagram.Tables[0].X, second.Find(diagram.Tables[0].Table)!.X);
         var added = second.Find("public.zz_new")!;
         Assert.DoesNotContain(second.Nodes, n => n != added && n.Bounds.Intersects(added.Bounds));

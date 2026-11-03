@@ -118,6 +118,7 @@ public sealed partial class WorkspaceViewModel
         TableDataTabViewModel t => new("sql-data", null, ConnectionIdOf(t), 0, EncodeObject(t.Table), null, null, null, t.Database),
         DbObjectTabViewModel o => new("sql-object", null, ConnectionIdOf(o), 0, EncodeObject(o.Object), null, null, null, o.Database),
         DbDashboardTabViewModel d => new("sql-dashboard", null, ConnectionIdOf(d), 0, null, null, null, null, d.Database),
+        ErdTabViewModel e => new("sql-erd", e.PendingDiagramId ?? e.DiagramId, ConnectionIdOf(e), 0, null, null, null, null, e.Database),
         _ => null,
     };
 
@@ -151,6 +152,10 @@ public sealed partial class WorkspaceViewModel
                 return new TableDataTabViewModel(this, connection, saved.Database, table) { PendingConnectionId = pending };
             case "sql-object" when DecodeObject(saved.Draft) is { } obj:
                 return new DbObjectTabViewModel(this, connection, saved.Database, obj) { PendingConnectionId = pending };
+            case "sql-erd" when saved.Id is { } did:
+                return Databases.Tree.AllDiagrams().FirstOrDefault(d => d.Id == did) is { } diagram
+                    ? new ErdTabViewModel(this, connection, diagram) { PendingConnectionId = pending }
+                    : new ErdTabViewModel(this, did);
             case "sql-dashboard" when connection is not null || pending is not null:
                 return new DbDashboardTabViewModel(this, connection, saved.Database) { PendingConnectionId = pending };
             default:

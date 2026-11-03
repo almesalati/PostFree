@@ -185,6 +185,8 @@ public sealed partial class MainViewModel
             new("Workspace/Databases/New connection…", NewDbConnectionCommand, null, null, "DatabaseLink24"),
             new("Workspace/Databases/New group…", NewDbGroupCommand, null, null, "FolderAdd24"),
             new("Workspace/Databases/Server dashboard", OpenDbDashboardCommand, null, null, "DataLine24"),
+            new("Workspace/Databases/Open diagram", OpenDbDiagramCommand, null, null, "Organization24"),
+            new("Workspace/Databases/New diagram…", NewDbDiagramCommand, null, null, "TableAdd24"),
             new("Workspace/Databases/Explorer", TogglePanelCommand, null, DatabasesPanel, "DatabaseSearch24"),
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),

@@ -1,0 +1,209 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             xmlns:erd="using:PostFree.Core.Erd"
+             x:Class="PostFree.Desktop.Views.ErdView"
+             x:DataType="vm:ErdTabViewModel">
+    <!-- A diagram tab: toolbar (read again, undo, redo, add, uuid key, layout, view, schemas, colour, export, search, Changes → SQL),
+         the drawn canvas, the selected table's properties on the right, and the generated script below. DataContext: ErdTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <!-- ===== Toolbar ===== -->
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding TargetName}" VerticalAlignment="Center" IsVisible="{Binding !IsModelFirst}" />
+            <ComboBox SelectedIndex="{Binding TargetEngine}" IsVisible="{Binding IsModelFirst}" VerticalAlignment="Center" MinWidth="120"
+                      AutomationProperties.Name="Target engine" ToolTip.Tip="The engine the DDL is written for">
+                <ComboBoxItem Content="PostgreSQL" />
+                <ComboBoxItem Content="SQLite" />
+            </ComboBox>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" IsVisible="{Binding !IsModelFirst}"
+                    ToolTip.Tip="Read the database again" AutomationProperties.Name="Read the database again">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding UndoCommand}" AutomationProperties.Name="Undo" ToolTip.Tip="{Binding UndoTip}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RedoCommand}" AutomationProperties.Name="Redo" ToolTip.Tip="{Binding RedoTip}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowRedo" />
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Click="AddTable_Click" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="New table"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ErdNewTable}, Label='New table (or double-click empty space)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TableAdd" />
+                    <TextBlock Text="Table" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="AddNote_Click" ToolTip.Tip="Add a note" AutomationProperties.Name="Add a note">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Note" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="AddArea_Click" ToolTip.Tip="Add an area (around the selected tables)" AutomationProperties.Name="Add an area">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="SelectObject" />
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" IsEnabled="{Binding HasSelection}" AutomationProperties.Name="Uuid primary key"
+                    ToolTip.Tip="Make the selected tables' key a generated uuid (references follow)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Key" />
+                    <TextBlock Text="Uuid key" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Uuid primary key" Command="{Binding UuidKeyCommand}" CommandParameter="text" IsVisible="{Binding !IsSqlite}" />
+                        <MenuItem Header="As TEXT (36 characters, checked)" Command="{Binding UuidKeyCommand}" CommandParameter="text" IsVisible="{Binding IsSqlite}" />
+                        <MenuItem Header="As BLOB (16 bytes, checked)" Command="{Binding UuidKeyCommand}" CommandParameter="blob" IsVisible="{Binding IsSqlite}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Click="Fit_Click" AutomationProperties.Name="Fit"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ErdFit}, Label='Fit the diagram in view'}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomFit" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomOut_Click" ToolTip.Tip="Zoom out (-)" AutomationProperties.Name="Zoom out">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomIn_Click" ToolTip.Tip="Zoom in (+)" AutomationProperties.Name="Zoom in">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Layout" ToolTip.Tip="Layout, alignment and view">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Organization" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Auto layout" Command="{Binding AutoLayoutCommand}" />
+                        <MenuItem Header="Collapse / expand the selected tables" Command="{Binding ToggleCollapsedCommand}" />
+                        <Separator />
+                        <MenuItem Header="Align left" Command="{Binding AlignCommand}" CommandParameter="left" />
+                        <MenuItem Header="Align centres" Command="{Binding AlignCommand}" CommandParameter="center" />
+                        <MenuItem Header="Align right" Command="{Binding AlignCommand}" CommandParameter="right" />
+                        <MenuItem Header="Align top" Command="{Binding AlignCommand}" CommandParameter="top" />
+                        <MenuItem Header="Align middles" Command="{Binding AlignCommand}" CommandParameter="middle" />
+                        <MenuItem Header="Align bottom" Command="{Binding AlignCommand}" CommandParameter="bottom" />
+                        <MenuItem Header="Distribute horizontally" Command="{Binding DistributeCommand}" CommandParameter="horizontal" />
+                        <MenuItem Header="Distribute vertically" Command="{Binding DistributeCommand}" CommandParameter="vertical" />
+                        <Separator />
+                        <MenuItem Header="Snap to grid" ToggleType="CheckBox" IsChecked="{Binding SnapToGrid}" />
+                        <MenuItem Header="Colour by schema" ToggleType="CheckBox" IsChecked="{Binding ColorBySchema}" />
+                        <MenuItem Header="Minimap" ToggleType="CheckBox" IsChecked="True" Click="Minimap_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button x:Name="ColorButton" Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Colour" ToolTip.Tip="Colour the selection" IsEnabled="{Binding HasSelection}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Color" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft" />
+                </Button.Flyout>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" IsVisible="{Binding HasSchemas}" AutomationProperties.Name="Schemas" ToolTip.Tip="Show or hide schemas">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchFork" />
+                    <TextBlock Text="Schemas" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                        <ItemsControl ItemsSource="{Binding Schemas}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ErdSchemaToggle">
+                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsVisible}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Export" ToolTip.Tip="Export and copy">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Share" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Export PNG…" Click="ExportPng_Click" />
+                        <MenuItem Header="Export SVG…" Click="ExportSvg_Click" />
+                        <MenuItem Header="Copy DDL of the selection" InputGesture="{views:Keys {x:Static sc:AppShortcuts.ErdCopyDdl}}" Command="{Binding CopyDdlCommand}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <AutoCompleteBox x:Name="Find" Width="220" ItemsSource="{Binding TableKeys}" FilterMode="ContainsOrdinal" MinimumPrefixLength="1" MaxDropDownHeight="320"
+                             PlaceholderText="Find a table" AutomationProperties.Name="Find a table" VerticalAlignment="Center" />
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Job.IsBusy}" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="Changes not applied" VerticalAlignment="Center" IsVisible="{Binding HasDesign}"
+                            ToolTip.Tip="The design differs from the database: review the SQL to apply it, or discard the changes" />
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding ReviewChangesCommand}" AutomationProperties.Name="Review SQL"
+                    ToolTip.Tip="The SQL that makes the database match the design (model-first: the CREATE script)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" />
+                    <TextBlock Text="{Binding IsModelFirst, Converter={x:Static views:ErdConverters.ScriptButton}}" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding DiscardDesignCommand}" IsVisible="{Binding HasDesign}" ToolTip.Tip="Show the database as it is (undoable)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
+                    <TextBlock Text="Discard" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <Grid Grid.Row="1" RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,Auto">
+            <!-- ===== Canvas ===== -->
+            <Border Theme="{StaticResource PaneTheme}">
+                <Panel>
+                    <views:ErdCanvas x:Name="Canvas" ViewModel="{Binding}" AutomationProperties.Name="Diagram" />
+                    <Canvas x:Name="Overlay">
+                        <TextBox x:Name="InlineEditor" IsVisible="False" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Edit text" />
+                    </Canvas>
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" Margin="{StaticResource Space12}" VerticalAlignment="Top"
+                               IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+                </Panel>
+            </Border>
+
+            <!-- ===== Properties of the selected table ===== -->
+            <Border Grid.Column="1" Theme="{StaticResource PaneTheme}" Margin="8,0,0,0" Width="380" IsVisible="{Binding Editor, Converter={StaticResource NullToBool}}">
+                <ContentControl Content="{Binding Editor}">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="vm:ErdTableEditor">
+                            <views:ErdTablePanel />
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+            </Border>
+
+            <!-- ===== Generated script ===== -->
+            <GridSplitter Grid.Row="1" Grid.ColumnSpan="2" Theme="{StaticResource PaneSplitterTheme}" Classes="rows" IsVisible="{Binding IsScriptOpen}" />
+            <Border Grid.Row="2" Grid.ColumnSpan="2" Theme="{StaticResource PaneTheme}" Height="260" IsVisible="{Binding IsScriptOpen}">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Theme="{StaticResource PaneHeaderTheme}">
+                        <WrapPanel ItemSpacing="{StaticResource Spacing6}">
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding IsModelFirst, Converter={x:Static views:ErdConverters.ScriptTitle}}" VerticalAlignment="Center" />
+                            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding ApplyChangesCommand}" IsVisible="{Binding CanApply}"
+                                    ToolTip.Tip="Run the script in one transaction: all of it, or nothing">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                                    <TextBlock Text="Apply" />
+                                </StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CopyScriptCommand}">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                    <TextBlock Text="Copy script" />
+                                </StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding OpenScriptCommand}" ToolTip.Tip="Open the script in a query tab">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentText" />
+                                    <TextBlock Text="Open in a query tab" />
+                                </StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource IconButtonTheme}" Click="CloseScript_Click" ToolTip.Tip="Close" AutomationProperties.Name="Close the script">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                            </Button>
+                        </WrapPanel>
+                    </Border>
+                    <views:CodeEditor Grid.Row="1" Code="{Binding ScriptText, Mode=OneWay}" Syntax="TSQL" IsReadOnly="True" AutomationProperties.Name="Generated SQL" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
