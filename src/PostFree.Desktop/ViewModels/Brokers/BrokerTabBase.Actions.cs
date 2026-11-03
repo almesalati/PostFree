@@ -24,8 +24,8 @@ public sealed partial class BrokerChartLine(string name, int slot) : ObservableO
 /// </summary>
 public sealed partial class BrokerChart(string title, RabbitUnit unit) : ObservableObject
 {
-    /// <summary>Points across a chart: the API's ten minutes at one sample every ten seconds.</summary>
-    public const int Samples = 60;
+    /// <summary>Points across a chart: the API's ten minutes at one sample every ten seconds, both ends included.</summary>
+    public const int Samples = 61;
 
     public string Title { get; } = title;
     public RabbitUnit Unit { get; } = unit;
