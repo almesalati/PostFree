@@ -26,15 +26,29 @@ public sealed record RabbitRow(string Key, object?[] Values)
 
 /// <summary>
 /// A list of the management UI: the endpoint (<see cref="Path"/>, and <see cref="VhostPath"/> for one virtual host), the fields that
-/// identify a row, its columns, and whether the server pages it (queues, exchanges, connections, channels).
+/// identify a row, its columns, and whether the server pages it (queues, exchanges, connections, channels). <see cref="Query"/>
+/// is added to every read (sample history for a trend column).
 /// </summary>
-public sealed record RabbitTableSpec(string Title, string Path, string[] KeyPaths, RabbitColumn[] Columns, bool Paged = false, string? VhostPath = null, string? ItemsAt = null)
+public sealed record RabbitTableSpec(string Title, string Path, string[] KeyPaths, RabbitColumn[] Columns, bool Paged = false, string? VhostPath = null, string? ItemsAt = null,
+    string? Query = null)
 {
     public string PathFor(string? vhost) => vhost is not null && VhostPath is not null ? string.Format(CultureInfo.InvariantCulture, VhostPath, RabbitApi.E(vhost)) : Path;
 
     /// <summary>The <c>columns=</c> list: what the columns read, what computed ones need, and the key fields.</summary>
     public IEnumerable<string> RequestColumns => Columns.Where(c => c.Compute is null).Select(c => c.Path)
         .Concat(Columns.SelectMany(c => c.Needs ?? [])).Concat(KeyPaths).Distinct(StringComparer.Ordinal);
+}
+
+/// <summary>A trend cell: a count's recent samples, oldest first (equal when the samples are: an unchanged page doesn't repaint).</summary>
+public sealed class RabbitTrend(double[] values) : IEquatable<RabbitTrend>
+{
+    readonly double[] _values = values;
+    public IReadOnlyList<double> Values => _values;
+    public bool Equals(RabbitTrend? other) => other is not null && _values.AsSpan().SequenceEqual(other._values);
+    public override bool Equals(object? obj) => Equals(obj as RabbitTrend);
+    public override int GetHashCode() => Values.Count == 0 ? 0 : HashCode.Combine(Values.Count, Values[^1]);
+    /// <summary>The samples as text (copy, export).</summary>
+    public override string ToString() => string.Join(' ', Values.Select(v => v.ToString(CultureInfo.InvariantCulture)));
 }
 
 /// <summary>A chart: a rate or a count with its recent history (oldest first), read from the API's <c>*_details</c> samples.</summary>
@@ -72,9 +86,26 @@ public static class RabbitTables
         Flags(("durable", "D"), ("auto_delete", "AD"), ("exclusive", "Excl")),
         C("Policy", "policy"), C("State", "state"),
         C("Ready", "messages_ready", RabbitFormat.Count), C("Unacked", "messages_unacknowledged", RabbitFormat.Count), C("Total", "messages", RabbitFormat.Count),
+        new("Trend", "messages_details.samples", Needs: ["messages_details.samples"], Compute: e => Trend(e, "messages_details.samples")),
         Rate("Incoming", "publish"), Rate("Deliver / get", "deliver_get"), Rate("Ack", "ack"),
         C("Consumers", "consumers", RabbitFormat.Count), C("Memory", "memory", RabbitFormat.Bytes), C("Node", "node"),
-    ], Paged: true, VhostPath: "queues/{0}");
+    ], Paged: true, VhostPath: "queues/{0}", Query: TrendHistory);
+
+    /// <summary>
+    /// The queue list's trend: total messages over the last ten minutes, one sample a minute (the broker keeps minute samples for an
+    /// hour), about 600 bytes a queue; the samples come with the page, no second read.
+    /// </summary>
+    public const string TrendHistory = "lengths_age=600&lengths_incr=60";
+
+    static object Trend(JsonElement e, string path)
+    {
+        if (Get(e, path) is not { ValueKind: JsonValueKind.Array } samples) return "";
+        var n = samples.GetArrayLength();
+        var values = new double[n];
+        var i = n; // newest first on the wire
+        foreach (var s in samples.EnumerateArray()) values[--i] = s.TryGetProperty("sample", out var v) && v.TryGetDouble(out var d) ? d : 0;
+        return new RabbitTrend(values);
+    }
 
     public static readonly RabbitTableSpec Exchanges = new("Exchanges", "exchanges", ["vhost", "name"],
     [
@@ -122,7 +153,7 @@ public static class RabbitTables
         Usage("Memory", "mem_used", "mem_limit", bytes: true, alarm: "mem_alarm"), Usage("Disk free", "disk_free", "disk_free_limit", bytes: true, alarm: "disk_free_alarm"),
         Usage("File descriptors", "fd_used", "fd_total"), Usage("Sockets", "sockets_used", "sockets_total"), Usage("Erlang processes", "proc_used", "proc_total"),
         new("Uptime", "uptime", Needs: ["uptime"], Compute: e => Get(e, "uptime") is { ValueKind: JsonValueKind.Number } u ? Uptime(u.GetInt64()) : ""),
-        C("Cores", "processors", RabbitFormat.Count), C("Rates mode", "rates_mode"),
+        C("Cores", "processors", RabbitFormat.Count), C("Rates mode", "rates_mode"), C("Partitions", "partitions", RabbitFormat.List),
     ]);
 
     static RabbitColumn Usage(string header, string used, string limit, bool bytes = false, string? alarm = null) =>

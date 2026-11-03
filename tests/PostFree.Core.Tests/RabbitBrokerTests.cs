@@ -235,6 +235,42 @@ public sealed class RabbitBrokerTests(RabbitFixture mq) : IClassFixture<RabbitFi
     }
 
     [Fact]
+    public async Task Health_cluster_operations_node_memory_trends_and_bulk_matching()
+    {
+        SkipWithoutDocker();
+        var checks = await Api.HealthChecksAsync(Ct);
+        Assert.Equal(RabbitHealth.Checks.Length, checks.Count); // RabbitMQ 4 has every one
+        Assert.All(checks, c => Assert.True(c.Passed, $"{c.Path}: {c.Reason}"));
+        using (var reads = await Api.HealthReadsAsync(Ct))
+        using (var overview = await Api.OverviewAsync(Ct))
+        using (var nodes = await Api.GetAsync("nodes", Ct))
+            Assert.DoesNotContain(reads.Assess(overview.RootElement, nodes.RootElement, []), i => i.Severity == RabbitSeverity.Critical);
+
+        var node = Assert.Single(await Api.NodeNamesAsync(Ct));
+        var memory = await Api.NodeMemoryAsync(node, Ct);
+        Assert.Contains(memory.Parts, p => p.Title == "Code and atoms" && p.Bytes > 0);
+        await Api.RebalanceQueuesAsync(Ct);
+        await Api.ResetStatisticsAsync(Ct);
+        await Api.RestartVhostAsync("/", node, Ct); // running already: nothing changes
+
+        for (var i = 0; i < 3; i++) await Api.DeclareQueueAsync("/", $"bulk.{i}", "classic", true, false, null, Ct);
+        var matching = await Api.MatchingAsync(RabbitTables.Queues, "/", "^bulk\\.", regex: true, Ct);
+        Assert.Equal(["bulk.0", "bulk.1", "bulk.2"], matching.Rows.Select(r => r.KeyParts[1]).Order());
+        Assert.True(await Api.PublishAsync("/", "", "bulk.0", "x", false, [], Ct));
+        var trend = RabbitTables.Queues.Columns.ToList().FindIndex(c => c.Header == "Trend");
+        await Until(async () => (await Api.ListAsync(RabbitTables.Queues, "/", new("bulk.0"), Ct)).Rows.Single().Values[trend] is RabbitTrend { Values.Count: > 0 },
+            "the queue's samples in the list");
+        foreach (var r in matching.Rows) await Api.DeleteQueueAsync(r.KeyParts[0], r.KeyParts[1], Ct);
+
+        await using (await RabbitAmqp.OpenAsync(mq.Target, "/", Ct))
+        {
+            await Until(async () => (await Api.ListAsync(RabbitTables.Connections, null, new(), Ct)).Rows.Count > 0, "the connection");
+            await Api.CloseUserConnectionsAsync("rabbitmq", "closed by the test", Ct);
+            await Until(async () => (await Api.ListAsync(RabbitTables.Connections, null, new(), Ct)).Rows.Count == 0, "the user's connections closed");
+        }
+    }
+
+    [Fact]
     public async Task Admin_users_vhosts_permissions_policies_limits_and_flags()
     {
         SkipWithoutDocker();
@@ -326,21 +362,31 @@ public sealed class RabbitBrokerTests(RabbitFixture mq) : IClassFixture<RabbitFi
         await mq.DeclareQueuesAsync("load.", 5000, Ct);
         await Until(async () => (await Api.ListAsync(RabbitTables.Queues, "/", new RabbitListQuery("load.", PageSize: 1), Ct)).Filtered >= 5000, "5,000 queues", 120);
 
-        var times = new List<double>();
-        RabbitRows page = null!;
-        for (var i = 0; i < 5; i++)
+        // A refresh reads the page without trend samples; once a minute with them (BrokerTableViewModel), and the health panel every 15 s.
+        async Task<(double Min, double Median)> Time(Func<Task> read)
         {
-            var t = Stopwatch.StartNew();
-            page = await Api.ListAsync(RabbitTables.Queues, null, new RabbitListQuery(PageSize: 500, Sort: "messages", Reverse: true), Ct);
-            times.Add(t.Elapsed.TotalMilliseconds);
+            var times = new List<double>();
+            for (var i = 0; i < 5; i++)
+            {
+                var t = Stopwatch.StartNew();
+                await read();
+                times.Add(t.Elapsed.TotalMilliseconds);
+            }
+            return (times.Min(), times.Order().ElementAt(2));
         }
+        RabbitRows page = null!;
+        var query = new RabbitListQuery(PageSize: 500, Sort: "messages", Reverse: true);
+        var plain = await Time(async () => page = await Api.ListAsync(RabbitTables.Queues with { Query = null }, null, query, Ct));
         Assert.Equal(500, page.Rows.Count);
         Assert.True(page.Total >= 5000);
-        using var doc = await Api.GetAsync("queues?page=1&page_size=500&columns=" + string.Join(',', RabbitTables.Queues.RequestColumns), Ct);
+        var trends = await Time(() => Api.ListAsync(RabbitTables.Queues, null, query, Ct));
+        var health = await Time(async () => (await Api.HealthReadsAsync(Ct)).Dispose());
+        using var doc = await Api.GetAsync($"queues?page=1&page_size=500&{RabbitTables.TrendHistory}&columns=" + string.Join(',', RabbitTables.Queues.RequestColumns), Ct);
         var p = Stopwatch.StartNew();
         for (var i = 0; i < 20; i++) RabbitTables.Read(doc.RootElement, RabbitTables.Queues);
         var project = p.Elapsed.TotalMilliseconds / 20;
-        Console.WriteLine($"[perf] 5,000 queues: page of 500 fetched + projected in {times.Min():0} ms (median {times.Order().ElementAt(2):0} ms); projection alone {project:0.0} ms");
+        Console.WriteLine($"[perf] 5,000 queues: page of 500 fetched + projected in {plain.Min:0} ms (median {plain.Median:0} ms), with trend samples {trends.Min:0} ms "
+            + $"(median {trends.Median:0} ms); health reads {health.Min:0} ms (median {health.Median:0} ms); projection with trends {project:0.0} ms");
         Assert.True(project < 50, $"projecting 500 rows took {project:0.0} ms");
         await mq.DeclareQueuesAsync("load.", 5000, Ct, delete: true);
     }

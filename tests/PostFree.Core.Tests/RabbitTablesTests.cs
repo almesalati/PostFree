@@ -185,4 +185,51 @@ public sealed class RabbitTablesTests
         ], diff);
         Assert.Throws<JsonException>(() => RabbitDefinitions.Diff(broker, "[1]"));
     }
+
+    [Fact]
+    public void Queue_trend_reads_samples_oldest_first_and_compares_by_value()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"items": [{"vhost": "/", "name": "q", "messages": 3, "messages_details": {"samples": [{"sample": 3, "timestamp": 3000}, {"sample": 1, "timestamp": 2000}, {"sample": 0, "timestamp": 1000}]}},
+                       {"vhost": "/", "name": "r"}]}
+            """);
+        var trend = RabbitTables.Queues.Columns.ToList().FindIndex(c => c.Header == "Trend");
+        var rows = RabbitTables.Read(doc.RootElement, RabbitTables.Queues).Rows;
+        var t = Assert.IsType<RabbitTrend>(rows[0].Values[trend]);
+        Assert.Equal([0d, 1, 3], t.Values);
+        Assert.Equal(t, new RabbitTrend([0, 1, 3])); // an unchanged page compares equal: no repaint
+        Assert.Equal("", rows[1].Values[trend]); // stats off: blank
+        Assert.Contains("messages_details.samples", RabbitTables.Queues.RequestColumns);
+    }
+
+    [Fact]
+    public void Node_memory_groups_its_parts_largest_first_with_unused_last()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"memory": {"connection_readers": 100, "connection_other": 300, "queue_procs": 200, "quorum_queue_procs": 50, "binary": 1000, "code": 500,
+                        "allocated_unused": 2000, "strategy": "rss", "total": {"erlang": 3000, "rss": 4194304, "allocated": 5000}}}
+            """);
+        var m = RabbitCharts.Memory(doc.RootElement);
+        Assert.Equal(["Binaries", "Code and atoms", "Connections", "Queues", "Allocated, unused"], m.Parts.Select(p => p.Title));
+        Assert.Equal((400L, 0), (m.Parts[2].Bytes, m.Parts[2].Slot));
+        Assert.Equal(-1, m.Parts[^1].Slot);
+        Assert.Equal(1, m.Parts.Sum(p => p.Fraction), 6);
+        Assert.StartsWith("4.0", m.Total.Replace(',', '.'));
+        Assert.EndsWith("(rss)", m.Total);
+        using var none = JsonDocument.Parse("{}");
+        Assert.Empty(RabbitCharts.Memory(none.RootElement).Parts);
+    }
+
+    [Fact]
+    public void Policy_presets_parse_and_operator_ones_use_operator_keys()
+    {
+        string[] operatorKeys = ["expires", "message-ttl", "max-length", "max-length-bytes", "max-in-memory-length", "max-in-memory-bytes", "delivery-limit", "overflow", "queue-version", "target-group-size"];
+        foreach (var p in RabbitArguments.PolicyPresets)
+        {
+            var definition = RabbitArguments.Parse(p.Definition);
+            Assert.NotEmpty(definition);
+            if (p.Operator) Assert.All(definition.Select(kv => kv.Key), k => Assert.Contains(k, operatorKeys));
+        }
+        Assert.Equal(10000L, (long)RabbitArguments.Parse(RabbitArguments.PolicyPresets.First(p => p.Title.StartsWith("Max length, drop", StringComparison.Ordinal)).Definition)["max-length"]!);
+    }
 }

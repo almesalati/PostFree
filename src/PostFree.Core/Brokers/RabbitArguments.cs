@@ -7,6 +7,9 @@ namespace PostFree.Core.Brokers;
 /// <summary>An optional x-argument of a queue or exchange, with the queue types it applies to (empty: exchanges).</summary>
 public sealed record RabbitArgument(string Name, string Help, params string[] QueueTypes);
 
+/// <summary>A policy to start from: what it applies to and its definition as <c>key = value</c> lines; <see cref="Operator"/>: an operator policy may set it.</summary>
+public sealed record RabbitPolicyPreset(string Title, string ApplyTo, string Definition, bool Operator = false);
+
 /// <summary>The x-arguments the management UI offers when adding a queue or exchange, and the text form the dialogs edit them in.</summary>
 public static class RabbitArguments
 {
@@ -35,6 +38,22 @@ public static class RabbitArguments
     public static readonly RabbitArgument[] Exchange =
     [
         new("alternate-exchange", "Messages this exchange can't route go to that exchange instead."),
+    ];
+
+    /// <summary>Common policies, filled into the policy form for the values to be adjusted.</summary>
+    public static readonly RabbitPolicyPreset[] PolicyPresets =
+    [
+        new("Dead-letter rejected and expired messages", "queues", "dead-letter-exchange = dead-letters"),
+        new("Message TTL (1 minute)", "queues", "message-ttl = 60000", Operator: true),
+        new("Max length, drop the oldest", "queues", "max-length = 10000\noverflow = drop-head", Operator: true),
+        new("Max length, reject new messages", "queues", "max-length = 10000\noverflow = reject-publish", Operator: true),
+        new("Max size (100 MB)", "queues", "max-length-bytes = 104857600", Operator: true),
+        new("Delete unused queues (30 minutes)", "queues", "expires = 1800000", Operator: true),
+        new("Quorum delivery limit, then dead-letter", "quorum_queues", "delivery-limit = 20\ndead-letter-exchange = dead-letters"),
+        new("Balance queue leaders across nodes", "queues", "queue-leader-locator = balanced"),
+        new("Stream retention (7 days)", "streams", "max-age = 7D\nstream-max-segment-size-bytes = 500000000"),
+        new("Alternate exchange for unroutable messages", "exchanges", "alternate-exchange = unrouted"),
+        new("Federate from every upstream", "exchanges", "federation-upstream-set = all"),
     ];
 
     /// <summary>One line per argument a queue of <paramref name="type"/> accepts, for the dialog's help.</summary>

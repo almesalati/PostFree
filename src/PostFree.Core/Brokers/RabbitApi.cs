@@ -130,6 +130,7 @@ public sealed class RabbitApi : IDisposable
         path ??= spec.PathFor(vhost);
         List<string> args = [];
         if (spec.ItemsAt is null) args.Add("columns=" + E(string.Join(',', spec.RequestColumns)));
+        if (spec.Query is { } extra) args.Add(extra);
         if (spec.Paged)
         {
             args.Add($"page={Math.Max(1, query.Page)}&page_size={Math.Clamp(query.PageSize, 1, 500)}");
@@ -202,6 +203,92 @@ public sealed class RabbitApi : IDisposable
     }
 
     public Task SetClusterNameAsync(string name, CancellationToken ct) => PutAsync("cluster-name", new JsonObject { ["name"] = name }, ct);
+
+    /// <summary>One health check (<c>health/checks/{path}</c>): 200 passes, 503 fails with a reason; null when the broker doesn't have it (older versions).</summary>
+    public async Task<RabbitCheck?> CheckAsync(string path, CancellationToken ct)
+    {
+        using var response = await _http.GetAsync("health/checks/" + path, ct).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return null;
+        if (response.StatusCode != HttpStatusCode.ServiceUnavailable) await ThrowIfFailedAsync(response, ct).ConfigureAwait(false);
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        string? reason = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(bytes);
+            reason = RabbitTables.Get(doc.RootElement, "reason")?.ToString();
+        }
+        catch (JsonException) { }
+        return new(path, response.IsSuccessStatusCode, reason);
+    }
+
+    /// <summary>Every check of <see cref="RabbitHealth.Checks"/> at once (they run on the node that answers the API).</summary>
+    public async Task<IReadOnlyList<RabbitCheck>> HealthChecksAsync(CancellationToken ct) =>
+        [.. (await Task.WhenAll(RabbitHealth.Checks.Select(c => CheckAsync(c.Path, ct))).ConfigureAwait(false)).OfType<RabbitCheck>()];
+
+    /// <summary>What the health panel reads besides the overview and nodes (the checks, the deepest queues, connections by state), at once.</summary>
+    public async Task<RabbitHealthReads> HealthReadsAsync(CancellationToken ct)
+    {
+        var checks = HealthChecksAsync(ct);
+        var queues = GetAsync(RabbitHealth.QueuesPath, ct);
+        var connections = GetAsync(RabbitHealth.ConnectionsPath, ct);
+        try
+        {
+            await Task.WhenAll(checks, queues, connections).ConfigureAwait(false);
+            return new(checks.Result, queues.Result, connections.Result);
+        }
+        catch
+        {
+            foreach (var t in new[] { queues, connections }) if (t.IsCompletedSuccessfully) t.Result.Dispose();
+            throw;
+        }
+    }
+
+    // ---- Cluster operations ----
+
+    /// <summary>Spreads quorum queue and stream leaders evenly over the cluster's nodes.</summary>
+    public async Task RebalanceQueuesAsync(CancellationToken ct) => (await SendAsync(HttpMethod.Post, "rebalance/queues", null, ct).ConfigureAwait(false))?.Dispose();
+
+    /// <summary>Clears the collected statistics (rates, samples) of every node; counts and objects stay.</summary>
+    public Task ResetStatisticsAsync(CancellationToken ct) => DeleteAsync("reset", ct);
+
+    /// <summary>Starts a virtual host again on a node where it stopped (after a crash of its message store, say).</summary>
+    public async Task RestartVhostAsync(string vhost, string node, CancellationToken ct) =>
+        (await SendAsync(HttpMethod.Post, $"vhosts/{E(vhost)}/start/{E(node)}", null, ct).ConfigureAwait(false))?.Dispose();
+
+    /// <summary>Closes every connection of a user, with a reason sent to the clients.</summary>
+    public Task CloseUserConnectionsAsync(string user, string reason, CancellationToken ct) => DeleteAsync($"connections/username/{E(user)}", ct, reason);
+
+    public async Task<IReadOnlyList<string>> NodeNamesAsync(CancellationToken ct)
+    {
+        using var doc = await GetAsync("nodes?columns=name", ct).ConfigureAwait(false);
+        return [.. doc.RootElement.EnumerateArray().Select(v => v.GetProperty("name").GetString()!)];
+    }
+
+    /// <summary>Where a node's memory goes.</summary>
+    public async Task<RabbitMemory> NodeMemoryAsync(string node, CancellationToken ct)
+    {
+        using var doc = await GetAsync($"nodes/{E(node)}/memory", ct).ConfigureAwait(false);
+        return RabbitCharts.Memory(doc.RootElement);
+    }
+
+    /// <summary>
+    /// Every row a filter matches (all pages of a paged list, keys only): what a bulk action acts on. At most <paramref name="max"/>;
+    /// <see cref="RabbitRows.Filtered"/> says how many matched in all.
+    /// </summary>
+    public async Task<RabbitRows> MatchingAsync(RabbitTableSpec spec, string? vhost, string filter, bool regex, CancellationToken ct, int max = 10_000)
+    {
+        var keys = spec with { Columns = [], Query = null };
+        List<RabbitRow> rows = [];
+        RabbitRows page;
+        var n = 1;
+        do
+        {
+            page = await ListAsync(keys, vhost, new RabbitListQuery(filter, regex, n++, 500), ct).ConfigureAwait(false);
+            rows.AddRange(page.Rows);
+        }
+        while (page.Page < page.PageCount && rows.Count < max);
+        return page with { Rows = rows.Count > max ? rows[..max] : rows };
+    }
 
     // ---- Queues and exchanges ----
 

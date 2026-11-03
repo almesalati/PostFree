@@ -18,6 +18,18 @@ public sealed record RabbitGauge(string Title, double Fraction, string Text, boo
 /// <summary>A node's usage at a glance: the overview's node cards.</summary>
 public sealed record RabbitNodeUsage(string Name, string Type, bool Running, string Uptime, IReadOnlyList<RabbitGauge> Gauges);
 
+/// <summary>A part of a node's memory: what uses it, how much, its share of the total, its colour slot (-1: allocated but unused).</summary>
+public sealed record RabbitMemoryPart(string Title, long Bytes, double Fraction, int Slot)
+{
+    public string Text => RabbitTables.Size(Bytes);
+}
+
+/// <summary>Where a node's memory goes (<c>/api/nodes/{node}/memory</c>): the total as the node counts it, and its parts, largest first.</summary>
+public sealed record RabbitMemory(string Total, IReadOnlyList<RabbitMemoryPart> Parts)
+{
+    public static readonly RabbitMemory Empty = new("", []);
+}
+
 /// <summary>Charts from <see cref="RabbitTables.Series"/>, node gauges, and the numbers both show (any thread).</summary>
 public static class RabbitCharts
 {
@@ -135,5 +147,34 @@ public static class RabbitCharts
         Used("Erlang processes", "proc_used", "proc_total", bytes: false);
         var uptime = N("uptime") is { } ms ? RabbitTables.Uptime((long)ms) : "";
         return new(RabbitTables.Get(node, "name")?.ToString() ?? "", RabbitTables.Get(node, "type")?.ToString() ?? "", B("running"), uptime, gauges);
+    }
+
+    // ---- Memory ----
+
+    /// <summary>The breakdown's fields grouped as the management UI groups them; each group keeps its colour slot.</summary>
+    static readonly (string Title, int Slot, string[] Fields)[] MemoryGroups =
+    [
+        ("Connections", 0, ["connection_readers", "connection_writers", "connection_channels", "connection_other"]),
+        ("Queues", 1, ["queue_procs", "queue_slave_procs", "quorum_queue_procs", "quorum_queue_dlx_procs", "stream_queue_procs", "stream_queue_replica_reader_procs", "stream_queue_coordinator_procs"]),
+        ("Binaries", 2, ["binary"]),
+        ("Message index", 3, ["msg_index"]),
+        ("Tables", 4, ["quorum_ets", "other_ets", "metadata_store_ets", "mnesia", "metadata_store"]),
+        ("Metrics and plugins", 5, ["metrics", "mgmt_db", "plugins"]),
+        ("Code and atoms", 6, ["code", "atom"]),
+        ("Other", 7, ["other_proc", "other_system"]),
+        ("Allocated, unused", -1, ["allocated_unused", "reserved_unallocated"]),
+    ];
+
+    /// <summary>A node's memory breakdown (the <c>memory</c> object of the endpoint) as parts, largest first; empty when the node didn't say.</summary>
+    public static RabbitMemory Memory(JsonElement root)
+    {
+        if (RabbitTables.Get(root, "memory") is not { ValueKind: JsonValueKind.Object } m) return RabbitMemory.Empty;
+        long N(string f) => m.TryGetProperty(f, out var v) && v.TryGetInt64(out var n) ? n : 0;
+        var parts = MemoryGroups.Select(g => (g.Title, g.Slot, Bytes: g.Fields.Sum(N))).Where(p => p.Bytes > 0).ToList();
+        var sum = (double)parts.Sum(p => p.Bytes);
+        var strategy = RabbitTables.Get(m, "strategy")?.ToString() ?? "";
+        var total = RabbitTables.Get(m, "total." + (strategy is { Length: > 0 } ? strategy : "rss")) is { ValueKind: JsonValueKind.Number } t ? t.GetInt64() : (long)sum;
+        return new($"{RabbitTables.Size(total)}{(strategy.Length > 0 ? $" ({strategy})" : "")}",
+            [.. parts.OrderBy(p => p.Slot < 0).ThenByDescending(p => p.Bytes).Select(p => new RabbitMemoryPart(p.Title, p.Bytes, sum > 0 ? p.Bytes / sum : 0, p.Slot))]);
     }
 }
