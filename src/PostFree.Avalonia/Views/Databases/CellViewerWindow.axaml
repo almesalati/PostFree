@@ -1,0 +1,62 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.CellViewerWindow"
+                  x:DataType="vm:CellViewerViewModel"
+                  Title="{Binding Title}" Width="760" Height="560" MinWidth="420" MinHeight="300">
+    <!-- One cell's value by type: text (JSON formatted, XML highlighted), JSON tree, hex dump and image or text preview for binary,
+         array items; editing (data editor) applies the value as a pending change. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Margin="12,4,12,6" Spacing="2">
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Info}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
+        <TabControl Grid.Row="1" Margin="12,0">
+            <TabItem views:TabIcon.Symbol="DocumentText" Header="Text" IsVisible="{Binding HasText}">
+                <Border Theme="{StaticResource PaneTheme}">
+                    <views:CodeEditor Code="{Binding Text}" Syntax="{Binding Syntax}" IsReadOnly="{Binding !IsEditable}"
+                                      AutomationProperties.Name="Value" />
+                </Border>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Braces" Header="Tree" IsVisible="{Binding IsJson}">
+                <Border Theme="{StaticResource PaneTheme}">
+                    <views:JsonTreeList Rows="{Binding Tree.Rows, FallbackValue={x:Null}}" />
+                </Border>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="NumberSymbol" Header="Hex" IsVisible="{Binding IsBinary}">
+                <Border Theme="{StaticResource PaneTheme}">
+                    <views:CodeEditor Code="{Binding HexDump}" IsReadOnly="True" ShowLineNumbers="False" AutomationProperties.Name="Hex dump" />
+                </Border>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Image" Header="Image" IsVisible="{Binding Image, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Image x:Name="Preview" Stretch="Uniform" StretchDirection="DownOnly" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="TextBulletList" Header="Items" IsVisible="{Binding IsArray}">
+                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Items}" AutomationProperties.Name="Array items">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </TabItem>
+        </TabControl>
+        <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}">
+            <WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CopyCommand}" Content="Copy" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CopyHexCommand}" Content="Copy hex" IsVisible="{Binding IsBinary}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CopyBase64Command}" Content="Copy Base64" IsVisible="{Binding IsBinary}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding FormatJsonCommand}" Content="Format JSON" IsVisible="{Binding IsJson}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SaveToFileCommand}" Content="Save to file…" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding LoadFullCommand}" Content="Load full value" IsVisible="{Binding CanLoadFull}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding LoadFromFileCommand}" Content="Load from file…" IsVisible="{Binding IsEditable}" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SetNullCommand}" Content="Set NULL" IsVisible="{Binding IsEditable}" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding ApplyCommand}" Content="Apply" IsVisible="{Binding IsEditable}"
+                        ToolTip.Tip="Becomes a pending change of the row (saved with Save in the data editor)" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
+            </WrapPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

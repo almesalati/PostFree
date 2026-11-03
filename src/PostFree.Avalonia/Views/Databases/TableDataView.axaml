@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.TableDataView"
+             x:DataType="vm:TableDataTabViewModel">
+    <!-- A table's rows a page at a time: WHERE filter, paging, and (with a primary key) pending edits saved in one transaction.
+         DataContext: TableDataTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Table.Name}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding TargetName}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload" AutomationProperties.Name="Reload">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddRowCommand}" IsEnabled="{Binding CanEdit}" ToolTip.Tip="A new row (saved with the other changes)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                    <TextBlock Text="Add row" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Click="DeleteRows_Click" IsEnabled="{Binding CanEdit}" ToolTip.Tip="Mark the selected rows deleted (Delete); again to keep them">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                    <TextBlock Text="Delete rows" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding SaveCommand}" IsEnabled="{Binding HasPending}"
+                    ToolTip.Tip="Shows the SQL, then runs it in one transaction">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding DiscardChangesCommand}" IsEnabled="{Binding HasPending}" Content="Discard" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding PendingText}" />
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Job.IsBusy}" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding OpenAsQueryCommand}" ToolTip.Tip="Open this page's SELECT in a query tab" AutomationProperties.Name="Open as query">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentText" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Export" ToolTip.Tip="Export this page">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Share" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="Export as CSV…" Command="{Binding ExportCsvCommand}" />
+                        <MenuItem Header="Export as JSON…" Command="{Binding ExportJsonCommand}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </WrapPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
+            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="WHERE" VerticalAlignment="Center" />
+            <TextBox x:Name="FilterBox" Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Filter}" AutomationProperties.Name="Filter"
+                     PlaceholderText="price &gt; 10 AND name LIKE 'A%'   (Enter applies; click a header to sort)" />
+            <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ApplyFilterCommand}" Content="Apply" />
+        </Grid>
+
+        <ui:FAInfoBar Grid.Row="2" Severity="Informational" IsClosable="False" Title="Read-only" Message="{Binding ReadOnlyReason}"
+                      IsOpen="{Binding IsReadOnly}" IsVisible="{Binding IsReadOnly}" Margin="{StaticResource Gap8B}" />
+        <TextBlock Grid.Row="2" Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+
+        <Border Grid.Row="3" Theme="{StaticResource PaneTheme}">
+            <views:SqlGrid x:Name="RowsGrid" Source="{Binding}" />
+        </Border>
+
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="0,6,0,0">
+            <TextBlock Theme="{StaticResource CountTextTheme}" VerticalAlignment="Center" Text="{Binding PageText}" />
+            <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding HasPrevious}"
+                    ToolTip.Tip="Previous page" AutomationProperties.Name="Previous page">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronLeft" />
+            </Button>
+            <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding NextPageCommand}" IsEnabled="{Binding HasNext}"
+                    ToolTip.Tip="Next page" AutomationProperties.Name="Next page">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronRight" />
+            </Button>
+            <ComboBox Grid.Column="3" SelectedItem="{Binding PageSize}" AutomationProperties.Name="Rows per page" ToolTip.Tip="Rows per page">
+                <ComboBox.Items>
+                    <x:Int32>100</x:Int32>
+                    <x:Int32>200</x:Int32>
+                    <x:Int32>500</x:Int32>
+                    <x:Int32>1000</x:Int32>
+                </ComboBox.Items>
+            </ComboBox>
+        </Grid>
+    </Grid>
+</UserControl>

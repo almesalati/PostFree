@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.DatabasesPaneView"
+             x:DataType="vm:DatabasesViewModel">
+    <!-- The sidebar's Databases pane: groups, connections and saved queries from the workspace, then databases, schemas, object
+         folders, objects and columns read from the server as they expand; one virtualized list of rows. Right click: the row's
+         actions. Drag a connection onto a group to move it. DataContext: Workspace.Databases. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,*">
+        <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,0,0,4">
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New connection…" AutomationProperties.Name="New connection"
+                    Command="{Binding NewConnectionCommand}" CommandParameter="{Binding Selected}">
+                <ic:SymbolIcon Symbol="DatabaseLink" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New group…" AutomationProperties.Name="New group"
+                    Command="{Binding NewGroupCommand}" CommandParameter="{x:Null}">
+                <ic:SymbolIcon Symbol="FolderAdd" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewSqlQuery}, Label='New query on the selected connection'}"
+                    AutomationProperties.Name="New query" Command="{Binding NewQueryCommand}" CommandParameter="{Binding Selected}">
+                <ic:SymbolIcon Symbol="DocumentText" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Refresh (reloads loaded levels and the connections)" AutomationProperties.Name="Refresh"
+                    Command="{Binding RefreshCommand}" CommandParameter="{x:Null}">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </StackPanel>
+        <TextBox Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4"
+                 PlaceholderText="Filter loaded names" AutomationProperties.Name="Filter the explorer"
+                 ToolTip.Tip="Filters the names shown so far (expand a level to search inside it)" />
+        <Panel Grid.Row="2">
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+                     AutomationProperties.Name="Databases" AutoScrollToSelectedItem="False" DragDrop.AllowDrop="True">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DbNode">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}"
+                              Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" ToolTip.Tip="{Binding Name}">
+                            <Panel Width="{StaticResource IconSizeSmall}" Background="Transparent" Tapped="Chevron_Tapped">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <ic:SymbolIcon.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="CanExpand" />
+                                            <Binding Path="IsExpanded" />
+                                        </MultiBinding>
+                                    </ic:SymbolIcon.IsVisible>
+                                </ic:SymbolIcon>
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <ic:SymbolIcon.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="CanExpand" />
+                                            <Binding Path="!IsExpanded" />
+                                        </MultiBinding>
+                                    </ic:SymbolIcon.IsVisible>
+                                </ic:SymbolIcon>
+                            </Panel>
+                            <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center"
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding IsError}" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Text="{Binding Detail}" MaxWidth="160" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                            <ui:FAProgressRing Grid.Column="4" IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
+                                               IsVisible="{Binding IsLoading}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DatabaseSearch" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No databases yet" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                           Text="Add a PostgreSQL server or a SQLite file. Connections are workspace files shared through git; passwords stay on this computer." />
+                <Button HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding NewConnectionCommand}" CommandParameter="{x:Null}" AutomationProperties.Name="New connection">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DatabaseLink" />
+                        <TextBlock Text="New connection" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>

@@ -1,0 +1,143 @@
+using System.Windows.Input;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using FluentIcons.Avalonia;
+using FluentIcons.Common;
+using PostFree.Desktop.Shortcuts;
+using PostFree.Desktop.ViewModels;
+
+namespace PostFree.Desktop.Views;
+
+/// <summary>
+/// The Databases pane. Click a chevron (or Right / Left) to expand or collapse a row; double-click or Enter: open (a saved query,
+/// a table's data, an object's properties) or expand; right click: the row's actions; drag a connection onto a group to move it.
+/// </summary>
+public partial class DatabasesPaneView : UserControl
+{
+    static readonly DataFormat<DbNode> NodeFormat = DataFormat.CreateInProcessFormat<DbNode>("PostFree.DbNode");
+    PointerPressedEventArgs? _press;
+    Point _pressAt;
+    DbNode? _dragNode;
+
+    public DatabasesPaneView()
+    {
+        InitializeComponent();
+        List.AddHandler(KeyDownEvent, List_KeyDown, RoutingStrategies.Tunnel);
+        List.DoubleTapped += (_, e) => { if (Node(e.Source) is { } n) _ = Vm?.ActivateCommand.ExecuteAsync(n); };
+        List.ContextRequested += List_ContextRequested;
+        List.AddHandler(PointerPressedEvent, List_PointerPressed, RoutingStrategies.Tunnel);
+        List.AddHandler(PointerMovedEvent, List_PointerMoved, RoutingStrategies.Tunnel);
+        List.AddHandler(PointerReleasedEvent, (_, _) => (_press, _dragNode) = (null, null), RoutingStrategies.Tunnel);
+        List.AddHandler(DragDrop.DragOverEvent, List_DragOver);
+        List.AddHandler(DragDrop.DropEvent, List_Drop);
+    }
+
+    DatabasesViewModel? Vm => DataContext as DatabasesViewModel;
+
+    static DbNode? Node(object? source) => ((source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true))?.DataContext as DbNode;
+
+    void Chevron_Tapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is DbNode node) _ = Vm?.ToggleCommand.ExecuteAsync(node);
+        e.Handled = true;
+    }
+
+    void List_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm || List.SelectedItem is not DbNode node) return;
+        if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e)) _ = vm.ActivateCommand.ExecuteAsync(node);
+        else if (e.Key == Key.Right && node is { CanExpand: true, IsExpanded: false } || e.Key == Key.Left && node.IsExpanded) _ = vm.ToggleCommand.ExecuteAsync(node);
+        else if (e.Key == Key.F2 && node.IsEditable) _ = vm.RenameCommand.ExecuteAsync(node);
+        else if (e.Key == Key.Delete && node.IsEditable) _ = vm.DeleteCommand.ExecuteAsync(node);
+        else return;
+        e.Handled = true;
+    }
+
+    // ---- Context menu: the row's actions ----
+
+    void List_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        var node = Node(e.Source);
+        if (node is not null) vm.Selected = node;
+        var menu = new ContextMenu();
+        void Add(string header, string icon, ICommand command, object? parameter = null) =>
+            menu.Items.Add(new MenuItem
+            {
+                Header = header, Command = command, CommandParameter = parameter ?? node,
+                Icon = new SymbolIcon { Symbol = Enum.TryParse<Symbol>(icon, out var s) ? s : Symbol.Circle, FontSize = 16 },
+            });
+        void Sep() { if (menu.Items.Count > 0 && menu.Items[^1] is not Separator) menu.Items.Add(new Separator()); }
+
+        if (node?.HasConnection == true && node.Kind is not (DbNodeKind.Message or DbNodeKind.Query))
+        {
+            Add("New query", "DocumentText", vm.NewQueryCommand);
+            if (node.IsTableLike)
+            {
+                Add("View data", "TableSimple", vm.ViewDataCommand);
+                Add("Properties", "Info", vm.PropertiesCommand);
+                Add("Generate DDL", "Code", vm.GenerateDdlCommand);
+            }
+            else if (node.Kind is DbNodeKind.Object or DbNodeKind.Schema)
+            {
+                Add("Properties", "Info", vm.PropertiesCommand);
+                Add("Generate DDL", "Code", vm.GenerateDdlCommand);
+            }
+            else if (node.Kind == DbNodeKind.Column) Add("Table properties", "Info", vm.PropertiesCommand);
+            if (node.IsPostgres && node.Kind is DbNodeKind.Connection or DbNodeKind.Database) Add("Server dashboard", "DataLine", vm.DashboardCommand);
+            Sep();
+            Add("Refresh", "ArrowClockwise", vm.RefreshCommand);
+            Add("Copy name", "Copy", vm.CopyNameCommand);
+            if (node.Kind is DbNodeKind.Object or DbNodeKind.Schema) { Sep(); Add("Drop…", "Delete", vm.DropCommand); }
+        }
+        if (node?.Kind == DbNodeKind.Query) Add("Open", "DocumentText", vm.ActivateCommand);
+        if (node?.Kind == DbNodeKind.Connection) { Sep(); Add("Edit connection…", "Edit", vm.EditConnectionCommand); }
+        if (node?.IsEditable == true)
+        {
+            Sep();
+            Add("Rename…", "Rename", vm.RenameCommand);
+            Add("Delete…", "Delete", vm.DeleteCommand);
+        }
+        Sep();
+        Add("New connection…", "DatabaseLink", vm.NewConnectionCommand);
+        Add("New group…", "FolderAdd", vm.NewGroupCommand, node?.Kind == DbNodeKind.Group ? node : null);
+        menu.Open(List);
+        e.Handled = true;
+    }
+
+    // ---- Drag a connection onto a group ----
+
+    void List_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        (_press, _dragNode) = (null, null);
+        if (!e.GetCurrentPoint(List).Properties.IsLeftButtonPressed || Node(e.Source) is not { Kind: DbNodeKind.Connection } node) return;
+        (_press, _pressAt, _dragNode) = (e, e.GetPosition(List), node);
+    }
+
+    async void List_PointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_press is not { } press || _dragNode is not { } node) return;
+        var delta = e.GetPosition(List) - _pressAt;
+        if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
+        (_press, _dragNode) = (null, null);
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(NodeFormat, node));
+        await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+    }
+
+    void List_DragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.TryGetValue(NodeFormat) is not null ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    void List_Drop(object? sender, DragEventArgs e)
+    {
+        if (Vm is not { } vm || e.DataTransfer.TryGetValue(NodeFormat) is not { } dragged) return;
+        _ = vm.DropOnto(dragged, Node(e.Source));
+        e.Handled = true;
+    }
+}

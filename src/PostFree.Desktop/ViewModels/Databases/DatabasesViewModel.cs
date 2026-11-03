@@ -1,0 +1,348 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.Data.Common;
+using System.IO;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
+using PostFree.Core.Http;
+using PostFree.Core.Sql;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>
+/// The workspace's databases (<see cref="WorkspaceViewModel.Databases"/>): the server groups, connections and saved queries under
+/// databases/, the explorer rows, passwords (local state only), and the metadata connections the explorer and autocomplete share.
+/// File writes run on the pool one at a time; after each the tree is read again and replaces the old one on the UI thread (a few
+/// small files), which is also how git pulls and teammates' changes land.
+/// </summary>
+public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<WorkspaceChanged>
+{
+    readonly SemaphoreSlim _gate = new(1, 1);
+    Task _tail = Task.CompletedTask;
+    /// <summary>Connection name → (model, password) for <c>pm.sql.query</c>, read on script threads: replaced whole, never mutated.</summary>
+    volatile IReadOnlyDictionary<string, (DbConnectionModel Connection, string? Password)> _scriptTargets =
+        new Dictionary<string, (DbConnectionModel, string?)>();
+
+    public DatabasesViewModel(WorkspaceViewModel owner)
+    {
+        Owner = owner;
+        WeakReferenceMessenger.Default.Register(this);
+    }
+
+    public WorkspaceViewModel Owner { get; }
+    public string Root => Owner.Workspace.Root;
+    public DatabaseTree Tree { get; private set; } = new();
+    public bool IsLoaded { get; private set; }
+
+    /// <summary>Every connection (pickers), in tree order.</summary>
+    [ObservableProperty] public partial IReadOnlyList<DbConnectionModel> Connections { get; private set; } = [];
+    [ObservableProperty] public partial bool IsEmpty { get; private set; } = true;
+
+    /// <summary>The tree was replaced (UI thread): tabs re-find their connection by id.</summary>
+    public event Action? TreeChanged;
+
+    /// <summary>Completes when queued file work has finished.</summary>
+    public Task WhenIdle => _tail;
+
+    T Track<T>(T task) where T : Task
+    {
+        _tail = _tail.IsCompleted ? task : Task.WhenAll(_tail, task);
+        return task;
+    }
+
+    // ---- Load ----
+
+    /// <summary>Reads databases/ on the pool and swaps the tree in.</summary>
+    public Task ReloadAsync() => Track(Locked(() => Task.CompletedTask));
+
+    public void Receive(WorkspaceChanged m)
+    {
+        if (m.Workspace == Owner && m.Kind == ChangeKind.Reloaded) _ = ReloadAsync();
+    }
+
+    /// <summary>Runs <paramref name="write"/> on the pool under the gate, then re-reads the tree; file errors become an alert.</summary>
+    async Task Locked(Func<Task> write, string? commit = null)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var t0 = Perf.Now;
+            DatabaseTree tree;
+            try
+            {
+                await write();
+                tree = await Task.Run(Owner.Store.LoadDatabases);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                _ = Ui.AlertAsync("PostFree", ex.Message);
+                return;
+            }
+            Apply(tree);
+            Perf.Log($"databases load + apply ({tree.AllConnections().Count()})", t0);
+            if (commit is not null) Owner.Changed(commit);
+        }
+        finally { _gate.Release(); }
+    }
+
+    void Apply(DatabaseTree tree)
+    {
+        Tree = tree;
+        IsLoaded = true;
+        Connections = [.. tree.AllConnections()];
+        IsEmpty = Connections.Count == 0 && !tree.AllGroups().Any() && !tree.AllQueries().Any();
+        if (tree.Notices.Count > 0) Owner.Notice = $"Databases: {string.Join(" ", tree.Notices)}";
+        RefreshScriptTargets();
+        RebuildRows();
+        TreeChanged?.Invoke();
+    }
+
+    /// <summary>A remote change (realtime) to a file under databases/: put it on disk as given, then re-read.</summary>
+    internal bool ApplyRemote(string path, string? content, string? movedTo = null)
+    {
+        try
+        {
+            if (movedTo is not null)
+            {
+                if (Directory.Exists(path) && !Directory.Exists(movedTo)) Directory.Move(path, movedTo);
+                else if (File.Exists(path) && !File.Exists(movedTo))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(movedTo)!);
+                    File.Move(path, movedTo);
+                }
+            }
+            else if (content is null)
+            {
+                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+                else if (File.Exists(path)) File.Delete(path);
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (!File.Exists(path) || File.ReadAllText(path) != content) WorkspaceViewModel.WriteAtomic(path, content);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        _ = ReloadAsync();
+        return true;
+    }
+
+    // ---- Writes ----
+
+    /// <summary>The directory a group's items live in (the top level for null).</summary>
+    public string DirOf(DbGroup? group) => group is null || group.Path.Length == 0 ? Owner.Store.DatabasesPath : group.Path;
+
+    public async Task NewGroupAsync(DbGroup? parent)
+    {
+        if (await Ui.InputAsync("New group", "A folder for connections, such as Production or Staging.", "Group name", "New group", "Create") is not { Length: > 0 } name) return;
+        var dir = DirOf(parent);
+        await Track(Locked(() => Task.Run(() => Owner.Store.Save(new DbGroup { Name = name.Trim(), Seq = NextSeq(parent) }, dir)), $"Add database group {name}"));
+    }
+
+    int NextSeq(DbGroup? parent)
+    {
+        var g = parent ?? Tree.Root;
+        return g.Groups.Select(x => x.Seq).Concat(g.Connections.Select(c => c.Seq)).DefaultIfEmpty(-1).Max() + 1;
+    }
+
+    /// <summary>Saves a connection (a copy the dialog edited) into <paramref name="group"/>; the password goes to local state only.</summary>
+    public Task SaveConnectionAsync(DbConnectionModel connection, DbGroup? group, string? password, bool passwordChanged)
+    {
+        if (passwordChanged) SetPassword(connection.Id, password);
+        if (connection.Path.Length == 0) connection.Seq = NextSeq(group);
+        var dir = DirOf(group);
+        return Track(Locked(() => Task.Run(() => Owner.Store.Save(connection, dir)), $"Save connection {connection.Name}"));
+    }
+
+    /// <summary>Moves a connection to another group (drag and drop, Move to); its saved queries in the same folder move with it.</summary>
+    public Task MoveAsync(DbConnectionModel connection, DbGroup? target)
+    {
+        if (ReferenceEquals(connection.Group, target) || connection.Group == Tree.Root && target is null) return Task.CompletedTask;
+        var copy = Clone(connection);
+        var queries = Tree.AllQueries().Where(q => q.ConnectionId == connection.Id && q.Group == connection.Group).Select(CloneQuery).ToList();
+        var dir = DirOf(target);
+        copy.Seq = NextSeq(target);
+        return Track(Locked(() => Task.Run(() =>
+        {
+            Owner.Store.Save(copy, dir);
+            foreach (var q in queries) Owner.Store.Save(q, dir);
+        }), $"Move connection {connection.Name}"));
+    }
+
+    /// <summary>Saves a query (new: in its connection's folder); returns the saved copy (its path and id), or null on failure.</summary>
+    public async Task<SavedQuery?> SaveQueryAsync(SavedQuery query)
+    {
+        var dir = query.Path.Length > 0 ? Path.GetDirectoryName(query.Path)! : DirOf(query.ConnectionId is { } id ? Tree.FindConnection(id)?.Group : null);
+        var copy = CloneQuery(query);
+        var ok = false;
+        await Track(Locked(() => Task.Run(() =>
+        {
+            Owner.Store.Save(copy, dir);
+            ok = true;
+        }), $"Save query {query.Name}"));
+        return ok ? copy : null;
+    }
+
+    public async Task RenameAsync(DbNode node)
+    {
+        var current = node.Group?.Name ?? node.Connection?.Name ?? node.Query?.Name;
+        if (current is null || node.Kind is not (DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query)) return;
+        if (await Ui.InputAsync("Rename", "New name:", "Name", current, "Rename") is not { Length: > 0 } name || name == current) return;
+        name = name.Trim();
+        switch (node.Kind)
+        {
+            case DbNodeKind.Group:
+                var g = new DbGroup { Id = node.Group!.Id, Name = name, Seq = node.Group.Seq, Path = node.Group.Path };
+                var parentDir = Path.GetDirectoryName(g.Path)!;
+                await Track(Locked(() => Task.Run(() => Owner.Store.Save(g, parentDir)), $"Rename database group {name}"));
+                break;
+            case DbNodeKind.Connection:
+                var c = Clone(node.Connection!);
+                c.Name = name;
+                await Track(Locked(() => Task.Run(() => Owner.Store.Save(c, Path.GetDirectoryName(c.Path)!)), $"Rename connection {name}"));
+                break;
+            default:
+                var q = CloneQuery(node.Query!);
+                q.Name = name;
+                await Track(Locked(() => Task.Run(() => Owner.Store.Save(q, Path.GetDirectoryName(q.Path)!)), $"Rename query {name}"));
+                break;
+        }
+    }
+
+    public async Task DeleteAsync(DbNode node)
+    {
+        var (what, name, path) = node.Kind switch
+        {
+            DbNodeKind.Group => ("group", node.Group!.Name, node.Group.Path),
+            DbNodeKind.Connection => ("connection", node.Connection!.Name, node.Connection.Path),
+            DbNodeKind.Query => ("saved query", node.Query!.Name, node.Query.Path),
+            _ => ("", "", ""),
+        };
+        if (path.Length == 0) return;
+        var extra = node.Kind == DbNodeKind.Group ? " and every connection and query in it" : "";
+        if (!await Ui.ConfirmAsync($"Delete {what}", $"Delete \"{name}\"{extra} from the workspace? The database itself is not touched.", "Delete", danger: true)) return;
+        if (node.Connection is { } conn && node.Kind == DbNodeKind.Connection) SetPassword(conn.Id, null);
+        await Track(Locked(() => Task.Run(() => Owner.Store.DeleteDatabaseItem(path)), $"Delete {what} {name}"));
+    }
+
+    public static DbConnectionModel Clone(DbConnectionModel c)
+    {
+        var copy = JsonSerializer.Deserialize<DbConnectionModel>(JsonSerializer.Serialize(c, Core.Storage.WorkspaceStore.Json), Core.Storage.WorkspaceStore.Json)!;
+        (copy.Path, copy.Group) = (c.Path, c.Group);
+        return copy;
+    }
+
+    static SavedQuery CloneQuery(SavedQuery q) => new() { Id = q.Id, ConnectionId = q.ConnectionId, Database = q.Database, Name = q.Name, Sql = q.Sql, Path = q.Path, Group = q.Group };
+
+    // ---- Passwords and targets ----
+
+    const string PasswordKey = "password";
+
+    public string? Password(DbConnectionModel c) => Owner.State.CurrentValues(c.Id).GetValueOrDefault(PasswordKey);
+
+    public void SetPassword(Guid id, string? password)
+    {
+        if (string.IsNullOrEmpty(password)) Owner.State.Remove(id, PasswordKey);
+        else Owner.State.Set(id, PasswordKey, password, secret: true);
+        Owner.SaveState();
+        RefreshScriptTargets();
+    }
+
+    /// <summary>Globals, the inventory's values, then the active environment with its current values: what <c>{{…}}</c> in a connection means.</summary>
+    public VariableContext Variables()
+    {
+        var vars = new VariableContext();
+        foreach (var kv in Owner.Workspace.Info.Globals.Where(k => k.Enabled)) vars.Globals[kv.Key] = kv.Value;
+        vars.AddInfra(Owner.Workspace);
+        if (Owner.ActiveEnvironment is { } env) vars.AddEnvironment(env, Owner.State.CurrentValues(env.Id));
+        return vars;
+    }
+
+    /// <summary>The connection as it opens now (UI thread: reads the active environment and the password).</summary>
+    public SqlTarget Target(DbConnectionModel c) => SqlTarget.From(c, Password(c), Variables().Resolve, Root);
+
+    void RefreshScriptTargets()
+    {
+        Dictionary<string, (DbConnectionModel, string?)> map = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Tree.AllConnections()) map.TryAdd(c.Name, (c, Password(c)));
+        _scriptTargets = map;
+    }
+
+    /// <summary><see cref="Core.Http.HttpEngine.SqlConnections"/>: any thread.</summary>
+    public SqlTarget? ResolveForScript(string name, Func<string, string> resolve) =>
+        _scriptTargets.TryGetValue(name, out var t) ? SqlTarget.From(t.Connection, t.Password, resolve, Root) : null;
+
+    // ---- Metadata connections (explorer, autocomplete, properties) ----
+
+    sealed class MetaSession
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public DbConnection? Connection;
+        public SqlTarget? Target;
+    }
+
+    readonly ConcurrentDictionary<(Guid, string), MetaSession> _sessions = new();
+    readonly ConcurrentDictionary<(Guid, string), Task<SqlSchema>> _schemas = new();
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on the pool with the metadata connection of (connection, database), opened on first use and
+    /// reopened when the target changed (another environment) or the connection broke. One call at a time per connection.
+    /// </summary>
+    public async Task<T> MetadataAsync<T>(DbConnectionModel c, string? database, Func<ISqlEngine, DbConnection, CancellationToken, Task<T>> work, CancellationToken ct = default)
+    {
+        var target = Target(c);
+        var engine = SqlEngines.For(c.Engine);
+        var session = _sessions.GetOrAdd((c.Id, database ?? ""), _ => new MetaSession());
+        return await Task.Run(async () =>
+        {
+            await session.Gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (session.Connection is { State: System.Data.ConnectionState.Open } open && session.Target == target)
+                {
+                    try { return await work(engine, open, ct).ConfigureAwait(false); }
+                    catch (DbException) when (open.State != System.Data.ConnectionState.Open) { } // broke: reopen once below
+                }
+                if (session.Connection is { } stale) await stale.DisposeAsync().ConfigureAwait(false);
+                session.Connection = null;
+                session.Connection = await engine.OpenAsync(target, database, ct).ConfigureAwait(false);
+                session.Target = target;
+                return await work(engine, session.Connection, ct).ConfigureAwait(false);
+            }
+            finally { session.Gate.Release(); }
+        }, ct);
+    }
+
+    /// <summary>What autocomplete knows about (connection, database), loaded once (Refresh in the explorer reloads it).</summary>
+    public Task<SqlSchema> SchemaAsync(DbConnectionModel c, string? database, bool refresh = false)
+    {
+        var key = (c.Id, database ?? "");
+        if (refresh) _schemas.TryRemove(key, out _);
+        var task = _schemas.GetOrAdd(key, _ => MetadataAsync(c, database, (e, conn, ct) => e.SchemaAsync(conn, ct)));
+        if (task.IsFaulted) _schemas.TryRemove(key, out _); // retried next time
+        return task;
+    }
+
+    /// <summary>Forgets cached schemas and closes the metadata connections of <paramref name="c"/> (all of them when null).</summary>
+    public void Forget(DbConnectionModel? c)
+    {
+        foreach (var key in _schemas.Keys.Where(k => c is null || k.Item1 == c.Id)) _schemas.TryRemove(key, out _);
+        foreach (var (key, session) in _sessions.Where(s => c is null || s.Key.Item1 == c.Id).ToList())
+        {
+            _sessions.TryRemove(key, out _);
+            _ = Task.Run(async () =>
+            {
+                await session.Gate.WaitAsync().ConfigureAwait(false);
+                if (session.Connection is { } conn) await conn.DisposeAsync().ConfigureAwait(false);
+            });
+        }
+    }
+
+    /// <summary>The workspace closes: every metadata connection.</summary>
+    internal void Close()
+    {
+        Forget(null);
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+    }
+}

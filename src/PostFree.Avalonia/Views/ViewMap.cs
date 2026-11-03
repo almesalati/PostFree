@@ -45,6 +45,10 @@ public sealed class ViewMap : IDataTemplate
         [typeof(ToolsTabViewModel)] = vm => new ToolsView { DataContext = ((ToolsTabViewModel)vm).Tools },
         [typeof(AssistantTabViewModel)] = vm => new AssistantView { DataContext = ((AssistantTabViewModel)vm).Assistant },
         [typeof(UnsavedChangesViewModel)] = _ => new UnsavedChangesView(),
+        [typeof(SqlQueryTabViewModel)] = _ => new SqlQueryView(),
+        [typeof(TableDataTabViewModel)] = _ => new TableDataView(),
+        [typeof(DbObjectTabViewModel)] = _ => new DbObjectView(),
+        [typeof(DbDashboardTabViewModel)] = _ => new DbDashboardView(),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

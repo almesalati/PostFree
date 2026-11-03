@@ -1,0 +1,234 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             xmlns:sql="using:PostFree.Core.Sql"
+             x:Class="PostFree.Desktop.Views.SqlQueryView"
+             x:DataType="vm:SqlQueryTabViewModel">
+    <!-- A SQL query tab: toolbar (run, run all, cancel, explain, format, history, save; connection and database), the editor with
+         autocomplete, and the output: result sets in the drawn grid, messages, the EXPLAIN tree. DataContext: SqlQueryTabViewModel. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SqlRun}}" Command="{Binding RunCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SqlRunAll}}" Command="{Binding RunAllCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SqlCancel}}" Command="{Binding CancelCommand}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SqlExplain}}" Command="{Binding ExplainCommand}" CommandParameter="{x:False}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SqlExplainAnalyze}}" Command="{Binding ExplainCommand}" CommandParameter="{x:True}" />
+        <KeyBinding Gesture="{views:Keys {x:Static sc:AppShortcuts.SqlFormat}}" Command="{Binding FormatCommand}" />
+    </UserControl.KeyBindings>
+
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <!-- ===== Toolbar ===== -->
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding RunCommand}" IsVisible="{Binding !IsRunning}"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SqlRun}, Label='Run the selection, or the statement at the caret'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                    <TextBlock Text="Run" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource DangerButtonTheme}" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SqlCancel}, Label='Cancel the running query'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" />
+                    <TextBlock Text="Cancel" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RunAllCommand}" IsEnabled="{Binding !IsRunning}"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SqlRunAll}, Label='Run every statement'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletList" />
+                    <TextBlock Text="Run all" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" IsEnabled="{Binding !IsRunning}" ToolTip.Tip="The query plan of the statement at the caret">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Flow" />
+                    <TextBlock Text="Explain" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Explain" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SqlExplain}}" Command="{Binding ExplainCommand}" CommandParameter="{x:False}" />
+                        <MenuItem Header="Explain analyze (runs it)" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SqlExplainAnalyze}}" Command="{Binding ExplainCommand}" CommandParameter="{x:True}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding FormatCommand}" AutomationProperties.Name="Format SQL"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SqlFormat}, Label='Format SQL'}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextAlignLeft" />
+            </Button>
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsHistoryOpen, Mode=OneWay}" Command="{Binding ToggleHistoryCommand}"
+                          ToolTip.Tip="Query history (this computer only)" AutomationProperties.Name="Query history">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
+            </ToggleButton>
+            <Button Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Save query" ToolTip.Tip="Save as a workspace query (Ctrl+S)">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Save" InputGesture="{views:Keys {x:Static sc:AppShortcuts.Save}}" Command="{Binding SaveQueryCommand}" />
+                        <MenuItem Header="Save as new query…" Command="{Binding SaveQueryAsCommand}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <ComboBox ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding Connection}" MinWidth="160" MaxWidth="260"
+                      PlaceholderText="Connection" AutomationProperties.Name="Connection">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="sql:DbConnectionModel">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}" ToolTip.Tip="{Binding Summary}">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Engine}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ComboBox ItemsSource="{Binding DatabaseOptions}" SelectedItem="{Binding Database}" MinWidth="120" MaxWidth="220" PlaceholderText="Database"
+                      AutomationProperties.Name="Database" IsVisible="{Binding !!DatabaseOptions.Count}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Status}" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Status}" />
+        </WrapPanel>
+
+        <views:SplitPane Grid.Row="1" Key="sql" MinFirst="80" MinSecond="80">
+            <!-- ===== Editor (+ history drawer) ===== -->
+            <Border Theme="{StaticResource PaneTheme}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <views:CodeEditor x:Name="Editor" Code="{Binding Sql}" Syntax="TSQL" views:SqlCompletion.IsEnabled="True" AutomationProperties.Name="SQL" />
+                    <Border Grid.Column="1" Width="320" IsVisible="{Binding IsHistoryOpen}" BorderThickness="1,0,0,0"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                        <Grid RowDefinitions="Auto,*">
+                            <Border Theme="{StaticResource PaneHeaderTheme}">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="History" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Content="Clear" Command="{Binding ClearHistoryCommand}" />
+                                </Grid>
+                            </Border>
+                            <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding History}" AutomationProperties.Name="Query history">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="sql:SqlHistoryEntry">
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Command="{Binding $parent[UserControl].((vm:SqlQueryTabViewModel)DataContext).UseHistoryCommand, FallbackValue={x:Null}}"
+                                                CommandParameter="{Binding}" ToolTip.Tip="{Binding Sql}">
+                                            <StackPanel>
+                                                <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Sql, Converter={x:Static views:EditorConverters.OneLine}}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                           Text="{Binding Converter={x:Static views:SqlConverters.HistoryLine}}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ===== Output ===== -->
+            <TabControl SelectedIndex="{Binding OutputTab, Mode=TwoWay}">
+                <TabItem views:TabIcon.Symbol="TableSimple" Header="Results">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap4B}"
+                              IsVisible="{Binding HasResults}">
+                            <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" Theme="{StaticResource FlatListTheme}"
+                                     AutomationProperties.Name="Result sets" IsVisible="{Binding Results.Count, Converter={x:Static views:SqlConverters.MoreThanOne}}">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SqlResultViewModel">
+                                        <TextBlock Text="{Binding Title}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBox Grid.Column="1" Theme="{StaticResource SearchBoxTheme}" MaxWidth="280" HorizontalAlignment="Left"
+                                     Text="{Binding SelectedResult.QuickFilter, FallbackValue=''}" PlaceholderText="Filter rows" AutomationProperties.Name="Filter rows" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" VerticalAlignment="Center" Text="{Binding SelectedResult.Summary, FallbackValue=''}" />
+                            <Button Grid.Column="3" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SelectedResult.FetchMoreCommand, FallbackValue={x:Null}}"
+                                    IsVisible="{Binding SelectedResult.HasMore, FallbackValue=False}" ToolTip.Tip="Read the next 1,000 rows">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDownload" />
+                                    <TextBlock Text="Fetch more" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Export" ToolTip.Tip="Export the rows read so far">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Share" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="Export as CSV…" Command="{Binding SelectedResult.ExportCsvCommand, FallbackValue={x:Null}}" />
+                                        <MenuItem Header="Export as JSON…" Command="{Binding SelectedResult.ExportJsonCommand, FallbackValue={x:Null}}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <views:SqlGrid Grid.Row="1" Source="{Binding SelectedResult}" IsVisible="{Binding HasResults}" />
+                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasResults}"
+                                   Text="Run a query to see its rows here. Ctrl+Enter runs the statement at the caret." />
+                    </Grid>
+                </TabItem>
+                <TabItem views:TabIcon.Symbol="TextBulletList" Header="Messages">
+                    <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Messages}" AutomationProperties.Name="Messages">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SqlMessageRow">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}" Margin="0,2">
+                                    <Panel VerticalAlignment="Top">
+                                        <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsError}" />
+                                        <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Info" IsVisible="{Binding IsNotice}" />
+                                        <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="Checkmark">
+                                            <ic:SymbolIcon.IsVisible>
+                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                    <Binding Path="!IsError" />
+                                                    <Binding Path="!IsNotice" />
+                                                </MultiBinding>
+                                            </ic:SymbolIcon.IsVisible>
+                                        </ic:SymbolIcon>
+                                    </Panel>
+                                    <StackPanel Grid.Column="1">
+                                        <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding Text}" TextWrapping="Wrap" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Statement}" TextTrimming="CharacterEllipsis"
+                                                   IsVisible="{Binding Statement, Converter={StaticResource NullToBool}}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </TabItem>
+                <TabItem views:TabIcon.Symbol="Flow" Header="Plan">
+                    <Grid RowDefinitions="Auto,*">
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding PlanSummary}" Margin="{StaticResource Gap4B}" IsVisible="{Binding HasPlan}" />
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Plan}" AutomationProperties.Name="Query plan" IsVisible="{Binding HasPlan}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PlanRow">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}">
+                                        <!-- The heat bar: the node's share of the plan's time or cost. -->
+                                        <Border Grid.ColumnSpan="2" HorizontalAlignment="Left" CornerRadius="{StaticResource RadiusSmall}" Opacity="0.25"
+                                                Background="{DynamicResource SystemFillColorCriticalBrush}" IsHitTestVisible="False"
+                                                Width="{Binding Heat, Converter={x:Static views:SqlConverters.HeatWidth}}" />
+                                        <StackPanel Margin="4,2">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="Warning" IsVisible="{Binding IsHot}" ToolTip.Tip="A hot spot of this plan" />
+                                                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" />
+                                                <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding HeatText}" />
+                                            </StackPanel>
+                                            <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Details}" TextWrapping="Wrap" IsVisible="{Binding HasDetails}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="4,2" HorizontalAlignment="Right">
+                                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" HorizontalAlignment="Right" />
+                                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Rows}" HorizontalAlignment="Right"
+                                                       ToolTip.Tip="Actual rows of estimated, per loop (⚠: off tenfold or more)" />
+                                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Cost}" HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasPlan}"
+                                   Text="Explain (Ctrl+Shift+E) shows how the database runs the statement at the caret; analyze runs it and adds times." />
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </views:SplitPane>
+    </Grid>
+</UserControl>

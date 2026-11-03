@@ -135,6 +135,8 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(ToolsPanel) == true },
             new("View/Panels/Network", TogglePanelCommand, null, NetworkPanel, "NetworkCheck24")
                 { IsChecked = () => IsPanelVisible?.Invoke(NetworkPanel) == true },
+            new("View/Panels/Databases", TogglePanelCommand, AppShortcuts.Databases, DatabasesPanel, "DatabaseSearch24")
+                { IsChecked = () => IsPanelVisible?.Invoke(DatabasesPanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
@@ -179,6 +181,11 @@ public sealed partial class MainViewModel
             new("Workspace/Infrastructure/Relationship map", OpenInfrastructureCommand, null, InfraView.Map, "Organization24"),
             new("Workspace/Infrastructure/Validation issues", OpenInfrastructureCommand, null, InfraView.Issues, "Warning24"),
             new("Workspace/Infrastructure/Check all services", CheckAllServicesCommand, null, null, "HeartPulse24"),
+            new("Workspace/Databases/New query", NewSqlQueryCommand, AppShortcuts.NewSqlQuery, null, "DocumentText24"),
+            new("Workspace/Databases/New connection…", NewDbConnectionCommand, null, null, "DatabaseLink24"),
+            new("Workspace/Databases/New group…", NewDbGroupCommand, null, null, "FolderAdd24"),
+            new("Workspace/Databases/Server dashboard", OpenDbDashboardCommand, null, null, "DataLine24"),
+            new("Workspace/Databases/Explorer", TogglePanelCommand, null, DatabasesPanel, "DatabaseSearch24"),
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),

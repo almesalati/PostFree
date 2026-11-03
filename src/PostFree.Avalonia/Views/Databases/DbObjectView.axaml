@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sql="using:PostFree.Core.Sql"
+             x:Class="PostFree.Desktop.Views.DbObjectView"
+             x:DataType="vm:DbObjectTabViewModel">
+    <!-- An object's properties (facts, columns, constraints, indexes) and its CREATE script. DataContext: DbObjectTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}">
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Object.Name}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="{Binding KindName}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding TargetName}" VerticalAlignment="Center" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload" AutomationProperties.Name="Reload">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ViewDataCommand}" IsVisible="{Binding IsTableLike}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TableSimple" />
+                    <TextBlock Text="View data" />
+                </StackPanel>
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Job.IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+        </WrapPanel>
+        <TabControl Grid.Row="1">
+            <TabItem views:TabIcon.Symbol="Info" Header="Properties">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing16}" Margin="0,4,0,0">
+                        <ItemsControl ItemsSource="{Binding Facts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DbFact">
+                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Label}" />
+                                        <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel IsVisible="{Binding !!ObjectColumns.Count}">
+                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Columns" />
+                            <Grid ColumnDefinitions="200,200,90,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,0,0,4">
+                                <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Name" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Type" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Nullable" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Default" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding ObjectColumns}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="sql:DbColumn">
+                                        <Grid ColumnDefinitions="200,200,90,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,1" ToolTip.Tip="{Binding Comment}">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Key" IsVisible="{Binding PrimaryKey}" ToolTip.Tip="Primary key" />
+                                                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Name}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Type}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Nullable, Converter={x:Static views:SqlConverters.YesNo}}" />
+                                            <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Default}" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding !!Constraints.Count}">
+                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Constraints" />
+                            <ItemsControl ItemsSource="{Binding Constraints}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="sql:DbConstraint">
+                                        <Grid ColumnDefinitions="200,110,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,1">
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Name}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Kind}" />
+                                            <SelectableTextBlock Grid.Column="2" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Definition}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding !!Indexes.Count}">
+                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Indexes" />
+                            <ItemsControl ItemsSource="{Binding Indexes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="sql:DbIndex">
+                                        <Grid ColumnDefinitions="200,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,1">
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Name}" />
+                                            <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Definition}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Code" Header="DDL">
+                <Grid RowDefinitions="Auto,*">
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="{StaticResource Gap4B}">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CopyDdlCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                <TextBlock Text="Copy" />
+                            </StackPanel>
+                        </Button>
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding OpenDdlCommand}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentText" />
+                                <TextBlock Text="Open in a query tab" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+                        <views:CodeEditor Code="{Binding Ddl, Mode=OneWay}" Syntax="TSQL" IsReadOnly="True" AutomationProperties.Name="DDL" />
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.DbDashboardView"
+             x:DataType="vm:DbDashboardTabViewModel">
+    <!-- PostgreSQL server dashboard: sparklines, sessions (cancel / terminate), locks, database sizes. Polls only while shown.
+         DataContext: DbDashboardTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}">
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding TargetName}" VerticalAlignment="Center" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh now (it refreshes every 2 seconds while shown)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Job.IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+        </WrapPanel>
+
+        <UniformGrid Grid.Row="1" Columns="2" Margin="{StaticResource Gap8B}">
+            <Border Theme="{StaticResource CardTheme}" Margin="0,0,6,0">
+                <Grid RowDefinitions="Auto,48">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Transactions / s" />
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding TpsText}" />
+                    </StackPanel>
+                    <views:Sparkline Grid.Row="1" Values="{Binding Tps}" Margin="0,4,0,0" />
+                </Grid>
+            </Border>
+            <Border Theme="{StaticResource CardTheme}" Margin="6,0,0,0">
+                <Grid RowDefinitions="Auto,48">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Connections" />
+                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding ConnectionsText}" />
+                    </StackPanel>
+                    <views:Sparkline Grid.Row="1" Values="{Binding ConnectionCounts}" Margin="0,4,0,0" />
+                </Grid>
+            </Border>
+        </UniformGrid>
+
+        <TabControl Grid.Row="2">
+            <TabItem views:TabIcon.Symbol="People" Header="Sessions">
+                <Grid RowDefinitions="Auto,Auto,*">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap4B}">
+                        <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" PlaceholderText="Filter by user, database, application, state, query or pid"
+                                 AutomationProperties.Name="Filter sessions" MaxWidth="420" HorizontalAlignment="Left" />
+                        <CheckBox Grid.Column="1" Content="Show idle" IsChecked="{Binding ShowIdle}" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" VerticalAlignment="Center" Text="{Binding SessionSummary}" />
+                    </Grid>
+                    <Grid Grid.Row="1" ColumnDefinitions="64,110,110,110,140,70,*,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="6,0,6,4">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="PID" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="User" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Database" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Application" />
+                        <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="State" />
+                        <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Text="Running" />
+                        <TextBlock Grid.Column="6" Theme="{StaticResource ColumnHeaderTheme}" Text="Query" />
+                    </Grid>
+                    <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}"
+                             AutomationProperties.Name="Sessions">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DbSessionRow">
+                                <Grid ColumnDefinitions="64,110,110,110,140,70,*,Auto" ColumnSpacing="{StaticResource Spacing8}" ToolTip.Tip="{Binding Query}">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Pid}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding User}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Database}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Application}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="4" Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="Circle" IconVariant="Filled" IsVisible="{Binding IsActive}" />
+                                        <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding IsIdleInTransaction}"
+                                                       ToolTip.Tip="Idle in a transaction: it may hold locks" />
+                                        <TextBlock Text="{Binding State}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="5" Theme="{StaticResource MonoTextTheme}" Text="{Binding Running}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="6" Theme="{StaticResource MonoTextTheme}" Text="{Binding QueryLine}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="7" Orientation="Horizontal">
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Cancel its query" AutomationProperties.Name="Cancel query"
+                                                Command="{Binding $parent[UserControl].((vm:DbDashboardTabViewModel)DataContext).CancelBackendCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                                        </Button>
+                                        <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Terminate the session" AutomationProperties.Name="Terminate session"
+                                                Command="{Binding $parent[UserControl].((vm:DbDashboardTabViewModel)DataContext).TerminateBackendCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="LockClosed" Header="Locks">
+                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Locks}" AutomationProperties.Name="Locks">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DbLockRow">
+                            <Grid ColumnDefinitions="64,110,170,80,160,*" ColumnSpacing="{StaticResource Spacing8}" ToolTip.Tip="{Binding Query}">
+                                <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Pid}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Type}" />
+                                <TextBlock Grid.Column="2" Text="{Binding Mode}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="3" Text="{Binding Granted, Converter={x:Static views:SqlConverters.Granted}}" />
+                                <TextBlock Grid.Column="4" Theme="{StaticResource MonoTextTheme}" Text="{Binding Target}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="5" Theme="{StaticResource MonoTextTheme}" Text="{Binding QueryLine}" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Server" Header="Databases">
+                <ItemsControl ItemsSource="{Binding Sizes}" Margin="0,4,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DbSizeRow">
+                            <Grid ColumnDefinitions="200,100,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Size}" HorizontalAlignment="Right" />
+                                <ProgressBar Grid.Column="2" Minimum="0" Maximum="1" Value="{Binding Share}" VerticalAlignment="Center" MaxWidth="360" HorizontalAlignment="Stretch" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

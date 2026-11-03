@@ -43,14 +43,15 @@ namespace PostFree.Desktop.Views;
 public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
-        ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DocumentsId = "documents";
+        ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DatabasesPaneId = MainViewModel.DatabasesPanel,
+        DocumentsId = "documents";
 
     /// <summary>The panes that share the sidebar's tab strip, in order: id, title and icon (the strip shows the icon, and the title of
     /// the selected one; the others have it as a tooltip).</summary>
     static readonly (string Id, string Title, Symbol Icon)[] SidebarPanes =
     [
         (SidebarId, "Collections", Symbol.Box), (SourceControlId, "Source Control", Symbol.BranchFork),
-        (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck),
+        (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck), (DatabasesPaneId, "Databases", Symbol.Database),
     ];
 
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
@@ -272,6 +273,7 @@ public sealed partial class DockShell : UserControl
             SourceControlId => Host("Workspace.SourceControl", SourceControlTemplate),
             ToolsPaneId => Host(nameof(MainViewModel.ToolsPane), ToolsPaneTemplate),
             NetworkPaneId => Host(nameof(MainViewModel.NetworkPane), NetworkPaneTemplate),
+            DatabasesPaneId => Host("Workspace.Databases", DatabasesPaneTemplate),
             _ => null,
         }));
         // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
@@ -335,6 +337,9 @@ public sealed partial class DockShell : UserControl
     /// <summary>The sidebar's Developer tools and Network panes (app-wide, built the first time they show).</summary>
     static readonly IDataTemplate ToolsPaneTemplate = new FuncDataTemplate<ToolsPaneViewModel?>((_, _) => new ToolsPaneView(), supportsRecycling: true);
     static readonly IDataTemplate NetworkPaneTemplate = new FuncDataTemplate<NetworkPaneViewModel?>((_, _) => new NetworkPaneView(), supportsRecycling: true);
+
+    /// <summary>The workspace's Databases pane (explorer).</summary>
+    static readonly IDataTemplate DatabasesPaneTemplate = new FuncDataTemplate<DatabasesViewModel?>((_, _) => new DatabasesPaneView(), supportsRecycling: true);
 
     /// <summary>A tool pane's tab header: its icon, with the title beside it only while the tab is selected; always as the tooltip.</summary>
     static Control ToolHeader(IDockable? tool)
@@ -402,6 +407,7 @@ public sealed partial class DockShell : UserControl
             ToolsTabViewModel => new SymbolIcon { Symbol = Symbol.Wrench, Theme = AppThemes.Get("TabIconTheme") },
             AssistantTabViewModel => new SymbolIcon { Symbol = Symbol.Sparkle, Theme = AppThemes.Get("TabIconTheme") },
             NetworkTabViewModel n => new SymbolIcon { Symbol = ShellMenu.Icon(n.Icon) ?? Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
+            DbTabViewModel d => new SymbolIcon { Symbol = ShellMenu.Icon(d.Icon) ?? Symbol.Database, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

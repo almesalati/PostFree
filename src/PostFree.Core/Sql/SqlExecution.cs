@@ -72,6 +72,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                     _statementRows = 0;
                     _reader = await _command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, ct).ConfigureAwait(false);
                     StartResult(report);
+                    budget = maxRows; // per result set
                 }
                 if (_current is not null)
                 {
@@ -90,10 +91,28 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                     // Out of budget: read one more row to know whether to pause (it leads the next call's rows).
                     if (budget == 0 && await _reader.ReadAsync(ct).ConfigureAwait(false))
                     {
-                        _peeked = ReadValues(_reader);
-                        _current.HasMore = true;
-                        report(new SqlRowsRead(_current, rows, HasMore: true));
-                        return;
+                        if (_next >= statements.Count)
+                        {
+                            _peeked = ReadValues(_reader);
+                            _current.HasMore = true;
+                            report(new SqlRowsRead(_current, rows, HasMore: true));
+                            return;
+                        }
+                        // More statements follow: pausing here would hold them back, so the rest of this set is counted, not kept
+                        // (sequential access: skipped rows are never materialized).
+                        var skipped = 1L;
+                        while (await _reader.ReadAsync(ct).ConfigureAwait(false)) skipped++;
+                        _statementRows += (int)Math.Min(skipped, int.MaxValue - _statementRows);
+                        _current.HasMore = false;
+                        report(new SqlRowsRead(_current, rows, HasMore: false));
+                        report(new SqlMessage(SqlMessageKind.Info,
+                            $"Result {(_current.Rows.Count + rows.Count).ToString("N0", CultureInfo.CurrentCulture)} rows shown, {skipped.ToString("N0", CultureInfo.CurrentCulture)} more not kept (run the statement on its own to page through them).", _next - 1));
+                        budget = maxRows;
+                        if (await _reader.NextResultAsync(ct).ConfigureAwait(false)) { StartResult(report); continue; }
+                        var affected0 = _reader.RecordsAffected;
+                        await CloseReaderAsync().ConfigureAwait(false);
+                        report(new SqlMessage(SqlMessageKind.Info, Summary(affected0), _next - 1));
+                        continue;
                     }
                     _current.HasMore = false;
                     report(new SqlRowsRead(_current, rows, HasMore: false));
@@ -101,6 +120,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                 if (await _reader.NextResultAsync(ct).ConfigureAwait(false))
                 {
                     StartResult(report);
+                    budget = maxRows;
                     continue;
                 }
                 var affected = _reader.RecordsAffected;

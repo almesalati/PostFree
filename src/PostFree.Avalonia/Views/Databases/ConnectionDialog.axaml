@@ -1,0 +1,102 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.ConnectionDialog"
+                  x:DataType="vm:ConnectionDialogViewModel"
+                  Title="{Binding Title}" Width="520" SizeToContent="Height"
+                  CanResize="False" CanMinimize="False" CanMaximize="False">
+    <!-- New / Edit connection. Enter = Save (when valid), Esc = Cancel. Fields accept {{variables}} from the active environment. -->
+    <StackPanel>
+        <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+            <Grid ColumnDefinitions="*,160" ColumnSpacing="{StaticResource Spacing12}">
+                <StackPanel Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+                    <TextBox x:Name="FirstField" Margin="{StaticResource Gap8B}" Text="{Binding Name}" PlaceholderText="orders-prod"
+                             ToolTip.Tip="Scripts find the connection by this name: pm.sql.query('orders-prod', …)" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Engine" />
+                    <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" AutomationProperties.Name="Engine" />
+                </StackPanel>
+            </Grid>
+
+            <!-- PostgreSQL -->
+            <StackPanel Spacing="2" IsVisible="{Binding IsPostgres}">
+                <Grid ColumnDefinitions="*,100" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Host" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Host}" PlaceholderText="localhost or {{dbHost}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Port" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Port}" PlaceholderText="5432" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Database" />
+                <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Database}" PlaceholderText="postgres" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="User" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Username}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Password" />
+                        <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}"
+                                 ToolTip.Tip="Kept on this computer only (protected by the OS keyring), never in the workspace files" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSL mode" />
+                <ComboBox Margin="{StaticResource Gap8B}" ItemsSource="{Binding SslModes}" SelectedItem="{Binding SslMode}" AutomationProperties.Name="SSL mode" />
+            </StackPanel>
+
+            <!-- SQLite -->
+            <StackPanel Spacing="2" IsVisible="{Binding IsSqlite}">
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Database file" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding File}" PlaceholderText="data/app.db (relative to the workspace) or a full path" />
+                    <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseFileCommand}" />
+                    <Button Grid.Column="2" Content="Create new…" Command="{Binding CreateFileCommand}" ToolTip.Tip="Create an empty database file" />
+                </Grid>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Password (encrypted SQLite builds only)" />
+                <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}" />
+            </StackPanel>
+
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Extra connection options" />
+            <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Options}" PlaceholderText="Timeout=30;Application Name=reports" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                <StackPanel Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Group" />
+                    <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding GroupChoices}" SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Group" />
+                </StackPanel>
+                <CheckBox Grid.Column="1" Content="Read-only" IsChecked="{Binding ReadOnly}" VerticalAlignment="Center"
+                          ToolTip.Tip="Queries run read-only (PostgreSQL: read-only transactions; SQLite: the file opens read-only); the data editor is off" />
+            </Grid>
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Connection settings are shared through the workspace; any field may use {{variables}} of the active environment." />
+
+            <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="0,8,0,0">
+                <Button Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
+                        <TextBlock Text="Test connection" />
+                    </StackPanel>
+                </Button>
+                <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsTesting}" />
+            </StackPanel>
+            <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding TestResult}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding !TestFailed}" />
+            <SelectableTextBlock Text="{Binding TestResult}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                 IsVisible="{Binding TestFailed}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" Margin="{DynamicResource Gap4B}"
+                       IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
+        <Border Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" IsDefault="True" Click="Save_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</views:ToolWindow>

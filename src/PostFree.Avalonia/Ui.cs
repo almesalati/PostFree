@@ -206,6 +206,8 @@ internal static class Ui
         // {{$prompt}} values: true = Send; Esc / Cancel give null = the send is aborted.
         [typeof(PromptDialogViewModel)] = _ => new PromptDialog(),
         [typeof(NewPullRequestViewModel)] = _ => new NewPullRequestDialog(),
+        // Closes with true = Save (once the fields are valid); Esc / Cancel give null.
+        [typeof(ConnectionDialogViewModel)] = _ => new ConnectionDialog(),
     };
 
     /// <summary>
@@ -243,6 +245,7 @@ internal static class Ui
         [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),
         [typeof(PullRequestsViewModel)] = _ => new PullRequestsWindow(),
         [typeof(ExportViewModel)] = _ => new ExportWindow(),
+        [typeof(CellViewerViewModel)] = _ => new CellViewerWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
