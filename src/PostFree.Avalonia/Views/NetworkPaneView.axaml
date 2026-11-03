@@ -8,7 +8,7 @@
              x:DataType="vm:NetworkPaneViewModel">
     <!-- The sidebar's Network pane: a status card, the Network tabs, and the last scan's devices by kind (a virtualized list of
          kind headers and devices). DataContext: MainViewModel.NetworkPane. -->
-    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,Auto,*">
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,Auto,Auto,*">
         <!-- ===== Status ===== -->
         <Border Theme="{StaticResource CardTheme}" Padding="{StaticResource Space8}" Margin="{StaticResource Gap8B}">
             <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
@@ -25,8 +25,8 @@
                     </Button>
                     <ProgressBar IsIndeterminate="True" Width="{StaticResource IconSize}" VerticalAlignment="Center" IsVisible="{Binding Load.IsBusy}" />
                 </Panel>
-                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto"
-                      ColumnSpacing="{StaticResource Spacing8}" RowSpacing="2">
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" ColumnDefinitions="Auto,*"
+                      ColumnSpacing="{StaticResource Spacing8}" RowSpacing="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
                     <TextBlock Theme="{StaticResource CountTextTheme}" Text="IP address" />
                     <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Address}" TextTrimming="CharacterEllipsis"
                                          VerticalAlignment="Center" />
@@ -39,6 +39,11 @@
                     <TextBlock Grid.Row="2" Theme="{StaticResource CountTextTheme}" Text="Gateway" />
                     <SelectableTextBlock Grid.Row="2" Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Gateway}"
                                          TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="4" Theme="{StaticResource CountTextTheme}" Text="Traffic" IsVisible="{Binding !!Traffic.Length}" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Traffic}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" IsVisible="{Binding !!Traffic.Length}" />
+                    <views:Sparkline Grid.Row="5" Grid.ColumnSpan="2" Height="28" Margin="0,4,0,0" Values="{Binding TrafficIn}" Values2="{Binding TrafficOut}"
+                                     Maximum="{Binding TrafficMax}" IsVisible="{Binding !!Traffic.Length}" ToolTip.Tip="Download (filled) and upload, the last two minutes" />
                     <TextBlock Grid.Row="3" Theme="{StaticResource CountTextTheme}" Text="Public IP" IsVisible="{Binding !!PublicIp.Length, FallbackValue=False}" />
                     <SelectableTextBlock Grid.Row="3" Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding PublicIp}"
                                          TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !!PublicIp.Length, FallbackValue=False}" />
@@ -46,8 +51,18 @@
             </Grid>
         </Border>
 
+        <!-- ===== A host: Enter pings it in Ping &amp; ports ===== -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+            <TextBox x:Name="HostBox" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Host}" PlaceholderText="Ping a host or IP…"
+                     AutomationProperties.Name="Ping a host" KeyDown="HostBox_KeyDown" />
+            <Button Grid.Column="1" Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Open a TCP console to it (host:port)" AutomationProperties.Name="Connect"
+                    Command="{Binding ConnectHostCommand}">
+                <ic:SymbolIcon Symbol="PlugConnected" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </Grid>
+
         <!-- ===== The Network tabs ===== -->
-        <ItemsControl Grid.Row="1" ItemsSource="{Binding Entries}" Margin="{StaticResource Gap8B}">
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Entries}" Margin="{StaticResource Gap8B}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ShellCommand">
                     <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -64,7 +79,7 @@
         </ItemsControl>
 
         <!-- ===== Devices of the last scan ===== -->
-        <Border Grid.Row="2" Theme="{StaticResource SectionDividerTheme}">
+        <Border Grid.Row="3" Theme="{StaticResource SectionDividerTheme}">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing4}">
                 <TextBlock Theme="{StaticResource CountTextTheme}" FontWeight="SemiBold" Text="DEVICES" Margin="4,0,0,0" />
                 <TextBlock Grid.Column="1" Theme="{StaticResource CountTextTheme}" Text="{Binding DeviceCount}" />
@@ -74,7 +89,7 @@
                 </Button>
             </Grid>
         </Border>
-        <Panel Grid.Row="3">
+        <Panel Grid.Row="4">
             <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Devices}" AutomationProperties.Name="Devices"
                      AutoScrollToSelectedItem="False" IsVisible="{Binding HasScan}">
                 <ListBox.DataTemplates>

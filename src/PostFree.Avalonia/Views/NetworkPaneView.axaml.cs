@@ -51,6 +51,14 @@ public partial class NetworkPaneView : UserControl
 
     void Device_Tapped(object? sender, TappedEventArgs e) => _pane?.OpenDeviceCommand.Execute((sender as Control)?.DataContext as DeviceRow);
 
+    /// <summary>Enter in the host box pings it (Ping &amp; ports).</summary>
+    void HostBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None || _pane is null) return;
+        _pane.PingHostCommand.Execute(null);
+        e.Handled = true;
+    }
+
     void List_KeyDown(object? sender, KeyEventArgs e)
     {
         if (_pane is not { } pane || !ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e)) return;

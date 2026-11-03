@@ -76,10 +76,50 @@ public sealed partial class NetworkPaneViewModel : ObservableObject
         NetworkDevicesTabViewModel.LastScanChanged -= FillDevices;
         NetworkDevicesTabViewModel.LastScanChanged += FillDevices;
         FillDevices();
+        TrafficSampler.Shared.Sampled -= OnSampled;
+        TrafficSampler.Shared.Sampled += OnSampled;
+        _sampling ??= TrafficSampler.Shared.Subscribe();
     }
 
-    /// <summary>The pane is hidden: no static event keeps it (and the shell) alive.</summary>
-    public void Detach() => NetworkDevicesTabViewModel.LastScanChanged -= FillDevices;
+    /// <summary>The pane is hidden: no static event keeps it (and the shell) alive, and traffic sampling stops unless a tab watches.</summary>
+    public void Detach()
+    {
+        NetworkDevicesTabViewModel.LastScanChanged -= FillDevices;
+        TrafficSampler.Shared.Sampled -= OnSampled;
+        _sampling?.Dispose();
+        _sampling = null;
+    }
+
+    // ---- traffic, and a host to check ----
+
+    IDisposable? _sampling;
+
+    [ObservableProperty] public partial string Traffic { get; private set; } = "";
+    [ObservableProperty] public partial double[] TrafficIn { get; private set; } = [];
+    [ObservableProperty] public partial double[] TrafficOut { get; private set; } = [];
+    [ObservableProperty] public partial double TrafficMax { get; private set; } = 1;
+    /// <summary>The quick box: Enter pings it in Ping &amp; ports.</summary>
+    [ObservableProperty] public partial string Host { get; set; } = "";
+
+    void OnSampled()
+    {
+        var t = TrafficSampler.Shared.Total;
+        Traffic = $"↓ {TrafficSampler.Rate(t.In)}  ↑ {TrafficSampler.Rate(t.Out)}";
+        (TrafficIn, TrafficOut) = (t.InValues(), t.OutValues());
+        TrafficMax = Math.Max(1, Math.Max(TrafficIn.DefaultIfEmpty().Max(), TrafficOut.DefaultIfEmpty().Max()));
+    }
+
+    [RelayCommand]
+    void PingHost()
+    {
+        if (_main.Workspace is { } ws && Host.Trim().Length > 0) NetworkHosts.OpenAndRun(ws, Host, t => t.PingCommand.Execute(null));
+    }
+
+    [RelayCommand]
+    void ConnectHost()
+    {
+        if (_main.Workspace is { } ws && Host.Trim().Length > 0) NetworkHosts.OpenAndRun(ws, Host, t => t.ConnectCommand.Execute(null));
+    }
 
     void FillDevices()
     {

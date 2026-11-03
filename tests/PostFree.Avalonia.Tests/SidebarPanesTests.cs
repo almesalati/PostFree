@@ -188,15 +188,16 @@ public sealed class SidebarPanesTests
             Assert.False(pane.HasScan);
 
             // Each entry opens its tab.
-            Assert.Equal(["Network overview", "Connectivity & troubleshoot", "Devices & map", "VLANs & segments", "DNS & route", "Ping & ports"], pane.Entries.Select(e => e.Title));
-            Type[] tabs = [typeof(NetworkOverviewTabViewModel), typeof(NetworkTroubleshootTabViewModel), typeof(NetworkDevicesTabViewModel),
-                typeof(NetworkVlansTabViewModel), typeof(NetworkDnsTabViewModel), typeof(NetworkHostTabViewModel)];
+            Assert.Equal(["Network home", "Network overview", "Connectivity & troubleshoot", "Devices & map", "VLANs & segments", "DNS & route", "Ping & ports", "Host monitor", "Traffic & connections"],
+                pane.Entries.Select(e => e.Title));
+            Type[] tabs = [typeof(NetworkHomeTabViewModel), typeof(NetworkOverviewTabViewModel), typeof(NetworkTroubleshootTabViewModel), typeof(NetworkDevicesTabViewModel),
+                typeof(NetworkVlansTabViewModel), typeof(NetworkDnsTabViewModel), typeof(NetworkHostTabViewModel), typeof(NetworkMonitorTabViewModel), typeof(NetworkTrafficTabViewModel)];
             foreach (var (entry, type) in pane.Entries.Zip(tabs))
             {
                 pane.OpenCommand.Execute(entry);
                 Assert.IsType(type, ws.SelectedTab);
             }
-            var button = view.GetVisualDescendants().OfType<Button>().Single(b => ReferenceEquals(b.DataContext, pane.Entries[0]));
+            var button = view.GetVisualDescendants().OfType<Button>().Single(b => ReferenceEquals(b.DataContext, pane.Entries[1]));
             button.Command!.Execute(button.CommandParameter); // the entry's button is wired to the same command
             Assert.IsType<NetworkOverviewTabViewModel>(ws.SelectedTab);
 

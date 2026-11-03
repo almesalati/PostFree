@@ -113,6 +113,50 @@ public sealed class NetworkTabsTests
     });
 
     [Fact]
+    public Task Home_monitor_and_traffic_tabs_render_check_hosts_and_sample() => Sta.Run(async () =>
+    {
+        var (window, main, ws, root) = await Open();
+        try
+        {
+            var home = OpenTab<NetworkHomeTabViewModel>(main, "Network home");
+            await Settle(6);
+            ViewOf<NetworkHomeView>(window);
+            Assert.Equal(8, home.Tools.Count); // every other network tab
+            Assert.DoesNotContain(home.Tools, t => t.Description.Length == 0);
+
+            // The host box hands the host to Ping & ports and remembers it.
+            home.Host = "127.0.0.1";
+            home.TlsCommand.Execute(null);
+            var host = Assert.IsType<NetworkHostTabViewModel>(ws.SelectedTab);
+            Assert.Equal("127.0.0.1", host.Host);
+            Assert.Equal(["127.0.0.1"], AppSettings.Current!.RecentHosts);
+            host.TlsJob.Cancel();
+
+            var monitor = OpenTab<NetworkMonitorTabViewModel>(main, "Host monitor");
+            monitor.Hosts = "127.0.0.1\n127.0.0.1:1";
+            Assert.Equal(["127.0.0.1", "127.0.0.1:1"], AppSettings.Current!.MonitorHosts);
+            await monitor.CheckNowCommand.ExecuteAsync(null);
+            await Settle(6);
+            ViewOf<NetworkMonitorView>(window);
+            Assert.Equal(2, monitor.Rows.Count);
+            Assert.Equal(HostState.Up, monitor.Rows[0].State);            // loopback answers ping
+            Assert.Equal(HostState.Degraded, monitor.Rows[1].State);      // ...but nothing listens on port 1
+            Assert.Single(monitor.Rows[0].LatencyHistory);
+            Assert.Contains("1 up · 1 degraded", monitor.Summary, StringComparison.Ordinal);
+
+            var traffic = OpenTab<NetworkTrafficTabViewModel>(main, "Traffic & connections");
+            await Until(() => traffic.TotalIn.Length >= 2, "two traffic samples");
+            await Until(() => !traffic.ConnectionsJob.IsBusy, "the connection table");
+            await Settle(6);
+            ViewOf<NetworkTrafficView>(window);
+            Assert.NotEmpty(traffic.ConnectionSummary);
+            traffic.Filter = "no-such-address";
+            Assert.Empty(traffic.Connections);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
     public Task Overview_lists_adapters_filters_and_runs_the_quick_check() => Sta.Run(async () =>
     {
         var (window, main, _, root) = await Open();

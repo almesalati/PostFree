@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:net="using:PostFree.Core.Network"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.NetworkTrafficView"
+             x:DataType="vm:NetworkTrafficTabViewModel">
+    <!-- Traffic & connections: the total throughput chart, a card per adapter (rates, chart, totals, problems), then the
+         connection table. DataContext: NetworkTrafficTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="1100">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                <ic:SymbolIcon Symbol="DataUsage" FontSize="28" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Traffic and connections" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Live throughput of this computer's adapters over the last two minutes, and its open connections." />
+                </StackPanel>
+                <ToggleButton Grid.Column="2" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsPaused}" ToolTip.Tip="Pause the charts"
+                              AutomationProperties.Name="Pause">
+                    <ic:SymbolIcon Symbol="Pause" Theme="{StaticResource InlineIconTheme}" />
+                </ToggleButton>
+            </Grid>
+
+            <!-- ===== All adapters ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="{StaticResource Spacing8}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing16}">
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding TotalInText, StringFormat='↓ {0}'}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding TotalOutText, StringFormat='↑ {0}'}" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding PeakText}" VerticalAlignment="Center" />
+                    <views:Sparkline Grid.Row="1" Grid.ColumnSpan="2" Height="120" Values="{Binding TotalIn}" Values2="{Binding TotalOut}" Maximum="{Binding TotalMax}"
+                                     AutomationProperties.Name="Traffic of all adapters" />
+                </Grid>
+            </Border>
+
+            <!-- ===== Per adapter ===== -->
+            <ItemsControl ItemsSource="{Binding Adapters}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TrafficRow">
+                        <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap8B}">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,240" ColumnSpacing="{StaticResource Spacing12}" RowDefinitions="Auto,Auto">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding In}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Out}" Foreground="{DynamicResource SystemFillColorCautionBrush}" VerticalAlignment="Center" />
+                                <views:Sparkline Grid.Column="4" Grid.RowSpan="2" Height="40" Values="{Binding InHistory}" Values2="{Binding OutHistory}" Maximum="{Binding Max}" />
+                                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Problems}" IsVisible="{Binding Problems, Converter={StaticResource NullToBool}}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- ===== Connections ===== -->
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Connections" />
+                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding ConnectionSummary}" />
+                </StackPanel>
+                <TextBox Grid.Column="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Width="240" PlaceholderText="Filter (address, port, state)"
+                         AutomationProperties.Name="Filter connections" />
+                <CheckBox Grid.Column="2" Content="Listeners" IsChecked="{Binding ShowListeners}" />
+                <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshConnectionsCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh connections">
+                    <ic:SymbolIcon Symbol="ArrowClockwise" Theme="{StaticResource InlineIconTheme}" />
+                </Button>
+            </Grid>
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding ConnectionsJob.Error}" IsVisible="{Binding ConnectionsJob.Error, Converter={StaticResource NullToBool}}" />
+            <Border Theme="{StaticResource PaneTheme}">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid ColumnDefinitions="60,2*,2*,120" ColumnSpacing="{StaticResource Spacing12}" Margin="12,6">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Protocol" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Local" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Remote" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="State" />
+                    </Grid>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Connections}" MaxHeight="420" AutomationProperties.Name="Connections">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="net:ConnectionRow">
+                                <Grid ColumnDefinitions="60,2*,2*,120" ColumnSpacing="{StaticResource Spacing12}">
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Protocol}" VerticalAlignment="Center" />
+                                    <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Local}" TextTrimming="CharacterEllipsis" />
+                                    <SelectableTextBlock Grid.Column="2" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Remote}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" Text="{Binding State}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

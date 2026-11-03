@@ -60,6 +60,10 @@ public sealed class AppSettings
     public List<string> RecentTools { get; set; } = [];
     public Dictionary<string, List<string>> ToolHistory { get; set; } = [];
 
+    /// <summary>Network tools: the Host monitor's targets, and the hosts typed into Ping &amp; ports, the Network home tab and pane (most recent first).</summary>
+    public List<string> MonitorHosts { get; set; } = [];
+    public List<string> RecentHosts { get; set; } = [];
+
     /// <summary>The assistant's API key as a <see cref="Core.Http.SecretProtector"/> token (DPAPI / OS keyring), never in clear.</summary>
     public string? AssistantKey { get; set; }
 

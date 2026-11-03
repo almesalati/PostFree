@@ -18,11 +18,21 @@ public sealed partial class NetworkOverviewTabViewModel : NetworkTabViewModel
     List<AdapterCard> _all = [];
     string _shownText = "";
     IDisposable? _timer;
+    readonly IDisposable _sampling;
+
+    void OnSampled()
+    {
+        var live = TrafficSampler.Shared.Adapters.ToDictionary(a => a.Id);
+        foreach (var card in Adapters)
+            if (live.TryGetValue(card.Model.Id, out var a)) card.Live.Update(a);
+    }
 
     public NetworkOverviewTabViewModel(WorkspaceViewModel owner) : base(owner, "Network")
     {
         Load = NewJob();
         Check = NewJob();
+        TrafficSampler.Shared.Sampled += OnSampled;
+        _sampling = TrafficSampler.Shared.Subscribe();
         _ = RefreshAsync();
     }
 
@@ -87,6 +97,7 @@ public sealed partial class NetworkOverviewTabViewModel : NetworkTabViewModel
                 && (query.Length == 0 || card.SearchText.Contains(query, StringComparison.OrdinalIgnoreCase)))
                 Adapters.Add(card);
         Shown = Adapters.Count == _all.Count ? AdapterCount(_all.Count) : $"{Adapters.Count} of {AdapterCount(_all.Count)}";
+        OnSampled(); // new cards show the traffic so far at once
     }
 
     static string AdapterCount(int n) => WorkspaceHomeViewModel.Plural(n, "adapter");
@@ -141,6 +152,8 @@ public sealed partial class NetworkOverviewTabViewModel : NetworkTabViewModel
     {
         _timer?.Dispose();
         _timer = null;
+        TrafficSampler.Shared.Sampled -= OnSampled;
+        _sampling.Dispose();
         base.OnClosed();
     }
 }
@@ -185,6 +198,24 @@ public sealed class AdapterCard
     public IReadOnlyList<AddressRow> Addresses { get; }
     public IReadOnlyList<NetworkField> Fields { get; }
     public string SearchText { get; }
+    /// <summary>Live throughput while the overview is open (<see cref="TrafficSampler"/>).</summary>
+    public AdapterLive Live { get; } = new();
+}
+
+/// <summary>An adapter card's live traffic: the current rates and the last two minutes as a chart.</summary>
+public sealed partial class AdapterLive : ObservableObject
+{
+    [ObservableProperty] public partial string Rate { get; private set; } = "";
+    [ObservableProperty] public partial double[] In { get; private set; } = [];
+    [ObservableProperty] public partial double[] Out { get; private set; } = [];
+    [ObservableProperty] public partial double Max { get; private set; } = 1;
+
+    internal void Update(AdapterTraffic a)
+    {
+        Rate = $"↓ {TrafficSampler.Rate(a.Series.In)} · ↑ {TrafficSampler.Rate(a.Series.Out)}";
+        (In, Out) = (a.Series.InValues(), a.Series.OutValues());
+        Max = Math.Max(1, Math.Max(In.DefaultIfEmpty().Max(), Out.DefaultIfEmpty().Max()));
+    }
 }
 
 /// <summary>An address with its prefix and scope; APIPA (no DHCP answer) is flagged for the caution colour.</summary>

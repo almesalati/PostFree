@@ -113,6 +113,11 @@
                                     <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding VlanBadge}"
                                                     IsVisible="{Binding VlanBadge, Converter={StaticResource NullToBool}}" />
                                 </WrapPanel>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}" IsVisible="{Binding !!Live.Rate.Length}">
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Live.Rate}" VerticalAlignment="Center" />
+                                    <views:Sparkline Grid.Column="1" Height="24" Values="{Binding Live.In}" Values2="{Binding Live.Out}" Maximum="{Binding Live.Max}"
+                                                     ToolTip.Tip="Download (filled) and upload, the last two minutes" />
+                                </Grid>
                                 <ItemsControl ItemsSource="{Binding Addresses}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:AddressRow">

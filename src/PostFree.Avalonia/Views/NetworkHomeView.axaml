@@ -1,0 +1,113 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:sys="using:System"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.NetworkHomeView"
+             x:DataType="vm:NetworkHomeTabViewModel">
+    <!-- Network home: status with live traffic, a host box with its actions and recent hosts, then a tile per network tool.
+         DataContext: NetworkHomeTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="1100">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                <ic:SymbolIcon Symbol="NetworkCheck" FontSize="28" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Network" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="This computer's connection, a quick check of any host, and every network tool." />
+                </StackPanel>
+                <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                    <ic:SymbolIcon Symbol="ArrowClockwise" Theme="{StaticResource InlineIconTheme}" />
+                </Button>
+            </Grid>
+
+            <!-- ===== Status and traffic ===== -->
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing16}">
+                <Border Theme="{StaticResource CardTheme}">
+                    <StackPanel Spacing="{StaticResource Spacing8}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IconVariant="Filled" IsVisible="{Binding IsOnline}" />
+                            <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="DismissCircle" IconVariant="Filled" IsVisible="{Binding !IsOnline}" />
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Status}" />
+                        </StackPanel>
+                        <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsVisible="{Binding StatusJob.IsBusy}" />
+                        <ItemsControl ItemsSource="{Binding Fields}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Grid ColumnDefinitions="110,*" Margin="0,2">
+                                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Label}" />
+                                        <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Devices}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Theme="{StaticResource CardTheme}">
+                    <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource Spacing8}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Traffic" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding TrafficText}" />
+                        </Grid>
+                        <views:Sparkline Grid.Row="1" MinHeight="100" Values="{Binding TrafficIn}" Values2="{Binding TrafficOut}" Maximum="{Binding TrafficMax}"
+                                         ToolTip.Tip="Download (filled) and upload of all adapters, the last two minutes" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ===== A host ===== -->
+            <Border Theme="{StaticResource CardTheme}">
+                <StackPanel Spacing="{StaticResource Spacing8}">
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Check a host" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                        <TextBox x:Name="HostBox" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Host}" PlaceholderText="IP address, host name, host:port or URL"
+                                 AutomationProperties.Name="Host" KeyDown="HostBox_KeyDown" />
+                        <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                            <Button Classes="accent" Content="Ping" Command="{Binding PingCommand}" ToolTip.Tip="Ping it (Enter)" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="Connect" Command="{Binding ConnectCommand}" ToolTip.Tip="A telnet-style TCP console to its port" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="Ports" Command="{Binding PortsCommand}" ToolTip.Tip="Scan its common ports" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="TLS" Command="{Binding TlsCommand}" ToolTip.Tip="Check its certificate" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="Check all" Command="{Binding CheckAllCommand}" ToolTip.Tip="Ping, ports and TLS together" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="Monitor" Command="{Binding MonitorCommand}" ToolTip.Tip="Add it to the Host monitor" />
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding RecentHosts}" IsVisible="{Binding !!RecentHosts.Count}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="sys:String">
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding}" CommandParameter="{Binding}"
+                                        Command="{Binding $parent[UserControl].((vm:NetworkHomeTabViewModel)DataContext).UseRecentCommand}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Tools ===== -->
+            <ItemsControl ItemsSource="{Binding Tools}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing12}" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NetworkToolTile">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Width="250" Height="96" HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                                CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}"
+                                Command="{Binding $parent[UserControl].((vm:NetworkHomeTabViewModel)DataContext).OpenToolCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}">
+                                <ic:SymbolIcon FontSize="24" VerticalAlignment="Top" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                               Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Description}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:sys="using:System"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.NetworkMonitorView"
+             x:DataType="vm:NetworkMonitorTabViewModel">
+    <!-- Host monitor: the targets, the controls (check now, monitor every N seconds, slow threshold), a row per host with its
+         state, latency chart and checks, then the up/down events. DataContext: NetworkMonitorTabViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Theme="{StaticResource PageTheme}" Spacing="{StaticResource Spacing16}" MaxWidth="1200">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}">
+                <ic:SymbolIcon Symbol="HeartPulse" FontSize="28" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Host monitor" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                               Text="Check many remote hosts at once: ping, a service port (host:port or a URL) and, on 443, the certificate. Once, or continuously with each host's latency, loss and up/down events." />
+                </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing16}">
+                <StackPanel Spacing="4">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Hosts (one per line, or separated by commas)" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Hosts}" AcceptsReturn="True" TextWrapping="Wrap" Height="96"
+                             PlaceholderText="1.1.1.1&#10;api.example.com:443&#10;https://intranet.local" AutomationProperties.Name="Hosts" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="{StaticResource Spacing8}" VerticalAlignment="Bottom">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Every" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{x:Static vm:NetworkMonitorTabViewModel.Intervals}" SelectedItem="{Binding IntervalSeconds}" MinWidth="90"
+                                  AutomationProperties.Name="Interval in seconds">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="sys:Int32">
+                                    <TextBlock Text="{Binding StringFormat='{}{0} s'}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Slow over" VerticalAlignment="Center" />
+                        <NumericUpDown Value="{Binding SlowMs}" Minimum="0" Maximum="10000" Increment="50" FormatString="0" Width="110"
+                                       AutomationProperties.Name="Slow threshold in milliseconds" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="ms" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}" HorizontalAlignment="Right">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Check now" Command="{Binding CheckNowCommand}" />
+                        <Button Classes="accent" Content="Start monitoring" Command="{Binding StartCommand}" IsVisible="{Binding !MonitorJob.IsBusy}" />
+                        <Button Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding MonitorJob.IsBusy}" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                <ProgressBar Theme="{StaticResource SectionBusyTheme}" Width="120" IsVisible="{Binding MonitorJob.IsBusy}" />
+                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding MonitorJob.Error}" IsVisible="{Binding MonitorJob.Error, Converter={StaticResource NullToBool}}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding CheckJob.Error}" IsVisible="{Binding CheckJob.Error, Converter={StaticResource NullToBool}}" />
+
+            <!-- ===== Hosts ===== -->
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MonitorRow">
+                        <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap8B}">
+                            <Grid ColumnDefinitions="90,2*,*,220,Auto" ColumnSpacing="{StaticResource Spacing12}" RowDefinitions="Auto,Auto">
+                                <Panel Grid.RowSpan="2" VerticalAlignment="Center">
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="Up" IsVisible="{Binding IsUp}" />
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="Degraded" IsVisible="{Binding IsDegraded}" />
+                                    <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="error" Content="Down" IsVisible="{Binding IsDown}" />
+                                    <ProgressBar IsIndeterminate="True" Width="60" IsVisible="{Binding IsChecking}" VerticalAlignment="Bottom" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" FontWeight="SemiBold" Text="{Binding Target}" />
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Address}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Latency}" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding PortText}" />
+                                </StackPanel>
+                                <views:Sparkline Grid.Column="3" Height="36" Capacity="60" Values="{Binding LatencyHistory}" Maximum="{Binding LatencyMax}"
+                                                 ToolTip.Tip="Latency of the last 60 checks; gaps where it didn't answer" />
+                                <StackPanel Grid.Column="4" Grid.RowSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Open in Ping &amp; ports" CommandParameter="{Binding}"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkMonitorTabViewModel)DataContext).DiagnoseCommand}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stethoscope" />
+                                    </Button>
+                                    <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove from the list" CommandParameter="{Binding}"
+                                            Command="{Binding $parent[UserControl].((vm:NetworkMonitorTabViewModel)DataContext).RemoveCommand}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                    </Button>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="{StaticResource Spacing12}">
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Stats}" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding CertText}" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding LastChecked, StringFormat='checked {0}'}"
+                                               IsVisible="{Binding !!LastChecked.Length}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- ===== Events ===== -->
+            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !!Events.Count}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Events" />
+                <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Content="Clear" Command="{Binding ClearEventsCommand}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Events}" IsVisible="{Binding !!Events.Count}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MonitorEvent">
+                        <Grid ColumnDefinitions="90,Auto,*" ColumnSpacing="{StaticResource Spacing8}" Margin="0,2">
+                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" VerticalAlignment="Center" />
+                            <Panel Grid.Column="1">
+                                <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ArrowDown" IsVisible="{Binding IsDown}" />
+                                <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="ArrowUp" IsVisible="{Binding IsUp}" />
+                                <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding IsDegraded}" />
+                            </Panel>
+                            <TextBlock Grid.Column="2" Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

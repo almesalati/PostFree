@@ -4,18 +4,22 @@ When a request fails and you can't tell whether the API or the network is to bla
 
 | Tab | What it shows |
 | --- | --- |
+| **Network home** | Where the network tools start: status, live traffic, a quick host check and a tile per tool |
 | **Network overview** | Every network adapter and its settings |
 | **Connectivity & troubleshoot** | A step-by-step diagnosis in plain words, and the connection quality |
 | **Devices & map** | The devices on your local network, as a list or a map |
 | **VLANs & segments** | The network segments this computer is part of |
 | **DNS & route** | DNS record lookup, whois, a DNS speed test, a traceroute and a continuous traceroute (MTR) |
 | **Ping & ports** | Ping, a telnet-style TCP connection, a port scan and a TLS certificate check for one host |
+| **Host monitor** | Many remote hosts at once: up or down, latency, a port and the certificate, once or continuously |
+| **Traffic & connections** | Live throughput of each adapter as charts, and this computer's connections and listeners |
 
 ## The Network pane
 
 The sidebar has a **Network** tab next to Collections and Source Control (**View > Panels > Network** shows it too). It keeps the basics in view while you work:
 
-- **Status:** whether this computer is online, its IP address, the adapter it uses and the default gateway. The public IP shows once **Network overview** or **Connectivity & troubleshoot** has looked it up; the pane itself never contacts an outside service. **Refresh** reads the settings again.
+- **Status:** whether this computer is online, its IP address, the adapter it uses and the default gateway. Below them, the current download and upload and a chart of the last two minutes. The public IP shows once **Network overview** or **Connectivity & troubleshoot** has looked it up; the pane itself never contacts an outside service. **Refresh** reads the settings again.
+- **Ping a host or IP:** type a host name, an address, `host:port` or a URL and press `Enter` to ping it in **Ping & ports**; the plug button opens a TCP console to it instead. Hosts you check are remembered on the Network home tab.
 - **The Network tabs:** one click opens each of the tabs above, or switches to it if it is already open.
 - **Devices:** the devices found by the last scan, grouped by kind (routers, computers, phones, printers…) with a count for each. Click a kind to collapse it. Click a device to open **Devices & map** with that device selected. Before the first scan, **Scan the network** opens Devices & map and starts one. The list updates after every scan.
 
@@ -100,3 +104,29 @@ Diagnostics for one remote host. Enter a host name, an address, `host:port` or a
 **Port scan** tries a TCP connection to each port: `common` (about 70 well-known ports), or a list and ranges such as `22, 80, 8000-8100`. Open ports are listed with their usual service and connect time as they're found, and a button connects to one in **TCP connect**. The summary counts closed ports (refused: the host is up) and ports with no answer (filtered). Switch to **UDP** to check UDP services: PostFree sends each port a request its usual service answers (DNS, NTP, SNMP with community `public`, NetBIOS, SSDP, mDNS, TFTP, STUN). A reply means open, an ICMP "port unreachable" means closed, and silence means open or filtered, since most UDP services ignore what they don't understand. Only scan hosts you are allowed to.
 
 **TLS certificate** runs a TLS handshake (on port 443 by default) and shows the protocol, cipher suite, negotiated application protocol (ALPN), handshake time, the certificate's subject, issuer, validity dates, names, chain, key type and thumbprint. A pill says whether this computer trusts it and how long it is valid; when it doesn't, the reason is shown: expired, issued for another name, or not chained to a trusted root.
+
+## Network home
+
+The first of the Network tabs, and the quickest way in. The left card shows whether this computer is online, its IP address, adapter, gateway, DNS servers and how many adapters are up; the right card charts all download (filled) and upload of the last two minutes.
+
+**Check a host** takes a host name, an address, `host:port` or a URL. `Enter` or **Ping** pings it; **Connect** opens the TCP console; **Ports** scans its common ports; **TLS** checks its certificate; **Check all** runs ping, ports and TLS together, all in **Ping & ports**. **Monitor** adds it to the **Host monitor** and checks it. The hosts you checked last are listed below the box: click one to use it again. Under that is a tile for every network tool, with what it does.
+
+## Host monitor
+
+Watches many remote hosts side by side. List them one per line or separated by commas: a host name or address (pinged), `host:port` (pinged, and a TCP connection made to the port) or a URL (its port; `https` means 443). On port 443 the certificate is read too. The list is kept between sessions.
+
+**Check now** runs one round: every host at once. **Start monitoring** runs a round every 5, 10, 30 seconds, a minute or 5 minutes until **Stop**. Each host shows its state, its address, the last time (ping, or the TCP connect for hosts that drop ping), the port result, the certificate's remaining days or problem, average, minimum and maximum time and loss over its checks, and a chart of the last 60 checks with a gap where it didn't answer.
+
+| State | Means |
+| --- | --- |
+| **Up** | It answered and every check passed |
+| **Degraded** | It answers, but its port is closed or silent, its certificate is untrusted or ends within 14 days, or it is slower than **Slow over** (300 ms by default; 0 turns it off) |
+| **Down** | Neither ping nor its port answered, or the name doesn't resolve |
+
+Every change of state is logged under **Events** with the time and the reason, newest first. The stethoscope button opens a host in **Ping & ports**; the cross removes it from the list.
+
+## Traffic & connections
+
+Live traffic of this computer, read from the operating system once a second while a tab or the Network pane shows it. The top card charts all adapters together over the last two minutes, download filled and upload as a line, with the current rates and the peaks. Below it, a card per adapter: its rates and chart, how much it received and sent since the tab opened, packets per second, the link speed, and its error and discard counters when they aren't zero. **Pause** freezes the charts.
+
+**Connections** lists this computer's TCP connections (local and remote address and port, state) and, with **Listeners**, the TCP and UDP ports it listens on, with counts by state. Type in the filter to narrow it down by address, port, state or protocol; **Refresh** reads the table again. The process behind a connection isn't shown.
