@@ -110,9 +110,10 @@ public partial class ErdView : UserControl
 
     async void ExportPng_Click(object? sender, RoutedEventArgs e)
     {
-        if (Vm is not { } vm || await Ui.PickSaveFileAsync("Export PNG", vm.Title + ".png", "PNG image|*.png") is not { } path) return;
+        if (Vm is not { Scene: { } scene } vm || await Ui.PickSaveFileAsync("Export PNG", vm.Title + ".png", "PNG image|*.png") is not { } path) return;
+        var (colors, diagram, font) = (Canvas.SvgColors(), vm.Diagram, Canvas.FontFamilyName);
         var t0 = Perf.Now;
-        var bytes = Canvas.RenderPng();
+        var bytes = await Task.Run(() => ErdPng.Write(scene, diagram, colors, font));
         Perf.Log("erd png render", t0);
         await vm.WriteExportAsync(path, bytes);
     }

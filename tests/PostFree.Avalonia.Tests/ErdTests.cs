@@ -361,6 +361,21 @@ public sealed class ErdTests
             Assert.True(overview.Record < 16 && detail.Record < 16, $"drawing too slow: {overview} {detail}");
             Assert.True(Median(overviewFrames) < 40 && Median(zoomFrames) < 40 && Median(frames) < 50, $"frames too slow: {overview} {zooming} {detail}");
 
+            // PNG export: drawn with SkiaSharp off the UI thread; every table is in the picture (its colour bar is drawn).
+            t0.Restart();
+            var (colors, font) = (canvas.SvgColors(), canvas.FontFamilyName);
+            var png = await Task.Run(() => ErdPng.Write(tab.Scene!, tab.Diagram, colors, font));
+            output?.WriteLine($"png export {png.Length / 1024} KB in {t0.Elapsed.TotalMilliseconds:F0} ms (off the UI thread)");
+            using (var image = SkiaSharp.SKBitmap.Decode(png))
+            {
+                var bounds = ErdPng.Bounds(tab.Scene!, tab.Diagram);
+                var scale = ErdPng.Scale(bounds);
+                SkiaSharp.SKColor At(double x, double y) => image.GetPixel((int)((x - bounds.X) * scale), (int)((y - bounds.Y) * scale));
+                var background = At(bounds.X + 1, bounds.Y + 1);
+                var missing = tab.Scene!.Nodes.Where(n => !n.Hidden && At(n.X + n.Width / 2, n.Y + 1.5) == background).Select(n => n.Table.Name).ToList();
+                Assert.True(missing.Count == 0, $"{missing.Count} tables missing from the PNG: {string.Join(", ", missing.Take(5))}");
+            }
+
             // Hit testing through the grid: a click in the middle of a table selects it.
             bool InView(ErdNode n)
             {

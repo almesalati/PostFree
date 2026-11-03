@@ -1007,30 +1007,8 @@ public sealed class ErdCanvas : Control
         }
     }
 
-    /// <summary>
-    /// The whole diagram as PNG bytes (at most 8192 px on its longer side), at full detail on the theme's background.
-    /// </summary>
-    // NOTE: renders on the UI thread (a RenderTargetBitmap needs it); a diagram of hundreds of tables takes a few hundred ms. Upgrade
-    // path: render tiles across dispatcher frames.
-    public byte[] RenderPng()
-    {
-        EnsureTheme();
-        if (_scene is not { } scene || ViewModel is not { } vm) return [];
-        var e = Extent().Inflate(24);
-        var extent = new Rect(e.X, e.Y, e.Width, e.Height);
-        var scale = Math.Min(2, 8192 / Math.Max(1, Math.Max(extent.Width, extent.Height)));
-        var pixels = new PixelSize(Math.Max(1, (int)Math.Ceiling(extent.Width * scale)), Math.Max(1, (int)Math.Ceiling(extent.Height * scale)));
-        using var bitmap = new RenderTargetBitmap(pixels, new Vector(96 * scale, 96 * scale));
-        using (var context = bitmap.CreateDrawingContext())
-        {
-            context.FillRectangle(_canvas, new Rect(extent.Size));
-            using (context.PushTransform(Matrix.CreateTranslation(-extent.X, -extent.Y)))
-                Draw(context, vm, scene, extent, 1, interactive: false);
-        }
-        using var png = new MemoryStream();
-        bitmap.Save(png, new PngBitmapEncoderOptions());
-        return png.ToArray();
-    }
+    /// <summary>The interface font's family name, for drawing outside Avalonia (the PNG export).</summary>
+    public string FontFamilyName => TextElement.GetFontFamily(this).Name.Split(',')[0].Split('#')[^1].Trim();
 
     /// <summary>#rrggbb of <paramref name="a"/> over <paramref name="b"/> at opacity <paramref name="t"/>.</summary>
     static string Blend(Color a, Color b, double t)

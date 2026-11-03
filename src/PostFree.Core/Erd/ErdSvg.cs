@@ -108,7 +108,8 @@ public static class ErdSvg
 
     static double Right(this ErdNode n) => n.X + n.Width;
 
-    static string Tint(ErdSvgColors colors, string? color, int schema) =>
+    /// <summary>A table's or area's colour: its own palette colour, else its schema's, else the line colour.</summary>
+    public static string Tint(ErdSvgColors colors, string? color, int schema) =>
         color is { Length: > 0 } && colors.Palette.TryGetValue(color, out var c) ? c
         : schema >= 0 && colors.SchemaColors.Count > 0 ? colors.SchemaColors[schema % colors.SchemaColors.Count] : colors.Line;
 
