@@ -25,7 +25,7 @@
                         <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Transactions / s" />
                         <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding TpsText}" />
                     </StackPanel>
-                    <views:Sparkline Grid.Row="1" Values="{Binding Tps}" Margin="0,4,0,0" />
+                    <views:Sparkline Grid.Row="1" Values="{Binding Tps}" Capacity="{x:Static vm:DbDashboardTabViewModel.Samples}" Margin="0,4,0,0" />
                 </Grid>
             </Border>
             <Border Theme="{StaticResource CardTheme}" Margin="6,0,0,0">
@@ -34,7 +34,7 @@
                         <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Connections" />
                         <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding ConnectionsText}" />
                     </StackPanel>
-                    <views:Sparkline Grid.Row="1" Values="{Binding ConnectionCounts}" Margin="0,4,0,0" />
+                    <views:Sparkline Grid.Row="1" Values="{Binding ConnectionCounts}" Capacity="{x:Static vm:DbDashboardTabViewModel.Samples}" Margin="0,4,0,0" />
                 </Grid>
             </Border>
         </UniformGrid>
