@@ -57,6 +57,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - The response's JSONPath filter parses the body once while the filter bar is open: on a 10 MB body each further query answers in milliseconds instead of about 90 ms.
 - Response history is lighter: each recorded response is stored about 40% smaller (JSON bodies are no longer escaped quote by quote), and listing a request's history reads only the start of each entry, so after a send to a request with 25 large responses the list refreshes in about 1 ms instead of 160 ms.
 - Large minified responses are prepared for display in one pass: a 10 MB body allocates 20 MB less and a 50 MB one shows about 20% sooner.
+- A failed send, and a response without a body, say so in the Body tab (and what to do next) instead of showing an empty editor; the response bar leaves out time and size when there is no response, and the hint under a failed send wraps instead of running off the edge of a narrow window.
+- Times from one second up read in seconds (`1.25 s`) in the response bar, the response history, the console and the collection runner.
 - Script autocomplete lists the infrastructure inventory's values as a submenu: one **infra.** entry, then one per item, then its fields (accepting a level opens the next), instead of every `infra.*` name in one long list.
 - Object properties leave out the facts the engine doesn't report (SQLite has no owner, sizes or tablespace) instead of blank rows; the connection dialog's body scrolls with **Advanced** open, keeping Save and Cancel in view.
 
@@ -68,6 +70,9 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 - SQLite query results took longer the bigger the table: reading which table each result column comes from scanned the whole table (100,000 rows: about 0.3 s per run, on top of the query). Columns now come from the statement itself, and a 100,000-row result reads in a quarter of the time.
 - Data editor: a read-only table's notice and a load error showed on top of each other.
+- Cancelling a send showed a red **Error** and "The operation was canceled."; it now reads **Cancelled** in a neutral pill, and the sending overlay no longer shows the "Send a request" text through it.
+- Screen readers name the request's method box, URL, name and description fields, the body type, the response's header and JSONPath filters, the tests filter and the cookie flags.
+- Collection runner: statuses such as "404 Not Found" fit their column at the default window size, and options that wrap to a second row line up on the left. Request **Settings**: number fields keep their height beside a two-line description.
 - SQL query results sized their columns before the first rows arrived, cutting text and JSON to the header's width: columns now widen to the first 100 rows (up to about 40 characters, the rest on hover), never shrink one you resized, and a double-click on a header's edge fits the column.
 - Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.
 - **Explain analyze** failed inside an open transaction; it now rolls back to a savepoint there, keeping the rest of the transaction.

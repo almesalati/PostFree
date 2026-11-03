@@ -34,6 +34,9 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 {
     readonly ScriptEngine _scripts = scripts ?? new ScriptEngine(engine);
 
+    /// <summary>The error of a run the user cancelled (the send, or a <c>{{$prompt}}</c> dialog).</summary>
+    public const string CancelledMessage = "Request cancelled.";
+
     /// <summary>Asks for the request's <c>{{$prompt}}</c> values before it runs. Null (unattended runs such as server monitors):
     /// a request with prompts fails with "needs user input".</summary>
     public PromptHandler? Prompt { get; set; }
@@ -55,7 +58,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
             if (Prompt is null)
                 return new RunResult(request, null, [], [], "This request needs user input ({{$prompt}}): " + string.Join(", ", fields.Select(f => f.Label)));
             if (await Prompt(request.Name, fields, ct).ConfigureAwait(false) is not { } answers)
-                return new RunResult(request, null, [], [], "Request cancelled.");
+                return new RunResult(request, null, [], [], CancelledMessage);
             foreach (var f in fields) vars.Prompts[f.Label] = answers.GetValueOrDefault(f.Label) ?? f.Default ?? "";
         }
         // Answers given by the caller count too; prompts reached through variables are in fields.
@@ -85,6 +88,10 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
             {
                 ctx.Response = await engine.SendAsync(clone, vars, ct).ConfigureAwait(false);
                 error = await Task.Run(() => RunStage(chain, ScriptStage.PostResponse, ctx, ct), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                error = CancelledMessage; // the user's cancel, not a failure (a timeout arrives as HttpRequestException)
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
                 or IOException or UnauthorizedAccessException) // a missing / locked body file

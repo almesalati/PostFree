@@ -24,6 +24,7 @@ public sealed class UrlBox : TextBox
         this.Bind(FontFamilyProperty, this.GetResourceObservable("MonoFont"));
         VariableHighlight.SetIsEnabled(this, true);
         AddHandler(PastingFromClipboardEvent, OnPaste);
+        Avalonia.Automation.AutomationProperties.SetName(this, "URL"); // screen readers; the placeholder is only an example
     }
 
     public ICommand? CurlCommand

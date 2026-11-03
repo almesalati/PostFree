@@ -55,7 +55,11 @@ public sealed partial class ResponseViewModel : ObservableObject
         _ready = true;
         TestsHeader = tests.Count == 0 ? "Tests" : $"Tests {tests.Count(t => t.Passed)}/{tests.Count}";
         FilteredTests = tests;
-        if (data is null) return;
+        if (data is null)
+        {
+            if (IsCancelled) StatusText = "Cancelled";
+            return;
+        }
 
         StatusCode = data.StatusCode;
         StatusText = data.StatusCode == 0 ? "Error" : $"{data.StatusCode} {data.ReasonPhrase}".Trim();
@@ -100,6 +104,19 @@ public sealed partial class ResponseViewModel : ObservableObject
     public string? Hint { get; }
     public int StatusCode { get; }
     public string StatusText { get; } = "Error";
+    /// <summary>The user cancelled the send: a neutral state, not an error.</summary>
+    public bool IsCancelled => Data is null && Error == RequestRunner.CancelledMessage;
+    /// <summary>The send failed (shown as an error line); a cancel isn't a failure.</summary>
+    public bool IsFailed => Error is not null && !IsCancelled;
+    /// <summary>The status code for the pill's color; null (secondary text) for a cancelled send.</summary>
+    public int? StatusTone => IsCancelled ? null : StatusCode;
+    /// <summary>Why the Body tab has nothing to show (no response, or an empty body); null when it has a body or a visualizer.</summary>
+    public string? NoBodyTitle => Data is { Body.Length: > 0 } || VisualizerHtml is not null ? null
+        : Data is null ? "No response"
+        : "Empty body";
+    public string NoBodyHint => Data is not null ? "The server sent no body. Its status, headers and cookies are in their tabs."
+        : IsCancelled ? "The request was cancelled before a response arrived. Send it again to see one."
+        : "The request failed before a response arrived. The message above says why.";
     /// <summary>Success / Attention / Caution / Critical: picks the status pill color (theme brushes, so it follows a theme switch).</summary>
     public string StatusClass => StatusCode switch
     {
@@ -280,7 +297,10 @@ public sealed partial class ResponseViewModel : ObservableObject
         }
     }
 
-    internal static string Ms(TimeSpan t) => t.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms";
+    /// <summary>"850 ms"; from a second on "1.25 s", easier to read than "1250 ms".</summary>
+    internal static string Ms(TimeSpan t) => t.TotalMilliseconds < 999.5
+        ? t.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms"
+        : t.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture) + " s";
 
     internal static string FormatSize(long bytes) => bytes switch
     {

@@ -337,8 +337,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
         }
         catch (OperationCanceledException)
         {
-            Response = ResponseViewModel.FromError("Request cancelled.");
-            return new RunResult(request, null, [], [], "Request cancelled.");
+            Response = ResponseViewModel.FromError(RequestRunner.CancelledMessage);
+            return new RunResult(request, null, [], [], RequestRunner.CancelledMessage);
         }
         catch (Exception ex)
         {

@@ -24,9 +24,9 @@
         </ItemsControl>
         <TextBox x:Name="NameBox" DockPanel.Dock="Left" Theme="{StaticResource CellBoxTheme}" MinWidth="60" MaxWidth="420" FontWeight="SemiBold"
                  FontSize="{DynamicResource ControlContentThemeFontSize}"
-                 Text="{Binding Title, Mode=OneWay}" PlaceholderText="Request name" ToolTip.Tip="Rename (Enter to apply, Esc to cancel)"
+                 Text="{Binding Title, Mode=OneWay}" PlaceholderText="Request name" AutomationProperties.Name="Request name" ToolTip.Tip="Rename (Enter to apply, Esc to cancel)"
                  KeyDown="Name_KeyDown" LostFocus="Name_LostFocus" />
-        <TextBox Theme="{StaticResource CellBoxTheme}" Margin="8,2,0,2" MaxHeight="26" HorizontalAlignment="Stretch" PlaceholderText="Add a description"
+        <TextBox Theme="{StaticResource CellBoxTheme}" Margin="8,2,0,2" MaxHeight="26" HorizontalAlignment="Stretch" PlaceholderText="Add a description" AutomationProperties.Name="Description"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Description}"
                  ToolTip.Tip="Description (full editor under Settings)" />
     </DockPanel>

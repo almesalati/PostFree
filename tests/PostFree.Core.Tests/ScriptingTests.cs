@@ -184,6 +184,31 @@ public sealed class ScriptingTests
         Assert.NotNull(new ScriptEngine(Http()).Run(script, Ctx(), TestContext.Current.CancellationToken));
     }
 
+    sealed class Hang : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("unreachable");
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_a_send_reads_as_cancelled_not_as_a_failure()
+    {
+        var hang = new Hang();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = new RequestRunner(new HttpEngine(new CookieContainer(), hang)).RunAsync(new RequestItem { Url = "http://api.test/slow" }, new VariableContext(), cts.Token);
+        await hang.Started.Task;
+        await cts.CancelAsync();
+        var result = await run;
+        Assert.Equal(RequestRunner.CancelledMessage, result.Error);
+        Assert.Null(result.Response);
+    }
+
     [Fact]
     public void Infinite_loop_times_out()
     {

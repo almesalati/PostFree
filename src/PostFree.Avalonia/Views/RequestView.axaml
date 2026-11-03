@@ -36,7 +36,7 @@
             <Panel Width="108" Margin="0,0,6,0">
                 <Border Background="{Binding #MethodBox.Foreground}" Opacity="0.14" CornerRadius="{StaticResource RadiusSmall}" />
                 <ComboBox x:Name="MethodBox" Theme="{StaticResource MethodBoxTheme}" ItemsSource="{x:Static vm:RequestTabViewModel.Methods}" IsEditable="True"
-                          Text="{Binding Method}" IsEnabled="{Binding HasMethod}" ToolTip.Tip="Method (type any custom method)">
+                          Text="{Binding Method}" IsEnabled="{Binding HasMethod}" ToolTip.Tip="Method (type any custom method)" AutomationProperties.Name="Method">
                     <conv:ThemeBrush.Foreground>
                         <MultiBinding Converter="{x:Static views:RequestViewConverters.MethodTint}">
                             <Binding Path="Method" />
@@ -190,7 +190,7 @@
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
                                         <Grid RowDefinitions="Auto,*,Auto">
                                             <DockPanel Margin="0,0,0,6" LastChildFill="False">
-                                                <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="150"
+                                                <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="150" AutomationProperties.Name="Body type"
                                                           ToolTip.Tip="Body type" />
                                                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0" Text="{Binding ContentType}"
                                                          IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw|Json|Binary}" />
@@ -357,7 +357,7 @@
                                                                 <TextBlock Text="Request timeout (ms)" />
                                                                 <TextBlock Theme="{StaticResource HintTextTheme}" Text="Covers the whole exchange, body download included. 0 = no timeout." />
                                                             </StackPanel>
-                                                            <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" Text="{Binding TimeoutSetting}"
+                                                            <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" VerticalAlignment="Center" Text="{Binding TimeoutSetting}"
                                                                      PlaceholderText="{Binding TimeoutPlaceholder}" AutomationProperties.Name="Request timeout in milliseconds" />
                                                         </Grid>
                                                         <Border Theme="{StaticResource SettingDividerTheme}" />
@@ -375,7 +375,7 @@
                                                                 <TextBlock Text="Maximum redirects" />
                                                                 <TextBlock Theme="{StaticResource HintTextTheme}" Text="Stop after this many redirects in a row." />
                                                             </StackPanel>
-                                                            <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" Text="{Binding MaxRedirectsSetting}"
+                                                            <TextBox Grid.Column="1" Theme="{StaticResource NumberFieldTheme}" Width="200" VerticalAlignment="Center" Text="{Binding MaxRedirectsSetting}"
                                                                      PlaceholderText="{Binding MaxRedirectsPlaceholder}" AutomationProperties.Name="Maximum redirects" />
                                                         </Grid>
                                                         <Border Theme="{StaticResource SettingDividerTheme}" />

@@ -160,7 +160,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
 
     static string S(int n) => n == 1 ? "" : "s";
 
-    static string Ms(TimeSpan t) => t.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms";
+    static string Ms(TimeSpan t) => ResponseViewModel.Ms(t);
 }
 
 /// <summary>One executed request in the runner list.</summary>
@@ -172,7 +172,7 @@ public sealed record RunRow(int Iteration, string Method, string Name, int Statu
         r.Request.Name,
         r.Response?.StatusCode ?? 0,
         r.Response is { } res ? $"{res.StatusCode} {res.ReasonPhrase}".Trim() : "Error",
-        r.Response is { } t ? t.Elapsed.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms" : "",
+        r.Response is { } t ? ResponseViewModel.Ms(t.Elapsed) : "",
         r.Tests.Count(t => t.Passed),
         r.Tests.Count(t => !t.Passed),
         r.Error);

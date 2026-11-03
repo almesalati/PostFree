@@ -8,13 +8,13 @@ While a request is in flight the pane shows a progress ring with a **Cancel** bu
 
 | Item | What it shows |
 | --- | --- |
-| Status pill | Status code and reason phrase, for example `200 OK`. A failed send with no response shows `Error`. The colour follows the class: 2xx success, 3xx attention, 4xx caution, everything else critical. |
-| Time | Total time in milliseconds. The tooltip splits it into time to first byte, download and total when the first-byte time was measured. |
-| Size | Body plus headers. The tooltip lists the body and header sizes separately. |
+| Status pill | Status code and reason phrase, for example `200 OK`. A failed send with no response shows `Error`, a send you cancelled `Cancelled` (in a neutral colour). The colour follows the class: 2xx success, 3xx attention, 4xx caution, everything else critical. |
+| Time | Total time: milliseconds under a second (`850 ms`), seconds from there on (`1.25 s`). Left out when there is no response. The tooltip splits it into time to first byte, download and total when the first-byte time was measured. |
+| Size | Body plus headers. The tooltip lists the body and header sizes separately. Left out when there is no response. |
 | History dropdown | `Latest` or the time of the past response being viewed. Opens the list of recorded responses (see [Response history](response-history.md)). |
 | Transformed by script | Shown when a post-response script changed the response with `pm.response.setBody`, its headers or `setStatus`. The status, headers and body show the changed response. The toggle next to the badge shows the original response as received (the badge then reads **Original response**); toggle it again to go back. |
 
-If the send failed, the error message appears in red above the tabs.
+If the send failed, the error message appears in red above the tabs, with a hint of what to check when one applies. With no response (a failed or cancelled send), or a response without a body, the **Body** tab says so instead of showing an empty editor.
 
 Buttons on the right:
 
