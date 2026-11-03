@@ -97,6 +97,13 @@ static class ScriptLibraries
         if (S(0).Length == 0)
             return new JsString(JsonSerializer.Serialize(ScriptTools.Value.Values.Select(t => new Dictionary<string, string>
                 { ["id"] = t.Id, ["name"] = t.Name, ["category"] = t.Category, ["description"] = t.Description })));
+        if (S(0) == "#options")
+            return new JsString(ScriptTools.Value.TryGetValue(S(1), out var described)
+                ? JsonSerializer.Serialize(described.Options.Select(o => new Dictionary<string, object?>
+                {
+                    ["key"] = o.Key, ["label"] = o.Label, ["kind"] = o.Kind.ToString().ToLowerInvariant(), ["default"] = o.Default, ["choices"] = o.Choices,
+                }))
+                : "null");
         if (!ScriptTools.Value.TryGetValue(S(0), out var tool))
             throw new ArgumentException($"pm.tools: no tool '{S(0)}' (pm.tools.list() names them; network tools aren't available to scripts).");
         var values = Tools.ToolCatalog.Defaults(tool);
@@ -126,14 +133,34 @@ static class ScriptLibraries
             if (r.error != null) throw new Error(id + ': ' + r.error);
             return r.output;
           };
+          const list = () => JSON.parse(__pf_devtool('', '', 'list'));
+          const json = v => typeof v === 'string' ? v : JSON.stringify(v);
+          const code = (id, encode) => (text, decode) => run(id, text, { mode: decode ? 'Decode' : encode });
           return {
-            run, result,
-            list: () => JSON.parse(__pf_devtool('', '', 'list')),
+            run, result, list,
+            options: id => JSON.parse(__pf_devtool('#options', String(id), '')),
+            find: query => {
+              const q = String(query).toLowerCase();
+              return list().filter(t => (t.id + ' ' + t.name + ' ' + t.category + ' ' + t.description).toLowerCase().includes(q));
+            },
             totp: secret => __pf_devtool('#totp', String(secret), ''),
-            base64: (text, decode) => run('enc-base64', text, { mode: decode ? 'Decode' : 'Encode' }),
+            base64: code('enc-base64', 'Encode'),
+            hex: code('enc-hex', 'Encode'),
+            html: code('enc-html', 'Encode'),
+            url: (text, decode) => run('enc-url', text, { mode: decode ? 'Decode' : 'Encode component' }),
             gzip: (text, options) => run('bytes-compress', text, options),
             gunzip: (base64, options) => run('bytes-decompress', base64, options),
             timestamp: text => result('data-timestamp', text == null ? '' : text).fields,
+            formatJson: (value, options) => run('data-json-format', json(value), { mode: 'Pretty', ...options }),
+            minifyJson: value => run('data-json-format', json(value), { mode: 'Minify' }),
+            jsonPath: (value, path) => JSON.parse(run('data-jsonpath', json(value), { path: String(path) })),
+            jsonToYaml: value => run('data-json-yaml', json(value)),
+            yamlToJson: text => JSON.parse(run('data-yaml-json', text)),
+            csvToJson: (text, options) => JSON.parse(run('data-csv-json', text, options)),
+            jsonToCsv: (value, options) => run('data-json-csv', json(value), options),
+            xmlToJson: text => JSON.parse(run('data-xml-json', text)),
+            jsonToXml: value => run('data-json-xml', json(value)),
+            case: (text, to) => run('text-case', text, { case: String(to) }),
           };
         })()
         """;

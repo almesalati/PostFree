@@ -141,4 +141,40 @@ public sealed class ScriptLibrariesTests
         Assert.Equal("false", env["noNetwork"]);
         Assert.StartsWith("enc-base64: ", env["err"]);
     }
+
+    [Fact]
+    public void Pm_tools_shortcuts_convert_data_and_describe_tools()
+    {
+        var ctx = new ScriptContext(new VariableContext(), new RequestItem { Url = "http://api.test" });
+        var error = new ScriptEngine(new HttpEngine(new System.Net.CookieContainer())).Run("""
+            const set = (k, v) => pm.environment.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+            set('url', pm.tools.url('a b&c'));
+            set('hex', pm.tools.hex('hi'));
+            set('html', pm.tools.html('<b>'));
+            set('min', pm.tools.minifyJson({ a: [1, 2] }));
+            set('pretty', pm.tools.formatJson('{"a":1}'));
+            set('path', pm.tools.jsonPath({ items: [{ id: 1 }, { id: 2 }] }, '$.items[*].id'));
+            set('yaml', pm.tools.yamlToJson(pm.tools.jsonToYaml({ name: 'x', n: 2 })));
+            set('csv', pm.tools.csvToJson('id,name\n1,a'));
+            set('case', pm.tools.case('user id', 'snake_case'));
+            set('opts', pm.tools.options('enc-url').map(o => o.key));
+            set('none', pm.tools.options('nope'));
+            set('found', pm.tools.find('yaml').map(t => t.id).sort());
+            """, ctx, TestContext.Current.CancellationToken);
+
+        Assert.Null(error);
+        var env = ctx.Vars.Environment;
+        Assert.Equal("a%20b%26c", env["url"]);
+        Assert.Equal("6869", env["hex"]);
+        Assert.Equal("&lt;b&gt;", env["html"]);
+        Assert.Equal("""{"a":[1,2]}""", env["min"]);
+        Assert.Equal("{\n  \"a\": 1\n}", env["pretty"].ReplaceLineEndings("\n"));
+        Assert.Equal("[1,2]", env["path"]);
+        Assert.Equal("""{"name":"x","n":2}""", env["yaml"]);
+        Assert.Equal("""[{"id":1,"name":"a"}]""", env["csv"]);
+        Assert.Equal("user_id", env["case"]);
+        Assert.Equal("""["mode"]""", env["opts"]);
+        Assert.Equal("null", env["none"]);
+        Assert.Equal("""["data-json-yaml","data-yaml-json"]""", env["found"]);
+    }
 }

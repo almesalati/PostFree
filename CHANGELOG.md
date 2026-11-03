@@ -12,6 +12,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Developer tools: the input and output of a tool and of a recipe are code editors with JSON and XML syntax highlighting (picked from the text), line numbers, find (Ctrl+F) and folding-free word wrap.
 - **Rack builder** in the infrastructure rack view: **New rack**, drag a device to another unit or rack, drag hardware from **Not in a rack** onto a unit (a dashed outline shows where it lands and turns red where it doesn't fit), double-click an empty unit to add a device there, and right-click for **Add hardware at U…**, **Edit** and **Remove from rack**; every move is saved to the item's file at once.
 - **Variable autocomplete in every input that takes `{{variables}}`** (URL, params, headers, auth, form fields, the request body and message editors): **Ctrl+Space** inserts a `{{name}}` at the caret, typing `{{` suggests names as you type, with fake data and the `infra.` submenu; ↑/↓ pick, Enter or Tab accept.
+- **`pm.tools`** in scripts: `find(query)` and `options(toolId)` to discover tools and their options, autocomplete of tool ids in `run`, `result` and `options`, and shortcuts `hex`, `url`, `html`, `formatJson`, `minifyJson`, `jsonPath`, `jsonToYaml`, `yamlToJson`, `csvToJson`, `jsonToCsv`, `xmlToJson`, `jsonToXml` and `case` (JSON inputs take a string or a value; JSON outputs come back parsed).
 
 ### Changed
 

@@ -75,6 +75,7 @@ What completion knows:
 - The [libraries](#libraries): `CryptoJS` (encoders, hashes, AES and what they return), `_` and `pm.crypto`.
 - Variable names of each scope (environment, collection, globals, local, iteration data), labelled with the scope they resolve from.
 - In post-response scripts, the header names and the JSON body paths of the tab's last response: typing `pm.response.json().` lists the top-level properties, and the chain continues into nested objects and the first element of arrays. A one-line alias such as `const body = pm.response.json();` works too.
+- Tool ids of the [developer tools](developer-tools.md) in `pm.tools.run("`, `result("` and `options("`.
 - Snippets: **test status is 200**, **test body has property**, **save token to environment** (post-response only), **set header** and **sendRequest**.
 
 Suggestions are ranked by prefix match first, then by fuzzy match; among equal matches, the ones you accepted recently in this session come first.
@@ -240,6 +241,15 @@ const parts = pm.tools.result('web-url', pm.request.url.toString()).fields;
 pm.tools.base64('text');            // encode; pm.tools.base64(b64, true) decodes
 pm.tools.gunzip(pm.response.text()); // gzip, zlib, deflate or brotli in Base64, to text
 pm.tools.timestamp('1730203200');    // { 'Unix seconds': ..., 'ISO 8601 (UTC)': ..., ... }
+pm.tools.hex('hi'); pm.tools.url('a b'); pm.tools.html('<b>');   // encode; a second argument true decodes
+pm.tools.formatJson(body);           // also minifyJson, jsonToYaml, jsonToXml, jsonToCsv: a string or a value
+pm.tools.jsonPath(body, '$.items[*].id'); // the matches, parsed
+pm.tools.yamlToJson(text);           // also csvToJson, xmlToJson: parsed values
+pm.tools.case('user id', 'snake_case'); // 'user_id'
+
+// Finding tools and their options
+pm.tools.find('yaml');               // [{ id, name, category, description }, ...]
+pm.tools.options('enc-url');         // [{ key: 'mode', kind: 'choice', choices: [...], default }]
 ```
 
 `run` throws `Error('<id>: <message>')` for input a tool can't handle; `result` returns `{ output, fields, error }` instead. Only the offline tools are available: network tools, key generation and password hashing are left out, so a script (or a monitor on the server) can't probe networks or stall on a slow hash.

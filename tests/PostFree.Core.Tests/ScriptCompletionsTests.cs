@@ -85,6 +85,9 @@ public sealed class ScriptCompletionsTests
         Assert.Contains("toString", Labels(At("CryptoJS.HmacSHA256(msg, key).")));
         Assert.Contains("salt", Labels(At("CryptoJS.AES.encrypt(text, 'p').")));
         Assert.Contains("groupBy", Labels(At("_.")));
+        Assert.Contains("formatJson", Labels(At("pm.tools.")));
+        Assert.Equal("data-json-yaml", At("pm.tools.run('data-json-y").Items[0].Label); // tool ids in run / result / options
+        Assert.DoesNotContain("sec-tls-inspect", Labels(At("pm.tools.run('")));     // network tools don't run in scripts
     }
 
     [Fact]
