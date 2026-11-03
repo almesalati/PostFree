@@ -134,7 +134,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
 
     /// <summary>Unsaved: a saved query's text differs from its file, or a scratch query has any text. Closing the tab or the app asks
     /// first (Save names a new saved query); the text also lives in the session file, so a restart brings it back.</summary>
-    bool HasUnsavedText => Saved is null ? Sql.Trim().Length > 0 && Sql != _generated : Sql != Saved.Sql;
+    bool HasUnsavedText => Saved is null ? !string.IsNullOrWhiteSpace(Sql) && Sql != _generated : Sql != Saved.Sql; // per keystroke: no copy of the text
 
     /// <summary>Text the app put in (a CREATE TABLE template, a maintenance statement): not unsaved until it is edited.</summary>
     string? _generated;

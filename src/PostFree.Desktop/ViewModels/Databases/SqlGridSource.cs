@@ -47,35 +47,68 @@ public interface ISqlGridSource
     Task LoadFullAsync(int row, int column) => Task.CompletedTask;
 }
 
+public enum SqlCopyFormat { Tsv, TsvWithHeader, Csv, Json }
+
 /// <summary>Copy and export of a grid selection, shared by the result sets and the data editor.</summary>
 public static class SqlGridCopy
 {
     public static string[] Headers(ISqlGridSource s) => [.. s.Columns.Select(c => c.Name)];
     public static SqlKind[] Kinds(ISqlGridSource s) => [.. s.Columns.Select(c => c.Kind)];
-    static IEnumerable<object?[]> Rows(ISqlGridSource s, int first, int last) { for (var r = first; r <= last; r++) yield return s.Row(r); }
+
+    /// <summary>The rows in view order, taken on the UI thread (the source may change after).</summary>
+    static List<object?[]> Rows(ISqlGridSource s, int first, int last)
+    {
+        var rows = new List<object?[]>(last - first + 1);
+        for (var r = first; r <= last; r++) rows.Add(s.Row(r));
+        return rows;
+    }
+
     static int[] Cols(int first, int last) => [.. Enumerable.Range(first, last - first + 1)];
 
     /// <summary>One cell: its full text (binary as \x hex, a BLOB GUID as its GUID).</summary>
     public static string Cell(ISqlGridSource s, int row, int col) => s.Value(row, col) is var v ? SqlTypes.Text(v, SqlTypes.KindOf(v, s.Columns[col].Kind)) : "";
 
-    public static string Tsv(ISqlGridSource s, int r0, int r1, int c0, int c1, bool header) =>
-        r0 == r1 && c0 == c1 && !header ? Cell(s, r0, c0) : SqlValues.ToTsv(Headers(s), Rows(s, r0, r1), Cols(c0, c1), header, Kinds(s));
+    /// <summary>
+    /// Copies the selection to the clipboard: the rows are taken on the UI thread, the text is built on the pool, so copying a
+    /// hundred thousand rows doesn't stall the UI.
+    /// </summary>
+    public static async Task CopyAsync(ISqlGridSource s, int r0, int r1, int c0, int c1, SqlCopyFormat format)
+    {
+        if (r0 == r1 && c0 == c1 && format == SqlCopyFormat.Tsv)
+        {
+            await Ui.CopyTextAsync(Cell(s, r0, c0));
+            return;
+        }
+        var (headers, kinds, rows, cols) = (Headers(s), Kinds(s), Rows(s, r0, r1), Cols(c0, c1));
+        var text = await Task.Run(() => format switch
+        {
+            SqlCopyFormat.Csv => SqlValues.ToCsv(headers, kinds, rows, cols),
+            SqlCopyFormat.Json => SqlValues.ToJson(headers, kinds, rows, cols),
+            _ => SqlValues.ToTsv(headers, rows, cols, format == SqlCopyFormat.TsvWithHeader, kinds),
+        });
+        await Ui.CopyTextAsync(text);
+    }
 
-    public static string Csv(ISqlGridSource s, int r0, int r1, int c0, int c1) => SqlValues.ToCsv(Headers(s), Kinds(s), Rows(s, r0, r1), Cols(c0, c1));
-
-    public static string Json(ISqlGridSource s, int r0, int r1, int c0, int c1) => SqlValues.ToJson(Headers(s), Kinds(s), Rows(s, r0, r1), Cols(c0, c1));
-
-    /// <summary>Exports every row as CSV or JSON to a file the user picks; written on the pool.</summary>
+    /// <summary>Exports every row as CSV or JSON to a file the user picks; streamed to the file on the pool.</summary>
     public static async Task ExportAsync(ISqlGridSource s, string suggestedName, bool json)
     {
         if (s.RowCount == 0) return;
         var path = await Ui.PickSaveFileAsync(json ? "Export as JSON" : "Export as CSV", suggestedName + (json ? ".json" : ".csv"),
             json ? "JSON (*.json)|*.json" : "CSV (*.csv)|*.csv");
         if (path is null) return;
-        var (headers, kinds, rows) = (Headers(s), Kinds(s), Enumerable.Range(0, s.RowCount).Select(s.Row).ToList());
+        var (headers, kinds, rows) = (Headers(s), Kinds(s), Rows(s, 0, s.RowCount - 1));
         try
         {
-            await Task.Run(() => File.WriteAllText(path, json ? SqlValues.ToJson(headers, kinds, rows) : SqlValues.ToCsv(headers, kinds, rows), new UTF8Encoding(false)));
+            await Task.Run(() =>
+            {
+                using var file = File.Create(path);
+                if (json) SqlValues.WriteJson(file, headers, kinds, rows);
+                else
+                {
+                    using var w = new StreamWriter(file, new UTF8Encoding(false));
+                    SqlValues.WriteCsv(w, headers, kinds, rows);
+                }
+            });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _ = Ui.AlertAsync("Export", ex.Message); }
     }
@@ -150,18 +183,7 @@ public sealed partial class SqlResultViewModel : ObservableObject, ISqlGridSourc
             Changed?.Invoke(false);
             return;
         }
-        _ = Task.Run(() =>
-        {
-            IEnumerable<int> idx = Enumerable.Range(0, rows.Length);
-            if (filter.Length > 0)
-                idx = idx.Where(i => rows[i].Where((v, c) => v is not null && SqlTypes.Text(v, kinds[c]).Contains(filter, StringComparison.OrdinalIgnoreCase)).Any());
-            if (sort >= 0)
-            {
-                var cmp = Comparer<object?>.Create((a, b) => SqlTypes.Compare(a, b, kinds[sort]));
-                idx = desc ? idx.OrderByDescending(i => rows[i][sort], cmp) : idx.OrderBy(i => rows[i][sort], cmp);
-            }
-            return idx.ToArray();
-        }, cts.Token).ContinueWith(t =>
+        _ = Task.Run(() => SqlValues.View(rows, kinds, filter, sort, desc), cts.Token).ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully && !cts.IsCancellationRequested) Ui.Post(() =>
             {

@@ -347,9 +347,16 @@ public static class SqlTypes
         double d => d,
         float f => f,
         decimal m => (double)m,
-        string s when double.TryParse(s.Replace("$", "").Replace(",", "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => d,
+        string s => ParseNumber(s),
         _ => null,
     };
+
+    static double? ParseNumber(string s)
+    {
+        var span = s.AsSpan();
+        if (span.ContainsAny('$', ',')) span = s.Replace("$", "").Replace(",", "");
+        return double.TryParse(span.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
+    }
 
     // ---- Export ----
 

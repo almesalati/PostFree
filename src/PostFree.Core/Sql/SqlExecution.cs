@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections;
 using System.Data;
 using System.Data.Common;
@@ -5,6 +6,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace PostFree.Core.Sql;
 
@@ -156,7 +159,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
         _current = null;
         if (_reader is not { FieldCount: > 0 } reader) return;
         var columns = new SqlColumnInfo[reader.FieldCount];
-        var sources = Sources(reader);
+        var sources = connection is SqliteConnection sqlite ? SqliteSources(sqlite, statements[_next - 1], reader) : Sources(reader);
         for (var i = 0; i < columns.Length; i++) columns[i] = new(reader.GetName(i), SafeTypeName(reader, i), sources?[i]);
         _current = new SqlResultSet(_next - 1, columns);
         report(new SqlResultStarted(_current));
@@ -187,6 +190,30 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or InvalidCastException or DbException) { return null; }
     }
 
+    /// <summary>
+    /// SQLite's sources from the statement prepared again (not run): sqlite3_column_table_name / origin_name / database_name. The
+    /// driver's GetColumnSchema scans the table for each column's storage class, a cost that grows with the table, not the result.
+    /// </summary>
+    static SqlColumnSource?[]? SqliteSources(SqliteConnection connection, string sql, DbDataReader reader)
+    {
+        if (connection.Handle is not { } db || raw.sqlite3_prepare_v2(db, sql, out var stmt, out _) != raw.SQLITE_OK) return null;
+        using (stmt)
+        {
+            var count = reader.FieldCount;
+            if (stmt.IsInvalid || raw.sqlite3_column_count(stmt) != count) return null; // not this statement's result
+            var sources = new SqlColumnSource?[count];
+            for (var i = 0; i < count; i++)
+            {
+                if (raw.sqlite3_column_name(stmt, i).utf8_to_string() != reader.GetName(i)) return null;
+                var (table, column) = (raw.sqlite3_column_table_name(stmt, i).utf8_to_string(), raw.sqlite3_column_origin_name(stmt, i).utf8_to_string());
+                var schema = raw.sqlite3_column_database_name(stmt, i).utf8_to_string();
+                if (table is { Length: > 0 } && column is { Length: > 0 })
+                    sources[i] = new(schema is { Length: > 0 } && schema != SqliteEngine.Main ? schema : null, table, column);
+            }
+            return sources;
+        }
+    }
+
     static object?[] ReadValues(DbDataReader reader)
     {
         var row = new object?[reader.FieldCount];
@@ -202,32 +229,51 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
         return row;
     }
 
+    /// <summary>The text read buffer, one per thread that reads (a run reads on one thread at a time; <see cref="ReadCell"/> doesn't await).</summary>
+    [ThreadStatic] static char[]? Chars;
+
     /// <summary>
     /// One value, cut at <see cref="SqlTypes.CellCap"/>: PostgreSQL text is read through a reader that stops there (the reader runs
-    /// with sequential access, so the rest is skipped, never buffered); a SQLite blob is copied only up to the cap.
+    /// with sequential access, so the rest is skipped, never buffered); a longer SQLite text or blob is cut once read (SQLite hands
+    /// over a column's value whole).
     /// </summary>
     static object? ReadCell(DbDataReader reader, int i)
     {
         if (reader is Npgsql.NpgsqlDataReader)
         {
             using var text = reader.GetTextReader(i);
-            var buffer = new char[4096];
-            var sb = new StringBuilder();
-            int n;
-            while (sb.Length < SqlTypes.CellCap && (n = text.Read(buffer, 0, Math.Min(buffer.Length, SqlTypes.CellCap - sb.Length))) > 0) sb.Append(buffer, 0, n);
-            var value = sb.ToString();
-            return sb.Length >= SqlTypes.CellCap && text.Peek() >= 0 ? new SqlTruncated(value, -1) : value;
+            // Most values fit the buffer (one read, one string); a longer one goes on in a pooled buffer that grows up to the cap.
+            var buffer = Chars ??= new char[4096];
+            var n = text.ReadBlock(buffer, 0, buffer.Length);
+            if (n < buffer.Length) return new string(buffer, 0, n);
+            var big = ArrayPool<char>.Shared.Rent(buffer.Length * 4);
+            try
+            {
+                buffer.AsSpan().CopyTo(big);
+                while (n < SqlTypes.CellCap)
+                {
+                    if (n == big.Length)
+                    {
+                        var grown = ArrayPool<char>.Shared.Rent(Math.Min(big.Length * 2, SqlTypes.CellCap));
+                        big.AsSpan(0, n).CopyTo(grown);
+                        ArrayPool<char>.Shared.Return(big);
+                        big = grown;
+                    }
+                    var read = text.Read(big, n, Math.Min(big.Length, SqlTypes.CellCap) - n);
+                    if (read == 0) break;
+                    n += read;
+                }
+                var value = new string(big, 0, n);
+                return n >= SqlTypes.CellCap && text.Peek() >= 0 ? new SqlTruncated(value, -1) : value;
+            }
+            finally { ArrayPool<char>.Shared.Return(big); }
         }
-        var type = reader.GetFieldType(i);
-        if (type == typeof(byte[]))
+        return reader.GetValue(i) switch
         {
-            var length = reader.GetBytes(i, 0, null, 0, 0);
-            var bytes = new byte[Math.Min(length, SqlTypes.CellCap)];
-            reader.GetBytes(i, 0, bytes, 0, bytes.Length);
-            return length > SqlTypes.CellCap ? new SqlTruncated(bytes, length) : bytes;
-        }
-        var v = reader.GetValue(i);
-        return v is string { Length: > SqlTypes.CellCap } s ? new SqlTruncated(s[..SqlTypes.CellCap], s.Length) : v;
+            string { Length: > SqlTypes.CellCap } s => new SqlTruncated(s[..SqlTypes.CellCap], s.Length),
+            byte[] { Length: > SqlTypes.CellCap } b => new SqlTruncated(b[..SqlTypes.CellCap], b.Length),
+            var v => v,
+        };
     }
 
     /// <summary>A whole value, uncapped (the data editor's "load full value"), PostgreSQL's as text like the grid's.</summary>
@@ -398,54 +444,166 @@ public static class SqlValues
         _ => value.ToString() ?? "",
     };
 
+    /// <summary>
+    /// A result's view: the indexes of the rows where any cell's text contains <paramref name="filter"/> (case-insensitive; empty: all),
+    /// in a stable type-aware order by column <paramref name="sort"/> (-1: as read).
+    /// </summary>
+    public static int[] View(IReadOnlyList<object?[]> rows, IReadOnlyList<SqlKind> kinds, string filter, int sort, bool descending)
+    {
+        int[] idx;
+        if (filter.Length == 0) idx = [.. Enumerable.Range(0, rows.Count)];
+        else
+        {
+            List<int> kept = [];
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                for (var c = 0; c < row.Length; c++)
+                    if (row[c] is { } v && SqlTypes.Text(v, kinds[c]).Contains(filter, StringComparison.OrdinalIgnoreCase)) { kept.Add(i); break; }
+            }
+            idx = [.. kept];
+        }
+        if (sort < 0 || idx.Length < 2) return idx;
+
+        // Each row's sort key is worked out once (a number parsed, a value's text), not on every comparison; ties keep the read order.
+        var kind = kinds[sort];
+        var keys = new SortKey[rows.Count];
+        foreach (var i in idx) keys[i] = SortKey.Of(rows[i][sort], kind);
+        var sign = descending ? -1 : 1;
+        Array.Sort(idx, (a, b) =>
+        {
+            var c = SortKey.Compare(keys[a], keys[b], kind) * sign;
+            return c != 0 ? c : a.CompareTo(b);
+        });
+        return idx;
+    }
+
+    /// <summary>A value as <see cref="SqlTypes.Compare"/> orders it: its number (numbers, money, booleans) or its text.</summary>
+    readonly record struct SortKey(object? Value, double? Number, string? Text)
+    {
+        public static SortKey Of(object? value, SqlKind kind)
+        {
+            if (value is null) return default;
+            double? number = kind switch
+            {
+                SqlKind.Number or SqlKind.Money => SqlTypes.Number(value),
+                SqlKind.Bool => SqlTypes.Bool(value) is { } b ? b ? 1 : 0 : null,
+                _ => null,
+            };
+            return new(value, number, number is null && kind != SqlKind.Binary ? SqlTypes.Text(value, kind) : null);
+        }
+
+        public static int Compare(in SortKey a, in SortKey b, SqlKind kind)
+        {
+            if (a.Value is null || b.Value is null) return a.Value is null ? b.Value is null ? 0 : -1 : 1;
+            if (a.Number is { } x && b.Number is { } y) return x.CompareTo(y);
+            if (kind == SqlKind.Binary) return SqlTypes.Compare(a.Value, b.Value, kind);
+            return string.Compare(a.Text ?? SqlTypes.Text(a.Value, kind), b.Text ?? SqlTypes.Text(b.Value, kind), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     /// <summary>Is the value numeric (right-aligned in the grid)?</summary>
     public static bool IsNumber(object? value) => value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
 
     /// <summary>Tab-separated, one line per row, header first; tabs and newlines inside a value become spaces. NULL is empty.</summary>
     public static string ToTsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool header = true, IReadOnlyList<SqlKind>? kinds = null)
     {
-        var sb = new StringBuilder();
-        var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
-        if (header) sb.AppendJoin('\t', cols.Select(c => Flat(headers[c]))).Append('\n');
-        foreach (var row in rows) sb.AppendJoin('\t', cols.Select(c => Flat(kinds is null ? SqlTypes.Text(row[c]) : SqlTypes.Text(row[c], SqlTypes.KindOf(row[c], kinds[c]))))).Append('\n');
-        return sb.ToString();
+        using var w = new StringWriter(CultureInfo.InvariantCulture);
+        WriteTsv(w, headers, rows, columns, header, kinds);
+        return w.ToString();
+    }
 
-        static string Flat(string s) => s.AsSpan().IndexOfAny('\t', '\n', '\r') < 0 ? s : s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+    public static void WriteTsv(TextWriter w, IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool header = true, IReadOnlyList<SqlKind>? kinds = null)
+    {
+        var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
+        if (header)
+        {
+            for (var i = 0; i < cols.Count; i++) Field(w, i, headers[cols[i]]);
+            w.Write('\n');
+        }
+        foreach (var row in rows)
+        {
+            for (var i = 0; i < cols.Count; i++)
+            {
+                var v = row[cols[i]];
+                Field(w, i, kinds is null ? SqlTypes.Text(v) : SqlTypes.Text(v, SqlTypes.KindOf(v, kinds[cols[i]])));
+            }
+            w.Write('\n');
+        }
+
+        static void Field(TextWriter w, int i, string s)
+        {
+            if (i > 0) w.Write('\t');
+            if (s.AsSpan().IndexOfAny('\t', '\n', '\r') < 0) w.Write(s);
+            else foreach (var ch in s) w.Write(ch is '\t' or '\r' or '\n' ? ' ' : ch);
+        }
     }
 
     /// <summary>RFC 4180 CSV (CRLF rows, quoted when needed), header first. NULL is an empty field, binary is base64.</summary>
     public static string ToCsv(IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null)
     {
-        var sb = new StringBuilder();
-        var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
-        sb.AppendJoin(',', cols.Select(c => Field(headers[c]))).Append("\r\n");
-        foreach (var row in rows) sb.AppendJoin(',', cols.Select(c => Field(SqlTypes.CsvText(row[c], SqlTypes.KindOf(row[c], kinds[c]))))).Append("\r\n");
-        return sb.ToString();
+        using var w = new StringWriter(CultureInfo.InvariantCulture);
+        WriteCsv(w, headers, kinds, rows, columns);
+        return w.ToString();
+    }
 
-        static string Field(string s) => s.AsSpan().IndexOfAny(",\"\r\n") < 0 ? s : "\"" + s.Replace("\"", "\"\"") + "\"";
+    public static void WriteCsv(TextWriter w, IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null)
+    {
+        var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
+        for (var i = 0; i < cols.Count; i++) Field(w, i, headers[cols[i]]);
+        w.Write("\r\n");
+        foreach (var row in rows)
+        {
+            for (var i = 0; i < cols.Count; i++)
+            {
+                var v = row[cols[i]];
+                Field(w, i, SqlTypes.CsvText(v, SqlTypes.KindOf(v, kinds[cols[i]])));
+            }
+            w.Write("\r\n");
+        }
+
+        static void Field(TextWriter w, int i, string s)
+        {
+            if (i > 0) w.Write(',');
+            if (s.AsSpan().IndexOfAny(",\"\r\n") < 0) { w.Write(s); return; }
+            w.Write('"');
+            foreach (var part in s.AsSpan().Split('"'))
+            {
+                if (part.Start.Value > 0) w.Write("\"\"");
+                w.Write(s.AsSpan()[part]);
+            }
+            w.Write('"');
+        }
     }
 
     /// <summary>A JSON array of objects (column → value): JSON columns nested, numbers exact, booleans typed, binary base64, arrays as arrays.</summary>
     public static string ToJson(IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool indented = true)
     {
-        var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
         using var stream = new MemoryStream();
-        using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = indented, NewLine = "\n" }))
+        WriteJson(stream, headers, kinds, rows, columns, indented);
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
+    /// <summary>As <see cref="ToJson"/>, into <paramref name="stream"/> as it goes (a file export holds no whole document in memory).</summary>
+    public static void WriteJson(Stream stream, IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool indented = true)
+    {
+        var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
+        var names = cols.Select(c => JsonEncodedText.Encode(headers[c])).ToArray(); // escaped once, not per row
+        using var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = indented, NewLine = "\n" });
+        w.WriteStartArray();
+        foreach (var row in rows)
         {
-            w.WriteStartArray();
-            foreach (var row in rows)
+            w.WriteStartObject();
+            for (var i = 0; i < cols.Count; i++)
             {
-                w.WriteStartObject();
-                foreach (var c in cols)
-                {
-                    w.WritePropertyName(headers[c]);
-                    SqlTypes.WriteJson(w, row[c], SqlTypes.KindOf(row[c], kinds[c]));
-                }
-                w.WriteEndObject();
+                var v = row[cols[i]];
+                w.WritePropertyName(names[i]);
+                SqlTypes.WriteJson(w, v, SqlTypes.KindOf(v, kinds[cols[i]]));
             }
-            w.WriteEndArray();
+            w.WriteEndObject();
+            if (w.BytesPending > 1 << 16) w.Flush();
         }
-        return Encoding.UTF8.GetString(stream.ToArray());
+        w.WriteEndArray();
     }
 
     public static void WriteValue(Utf8JsonWriter w, object? v)

@@ -27,7 +27,7 @@ public sealed class DatabasesTests
 {
     static readonly byte[] Png = Convert.FromHexString("89504E470D0A1A0A0000000D49484452000000010000000108060000001F15C489");
 
-    static async Task Settle(int frames = 3)
+    internal static async Task Settle(int frames = 3)
     {
         for (var i = 0; i < frames; i++)
         {
@@ -78,7 +78,7 @@ public sealed class DatabasesTests
         return (root, connection);
     }
 
-    static async Task<(MainWindow Window, MainViewModel Main, WorkspaceViewModel Ws)> Open(string root)
+    internal static async Task<(MainWindow Window, MainViewModel Main, WorkspaceViewModel Ws)> Open(string root)
     {
         var settings = new AppSettings();
         AppSettings.Current = settings;
@@ -92,7 +92,7 @@ public sealed class DatabasesTests
         return (window, main, main.Workspace!);
     }
 
-    static void Close(Window window, string root)
+    internal static void Close(Window window, string root)
     {
         // A failed test may leave pending edits: answer the close prompt with Don't save, so the failure itself shows.
         Ui.ShowDialogOverride = _ => Task.FromResult<bool?>(false);

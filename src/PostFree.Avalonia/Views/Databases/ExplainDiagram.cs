@@ -5,6 +5,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using PostFree.Core.Sql;
 
 namespace PostFree.Desktop.Views;
@@ -28,7 +29,9 @@ public sealed class ExplainDiagram : Control
     static ExplainDiagram() => AffectsRender<ExplainDiagram>(SelectedNodeProperty);
 
     readonly Dictionary<PlanNode, Rect> _boxes = [];
-    readonly Dictionary<PlanNode, (FormattedText Title, FormattedText Detail, FormattedText Numbers, FormattedText Rows)> _texts = [];
+    /// <summary>The edge into each node's parent (the curve from the child's card).</summary>
+    readonly Dictionary<PlanNode, StreamGeometry> _edges = [];
+    readonly Dictionary<PlanNode, (TextLayout Title, TextLayout Detail, TextLayout Numbers, TextLayout Rows)> _texts = [];
     Size _extent;
     Vector _pan;
     double _zoom = 1;
@@ -42,7 +45,7 @@ public sealed class ExplainDiagram : Control
         Focusable = true;
         ActualThemeVariantChanged += (_, _) =>
         {
-            _texts.Clear();
+            ClearTexts();
             InvalidateVisual();
         };
     }
@@ -75,7 +78,8 @@ public sealed class ExplainDiagram : Control
     void Layout()
     {
         _boxes.Clear();
-        _texts.Clear();
+        _edges.Clear();
+        ClearTexts();
         if (Root is not { } root) { _extent = default; return; }
         var (w, h, gx, gy) = (CardWidth, CardHeight, GapX, GapY);
         var depth = Depth(root);
@@ -102,6 +106,18 @@ public sealed class ExplainDiagram : Control
 
     static int Depth(PlanNode n) => n.Children.Count == 0 ? 0 : 1 + n.Children.Max(Depth);
 
+    void ClearTexts()
+    {
+        foreach (var (title, detail, numbers, rows) in _texts.Values)
+        {
+            title.Dispose();
+            detail.Dispose();
+            numbers.Dispose();
+            rows.Dispose();
+        }
+        _texts.Clear();
+    }
+
     /// <summary>The whole plan in view, at most at 100%.</summary>
     public void Fit()
     {
@@ -124,12 +140,12 @@ public sealed class ExplainDiagram : Control
 
     IBrush? Brush(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) ? v as IBrush : null;
 
-    FormattedText Text(string text, double size, IBrush? brush, FontWeight weight = FontWeight.Normal, bool mono = false) =>
-        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface(mono && this.TryFindResource("MonoFont", ActualThemeVariant, out var f) && f is FontFamily ff ? ff : TextElement.GetFontFamily(this), FontStyle.Normal, weight),
-            size, brush) { MaxTextWidth = CardWidth - Strip - 16, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+    /// <summary>One trimmed line, laid out once (a TextLayout keeps its shaped line; a FormattedText is laid out again on every draw).</summary>
+    TextLayout Text(string text, double size, IBrush? brush, FontWeight weight = FontWeight.Normal, bool mono = false) =>
+        new(text, new Typeface(mono && this.TryFindResource("MonoFont", ActualThemeVariant, out var f) && f is FontFamily ff ? ff : TextElement.GetFontFamily(this), FontStyle.Normal, weight),
+            size, brush, textTrimming: TextTrimming.CharacterEllipsis, maxWidth: CardWidth - Strip - 16, maxLines: 1);
 
-    (FormattedText Title, FormattedText Detail, FormattedText Numbers, FormattedText Rows) TextsOf(PlanNode n)
+    (TextLayout Title, TextLayout Detail, TextLayout Numbers, TextLayout Rows) TextsOf(PlanNode n)
     {
         if (_texts.TryGetValue(n, out var t)) return t;
         var caption = this.TryFindResource("CaptionTextBlockFontSize", ActualThemeVariant, out var c) && c is double d ? d : FontSize - 2;
@@ -164,9 +180,10 @@ public sealed class ExplainDiagram : Control
                 var rows = child.ActualRows ?? child.PlanRows ?? 1;
                 var pen = new Pen(child.Heat >= 0.3 ? hot : edge, Math.Clamp(1 + Math.Log10(rows * (child.Loops ?? 1) + 1), 1, 8) / Math.Sqrt(_zoom),
                     lineCap: PenLineCap.Round);
-                var geometry = new StreamGeometry();
-                using (var g = geometry.Open())
+                if (!_edges.TryGetValue(child, out var geometry)) // in plan space: built once per layout, not per frame
                 {
+                    _edges[child] = geometry = new StreamGeometry();
+                    using var g = geometry.Open();
                     var mid = (a.X + b.X) / 2;
                     g.BeginFigure(a, false);
                     g.CubicBezierTo(new Point(mid, a.Y), new Point(mid, b.Y), b);
@@ -190,10 +207,10 @@ public sealed class ExplainDiagram : Control
             var t = TextsOf(node);
             var x = box.X + Strip + 8;
             var y = box.Y + 6;
-            context.DrawText(t.Title, new Point(x, y));
-            context.DrawText(t.Detail, new Point(x, y += lineHeight));
-            context.DrawText(t.Numbers, new Point(x, y += lineHeight * 0.9));
-            context.DrawText(t.Rows, new Point(x, y + lineHeight * 0.9));
+            t.Title.Draw(context, new Point(x, y));
+            t.Detail.Draw(context, new Point(x, y += lineHeight));
+            t.Numbers.Draw(context, new Point(x, y += lineHeight * 0.9));
+            t.Rows.Draw(context, new Point(x, y + lineHeight * 0.9));
         }
     }
 

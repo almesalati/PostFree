@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using PostFree.Core.Sql;
 using PostFree.Desktop.ViewModels;
@@ -167,8 +168,47 @@ public sealed class SqlGrid : Grid
         int _resizing = -1;
         double _resizeStart, _resizeWidth;
         bool _dragging;
-        readonly Dictionary<(int, int), FormattedText> _texts = [];
-        Typeface _mono, _ui;
+        /// <summary>
+        /// Laid-out text, kept across frames (shaping is most of a frame's cost): each cell's text and badge, the row numbers (in and
+        /// out of the selection), the headers (for the sort they show). Dropped when the rows, widths or theme change.
+        /// </summary>
+        readonly Dictionary<(int, int), Cell> _texts = [];
+        readonly Dictionary<string, TextLayout> _badges = [];
+        readonly Dictionary<(int, bool), TextLayout> _rowNumbers = [];
+        (TextLayout Name, TextLayout Type)?[] _headers = [];
+        (int Column, bool Descending) _headerSort;
+        Typeface _mono, _ui, _uiBold, _monoItalic;
+
+        /// <summary>A cell's laid-out text and badge; <see cref="Width"/>: both together, as drawn.</summary>
+        readonly record struct Cell(TextLayout Text, TextLayout? Badge, bool RightAligned, double Width);
+
+        void ClearTexts()
+        {
+            ClearCells();
+            foreach (var b in _badges.Values) b.Dispose();
+            _badges.Clear();
+            ClearRowNumbers();
+            ClearHeaders();
+        }
+
+        void ClearHeaders()
+        {
+            foreach (var h in _headers) if (h is var (name, type)) { name.Dispose(); type.Dispose(); }
+            Array.Clear(_headers);
+        }
+
+        /// <summary>Drops the cells' laid-out text (their badges are shared, kept in <see cref="_badges"/>).</summary>
+        void ClearCells()
+        {
+            foreach (var cell in _texts.Values) cell.Text.Dispose();
+            _texts.Clear();
+        }
+
+        void ClearRowNumbers()
+        {
+            foreach (var n in _rowNumbers.Values) n.Dispose();
+            _rowNumbers.Clear();
+        }
 
         static GridCanvas() => FocusableProperty.OverrideDefaultValue<GridCanvas>(true);
 
@@ -176,7 +216,7 @@ public sealed class SqlGrid : Grid
         {
             _grid = grid;
             ClipToBounds = true;
-            ActualThemeVariantChanged += (_, _) => { _texts.Clear(); InvalidateVisual(); };
+            ActualThemeVariantChanged += (_, _) => { ClearTexts(); InvalidateVisual(); };
         }
 
         ISqlGridSource? S => _grid._source;
@@ -187,7 +227,7 @@ public sealed class SqlGrid : Grid
 
         public void Reset(bool columnsChanged)
         {
-            _texts.Clear();
+            ClearTexts();
             if (columnsChanged)
             {
                 _anchor = _active = (Rows > 0 && Cols > 0 ? 0 : -1, Cols > 0 ? 0 : -1);
@@ -213,7 +253,9 @@ public sealed class SqlGrid : Grid
         {
             var family = this.TryFindResource("MonoFont", out var f) && f is FontFamily ff ? ff : FontFamily.Default;
             _mono = new Typeface(family);
+            _monoItalic = new Typeface(family, FontStyle.Italic);
             _ui = new Typeface(Avalonia.Controls.Documents.TextElement.GetFontFamily(this));
+            _uiBold = new Typeface(_ui.FontFamily, FontStyle.Normal, FontWeight.SemiBold);
             var size = FontSize;
             var probe = new FormattedText("0000000000", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _mono, size, null);
             _charWidth = probe.Width / 10;
@@ -271,7 +313,7 @@ public sealed class SqlGrid : Grid
             _userSized[c] = true;
             Lefts();
             UpdateScroll();
-            _texts.Clear();
+            ClearTexts();
             InvalidateVisual();
         }
 
@@ -420,7 +462,7 @@ public sealed class SqlGrid : Grid
                 _widths[_resizing] = Math.Max(MinColumn, _resizeWidth + p.X - _resizeStart);
                 Lefts();
                 UpdateScroll();
-                _texts.Clear();
+                ClearTexts();
                 InvalidateVisual();
                 return;
             }
@@ -497,7 +539,7 @@ public sealed class SqlGrid : Grid
             if (S is not { } s || Rows == 0 || Cols == 0) return;
             var ctrl = e.KeyModifiers.HasFlag(ShortcutKeys.CommandModifier);
             var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-            if (ctrl && e.Key == Key.C) { _ = Copy(s, shift ? Format.TsvWithHeader : Format.Tsv); e.Handled = true; return; }
+            if (ctrl && e.Key == Key.C) { _ = Copy(s, shift ? SqlCopyFormat.TsvWithHeader : SqlCopyFormat.Tsv); e.Handled = true; return; }
             if (ctrl && e.Key == Key.A) { SelectAll(); e.Handled = true; return; }
             if (ctrl && shift && e.Key == Key.U) { SetNewUuids(s); e.Handled = true; return; }
             if (e.Key == Key.Apps || shift && e.Key == Key.F10)
@@ -623,18 +665,10 @@ public sealed class SqlGrid : Grid
 
         // ---- Copy and the context menu ----
 
-        enum Format { Tsv, TsvWithHeader, Csv, Json }
-
-        Task Copy(ISqlGridSource s, Format format)
+        Task Copy(ISqlGridSource s, SqlCopyFormat format)
         {
             var (r0, r1, c0, c1) = Range();
-            if (r0 < 0 || c0 < 0) return Task.CompletedTask;
-            return Ui.CopyTextAsync(format switch
-            {
-                Format.Csv => SqlGridCopy.Csv(s, r0, r1, c0, c1),
-                Format.Json => SqlGridCopy.Json(s, r0, r1, c0, c1),
-                _ => SqlGridCopy.Tsv(s, r0, r1, c0, c1, format == Format.TsvWithHeader),
-            });
+            return r0 < 0 || c0 < 0 ? Task.CompletedTask : SqlGridCopy.CopyAsync(s, r0, r1, c0, c1, format);
         }
 
         ContextMenu BuildMenu(ISqlGridSource s)
@@ -643,10 +677,10 @@ public sealed class SqlGrid : Grid
                 new() { Header = header, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture), Command = new CommunityToolkit.Mvvm.Input.RelayCommand(action) };
             var (r0, r1, c0, c1) = Range();
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Copy", "Ctrl+C", () => _ = Copy(s, Format.Tsv)));
-            menu.Items.Add(Item("Copy with headers", "Ctrl+Shift+C", () => _ = Copy(s, Format.TsvWithHeader)));
-            menu.Items.Add(Item("Copy as CSV", null, () => _ = Copy(s, Format.Csv)));
-            menu.Items.Add(Item("Copy as JSON", null, () => _ = Copy(s, Format.Json)));
+            menu.Items.Add(Item("Copy", "Ctrl+C", () => _ = Copy(s, SqlCopyFormat.Tsv)));
+            menu.Items.Add(Item("Copy with headers", "Ctrl+Shift+C", () => _ = Copy(s, SqlCopyFormat.TsvWithHeader)));
+            menu.Items.Add(Item("Copy as CSV", null, () => _ = Copy(s, SqlCopyFormat.Csv)));
+            menu.Items.Add(Item("Copy as JSON", null, () => _ = Copy(s, SqlCopyFormat.Json)));
             if (r0 >= 0 && c0 >= 0)
             {
                 menu.Items.Add(new Separator());
@@ -673,12 +707,9 @@ public sealed class SqlGrid : Grid
 
         IBrush? Brush(string key) => this.TryFindResource(key, ActualThemeVariant, out var value) ? value as IBrush : null;
 
-        FormattedText Text(string text, IBrush? brush, Typeface face, double? size = null, bool strike = false)
-        {
-            var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, size ?? FontSize, brush);
-            if (strike) ft.SetTextDecorations(TextDecorations.Strikethrough);
-            return ft;
-        }
+        /// <summary>A line laid out once (a TextLayout keeps its shaped lines; drawing a FormattedText lays it out again every frame).</summary>
+        TextLayout Text(string text, IBrush? brush, Typeface face, double? size = null, bool strike = false) =>
+            new(text, face, size ?? FontSize, brush, textDecorations: strike ? TextDecorations.Strikethrough : null);
 
         /// <summary>Preferences → SQL: the NULL text, the date format, the preview length.</summary>
         static SqlClientOptions Options => AppSettings.Current?.Preferences.Sql ?? DefaultOptions;
@@ -699,6 +730,8 @@ public sealed class SqlGrid : Grid
             ctx.FillRectangle(Brushes.Transparent, bounds); // hit-testable everywhere
             if (S is not { } s || Cols == 0) return;
             if (_widths.Length != Cols) { Measure(); AutoWidths(); UpdateScroll(); }
+            if (_texts.Count > 4000) ClearCells(); // scrolled far: what was laid out before is out of view
+            if (_rowNumbers.Count > 1000) ClearRowNumbers();
             var (primary, secondary, tertiary) = (Brush("TextFillColorPrimaryBrush"), Brush("TextFillColorSecondaryBrush"), Brush("TextFillColorTertiaryBrush"));
             var line = new Pen(Brush("DividerStrokeColorDefaultBrush"), 1);
             var headerFill = Brush("SubtleFillColorSecondaryBrush");
@@ -716,22 +749,33 @@ public sealed class SqlGrid : Grid
 
             using (ctx.PushClip(new Rect(Gutter, _header, Math.Max(0, Bounds.Width - Gutter), Math.Max(0, Bounds.Height - _header))))
             {
+                // Few draw calls per frame: pending-edit tints per cell, then the selection as one rectangle, the grid lines once per
+                // row and column, the texts last.
+                var lastCol = firstCol;
+                while (lastCol + 1 < Cols && Gutter + _lefts[lastCol + 1] - x0 <= Bounds.Width) lastCol++;
+                var rowsBottom = _header + (last - first + 1) * _row;
+                var right = Math.Min(Bounds.Width, Gutter + TotalWidth - x0);
+                if (!s.IsReadOnly)
+                    for (var r = first; r <= last; r++)
+                        for (var c = firstCol; c <= lastCol; c++)
+                            if (s.State(r, c) switch { SqlCellState.Edited => edited, SqlCellState.Inserted => inserted, SqlCellState.Deleted => deleted, _ => null } is { } fill)
+                                ctx.FillRectangle(fill, new Rect(Gutter + _lefts[c] - x0, _header + (r - first) * _row, _widths[c], _row));
+                if (selection is not null && r0 >= 0 && c0 >= 0 && r1 >= first && r0 <= last)
+                {
+                    var (top, bottom) = (_header + (Math.Max(r0, first) - first) * _row, _header + (Math.Min(r1, last) - first + 1) * _row);
+                    ctx.FillRectangle(selection, new Rect(Gutter + _lefts[c0] - x0, top, _lefts[c1 + 1] - _lefts[c0], bottom - top));
+                }
+                for (var c = firstCol; c <= lastCol; c++)
+                {
+                    var x = Gutter + _lefts[c + 1] - x0;
+                    ctx.DrawLine(line, new Point(x, _header), new Point(x, rowsBottom));
+                }
                 for (var r = first; r <= last; r++)
                 {
                     var y = _header + (r - first) * _row;
-                    for (var c = firstCol; c < Cols; c++)
-                    {
-                        var x = Gutter + _lefts[c] - x0;
-                        if (x > Bounds.Width) break;
-                        var box = new Rect(x, y, _widths[c], _row);
-                        var state = s.State(r, c);
-                        var fill = state switch { SqlCellState.Edited => edited, SqlCellState.Inserted => inserted, SqlCellState.Deleted => deleted, _ => null };
-                        if (fill is not null) ctx.FillRectangle(fill, box);
-                        if (r >= r0 && r <= r1 && c >= c0 && c <= c1 && selection is not null) ctx.FillRectangle(selection, box);
-                        ctx.DrawLine(line, box.TopRight, box.BottomRight);
-                        DrawCell(ctx, s, r, c, box, state, primary, tertiary, number, keyword, str, badgeFill);
-                    }
-                    ctx.DrawLine(line, new Point(Gutter, y + _row), new Point(Math.Min(Bounds.Width, Gutter + TotalWidth - x0), y + _row));
+                    ctx.DrawLine(line, new Point(Gutter, y + _row), new Point(right, y + _row));
+                    for (var c = firstCol; c <= lastCol; c++)
+                        DrawCell(ctx, s, r, c, new Rect(Gutter + _lefts[c] - x0, y, _widths[c], _row), primary, tertiary, number, keyword, str, badgeFill);
                 }
                 if (_active is var (ar, ac) && ar >= first && ar <= last && ac >= 0 && ac < Cols && accent is not null)
                     ctx.DrawRectangle(null, new Pen(accent, focused ? 2 : 1), CellRect(ar, ac).Deflate(1));
@@ -739,19 +783,27 @@ public sealed class SqlGrid : Grid
 
             // Header (sticky): name over type, sort arrow.
             if (headerFill is not null) ctx.FillRectangle(headerFill, new Rect(0, 0, Bounds.Width, _header));
+            if (_headers.Length != Cols || _headerSort != (s.SortColumn, s.SortDescending))
+            {
+                ClearHeaders();
+                (_headers, _headerSort) = (new (TextLayout, TextLayout)?[Cols], (s.SortColumn, s.SortDescending));
+            }
             using (ctx.PushClip(new Rect(Gutter, 0, Math.Max(0, Bounds.Width - Gutter), _header)))
                 for (var c = firstCol; c < Cols; c++)
                 {
                     var x = Gutter + _lefts[c] - x0;
                     if (x > Bounds.Width) break;
-                    var col = s.Columns[c];
-                    var arrow = s.SortColumn == c ? (s.SortDescending ? " ▼" : " ▲") : "";
+                    if (_headers[c] is not var (name, type))
+                    {
+                        var col = s.Columns[c];
+                        var arrow = s.SortColumn == c ? (s.SortDescending ? " ▼" : " ▲") : "";
+                        (name, type) = (Text(col.Name + arrow, primary, _uiBold), Text(col.Type, tertiary, _mono, FontSize - 2));
+                        _headers[c] = (name, type);
+                    }
                     using (ctx.PushClip(new Rect(x, 0, _widths[c] - 1, _header)))
                     {
-                        var name = Text(col.Name + arrow, primary, new Typeface(_ui.FontFamily, FontStyle.Normal, FontWeight.SemiBold));
-                        ctx.DrawText(name, new Point(x + Pad, 3));
-                        var type = Text(col.Type, tertiary, _mono, FontSize - 2);
-                        ctx.DrawText(type, new Point(x + Pad, _header - type.Height - 3));
+                        name.Draw(ctx, new Point(x + Pad, 3));
+                        type.Draw(ctx, new Point(x + Pad, _header - type.Height - 3));
                     }
                     ctx.DrawLine(line, new Point(x + _widths[c], 0), new Point(x + _widths[c], _header));
                 }
@@ -763,21 +815,23 @@ public sealed class SqlGrid : Grid
                 for (var r = first; r <= last; r++)
                 {
                     var y = _header + (r - first) * _row;
-                    var n = Text((r + 1).ToString(CultureInfo.CurrentCulture), r >= r0 && r <= r1 ? primary : tertiary, _mono, FontSize - 1);
-                    ctx.DrawText(n, new Point(Gutter - Pad - n.Width, y + (_row - n.Height) / 2));
+                    var selected = r >= r0 && r <= r1;
+                    if (!_rowNumbers.TryGetValue((r, selected), out var n))
+                        _rowNumbers[(r, selected)] = n = Text((r + 1).ToString(CultureInfo.CurrentCulture), selected ? primary : tertiary, _mono, FontSize - 1);
+                    n.Draw(ctx, new Point(Gutter - Pad - n.Width, y + (_row - n.Height) / 2));
                 }
             ctx.DrawLine(line, new Point(Gutter, 0), new Point(Gutter, Bounds.Height));
-            if (_texts.Count > 4000) _texts.Clear();
         }
 
-        void DrawCell(DrawingContext ctx, ISqlGridSource s, int r, int c, Rect box, SqlCellState state,
+        void DrawCell(DrawingContext ctx, ISqlGridSource s, int r, int c, Rect box,
             IBrush? primary, IBrush? tertiary, IBrush? number, IBrush? keyword, IBrush? str, IBrush? badgeFill)
         {
-            var v = s.Value(r, c);
-            var columnKind = s.Columns[c].Kind;
-            var kind = SqlTypes.KindOf(v, columnKind);
-            if (!_texts.TryGetValue((r, c), out var text))
+            if (!_texts.TryGetValue((r, c), out var cell))
             {
+                var state = s.State(r, c);
+                var v = s.Value(r, c);
+                var columnKind = s.Columns[c].Kind;
+                var kind = SqlTypes.KindOf(v, columnKind);
                 var max = Math.Max(4, (int)(box.Width / _charWidth) + 2);
                 var brush = v is null ? tertiary : kind switch
                 {
@@ -786,24 +840,26 @@ public sealed class SqlGrid : Grid
                     SqlKind.Json or SqlKind.Xml or SqlKind.Binary or SqlKind.Array => str,
                     _ => primary,
                 };
-                var face = v is null ? new Typeface(_mono.FontFamily, FontStyle.Italic) : _mono;
-                text = Text(CellText(v, kind, max), brush, face, strike: state == SqlCellState.Deleted);
-                _texts[(r, c)] = text;
+                TextLayout? badge = null;
+                if (Badge(v, columnKind) is { } b && !_badges.TryGetValue(b, out badge)) _badges[b] = badge = Text(b, tertiary, _ui, FontSize - 3);
+                var text = Text(CellText(v, kind, max), brush, v is null ? _monoItalic : _mono, strike: state == SqlCellState.Deleted);
+                var width = text.Width + (badge is null ? 0 : badge.Width + 12);
+                _texts[(r, c)] = cell = new Cell(text, badge, SqlTypes.IsRightAligned(kind) && v is not null, width);
             }
-            using (ctx.PushClip(box.Deflate(new Thickness(Pad, 0, 2, 0))))
+            // Only a cell whose content overflows it is clipped (most fit: one draw call, no clip).
+            using (cell.Width > box.Width - Pad - 2 ? ctx.PushClip(box.Deflate(new Thickness(Pad, 0, 2, 0))) : default(DrawingContext.PushedState?))
             {
-                var badge = Badge(v, columnKind);
                 var left = box.X + Pad;
-                if (badge is not null)
+                if (cell.Badge is { } b)
                 {
-                    var b = Text(badge, tertiary, _ui, FontSize - 3);
                     var pill = new Rect(left, box.Y + (box.Height - b.Height - 2) / 2, b.Width + 8, b.Height + 2);
                     if (badgeFill is not null) ctx.DrawRectangle(badgeFill, null, pill, 3, 3);
-                    ctx.DrawText(b, new Point(pill.X + 4, pill.Y + 1));
+                    b.Draw(ctx, new Point(pill.X + 4, pill.Y + 1));
                     left = pill.Right + 4;
                 }
-                var x = SqlTypes.IsRightAligned(kind) && v is not null ? Math.Max(left, box.Right - Pad - text.Width) : left;
-                ctx.DrawText(text, new Point(x, box.Y + (box.Height - text.Height) / 2));
+                var text = cell.Text;
+                var x = cell.RightAligned ? Math.Max(left, box.Right - Pad - text.Width) : left;
+                text.Draw(ctx, new Point(x, box.Y + (box.Height - text.Height) / 2));
             }
         }
 
