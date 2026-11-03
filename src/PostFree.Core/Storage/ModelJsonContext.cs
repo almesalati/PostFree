@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PostFree.Core.Brokers;
 using PostFree.Core.Model;
 using PostFree.Core.Sql;
 
@@ -19,4 +20,5 @@ namespace PostFree.Core.Storage;
 [JsonSerializable(typeof(DbConnectionSettings))]
 [JsonSerializable(typeof(SavedQuery))]
 [JsonSerializable(typeof(PostFree.Core.Erd.ErdDiagram))]
+[JsonSerializable(typeof(BrokerModel))]
 internal sealed partial class ModelJsonContext : JsonSerializerContext;

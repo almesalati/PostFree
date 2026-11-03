@@ -100,7 +100,8 @@ foreach ($text in $noticeIds.Keys) {
 }
 
 [void]$out.Append("`n`n$('=' * 80)`nLicense texts`n$('=' * 80)`n")
-foreach ($id in $components.Spdx | Where-Object { $_ } | Sort-Object -Unique) {
+# An expression ("Apache-2.0 OR MPL-2.0") needs each of its licenses' texts.
+foreach ($id in $components.Spdx | Where-Object { $_ } | ForEach-Object { $_ -split '\s+(?:OR|AND|WITH)\s+' } | ForEach-Object { $_.Trim('(', ')', ' ') } | Sort-Object -Unique) {
     $text = (Invoke-RestMethod "https://raw.githubusercontent.com/spdx/license-list-data/main/text/$id.txt") -replace "`r`n", "`n"
     [void]$out.Append("`n$rule`n$id`n$rule`n`n$($text.Trim())`n")
 }

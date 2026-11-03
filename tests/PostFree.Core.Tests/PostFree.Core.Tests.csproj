@@ -8,6 +8,8 @@
     <PackageReference Include="MQTTnet.Server" />
     <!-- PostgreSQL engine tests (skipped without Docker). -->
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <!-- RabbitMQ management API and AMQP tests (skipped without Docker). -->
+    <PackageReference Include="Testcontainers.RabbitMq" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

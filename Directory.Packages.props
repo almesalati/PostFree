@@ -18,6 +18,8 @@
     <!-- SQL client: PostgreSQL and SQLite engines -->
     <PackageVersion Include="Npgsql" Version="10.0.3" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <!-- Message brokers: AMQP 0-9-1 for the live tail, publisher confirms and the firehose (the rest is the management HTTP API) -->
+    <PackageVersion Include="RabbitMQ.Client" Version="7.2.1" />
     <!-- Desktop -->
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -56,6 +58,7 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.1.4" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.16.0" />
     <PackageVersion Include="MQTTnet.Server" Version="5.2.0.1603" />
   </ItemGroup>
   <ItemGroup>
