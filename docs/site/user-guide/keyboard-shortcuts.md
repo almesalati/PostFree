@@ -178,6 +178,9 @@ In a SQL query tab and the results grid ([Databases](databases.md)).
 | `Ctrl+C` | Results grid: copy the selected cells (tab-separated); `Ctrl+Shift+C` with headers, fixed |
 | `Enter`, `F2` | Results grid: open the value viewer (data editor: edit the cell), fixed |
 | `Delete` | Data editor: mark the selected rows deleted (again: keep them), fixed |
+| `Ctrl+Shift+U` | Data editor: set a new UUID in the selected cells of a UUID column, fixed |
+| `Ctrl+Arrow keys` | Results grid: jump to the first or last row or column (Shift extends the selection), fixed |
+| `Shift+F10` | Results grid: the cell's menu (copy, view value, load full value), fixed |
 
 ## Other keys
 
