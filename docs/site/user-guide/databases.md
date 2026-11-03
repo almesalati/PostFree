@@ -1,0 +1,171 @@
+# Databases (SQL client)
+
+PostFree includes a SQL client for **PostgreSQL** and **SQLite**: a database explorer, query tabs with schema-aware autocomplete, a results grid that understands column types, a table data editor, query plans, object properties and generated DDL, and a dashboard for PostgreSQL servers. Scripts can read from a database with `pm.sql.query`.
+
+Connections, server groups and saved queries are workspace files, so they are versioned and synced with git and shared with teammates like requests. Passwords are not: they stay on your computer.
+
+## Opening it
+
+| From | Opens |
+| --- | --- |
+| The **Databases** tab of the sidebar (View > **Panels > Databases**, `Ctrl+Alt+D`) | The explorer. |
+| Workspace > **Databases > New query** (`Ctrl+Alt+Q`) | A query tab on the selected connection. |
+| Workspace > **Databases > New connection…** | The connection dialog. |
+| Workspace > **Databases > New group…** | A new server group. |
+| Workspace > **Databases > Server dashboard** | The dashboard of the selected PostgreSQL connection. |
+
+Every entry is also in the [command palette](command-palette.md): type `databases`.
+
+## Connections and groups
+
+**New connection** asks for:
+
+| Field | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Name | How the explorer and scripts call it (`pm.sql.query('orders', …)`); unique in the workspace. | Same. |
+| Host, port, database, user | The server to connect to; the database is the one opened first. | – |
+| Password | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files, never sent to a collaboration server. | Only for encrypting SQLite builds. |
+| SSL mode | Prefer, Disable, Allow, Require, Verify CA, Verify full. | – |
+| Database file | – | A path; inside the workspace it is stored relative to it. **Create new…** makes an empty database. |
+| Extra connection options | Connection-string keywords, such as `Timeout=30;Application Name=reports`. | Same. |
+| Read-only | Queries run in read-only transactions; the data editor is off. | The file opens read-only. |
+
+**Advanced** opens a property grid with the rest of the connection's settings, by category (only the ones for its engine show):
+
+| Category | Settings |
+| --- | --- |
+| Connection | Connect timeout, keepalive, application name, search path (PostgreSQL) |
+| SSL | Root certificate, client certificate and key (with a file picker), and the key's passphrase (kept locally, like the password) |
+| Pooling | On or off, minimum and maximum pool size, connection lifetime |
+| Behaviour | Statement timeout, rows per fetch, confirmation before DROP, TRUNCATE, or DELETE / UPDATE without WHERE |
+| SQLite | Journal mode, foreign keys, busy timeout, cache size |
+
+Settings left at their defaults are not written to the connection file.
+
+Every text field may hold `{{variables}}`. They are resolved with the active environment, so one connection can follow the environment: `{{dbHost}}` points at the staging server in the Staging environment and at production in Production. **Test connection** opens and closes a connection with the current values.
+
+Connections live in **groups** (folders) in the explorer. Groups nest. Drag a connection onto a group to move it, or onto empty space to move it to the top level. Rename and delete are on the right-click menu, and on F2 and Delete.
+
+## Explorer
+
+The explorer reads the server only when you expand a level: databases, then schemas, then folders of tables, views, materialized views, functions, sequences, indexes, triggers and types (SQLite: tables, views, indexes and triggers), then a table's columns. What is loaded stays until **Refresh**. The filter box narrows the names loaded so far.
+
+Double-click a table or view to see its data. Double-click another object to see its properties, or a saved query to open it. Right-click for the rest: **New query**, **View data**, **Properties**, **Generate DDL**, **Server dashboard** (PostgreSQL), **Refresh**, **Copy name**, and **Drop…**. Drop shows the statement and asks before running it.
+
+## Query tabs
+
+A query tab has a SQL editor, the connection and database pickers, and the output below it.
+
+| Action | Shortcut |
+| --- | --- |
+| Run the selection, or the statement at the caret | `Ctrl+Enter` |
+| Run every statement | `Ctrl+Shift+Enter` |
+| Cancel the running query | `Esc` |
+| Explain the statement at the caret | `Ctrl+Shift+E` |
+| Explain analyze | `Ctrl+Alt+E` |
+| Format the SQL | `Shift+Alt+F` |
+| Suggestions | `Ctrl+Space` (they also open while you type and after a dot) |
+
+**Autocomplete** knows the connection's schemas, tables, views, columns and functions. After `alias.` it offers that table's columns. After `FROM` or `JOIN` it offers tables. Elsewhere it offers the columns of the tables the statement uses, then functions and keywords. When two tables share a column name, the suggestion is qualified with the table's alias.
+
+Each statement runs on its own, in order, so every statement reports its own row count, time and error. An error stops the run and puts the caret where the server says it is. PostgreSQL notices (`RAISE NOTICE`) show under **Messages**. The tab keeps one connection open, so a `BEGIN` in one run is still open in the next.
+
+A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the last statement's result. When a large result is followed by more statements, the rows past the first 1,000 are counted and not kept, so the rest of the script runs. To page through such a result, run that statement on its own.
+
+**History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back. **Save** stores the query as a workspace file, so it shows in the explorer and syncs with git. Saving again overwrites the file.
+
+## Results grid
+
+The grid draws only the rows and columns in view, so large results scroll smoothly.
+
+- Each column header shows the name, the database type and a sort arrow. Click a header to sort the rows read so far: numbers sort by value, booleans false first, NULLs first. **Filter rows** keeps the rows where any cell contains the text.
+- Numbers are right-aligned and keep their exact value. PostgreSQL `numeric` is never rounded through a float.
+- **NULL** shows in italics and looks different from an empty string.
+- **JSON** (and JSON stored in SQLite `TEXT`) shows on one line with a JSON badge.
+- **Binary** shows its detected type and size, such as `PNG image · 12.4 KB`, never raw bytes.
+- **Arrays** show as `[1, 2, 3]` with a count badge. Booleans show as `✓ true` and `✗ false`. A timestamp with a time zone shows your local time in its tooltip.
+- Values larger than 256 KB are read only up to that size for the grid.
+- Select with the mouse, Shift and the arrow keys, or `Ctrl+A`. `Ctrl+C` copies tab-separated values (`Ctrl+Shift+C` adds the headers). The right-click menu also copies as CSV or JSON.
+- **Export** writes CSV or JSON. JSON export keeps JSON values as nested JSON, numbers as numbers and binary as Base64.
+
+Double-click a cell (or press Enter) to open the **value viewer**:
+
+- JSON: formatted text and a tree.
+- XML: highlighted text.
+- Binary: a hex dump, an image preview, or a text preview when the bytes are UTF-8 text.
+- Arrays: a list of items.
+
+The viewer copies the value as text, hex or Base64, and saves it to a file.
+
+## Table data editor
+
+**View data** opens a table a page at a time: 100, 200, 500 or 1,000 rows. Type a `WHERE` condition and press Enter to filter; click a header to sort on the server.
+
+When the table has a primary key, you can change it:
+
+- Double-click a cell, or start typing on it, to edit it in place. JSON, binary, long and multi-line values open in the value viewer, which can also **Set NULL**, **Load from file** and **Load full value** (for a capped large value).
+- **Add row** appends a new row. **Delete rows** (or Delete) marks the selected rows deleted; do it again to keep them.
+- Changes stay pending and are highlighted: edited cells, new rows and deleted rows each get their own colour.
+- **Save** shows the generated `UPDATE`, `INSERT` and `DELETE` statements, then runs them in one transaction. The statements run with parameters, never with values spliced into the text. If a row was changed or deleted in the meantime, nothing is saved. **Discard** drops the pending changes.
+- A JSON column, or a text column holding JSON, only accepts valid JSON.
+
+Without a primary key, a view, or a read-only connection, the editor is read-only and says why.
+
+## Query plans
+
+**Explain** shows the plan of the statement at the caret as a tree. PostgreSQL runs `EXPLAIN (FORMAT JSON)`; SQLite runs `EXPLAIN QUERY PLAN`.
+
+Each PostgreSQL node shows its cost, its estimated rows and, with **Explain analyze**, its actual rows, loops and its own time (its children's time subtracted). A bar shows each node's share of the whole plan, so hot spots stand out. When actual and estimated rows differ tenfold or more, the node is marked with ⚠. On SQLite, full table scans are marked.
+
+**Explain analyze** runs the statement. On PostgreSQL it runs inside a transaction that is rolled back, so explaining a `DELETE` deletes nothing.
+
+## Properties and DDL
+
+**Properties** shows an object's facts: kind, owner, rows (an estimate on PostgreSQL, an exact count on SQLite), total and table size, and comment. It also lists the columns with their types, nullability and defaults, the constraints, and the indexes.
+
+The **DDL** tab shows the object's `CREATE` script. On PostgreSQL it is rebuilt from the catalog: tables with their constraints, indexes and comments, views, materialized views, functions, sequences, indexes, triggers, enums, composite types and domains. On SQLite it is the stored definition. **Generate DDL** in the explorer opens the script in a new query tab.
+
+## Server dashboard (PostgreSQL)
+
+The dashboard shows:
+
+- Transactions per second and open connections as sparklines.
+- The sessions (`pg_stat_activity`), which you can filter. A session that is idle in a transaction is flagged.
+- The locks, and whether each one is granted or waiting.
+- The size of each database.
+
+It refreshes every two seconds while the tab is showing, and stops when the tab is hidden.
+
+**Cancel** stops a session's running query. **Terminate** closes the session. Both ask before acting.
+
+## Scripts: `pm.sql.query`
+
+Pre-request and post-response scripts can read from a workspace connection:
+
+```javascript
+const rows = pm.sql.query('orders', 'select id, total from orders where customer_id = $1 order by id', [42]);
+pm.test('the customer has orders', () => pm.expect(rows.length).to.be.above(0));
+pm.environment.set('lastOrderId', rows[rows.length - 1].id);
+```
+
+- The first argument is the connection's name.
+- The query returns an array of row objects, at most 1,000 rows.
+- Parameters are positional (`$1`, `$2`…) on both engines.
+- The connection's `{{variables}}` resolve with the script's variables.
+
+The query is read-only, and the database enforces it. On PostgreSQL it runs in a read-only transaction that is rolled back. On SQLite the file opens read-only with `PRAGMA query_only`. Only one statement is accepted. The script timeout bounds the query too.
+
+## Preferences
+
+**Preferences > SQL** holds the SQL client's app-wide choices in a property grid:
+
+- the text a NULL cell shows;
+- a date and time format for timestamps (empty: as the database prints them);
+- how many characters a cell shows;
+- the data editor's page size;
+- autocomplete on or off, and whether it opens while you type;
+- the keyword case Format SQL uses.
+
+## Workspace files
+
+Connections, groups and saved queries are stored under `databases/`. See [Files](../workspace-format/files.md#databases) for the format. Passwords and the query history are stored in `.postfree/`; see [Local state](../workspace-format/local-state.md).

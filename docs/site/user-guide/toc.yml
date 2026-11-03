@@ -6,6 +6,8 @@
   href: workspaces.md
 - name: Infrastructure inventory
   href: infrastructure.md
+- name: Databases (SQL client)
+  href: databases.md
 - name: Requests
   items:
   - name: HTTP requests

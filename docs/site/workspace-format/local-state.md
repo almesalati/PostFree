@@ -23,12 +23,13 @@ Because git never sees these files, they are also never pushed to a PostFree ser
 | --- | --- | --- |
 | `open.lock` | Empty; held open while the workspace is open | On open (see [Workspace lock](index.md#workspace-lock)) |
 | `.gitignore` | `*` | On open, if missing |
-| `state.json` | Active environment, current values, encrypted secret values, remembered prompt answers, fetched OAuth2 tokens | When any of these change |
+| `state.json` | Active environment, current values, encrypted secret values (including database passwords and SSL key passphrases, under the connection's id), remembered prompt answers, fetched OAuth2 tokens | When any of these change |
 | `cookies.json` | The workspace's cookie jar | After cookies change |
 | `session.json` | Open tabs with their unsaved drafts and last responses, tree and sidebar state | About 2 s after the last change, and on exit |
 | `responses/<request id>/<ticks>.json` | Response history, one file per response | After each send |
 | `json-filters/<request id>.txt` | Recent JSONPath filter queries of a request | When a filter query is used |
 | `monitor-runs.json` | Results of local monitor runs | After each local run |
+| `sql-history.jsonl` | The SQL client's query history: one JSON entry per line (time, connection id, database, SQL, duration, rows, error), newest last, cut back to the newest 500 | After each query run |
 | `monitor-prefs.json` | Monitors set to run on the server only | When the setting changes |
 | `pulls/<number>.json` | Pull requests of a workspace with no server | When a pull request or comment changes |
 | `trash/<guid>/` | Folders deleted by a remote change, being removed in the background | Transient |

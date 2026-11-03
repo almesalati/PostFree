@@ -206,6 +206,13 @@ The Avalonia app is "at parity" when every row passes on Windows, macOS and Linu
 - [ ] Interop: a workspace edited in either app opens cleanly in the other; secrets and cookies carry over on Windows
 - [ ] Perf: cold start no slower than WPF; the stall watchdog reports nothing over 50 ms on the perf workspace for open, filter, expand all, send, large response and sync
 
+## Features added in the Avalonia app only
+
+- **SQL client (Databases), done.** PostgreSQL (Npgsql) and SQLite (Microsoft.Data.Sqlite) behind `ISqlEngine` in `PostFree.Core/Sql`. Connections, groups and saved queries are workspace files under `databases/`, written through `WorkspaceStore` (`WorkspaceStore.Databases.cs`, pinned by `SqlStorageTests`). Remote changes and deletes there go through `ApplyRemote*` to `DatabasesViewModel.ApplyRemote`. The view-models are in `ViewModels/Databases`, the views in `Views/Databases`; the results grid is the drawn `SqlGrid`. `bodong.Avalonia.PropertyGrid` shows the connection dialog's Advanced settings, Preferences > SQL and object properties. The publish is single-file and not trimmed, so the grid's reflection needs no annotations. Shortcuts are in `Shortcuts.Sql.cs`, tests in `DatabasesTests` and the Core `Sql*` / `*EngineTests` (the PostgreSQL ones use Testcontainers and skip without Docker).
+  - Open: database tabs are not restored with the session.
+  - Open: no per-cell screen-reader peers in `SqlGrid`.
+  - Open: MySQL / SQL Server would each be one more `ISqlEngine`.
+
 ## Rough sizing (one developer)
 
 | Phase | Weeks |

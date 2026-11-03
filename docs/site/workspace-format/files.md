@@ -422,6 +422,51 @@ Per-machine "current values", which override `value`, are not in this file eithe
 }
 ```
 
+## Databases
+
+The SQL client's connections, server groups and saved queries live under `databases/` (models in `PostFree.Core.Sql`; see [Databases](../user-guide/databases.md)):
+
+```text
+databases/
+  Production/                 a server group: a directory with a group.json
+    group.json
+    orders.conn.json          a connection
+    Top customers.sql         a saved query
+    Reports/                  groups nest
+      group.json
+  local.conn.json             a connection outside any group
+```
+
+Names on disk follow the item's name (a rename moves the file or directory); identity is the `id` inside.
+
+**group.json** (`DbGroup`): `id`, `name`, `seq` (order among its siblings).
+
+**\*.conn.json** (`DbConnectionModel`):
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Connection id; saved queries and local state refer to it. | new GUID |
+| `name` | string | Display name; scripts find the connection by it (`pm.sql.query`). | `""` |
+| `engine` | `Postgres` \| `Sqlite` | The database engine. | `Postgres` |
+| `host`, `port`, `database`, `username` | string, number | PostgreSQL server; may hold `{{variables}}`. | omitted |
+| `sslMode` | `Prefer` \| `Disable` \| `Allow` \| `Require` \| `VerifyCA` \| `VerifyFull` | PostgreSQL SSL mode. | omitted (Prefer) |
+| `file` | string | SQLite database file, absolute or relative to the workspace. | omitted |
+| `options` | string | Extra connection-string keywords. | omitted |
+| `readOnly` | boolean | Read-only connection. | `false` |
+| `seq` | number | Order among its siblings. | `0` |
+| `settings` | object | Advanced settings (timeouts, SSL files, pooling, behaviour, SQLite pragmas); omitted while all are at their defaults. | omitted |
+
+The password and the SSL key passphrase are never in this file: they are stored per machine, encrypted, in `.postfree/state.json` under the connection's id.
+
+**\*.sql** (`SavedQuery`): the SQL as typed (LF line endings, one final newline), after one header line that keeps the file valid SQL:
+
+```sql
+-- postfree:query {"id":"7c0e…","connectionId":"1111…","database":"orders"}
+select * from customers order by revenue desc limit 10
+```
+
+A `.sql` file without the header (added by hand) gets a new id when loaded.
+
 ## Monitor files (*.monitor.json)
 
 One file per monitor in `monitors/`. A monitor is a scheduled run of a collection, run by the server and by the desktop app while the workspace is open. Model: `MonitorModel`. See [Monitors](../user-guide/monitors.md).

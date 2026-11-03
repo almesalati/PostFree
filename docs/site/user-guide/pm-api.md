@@ -31,6 +31,7 @@ Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and strin
 | `pm.test(name, fn)` | both | Records a named test. |
 | `pm.expect(value)` | both | Starts an assertion chain. |
 | `pm.sendRequest(request, callback?)` | both | Sends another HTTP request. Without a callback, returns a promise. |
+| `pm.sql.query(connection, sql, params?)` | both | Runs one read-only SQL statement on a workspace database connection; returns the rows. |
 | `pm.visualizer` | post-response | Renders an HTML view of the response from a template. |
 | `pm.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
 | `pm.crypto` | both | PostFree only (not in Postman): hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values. See [pm.crypto](scripts.md#pmcrypto). |
@@ -350,6 +351,25 @@ Differences from Postman:
 - Time spent waiting counts toward the script timeout.
 - File paths follow the [file rules](#files-from-scripts). A refused file throws (it doesn't reach the callback), and nothing is sent.
 - It can be turned off in Preferences > Scripting (**Allow pm.sendRequest**); calls then throw "pm.sendRequest is disabled in Preferences → Scripting."
+
+## pm.sql.query
+
+```javascript
+const rows = pm.sql.query('orders', 'select id, status from orders where customer_id = $1', [42]);
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `connection` | The name of a connection in the workspace's [Databases](databases.md) (case-insensitive). |
+| `sql` | One statement. More than one is refused. |
+| `params` | Optional array of values for `$1`, `$2`… (numbers, strings, booleans, null), on PostgreSQL and SQLite alike. |
+
+It returns an array of objects, one per row, column name to value: at most 1,000 rows. Numbers and booleans stay typed, timestamps are ISO 8601 strings, and binary is Base64.
+
+- The statement can only read, and the database enforces it. PostgreSQL runs it in a `READ ONLY` transaction that is rolled back; SQLite opens the file read-only with `PRAGMA query_only`. A write fails the script with the server's error ("cannot execute DELETE in a read-only transaction").
+- The connection's `{{variables}}` resolve with the script's variables. Its password comes from this computer's local state.
+- The call is synchronous. Time spent waiting counts toward the script timeout, and a query still running when the timeout passes is cancelled.
+- An unknown connection name throws.
 
 ## pm.visualizer
 

@@ -160,6 +160,25 @@ In any diff view (changes browser, history, compare, merge). Click the diff firs
 | `Shift+F7` | Previous change |
 | `Ctrl+Enter` | Commit (Uncommitted changes window, also from the message box) |
 
+## SQL
+
+In a SQL query tab and the results grid ([Databases](databases.md)).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+D` | Databases explorer (window level) |
+| `Ctrl+Alt+Q` | New SQL query (window level) |
+| `Ctrl+Enter` | Run the selection, or the statement at the caret |
+| `Ctrl+Shift+Enter` | Run every statement |
+| `Esc` | Cancel the running query |
+| `Ctrl+Shift+E` | Explain the statement at the caret |
+| `Ctrl+Alt+E` | Explain analyze (runs it; rolled back on PostgreSQL) |
+| `Shift+Alt+F` | Format SQL |
+| `Ctrl+Space` | Tables, columns, functions and keywords at the caret, fixed |
+| `Ctrl+C` | Results grid: copy the selected cells (tab-separated); `Ctrl+Shift+C` with headers, fixed |
+| `Enter`, `F2` | Results grid: open the value viewer (data editor: edit the cell), fixed |
+| `Delete` | Data editor: mark the selected rows deleted (again: keep them), fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:
