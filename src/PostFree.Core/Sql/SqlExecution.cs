@@ -268,6 +268,8 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
             }
             finally { ArrayPool<char>.Shared.Return(big); }
         }
+        // NOTE: a SQLite value over the cap is read whole, then cut (the driver copies a blob whole even for GetBytes); a huge value
+        // costs its size in memory for a moment. Reading it through SqliteBlob (incremental I/O, needs the rowid) is the upgrade.
         return reader.GetValue(i) switch
         {
             string { Length: > SqlTypes.CellCap } s => new SqlTruncated(s[..SqlTypes.CellCap], s.Length),
