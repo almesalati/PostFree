@@ -66,7 +66,16 @@ A query tab has a SQL editor, the connection and database pickers, and the outpu
 | Format the SQL | `Shift+Alt+F` |
 | Suggestions | `Ctrl+Space` (they also open while you type and after a dot) |
 
-**Autocomplete** knows the connection's schemas, tables, views, columns and functions. After `alias.` it offers that table's columns. After `FROM` or `JOIN` it offers tables. Elsewhere it offers the columns of the tables the statement uses, then functions and keywords. When two tables share a column name, the suggestion is qualified with the table's alias.
+**Autocomplete** knows the connection's schemas, tables, views, columns and functions, and follows the structure of the statement at the caret:
+
+- After `alias.` it offers that table's columns; after `schema.`, the schema's tables.
+- After `FROM`, `JOIN`, `UPDATE` or `INTO` it offers the statement's CTEs first, then tables and views.
+- A CTE (`WITH x AS (…)`, also `WITH RECURSIVE`) is a table whose columns come from its column list `WITH x(a, b)` or from its `SELECT` list (`expr AS alias`, `t.col`, `t.*`). A derived table `(SELECT …) AS sub` offers the subquery's columns.
+- Inside a subquery you get that subquery's tables. Outer tables are available through their aliases, for correlated conditions such as `o.user_id = u.id`.
+- Inside `INSERT INTO t (…)` it offers only `t`'s columns. `UPDATE t SET`, `DELETE FROM t WHERE`, `DELETE … USING` and `RETURNING` offer the target's columns. `JOIN … USING (…)` offers bare column names.
+- Elsewhere it offers the columns of the tables in scope, then functions and keywords. When two tables share a column name, the suggestion is qualified with the table's alias.
+
+**Format SQL** (`Shift+Alt+F`) puts each clause on its own line. `AND` and `OR` in `WHERE`, `HAVING` and `ON` start their own lines. Subqueries and CTE bodies are indented inside their parentheses. A select list stays on the `SELECT` line when it fits in 80 columns; otherwise each item gets its own line. In a `CASE`, each `WHEN` and `ELSE` is indented and `END` lines up with the `CASE`. Strings, dollar-quoted bodies, quoted names and comments are kept exactly as written. Keywords get the case chosen in **Preferences > SQL**. Formatting already formatted SQL gives the same text.
 
 Each statement runs on its own, in order, so every statement reports its own row count, time and error. An error stops the run and puts the caret where the server says it is. PostgreSQL notices (`RAISE NOTICE`) show under **Messages**. The tab keeps one connection open, so a `BEGIN` in one run is still open in the next.
 

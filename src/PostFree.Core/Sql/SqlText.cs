@@ -14,7 +14,7 @@ public readonly record struct SqlToken(SqlTokenKind Kind, int Start, int Length)
 /// <summary>
 /// SQL text handling shared by the editor and the runner: a lexer that knows strings ('' escapes, E'…' backslashes), quoted names
 /// ("…", `…`, […]), -- and nested /* */ comments and PostgreSQL dollar quoting ($tag$…$tag$); statement splitting on top-level
-/// semicolons (a CREATE TRIGGER body's BEGIN … END stays whole); the statement at the caret; a minimal formatter; identifier quoting.
+/// semicolons (a CREATE TRIGGER body's BEGIN … END stays whole); the statement at the caret; a formatter; identifier quoting.
 /// </summary>
 public static class SqlText
 {
@@ -222,61 +222,290 @@ public static class SqlText
 
     // ---- Formatting ----
 
-    static readonly string[] BreakBefore =
-    [
+    static readonly HashSet<string> BreakBefore = new(StringComparer.OrdinalIgnoreCase)
+    {
         "SELECT", "FROM", "WHERE", "GROUP BY", "ORDER BY", "HAVING", "LIMIT", "OFFSET", "UNION", "UNION ALL", "INTERSECT", "EXCEPT",
-        "VALUES", "SET", "RETURNING", "JOIN", "INNER JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN", "CROSS JOIN", "LEFT OUTER JOIN",
-        "RIGHT OUTER JOIN", "FULL OUTER JOIN", "WINDOW", "ON CONFLICT", "INSERT INTO", "UPDATE", "DELETE FROM", "WITH",
-    ];
+        "VALUES", "SET", "RETURNING", "JOIN", "INNER JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN", "CROSS JOIN", "NATURAL JOIN",
+        "LEFT OUTER JOIN", "RIGHT OUTER JOIN", "FULL OUTER JOIN", "WINDOW", "ON CONFLICT", "INSERT INTO", "UPDATE", "DELETE FROM", "WITH",
+    };
 
     /// <summary>
-    /// A minimal formatter: keywords upper-cased, one clause per line (SELECT, FROM, WHERE, JOIN…), AND / OR of a WHERE indented,
-    /// whitespace collapsed; strings, quoted names and comments untouched; statements separated by a blank line.
+    /// Pretty-prints SQL: one clause per line (SELECT, FROM, JOIN … ON, WHERE…), the AND / OR of WHERE, HAVING and ON on lines of
+    /// their own, subqueries and CTE bodies indented inside their parentheses, a select list on one line when it fits in 80 columns
+    /// (else one item per line), CASE with WHEN / ELSE indented and END under it. Strings, dollar-quoted bodies, quoted names and
+    /// comments are kept byte for byte. Statements end with a semicolon, a blank line apart. Formatting formatted SQL changes nothing.
     /// </summary>
-    // NOTE: no select-list wrapping or nesting-aware indentation; a full pretty-printer would need a parser per dialect.
-    /// <param name="upper">Keywords upper-case (else lower-case).</param>
-    public static string Format(string sql, bool upper = true)
-    {
-        var sb = new StringBuilder(sql.Length + 16);
-        foreach (var (start, length) in Split(sql))
-        {
-            if (sb.Length > 0) sb.Append("\n\n");
-            var text = sql.Substring(start, length);
-            var tokens = Tokens(text);
-            var (parens, skip) = (0, -1); // skip: the other words of a clause that already broke the line ("LEFT JOIN")
-            for (var t = 0; t < tokens.Count; t++)
-            {
-                var tok = tokens[t];
-                var s = tok.Text(text);
-                if (tok.Kind == SqlTokenKind.Word && SqlKeywords.IsKeyword(s)) s = s.ToUpperInvariant();
-                var shown = upper || tok.Kind != SqlTokenKind.Word || !SqlKeywords.IsKeyword(s) ? s : s.ToLowerInvariant();
-                var two = t + 1 < tokens.Count && tokens[t + 1].Kind == SqlTokenKind.Word ? s + " " + tokens[t + 1].Text(text).ToUpperInvariant() : null;
-                var three = two is not null && t + 2 < tokens.Count && tokens[t + 2].Kind == SqlTokenKind.Word ? two + " " + tokens[t + 2].Text(text).ToUpperInvariant() : null;
-                var words = tok.Kind != SqlTokenKind.Word || parens > 0 || t <= skip ? 0
-                    : three is not null && BreakBefore.Contains(three) ? 3 : two is not null && BreakBefore.Contains(two) ? 2 : BreakBefore.Contains(s) ? 1 : 0;
-                var clause = words > 0;
-                if (clause) skip = t + words - 1;
-                var logic = tok.Kind == SqlTokenKind.Word && parens == 0 && s is "AND" or "OR" && !IsBetweenAnd(text, tokens, t);
-                if (sb.Length > 0 && sb[^1] != '\n')
-                {
-                    if (clause && t > 0) sb.Append('\n');
-                    else if (logic) sb.Append("\n  ");
-                    else if (NeedsSpace(text, tokens, t)) sb.Append(' ');
-                }
-                sb.Append(shown);
-                if (tok.Kind == SqlTokenKind.Comment && s.StartsWith("--", StringComparison.Ordinal)) sb.Append('\n');
-                if (tok.Kind == SqlTokenKind.Punct) parens += s == "(" ? 1 : s == ")" ? -1 : 0;
-            }
-            sb.Append(';');
-        }
-        return sb.ToString();
-    }
+    // NOTE: token-driven, not a grammar: comma lists other than the select list (GROUP BY, VALUES, SET, column definitions) stay on one
+    // line, and a comment keeps its place among the tokens, not its line. A per-dialect parser would lift both.
+    /// <param name="upper">Keywords upper-case (true), lower-case (false) or as typed (null).</param>
+    public static string Format(string sql, bool? upper = true) => new Formatter(sql, upper).Run();
 
-    static bool IsBetweenAnd(string text, List<SqlToken> tokens, int t)
+    /// <summary>Writes the tokens with line breaks and indentation decided by a walk over the statement's nesting.</summary>
+    sealed class Formatter(string sql, bool? upper)
     {
-        for (var i = t - 1; i >= 0 && i >= t - 4; i--)
-            if (Is(text, tokens[i], "BETWEEN")) return true;
-        return false;
+        const int Width = 80;
+        readonly List<SqlToken> _t = Tokens(sql);
+        readonly StringBuilder _sb = new(sql.Length + sql.Length / 4 + 16);
+        readonly List<int> _cases = []; // the line indent of each open CASE
+        int[] _match = []; // for a "(" the index of its ")" (the statement's end when unclosed)
+        int _lineBegin;
+        bool _atLineStart = true;
+
+        public string Run()
+        {
+            _match = new int[_t.Count];
+            var next = 0; // the first token not written yet
+            foreach (var (start, length) in Split(sql))
+            {
+                var first = next;
+                while (_t[first].Start < start) first++;
+                var end = first;
+                while (end < _t.Count && _t[end].End <= start + length) end++;
+                Separate();
+                Comments(next, first); // the comments before the statement
+                Match(first, end);
+                Block(first, end, 0);
+                if (_atLineStart) _sb.Length = _lineBegin;
+                _sb.Append(';');
+                _atLineStart = false;
+                next = end;
+            }
+            if (_t.Skip(next).Any(t => t.Kind == SqlTokenKind.Comment))
+            {
+                Separate();
+                Comments(next, _t.Count);
+            }
+            TrimEnd();
+            return _sb.ToString();
+        }
+
+        void TrimEnd()
+        {
+            if (_atLineStart) _sb.Length = _lineBegin;
+            while (_sb.Length > 0 && _sb[^1] == '\n') _sb.Length--;
+        }
+
+        void Separate()
+        {
+            if (_sb.Length == 0) return;
+            TrimEnd();
+            _sb.Append("\n\n");
+            (_lineBegin, _atLineStart) = (_sb.Length, true);
+        }
+
+        void Comments(int from, int to)
+        {
+            for (var i = from; i < to; i++)
+                if (_t[i].Kind == SqlTokenKind.Comment) Token(i);
+        }
+
+        void Match(int from, int to)
+        {
+            Stack<int> open = new();
+            for (var i = from; i < to; i++)
+                if (P(i, '(')) open.Push(i);
+                else if (P(i, ')') && open.Count > 0) _match[open.Pop()] = i;
+            while (open.Count > 0) _match[open.Pop()] = to;
+        }
+
+        bool P(int i, char c) => (uint)i < (uint)_t.Count && _t[i].Kind == SqlTokenKind.Punct && sql[_t[i].Start] == c;
+        bool W(int i, string word) => (uint)i < (uint)_t.Count && Is(sql, _t[i], word);
+        bool LineComment(int i) => _t[i].Kind == SqlTokenKind.Comment && sql[_t[i].Start] == '-';
+
+        /// <summary>A query starts at <paramref name="i"/> (comments skipped): the parenthesis it follows holds a subquery.</summary>
+        bool IsQuery(int i, int to)
+        {
+            while (i < to && _t[i].Kind == SqlTokenKind.Comment) i++;
+            return i < to && (W(i, "SELECT") || W(i, "WITH") || W(i, "VALUES"));
+        }
+
+        /// <summary>A statement or (sub)query: clauses start lines at <paramref name="indent"/>, their AND / OR one deeper.</summary>
+        void Block(int from, int to, int indent)
+        {
+            var caseBase = _cases.Count;
+            var clause = "";
+            for (var i = from; i < to;)
+            {
+                if (P(i, '(')) { i = Paren(i, to); continue; }
+                var top = _cases.Count == caseBase; // not inside a CASE of this block
+                if (top && _t[i].Kind == SqlTokenKind.Word)
+                {
+                    if (ClauseLength(i, to) is var n and > 0)
+                    {
+                        Newline(indent);
+                        clause = string.Join(' ', Enumerable.Range(i, n).Select(k => _t[k].Text(sql).ToUpperInvariant()));
+                        for (var k = 0; k < n; k++) Emit(i + k);
+                        i += n;
+                        if (clause == "SELECT") i = SelectList(i, to, indent);
+                        continue;
+                    }
+                    if ((W(i, "AND") || W(i, "OR")) && (clause is "WHERE" or "HAVING" || clause.EndsWith("JOIN", StringComparison.Ordinal)) && !IsBetweenAnd(i))
+                    {
+                        Newline(indent + 1);
+                        Emit(i++);
+                        continue;
+                    }
+                }
+                if (top && clause == "WITH" && P(i, ','))
+                {
+                    Emit(i++);
+                    Newline(indent);
+                    continue;
+                }
+                Token(i++);
+            }
+            _cases.RemoveRange(caseBase, _cases.Count - caseBase);
+        }
+
+        /// <summary>A parenthesis: a subquery goes on its own lines, one level deeper; anything else stays inline.</summary>
+        int Paren(int i, int to)
+        {
+            var close = Math.Min(_match[i], to);
+            var query = IsQuery(i + 1, close);
+            var indent = LineIndent();
+            Emit(i);
+            if (query) Block(i + 1, close, indent + 1);
+            else Inline(i + 1, close);
+            if (close >= to) return to;
+            if (query) Newline(indent);
+            Emit(close);
+            return close + 1;
+        }
+
+        void Inline(int from, int to)
+        {
+            for (var i = from; i < to;)
+                if (P(i, '(') && IsQuery(i + 1, Math.Min(_match[i], to))) i = Paren(i, to);
+                else Token(i++);
+        }
+
+        /// <summary>The items after SELECT up to the next clause: on the SELECT line when short, else one per line.</summary>
+        int SelectList(int i, int to, int indent)
+        {
+            if (W(i, "DISTINCT") || W(i, "ALL"))
+            {
+                Emit(i++);
+                if (W(i, "ON") && P(i + 1, '(')) { Emit(i++); i = Paren(i, to); }
+            }
+            List<(int From, int To)> items = [];
+            var (a, j, multi) = (i, i, false);
+            while (j < to)
+            {
+                if (_t[j].Kind == SqlTokenKind.Word && (ClauseLength(j, to) > 0 || W(j, "INTO"))) break;
+                if (P(j, ',')) { items.Add((a, j)); a = ++j; continue; }
+                if (P(j, '('))
+                {
+                    var close = Math.Min(_match[j], to);
+                    multi |= IsQuery(j + 1, close);
+                    j = close + 1;
+                    continue;
+                }
+                multi |= W(j, "CASE") || LineComment(j);
+                j++;
+            }
+            j = Math.Min(j, to);
+            items.Add((a, j));
+            if (items is [var only] && only.From == only.To) return j;
+            if (!multi)
+            {
+                var (length, lineBegin, cases) = (_sb.Length, _lineBegin, _cases.Count);
+                Items(items, -1);
+                if (_lineBegin == lineBegin && _sb.Length - _lineBegin <= Width && !HasNewline(length)) return j;
+                (_sb.Length, _lineBegin, _atLineStart) = (length, lineBegin, false);
+                _cases.RemoveRange(cases, _cases.Count - cases);
+            }
+            Items(items, indent + 1);
+            return j;
+        }
+
+        void Items(List<(int From, int To)> items, int indent)
+        {
+            for (var k = 0; k < items.Count; k++)
+            {
+                if (indent >= 0) Newline(indent);
+                Inline(items[k].From, items[k].To);
+                if (k < items.Count - 1) Emit(items[k].To);
+            }
+        }
+
+        bool HasNewline(int from)
+        {
+            for (var i = from; i < _sb.Length; i++)
+                if (_sb[i] == '\n') return true;
+            return false;
+        }
+
+        /// <summary>One token, with CASE … WHEN / ELSE … END laid out and a line break after a -- comment.</summary>
+        void Token(int i)
+        {
+            if (W(i, "CASE")) { _cases.Add(LineIndent() + (_atLineStart ? 0 : 1)); Emit(i); return; }
+            if (_cases.Count > 0 && (W(i, "WHEN") || W(i, "ELSE"))) { Newline(_cases[^1] + 1); Emit(i); return; }
+            if (_cases.Count > 0 && W(i, "END")) { Newline(_cases[^1]); Emit(i); _cases.RemoveAt(_cases.Count - 1); return; }
+            Emit(i);
+            if (LineComment(i)) Newline(LineIndent());
+        }
+
+        void Emit(int i)
+        {
+            if (!_atLineStart && NeedsSpace(sql, _t, i)) _sb.Append(' ');
+            var tok = _t[i];
+            var s = tok.Text(sql);
+            if (upper is { } u && tok.Kind == SqlTokenKind.Word && SqlKeywords.IsKeyword(s) && !P(i - 1, '.'))
+                s = u ? s.ToUpperInvariant() : s.ToLowerInvariant();
+            _sb.Append(s);
+            _atLineStart = false;
+        }
+
+        void Newline(int indent)
+        {
+            if (_atLineStart) _sb.Length = _lineBegin;
+            else
+            {
+                _sb.Append('\n');
+                _lineBegin = _sb.Length;
+            }
+            _sb.Append(' ', indent * 2);
+            _atLineStart = true;
+        }
+
+        int LineIndent()
+        {
+            var n = 0;
+            while (_lineBegin + n < _sb.Length && _sb[_lineBegin + n] == ' ') n++;
+            return n / 2;
+        }
+
+        /// <summary>How many words of the clause keyword at <paramref name="i"/> ("LEFT OUTER JOIN" 3), 0 when it starts none.</summary>
+        int ClauseLength(int i, int to)
+        {
+            var phrase = _t[i].Text(sql);
+            if (!SqlKeywords.IsKeyword(phrase)) return 0;
+            var n = BreakBefore.Contains(phrase) ? 1 : 0;
+            for (var k = 1; k < 3 && i + k < to && _t[i + k].Kind == SqlTokenKind.Word; k++)
+                if (BreakBefore.Contains(phrase += " " + _t[i + k].Text(sql))) n = k + 1;
+            if (n != 1) return n;
+            // Not a clause: IS DISTINCT FROM, DO / FOR / ON UPDATE, DEFAULT VALUES, GRANT SELECT, WITH TIME ZONE / ORDINALITY / (options).
+            if (W(i, "FROM") && W(i - 1, "DISTINCT")) return 0;
+            if (W(i, "UPDATE") && (W(i - 1, "DO") || W(i - 1, "FOR") || W(i - 1, "KEY") || W(i - 1, "ON"))) return 0;
+            if (W(i, "VALUES") && W(i - 1, "DEFAULT")) return 0;
+            if (W(i, "SELECT") && (W(i - 1, "GRANT") || W(i - 1, "REVOKE") || P(i - 1, ','))) return 0;
+            if (W(i, "WITH") && !W(i + 1, "RECURSIVE")
+                && !(i + 2 < to && (_t[i + 1].Kind == SqlTokenKind.QuotedName || _t[i + 1].Kind == SqlTokenKind.Word && !W(i + 1, "ORDINALITY"))
+                     && (W(i + 2, "AS") || P(i + 2, '(')))) return 0;
+            return 1;
+        }
+
+        /// <summary>The AND of BETWEEN … AND (looking back to the condition's start).</summary>
+        bool IsBetweenAnd(int i)
+        {
+            if (!W(i, "AND")) return false;
+            for (var k = i - 1; k >= 0 && k >= i - 12; k--)
+            {
+                if (W(k, "BETWEEN")) return true;
+                if (W(k, "AND") || W(k, "OR") || W(k, "WHERE") || W(k, "ON") || W(k, "HAVING") || W(k, "WHEN") || P(k, ',') || P(k, ';')) return false;
+            }
+            return false;
+        }
     }
 
     static bool NeedsSpace(string text, List<SqlToken> tokens, int t)
@@ -288,7 +517,16 @@ public static class SqlText
         var c = text[cur.Start];
         if (cur.Kind == SqlTokenKind.Punct && c is ',' or ')' or ';' or '.' or ':' or '[' or ']') return false;
         if (prev.Kind == SqlTokenKind.Punct && p is '(' or '.' or ':' or '[') return false;
-        if (cur.Kind == SqlTokenKind.Punct && c == '(' && prev.Kind is SqlTokenKind.Word or SqlTokenKind.QuotedName && !SqlKeywords.IsKeyword(prev.Text(text))) return false;
+        if (cur.Kind == SqlTokenKind.Punct && c == '(' && prev.Kind is SqlTokenKind.Word or SqlTokenKind.QuotedName && !SqlKeywords.IsKeyword(prev.Text(text))
+            && !(t >= 2 && (Is(text, tokens[t - 2], "INTO") || Is(text, tokens[t - 2], "TABLE")))) return false; // f(x), but INTO t (a)
+        // Kept together as typed: multi-character operators (>=, ||, ->>), parameters ($1, @id, ?1) and a sign (= -1, (-2)).
+        if (prev.End == cur.Start && prev.Kind == SqlTokenKind.Punct && p is not (')' or ','))
+        {
+            if (cur.Kind == SqlTokenKind.Punct && c != '(' || p is '$' or '@' or '?' or '#') return false;
+            if (p is '-' or '+' && cur.Kind == SqlTokenKind.Number
+                && (t < 2 || tokens[t - 2] is var b && (b.Kind == SqlTokenKind.Punct && text[b.Start] != ')' || b.Kind == SqlTokenKind.Word && SqlKeywords.IsKeyword(b.Text(text)))))
+                return false;
+        }
         return true;
     }
 
