@@ -55,12 +55,24 @@ The tab's toolbar has the **virtual host** the lists show (or all of them), the 
 ### Overview
 
 - **Totals**: connections, channels, exchanges, queues, consumers, and messages (total, ready, unacknowledged).
+- **Health**: what needs attention, worst first, or **Healthy**. Each line says what is wrong, why it matters and what to do; **Show queues**, **Show connections** and **Show exchanges** open the list it is about, sorted to put it first. It is read every 15 seconds while the overview shows:
+
+  | Line | From |
+  | --- | --- |
+  | A node is down, or partitioned from others | The nodes |
+  | Memory or disk alarm (publishers blocked), or memory above 80% of its limit, free disk under twice its limit, file descriptors, sockets or Erlang processes above 90% | The nodes |
+  | A virtual host is down, quorum queues depend on this node, a TLS certificate expires within a month, the node isn't ready, is at its connection limit or its metadata store isn't initialised | The broker's health checks (`/api/health/checks/…`), run on the node that answers the API; a check an older broker doesn't have is skipped |
+  | Queues not running (crashed, down, minority…), or holding messages with no consumer (streams excepted) | The 500 deepest queues |
+  | Connections blocked by an alarm, or in flow control | The connections, by state |
+  | Messages returned or dropped as unroutable | The overview's rates |
+  | Deprecated features in use | The broker, once per tab |
 - **Charts** of the last ten minutes, from the broker's own samples (one every 10 seconds). Related series share a chart and its axis: **Queued messages** (ready, unacknowledged, total), **Message rates** (publish, confirm, deliver / get, ack, redelivered, unroutable…), **Deliveries** (deliver and get, with and without acks), **Data rates** and **Disk I/O**. A rate that stays at zero is left off its chart. The legend shows each series' current value; hold the pointer over a chart to read every series at that moment. A series keeps its colour wherever it appears.
-- **Nodes**: a card per node with its type, uptime and a bar for memory, disk free (how close to the free-space alarm), file descriptors, sockets and Erlang processes against their limits; an alarm is marked with a warning. The table under the cards has the same figures and cores; double-click a node for its page.
+- **Nodes**: a card per node with its type, uptime and a bar for memory, disk free (how close to the free-space alarm), file descriptors, sockets and Erlang processes against their limits; an alarm is marked with a warning. The table under the cards has the same figures, cores and partitions; double-click a node for its page, which leads with where its memory goes (connections, queues, binaries, message index, tables, metrics and plugins, code and atoms, other, and allocated but unused) as one bar with a legend.
+- **Cluster operations** above the node cards: **Rebalance queue leaders…** spreads the leaders of quorum queues and streams over the running nodes; **Reset statistics…** clears the collected rates and chart samples (no queue or message is touched); **Rename cluster…**.
 - **About**: cluster name (**Rename cluster…**), RabbitMQ and Erlang versions, node, rates mode.
 - **Ports and listeners**, and **Web contexts**.
 
-A note says why when rates or totals are blank. On RabbitMQ 4 with management metrics collection turned off (`management_agent.disable_metrics_collector = true`), the broker reports no rates, queue totals or charts: lists, counts and every action still work, and Prometheus has the metrics. Deprecated features the broker uses are listed too.
+A note says why when rates or totals are blank. On RabbitMQ 4 with management metrics collection turned off (`management_agent.disable_metrics_collector = true`), the broker reports no rates, queue totals or charts: lists, counts and every action still work, and Prometheus has the metrics. Deprecated features the broker uses are in the health panel.
 
 ### Connections and channels
 
@@ -74,7 +86,7 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 
 **Add queue…** asks for the virtual host, type (classic, quorum or stream), durability and arguments. The arguments the type accepts are listed with what they do (`x-max-length`, `x-message-ttl`, `x-dead-letter-exchange`, `x-delivery-limit`, `x-max-age`…). Type them one per line as `name = value`, or as a JSON object; whole numbers and `true` / `false` keep their type.
 
-**Purge…** and **Delete…** (optionally only if empty or unused) act on the selected queues. A queue's page has:
+**Purge…** and **Delete…** (optionally only if empty or unused) act on the selected queues. In the list, a queue's state has a coloured dot, **Ready**, **Unacked** and **Total** a bar against the deepest queue on the page, **Trend** a line of its total messages over the last ten minutes (one sample a minute, read once a minute), and **Consumers** turns amber when the queue holds ready messages nobody reads. A queue's page has:
 
 - Charts of its messages (total, ready, unacknowledged) and rates, and its details (arguments, policy, features, node, memory).
 - **Consumers** and **Bindings** (**Bind…** from an exchange, **Unbind…**).
@@ -83,6 +95,13 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 - **Move messages…** to another queue of the virtual host, with a one-off shovel that removes itself (shown when the shovel plugin is on).
 - **Live tail** for streams (see below).
 
+### Right-click, keys and bulk actions
+
+- Right-click a row (or `Shift+F10`) for its actions: a queue's **Open**, **Publish…**, **Bind to an exchange…**, **Move messages…**, **Purge…** and **Delete…**; an exchange's **Publish…**, **Bind a queue or exchange to it…** and **Delete…**; a connection's **Close…** and **Close every connection of this user…**; a user's **Set permissions…** and **Close their connections…**; a virtual host's **Show its queues**, **Show its topology**, **Restart on a node…** (a virtual host that stopped there) and **Close its connections…**. Every list also has **Copy name** and the grid's copy commands.
+- `Delete` deletes, closes or clears the selected rows (after the usual confirmation) and `F2` edits the selected user, virtual host, permission or policy.
+- While a filter is typed, the queue, exchange and connection lists offer **Purge all matching…**, **Delete all matching…** or **Close all matching…**: they act on every row the filter matches, on every page, in the toolbar's virtual host. The confirmation shows how many and the first few names; at most 10,000 at a time, eight calls at once.
+- States are coloured the same everywhere: green running, amber flow or starting, red blocked, crashed, down or stopped, grey idle.
+
 ### Topology
 
 **Topology** draws the routing of a virtual host (the one picked in the toolbar, or `/` while all are shown):
@@ -90,7 +109,7 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 - Exchanges on the left, the exchanges they feed through exchange-to-exchange bindings next, and queues on the right. Each node sits level with what feeds it.
 - Each binding is a curve into its destination, labelled with its routing keys (several bindings between the same two nodes share one curve). The default exchange's implicit bindings are left out.
 - A node's colour stripe is its type (direct, fanout, topic, headers; classic, quorum, stream: the legend is above the map). An exchange shows its publish rates in and out. A queue shows its messages, publish rate and consumers, and a bar of its depth against the deepest queue on the map.
-- Hold the pointer over a node to light its bindings and dim the rest; its tooltip has the full name and every binding. Double-click a node to open its page.
+- Hold the pointer over a node to light its bindings and dim the rest; its tooltip has the full name and every binding. Double-click a node to open its page, right-click it for its actions (publish, bind, purge, delete, copy name).
 - Exchanges no binding touches (most built-in `amq.*` ones) are hidden; **Unbound exchanges** shows them. The map draws at most 400 nodes and says how many it left out.
 
 ### Publishing
@@ -111,7 +130,7 @@ The newest 1,000 messages are kept. **Stop**, **Clear** and **Copy payload** are
 | Virtual hosts | Add or edit (description, tags, default queue type, tracing), delete (with everything in it) |
 | Permissions | Set (configure, write and read regular expressions per user and virtual host), clear |
 | Topic permissions | Set (exchange, write and read routing-key patterns), clear |
-| Policies, Operator policies | Add or edit (pattern, apply to, priority, definition as `key = value` lines), delete |
+| Policies, Operator policies | Add or edit (pattern, apply to, priority, definition as `key = value` lines), delete. **Start from** fills in a common policy to adjust: dead-lettering, a message TTL, a max length (drop the oldest or reject new), a max size, expiry of unused queues, a quorum delivery limit, balanced leaders, stream retention, an alternate exchange, federation (operator policies offer only the keys they may set) |
 | Virtual host limits, User limits | Set (`max-connections`, `max-queues`; `max-connections`, `max-channels`), clear |
 | Feature flags | Enable (after a confirmation: a flag can't be turned off) |
 | Deprecated features | Their phase and documentation |
