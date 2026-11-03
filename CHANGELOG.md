@@ -56,6 +56,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Pre-request and test scripts start faster: about a quarter less time per script run, so a collection run with scripts sends about 15% more requests per second.
 - The response's JSONPath filter parses the body once while the filter bar is open: on a 10 MB body each further query answers in milliseconds instead of about 90 ms.
 - Response history is lighter: each recorded response is stored about 40% smaller (JSON bodies are no longer escaped quote by quote), and listing a request's history reads only the start of each entry, so after a send to a request with 25 large responses the list refreshes in about 1 ms instead of 160 ms.
+- Large minified responses are prepared for display in one pass: a 10 MB body allocates 20 MB less and a 50 MB one shows about 20% sooner.
 - Script autocomplete lists the infrastructure inventory's values as a submenu: one **infra.** entry, then one per item, then its fields (accepting a level opens the next), instead of every `infra.*` name in one long list.
 - Object properties leave out the facts the engine doesn't report (SQLite has no owner, sizes or tablespace) instead of blank rows; the connection dialog's body scrolls with **Advanced** open, keeping Save and Cancel in view.
 

@@ -248,23 +248,36 @@ public sealed partial class ResponseViewModel : ObservableObject
     // NOTE: hard breaks rather than a custom visual-line splitter; Save as example and scripts still see the original body.
     internal static string DisplayLines(string text)
     {
-        var run = 0;
-        var needed = false;
-        foreach (var c in text)
+        var breaks = 0;
+        for (var rest = text.AsSpan(); ;)
         {
-            run = c == '\n' ? 0 : run + 1;
-            if (run > MaxLine) { needed = true; break; }
+            var nl = rest.IndexOf('\n');
+            var line = nl < 0 ? rest.Length : nl;
+            if (line > MaxLine) breaks += (line - 1) / MaxLine;
+            if (nl < 0) break;
+            rest = rest[(nl + 1)..];
         }
-        if (!needed) return text;
-        var sb = new System.Text.StringBuilder(text.Length + text.Length / MaxLine + 1);
-        run = 0;
-        foreach (var c in text)
+        return breaks == 0 ? text : string.Create(text.Length + breaks, text, Fill);
+
+        static void Fill(Span<char> dest, string text)
         {
-            if (c == '\n') run = 0;
-            else if (++run > MaxLine) { sb.Append('\n'); run = 1; }
-            sb.Append(c);
+            for (var rest = text.AsSpan(); ;)
+            {
+                var nl = rest.IndexOf('\n');
+                var line = rest[..(nl < 0 ? rest.Length : nl)];
+                for (; line.Length > MaxLine; line = line[MaxLine..], dest = dest[(MaxLine + 1)..])
+                {
+                    line[..MaxLine].CopyTo(dest);
+                    dest[MaxLine] = '\n';
+                }
+                line.CopyTo(dest);
+                dest = dest[line.Length..];
+                if (nl < 0) return;
+                dest[0] = '\n';
+                dest = dest[1..];
+                rest = rest[(nl + 1)..];
+            }
         }
-        return sb.ToString();
     }
 
     internal static string Ms(TimeSpan t) => t.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms";
