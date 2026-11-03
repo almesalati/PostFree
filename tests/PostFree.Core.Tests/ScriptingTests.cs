@@ -178,7 +178,7 @@ public sealed class ScriptingTests
     [Theory]
     [InlineData("System.IO.File.Exists('x')")]
     [InlineData("importNamespace('System.IO')")]
-    [InlineData("__pf_log.GetType().Assembly")]
+    [InlineData("__pf.GetType().Assembly")]
     public void Clr_is_not_accessible(string script)
     {
         Assert.NotNull(new ScriptEngine(Http()).Run(script, Ctx(), TestContext.Current.CancellationToken));
