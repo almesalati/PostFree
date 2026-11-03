@@ -183,6 +183,24 @@ public sealed class RabbitApi : IDisposable
         return [.. doc.RootElement.GetProperty("items").EnumerateArray().Select(v => v.GetProperty("name").GetString()!)];
     }
 
+    /// <summary>A virtual host's routing map (<see cref="RabbitTopology.Build"/>): its exchanges, queues and bindings, read at once.</summary>
+    public async Task<RabbitTopology> TopologyAsync(string vhost, bool all, CancellationToken ct)
+    {
+        var v = E(vhost);
+        var exchanges = GetAsync($"exchanges/{v}?columns={E(RabbitTopology.ExchangeColumns)}", ct);
+        var queues = GetAsync($"queues/{v}?columns={E(RabbitTopology.QueueColumns)}", ct);
+        var bindings = GetAsync($"bindings/{v}?columns={E(RabbitTopology.BindingColumns)}", ct);
+        try
+        {
+            await Task.WhenAll(exchanges, queues, bindings).ConfigureAwait(false);
+            return RabbitTopology.Build(exchanges.Result.RootElement, queues.Result.RootElement, bindings.Result.RootElement, all);
+        }
+        finally
+        {
+            foreach (var t in new[] { exchanges, queues, bindings }) if (t.IsCompletedSuccessfully) t.Result.Dispose();
+        }
+    }
+
     public Task SetClusterNameAsync(string name, CancellationToken ct) => PutAsync("cluster-name", new JsonObject { ["name"] = name }, ct);
 
     // ---- Queues and exchanges ----

@@ -52,13 +52,19 @@ public static class RabbitTables
     static RabbitColumn Flags(params (string Path, string Label)[] flags) => new("Features", flags[0].Path, Needs: [.. flags.Select(f => f.Path), "arguments", "policy"],
         Compute: e =>
         {
-            var parts = flags.Where(f => Get(e, f.Path) is { ValueKind: JsonValueKind.True }).Select(f => f.Label).ToList();
+            var sb = new StringBuilder(32);
+            foreach (var f in flags)
+                if (Get(e, f.Path) is { ValueKind: JsonValueKind.True }) sb.Append(sb.Length > 0 ? " " : "").Append(f.Label);
             if (Get(e, "arguments") is { ValueKind: JsonValueKind.Object } args)
-                parts.AddRange(args.EnumerateObject().Where(a => a.Name != "x-queue-type").Select(a => Short(a.Name)));
-            return string.Join(' ', parts);
+                foreach (var a in args.EnumerateObject())
+                    if (!a.NameEquals("x-queue-type"))
+                    {
+                        var name = a.Name;
+                        var skip = name.StartsWith("x-", StringComparison.Ordinal) ? 2 : 0;
+                        sb.Append(sb.Length > 0 ? " " : "").Append(name, skip, name.Length - skip);
+                    }
+            return sb.ToString();
         });
-
-    static string Short(string arg) => arg.StartsWith("x-", StringComparison.Ordinal) ? arg[2..] : arg;
 
     public static readonly RabbitTableSpec Queues = new("Queues and streams", "queues", ["vhost", "name"],
     [
@@ -245,11 +251,14 @@ public static class RabbitTables
     /// <summary>A dotted path into an object ("message_stats.publish_details.rate"); null when any step is missing.</summary>
     public static JsonElement? Get(JsonElement e, string path)
     {
-        foreach (var part in path.Split('.'))
+        var rest = path.AsSpan(); // walked in place: a page of 500 rows reads ~10,000 paths
+        while (true)
         {
-            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(part, out e)) return null;
+            var dot = rest.IndexOf('.');
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(dot < 0 ? rest : rest[..dot], out e)) return null;
+            if (dot < 0) return e;
+            rest = rest[(dot + 1)..];
         }
-        return e;
     }
 
     /// <summary>Epoch milliseconds or an API time text ("2024-05-01 10:00:00", ISO 8601) as local time.</summary>
@@ -269,7 +278,7 @@ public static class RabbitTables
         _ => (n / 1073741824d).ToString("0.0 'GiB'", CultureInfo.CurrentCulture),
     };
 
-    static string Uptime(long ms)
+    internal static string Uptime(long ms)
     {
         var t = TimeSpan.FromMilliseconds(ms);
         return t.TotalDays >= 1 ? $"{(int)t.TotalDays}d {t.Hours}h" : t.TotalHours >= 1 ? $"{t.Hours}h {t.Minutes}m" : $"{t.Minutes}m {t.Seconds}s";
@@ -347,7 +356,7 @@ public static class RabbitTables
         "send_oct" => "Sent bytes",
         "recv_cnt" => "Received packets",
         "send_cnt" => "Sent packets",
-        "messages" => "Messages",
+        "messages" => "Total",
         "messages_ready" => "Ready",
         "messages_unacknowledged" => "Unacked",
         _ => char.ToUpperInvariant(stat[0]) + stat[1..].Replace('_', ' '),

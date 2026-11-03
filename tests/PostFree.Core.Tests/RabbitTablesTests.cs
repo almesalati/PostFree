@@ -77,6 +77,81 @@ public sealed class RabbitTablesTests
     }
 
     [Fact]
+    public void Charts_group_series_with_fixed_colour_slots_and_drop_idle_rates()
+    {
+        static RabbitSeries S(string name, double current, bool rate = true, params double[] history) => new(name, current, history, rate);
+        var groups = RabbitCharts.Group(
+        [
+            S("messages", 6, false, 1, 6), S("messages_ready", 5, false), S("messages_unacknowledged", 1, false),
+            S("publish", 10, true, 9, 10), S("confirm", 0, true, 0, 0), S("ack", 4), S("deliver", 0), S("get", 0),
+            S("recv_oct", 2048), S("send_oct", 0), S("mem_used", 1048576, false),
+        ]);
+        Assert.Equal(["Queued messages", "Message rates", "Data rates", "Mem used"], groups.Select(g => g.Title));
+        Assert.Equal([("messages_ready", 0), ("messages_unacknowledged", 1), ("messages", 2)], groups[0].Lines.Select(l => (l.Series.Name, l.Slot)));
+        Assert.Equal([("publish", 0), ("ack", 3)], groups[1].Lines.Select(l => (l.Series.Name, l.Slot))); // confirm stayed at zero; ack keeps its colour
+        Assert.Equal(RabbitUnit.Bytes, groups[3].Unit);
+        Assert.Single(groups[2].Lines); // send_oct idle; Deliveries (all zero, optional) left out
+
+        var idle = RabbitCharts.Group([S("publish_in", 0), S("publish_out", 0)]);
+        Assert.Equal("publish_in", Assert.Single(Assert.Single(idle).Lines).Series.Name); // an idle exchange still has its chart
+
+        Assert.Equal((50, 10), RabbitCharts.NiceScale(41, 4, bytes: false));
+        Assert.Equal((2.5, 0.5), RabbitCharts.NiceScale(2.1, 5, bytes: false));
+        Assert.Equal((4096, 1024), RabbitCharts.NiceScale(3500, 4, bytes: true));
+        Assert.Equal("1.5k", RabbitCharts.Axis(RabbitUnit.Rate, 1500).Replace(System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, "."));
+    }
+
+    [Fact]
+    public void Node_usage_reads_gauges_and_alarms()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"name": "rabbit@a", "type": "disc", "running": true, "uptime": 3723000, "mem_used": 512, "mem_limit": 1024, "mem_alarm": true,
+             "disk_free": 1000, "disk_free_limit": 250, "disk_free_alarm": false, "fd_used": 40, "fd_total": 1000, "proc_used": 10, "proc_total": 0}
+            """);
+        var node = RabbitCharts.NodeUsage(doc.RootElement);
+        Assert.Equal(("rabbit@a", "disc", true, "1h 2m"), (node.Name, node.Type, node.Running, node.Uptime));
+        Assert.Equal([("Memory", 0.5, true), ("Disk free", 0.25, false), ("File descriptors", 0.04, false)], node.Gauges.Select(g => (g.Title, g.Fraction, g.Alarm)));
+    }
+
+    [Fact]
+    public void Topology_lays_out_exchanges_by_hops_and_queues_last()
+    {
+        using var x = JsonDocument.Parse("""
+            [{"name": "", "type": "direct"}, {"name": "amq.topic", "type": "topic"}, {"name": "orders", "type": "topic", "message_stats": {"publish_in_details": {"rate": 4}}},
+             {"name": "audit", "type": "fanout"}, {"name": "loop", "type": "fanout"}]
+            """);
+        using var q = JsonDocument.Parse("""
+            [{"name": "created", "type": "quorum", "messages": 20, "consumers": 1}, {"name": "shipped", "type": "classic", "messages": 0, "consumers": 0},
+             {"name": "log", "type": "stream", "messages": 5}, {"name": "lonely", "type": "classic"}]
+            """);
+        using var b = JsonDocument.Parse("""
+            [{"source": "", "destination": "created", "destination_type": "queue", "routing_key": "created"},
+             {"source": "orders", "destination": "created", "destination_type": "queue", "routing_key": "order.created"},
+             {"source": "orders", "destination": "created", "destination_type": "queue", "routing_key": "order.new"},
+             {"source": "orders", "destination": "shipped", "destination_type": "queue", "routing_key": "order.shipped"},
+             {"source": "orders", "destination": "audit", "destination_type": "exchange", "routing_key": "#"},
+             {"source": "audit", "destination": "log", "destination_type": "queue", "routing_key": ""},
+             {"source": "audit", "destination": "loop", "destination_type": "exchange", "routing_key": ""},
+             {"source": "loop", "destination": "audit", "destination_type": "exchange", "routing_key": ""}]
+            """);
+        var map = RabbitTopology.Build(x.RootElement, q.RootElement, b.RootElement, all: false);
+        Assert.Equal(1, map.Hidden); // amq.topic: nothing bound
+        TopologyNode N(string key) => map.Nodes.Single(n => n.Key == key);
+        Assert.Equal(0, N("e:orders").Column);
+        Assert.True(N("e:audit").Column >= 1); // fed by orders (and a loop: the passes stop)
+        Assert.Equal(map.Columns - 1, N("q:created").Column);
+        Assert.Equal(N("q:lonely").Column, N("q:log").Column);
+        Assert.Equal(20, N("q:created").Load);
+        var created = map.Edges.Single(e => map.Nodes[e.To].Name == "created");
+        Assert.Equal(("orders", "order.created, order.new"), (map.Nodes[created.From].Name, created.Keys)); // merged, default exchange left out
+        Assert.Equal("", map.Edges.Single(e => map.Nodes[e.To].Name == "log").Keys);
+        var queues = map.Nodes.Where(n => n.IsQueue).OrderBy(n => n.Y).ToList();
+        Assert.Equal("lonely", queues[^1].Name); // unbound queues last
+        Assert.All(queues.Zip(queues.Skip(1)), p => Assert.True(p.Second.Y - p.First.Y >= 1));
+        Assert.Contains(RabbitTopology.Build(x.RootElement, q.RootElement, b.RootElement, all: true).Nodes, n => n.Name == "amq.topic");
+    }
+
+    [Fact]
     public void Arguments_parse_from_lines_or_json()
     {
         var args = RabbitArguments.Parse("x-max-length = 1000\n# a comment\nx-overflow=reject-publish\nx-single-active-consumer=true\nx-dead-letter-exchange=\"42\"");
