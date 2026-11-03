@@ -3,8 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Acornima.Ast;
 using Jint;
-using Jint.Native;
-using Jint.Runtime.Interop;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Sql;
@@ -74,57 +72,42 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         });
         var vars = ctx.Vars;
 
-        // The prelude's one way out: __pf('op', ...). One global instead of a delegate per operation: each global set costs a run
-        // ~0.7 us, which made 18 of them a third of a short script's run.
-        engine.SetValue("__pf", new ClrFunction(engine, "__pf", (_, a) =>
+        engine.SetValue("__pf_get", new Func<string, string, string?>((scope, key) =>
+            scope == "variables" ? vars.Get(key) : Scope(vars, scope).GetValueOrDefault(key)));
+        engine.SetValue("__pf_set", new Action<string, string, string>((scope, key, value) =>
         {
-            string? S(int i) => i < a.Length && !a[i].IsNull() && !a[i].IsUndefined() ? a[i].ToString() : null;
-            switch (S(0))
-            {
-                case "get": return Text(S(1) == "variables" ? vars.Get(S(2)!) : Scope(vars, S(1)!).GetValueOrDefault(S(2)!));
-                case "set":
-                    Scope(vars, S(1)!)[S(2)!] = S(3)!;
-                    vars.ScriptWritten.Add(S(2)!);
-                    break;
-                case "unset":
-                    Scope(vars, S(1)!).Remove(S(2)!);
-                    vars.ScriptWritten.Add(S(2)!); // another scope's value shows through now
-                    break;
-                case "clear":
-                    var values = Scope(vars, S(1)!);
-                    vars.ScriptWritten.UnionWith(values.Keys);
-                    values.Clear();
-                    break;
-                case "all": return Text(JsonSerializer.Serialize(S(1) == "variables" ? Merged(vars) : Scope(vars, S(1)!)));
-                case "resolve": return Text(vars.Resolve(S(1)));
-                case "log":
-                    ctx.Console.Add(S(1) == "log" ? S(2)! : $"[{S(1)}] {S(2)}");
-                    break;
-                case "test":
-                    ctx.Tests.Add(new TestResult(S(1)!, a[2].AsBoolean(), S(3)));
-                    break;
-                case "next":
-                    (ctx.HasNextRequest, ctx.NextRequest) = (true, S(1));
-                    break;
-                case "send":
-                    if (!so.AllowSendRequest) throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.");
-                    return Text(Send(S(1)!, ctx, ct));
-                case "sql": return Text(Sql(S(1)!, S(2)!, S(3), vars, limit, ct));
-                case "btoa": return Text(Convert.ToBase64String(Encoding.Latin1.GetBytes(S(1)!)));
-                case "atob": return Text(Encoding.Latin1.GetString(Convert.FromBase64String(S(1)!)));
-                case "vis":
-                    ctx.Visualizer = S(1);
-                    break;
-                case "reason": return Text(Reason((int)a[1].AsNumber()));
-                // Serialized only when the script reads pm.request (its body and auth: only when read) / pm.response.
-                case "request": return Text(JsonSerializer.Serialize(new RequestDto(ctx.Request.Url, ctx.Request.Method, ctx.Request.Headers, null, null), WorkspaceStore.Json));
-                case "body": return Text(JsonSerializer.Serialize(ToDto(ctx.Request.Body), WorkspaceStore.Json));
-                case "auth": return Text(JsonSerializer.Serialize(ToDto(ctx.Request.EffectiveAuth()), WorkspaceStore.Json));
-                case "response": return Text(ctx.Response is null ? "null" : JsonSerializer.Serialize(ToDto(ctx.Response), WorkspaceStore.Json));
-                default: throw new InvalidOperationException($"Unknown host operation '{S(0)}'.");
-            }
-            return JsValue.Undefined;
+            Scope(vars, scope)[key] = value;
+            vars.ScriptWritten.Add(key);
         }));
+        engine.SetValue("__pf_unset", new Action<string, string>((scope, key) =>
+        {
+            Scope(vars, scope).Remove(key);
+            vars.ScriptWritten.Add(key); // another scope's value shows through now
+        }));
+        engine.SetValue("__pf_clear", new Action<string>(scope =>
+        {
+            var values = Scope(vars, scope);
+            vars.ScriptWritten.UnionWith(values.Keys);
+            values.Clear();
+        }));
+        engine.SetValue("__pf_all", new Func<string, string>(scope => JsonSerializer.Serialize(scope == "variables" ? Merged(vars) : Scope(vars, scope))));
+        engine.SetValue("__pf_resolve", new Func<string, string>(vars.Resolve));
+        engine.SetValue("__pf_log", new Action<string, string>((level, text) => ctx.Console.Add(level == "log" ? text : $"[{level}] {text}")));
+        engine.SetValue("__pf_test", new Action<string, bool, string?>((name, passed, error) => ctx.Tests.Add(new TestResult(name, passed, error))));
+        engine.SetValue("__pf_next", new Action<string?>(name => (ctx.HasNextRequest, ctx.NextRequest) = (true, name)));
+        engine.SetValue("__pf_send", so.AllowSendRequest
+            ? new Func<string, string>(json => Send(json, ctx, ct))
+            : new Func<string, string>(_ => throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.")));
+        engine.SetValue("__pf_sql", new Func<string, string, string?, string>((name, sql, args) => Sql(name, sql, args, vars, limit, ct)));
+        engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
+        engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
+        engine.SetValue("__pf_vis", new Action<string?>(html => ctx.Visualizer = html));
+        engine.SetValue("__pf_reason", new Func<int, string>(Reason));
+        // Serialized only when the script reads pm.request (its body and auth: only when read) / pm.response.
+        engine.SetValue("__pf_request", new Func<string>(() => JsonSerializer.Serialize(new RequestDto(ctx.Request.Url, ctx.Request.Method, ctx.Request.Headers, null, null), WorkspaceStore.Json)));
+        engine.SetValue("__pf_body", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.Body), WorkspaceStore.Json)));
+        engine.SetValue("__pf_auth", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.EffectiveAuth()), WorkspaceStore.Json)));
+        engine.SetValue("__pf_response", new Func<string>(() => ctx.Response is null ? "null" : JsonSerializer.Serialize(ToDto(ctx.Response), WorkspaceStore.Json)));
 
         try
         {
@@ -145,8 +128,6 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             return ex.Message;
         }
     }
-
-    static JsValue Text(string? s) => s is null ? JsValue.Null : JsString.Create(s);
 
     static Dictionary<string, string> Scope(VariableContext v, string scope) => scope switch
     {
@@ -485,7 +466,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
                 const c = Math.trunc(Number(code));
                 if (!(c >= 100 && c <= 999)) throw new Error('setStatus: invalid status code ' + code);
                 r.code = c;
-                r.status = reason === undefined ? __pf('reason', c) : String(reason);
+                r.status = reason === undefined ? __pf_reason(c) : String(reason);
                 touch();
               },
               to: {
@@ -617,9 +598,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             get url() { return this._url ??= new (urlClass ??= defineUrl())(this._rq.url); }
             // A string is kept as text until url is read again.
             set url(v) { if (urlClass && v instanceof urlClass) this._url = v; else { this._url = undefined; this._rq.url = str(v); } }
-            get body() { return this._body ??= new (bodyClass ??= defineBody())(JSON.parse(__pf('body'))); }
+            get body() { return this._body ??= new (bodyClass ??= defineBody())(JSON.parse(__pf_body())); }
             set body(v) { this.body.update(v); }
-            get auth() { return this._auth ??= new (authClass ??= defineAuth())(JSON.parse(__pf('auth'))); }
+            get auth() { return this._auth ??= new (authClass ??= defineAuth())(JSON.parse(__pf_auth())); }
             set auth(v) { v == null ? this.auth.clear() : this.auth.use(v.type, v[v.type]); }
             _export() {
               const m = String(this.method), a = this._auth && this._auth._export();
@@ -700,13 +681,13 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 
           class Scope {
             constructor(name) { this._s = name; }
-            get(k) { const v = __pf('get', this._s, String(k)); return v === null ? undefined : v; }
-            has(k) { return __pf('get', this._s, String(k)) !== null; }
-            set(k, v) { __pf('set', this._s, String(k), str(v)); }
-            unset(k) { __pf('unset', this._s, String(k)); }
-            clear() { __pf('clear', this._s); }
-            toObject() { return JSON.parse(__pf('all', this._s)); }
-            replaceIn(t) { return __pf('resolve', str(t)); }
+            get(k) { const v = __pf_get(this._s, String(k)); return v === null ? undefined : v; }
+            has(k) { return __pf_get(this._s, String(k)) !== null; }
+            set(k, v) { __pf_set(this._s, String(k), str(v)); }
+            unset(k) { __pf_unset(this._s, String(k)); }
+            clear() { __pf_clear(this._s); }
+            toObject() { return JSON.parse(__pf_all(this._s)); }
+            replaceIn(t) { return __pf_resolve(str(t)); }
           }
 
           // pm.request / pm.response are parsed on first use; __pf_export returns null when neither was touched (no cost then).
@@ -740,29 +721,29 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             return { mode: 'raw', raw: JSON.stringify(b) };
           };
 
-          const setNextRequest = n => __pf('next', n == null ? null : String(n));
+          const setNextRequest = n => __pf_next(n == null ? null : String(n));
           globalThis.pm = {
             variables: new Scope('variables'),
             environment: new Scope('environment'),
             collectionVariables: new Scope('collectionVariables'),
             globals: new Scope('globals'),
             iterationData: new Scope('iterationData'),
-            get request() { return request ??= new (requestClass ??= defineRequest())(JSON.parse(__pf('request'))); },
+            get request() { return request ??= new (requestClass ??= defineRequest())(JSON.parse(__pf_request())); },
             get response() {
               if (rs === undefined) {
-                rs = JSON.parse(__pf('response'));
+                rs = JSON.parse(__pf_response());
                 response = rs === null ? undefined : makeResponse(rs, () => { responseChanged = true; });
               }
               return response;
             },
             test(name, fn) {
-              try { fn(); __pf('test', String(name), true, null); }
-              catch (e) { __pf('test', String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
+              try { fn(); __pf_test(String(name), true, null); }
+              catch (e) { __pf_test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
             },
             expect: v => new (assertionClass ??= defineAssertion())(v),
             sendRequest(req, cb) {
               const spec = typeof req === 'string' ? { url: req } : req, a = spec.auth;
-              const r = JSON.parse(__pf('send', JSON.stringify({
+              const r = JSON.parse(__pf_send(JSON.stringify({
                 url: String(spec.url), method: spec.method || 'GET', headers: toPairs(spec.header || spec.headers), body: sendBody(spec.body),
                 auth: a == null ? null : { type: String(a.type), values: toPairs(a[a.type]) }, timeout: spec.timeout,
               })));
@@ -773,20 +754,18 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             },
             sql: {
               query(connection, sql, params) {
-                return JSON.parse(__pf('sql', String(connection), String(sql), params == null ? null : JSON.stringify(params)));
+                return JSON.parse(__pf_sql(String(connection), String(sql), params == null ? null : JSON.stringify(params)));
               },
             },
             visualizer: {
-              set(template, data) { __pf('vis', (render ??= defineTemplates())(str(template), data === undefined ? {} : data)); },
-              clear() { __pf('vis', null); },
+              set(template, data) { __pf_vis((render ??= defineTemplates())(str(template), data === undefined ? {} : data)); },
+              clear() { __pf_vis(null); },
             },
             execution: { setNextRequest },
           };
           globalThis.postman = { setNextRequest };
-          const log = level => (...a) => __pf('log', level, a.map(show).join(' '));
+          const log = level => (...a) => __pf_log(level, a.map(show).join(' '));
           globalThis.console = { log: log('log'), info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') };
-          globalThis.btoa = s => __pf('btoa', s);
-          globalThis.atob = s => __pf('atob', s);
         })();
         """;
 }
