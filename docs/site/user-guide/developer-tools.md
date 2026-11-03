@@ -4,6 +4,7 @@
 
 ## Using a tool
 
+- The tab opens on **Home**: your pinned and recent tools, and a card per category with how many tools it has and the first ones; a card opens that category. The last tool you used waits on the **Tool** tab.
 - The list on the left has every tool. Type in the search box to filter by name, category or keyword (`jwt`, `base64`, `cert`, `yaml`…). Pinned tools (the star) come first.
 - Each tool shows an **input**, its **options** and the **output**. Input and output are code editors: JSON and XML are highlighted (picked from the text), with line numbers and find (Ctrl+F). Most tools run as you type. Slow or networked ones (TLS inspector, key generation, password hashing, PBKDF2) have a **Run** button instead.
 - Structured results (a certificate's subject and dates, a JWT's claims, every hash at once) show as a table above the output. Click a value to select and copy it.

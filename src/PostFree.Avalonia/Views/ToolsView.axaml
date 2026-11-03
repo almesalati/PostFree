@@ -81,7 +81,10 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
             <!-- The network diagnostics tabs (Tools > Network), one click away from the other tools. -->
-            <TextBlock Grid.Row="5" Theme="{StaticResource StrongFieldLabelTheme}" Text="Network" Margin="0,12,0,4" />
+            <Button Grid.Row="5" Theme="{StaticResource SubtleButtonTheme}" Tag="Home" Click="Network_Click" Margin="0,8,0,0"
+                    ToolTip.Tip="Network home: status, a quick host check and every network tool">
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Network ›" />
+            </Button>
             <StackPanel Grid.Row="6">
                 <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Overview" Click="Network_Click">
                     <StackPanel Theme="{StaticResource IconLabelTheme}">
@@ -119,10 +122,101 @@
                         <TextBlock Text="Ping &amp; ports" />
                     </StackPanel>
                 </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Monitor" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="HeartPulse" />
+                        <TextBlock Text="Host monitor" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Tag="Traffic" Click="Network_Click">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DataUsage" />
+                        <TextBlock Text="Traffic &amp; connections" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
 
         <TabControl Grid.Column="2" SelectedIndex="{Binding Mode}">
+            <!-- ===== Home: pinned and recent tools, a card per category ===== -->
+            <TabItem views:TabIcon.Symbol="Home" Header="Home">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing16}" Margin="0,8,8,8">
+                        <StackPanel>
+                            <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Developer tools" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                       Text="{Binding ToolCount, StringFormat='{}{0} offline tools: encoders, crypto, certificates, data converters, text, bytes, web and generators. Paste anything into a tool and it suggests the right one. Every tool also runs in scripts (pm.tools).'}" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="4" IsVisible="{Binding !!PinnedItems.Count}">
+                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Pinned" />
+                            <ItemsControl ItemsSource="{Binding PinnedItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ToolItem">
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" CommandParameter="{Binding}"
+                                                Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).OpenToolCommand}">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Star" IconVariant="Filled" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                                <TextBlock Text="{Binding Name}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <StackPanel Spacing="4" IsVisible="{Binding !!RecentItems.Count}">
+                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Recent" />
+                            <ItemsControl ItemsSource="{Binding RecentItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ToolItem">
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" CommandParameter="{Binding}"
+                                                Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).OpenToolCommand}">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                                <TextBlock Text="{Binding Name}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Categories" />
+                        <ItemsControl ItemsSource="{Binding CategoryCards}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing12}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ToolCategoryCard">
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Width="240" Height="92" HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}"
+                                            Command="{Binding $parent[views:ToolsView].((vm:ToolsViewModel)DataContext).OpenCategoryCommand}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}">
+                                            <ic:SymbolIcon FontSize="24" VerticalAlignment="Top" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                                    <TextBlock Grid.Column="1" Theme="{StaticResource CountTextTheme}" Text="{Binding Count}" />
+                                                </Grid>
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Sample}" TextWrapping="Wrap" MaxHeight="48" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- ===== One tool ===== -->
             <TabItem views:TabIcon.Symbol="Wrench" Header="Tool">
                 <ContentControl Content="{Binding Session}">

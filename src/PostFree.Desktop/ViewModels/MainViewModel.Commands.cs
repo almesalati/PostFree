@@ -484,7 +484,7 @@ public sealed partial class MainViewModel
         if (tab.Tools.Tools.FirstOrDefault(t => t.Tool.Id == toolId) is { } item)
         {
             tab.Tools.Search = "";
-            tab.Tools.Mode = 0;
+            tab.Tools.Mode = ToolsViewModel.ToolMode;
             tab.Tools.Selected = item;
         }
     }

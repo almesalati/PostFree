@@ -27,6 +27,35 @@ public sealed partial class ToolsViewModel : ObservableObject
         Recipes = [.. settings.ToolRecipes];
         Recipe = new RecipeViewModel(this);
         Selected = Tools.FirstOrDefault(t => t.Tool.Id == settings.LastTool) ?? Filtered.FirstOrDefault();
+        CategoryCards = [.. Categories.Skip(1).Select(c => new ToolCategoryCard(c.Name, c.Icon, [.. Tools.Where(t => t.Category == c.Name)]))];
+        Mode = HomeMode; // the last tool is ready one click away (the Tool tab)
+    }
+
+    // ---- Home ----
+
+    /// <summary>One card per category: its tools' count and first names.</summary>
+    public IReadOnlyList<ToolCategoryCard> CategoryCards { get; }
+    public IReadOnlyList<ToolItem> PinnedItems => [.. Tools.Where(t => t.IsFavorite)];
+    public IReadOnlyList<ToolItem> RecentItems => [.. _settings.RecentTools.Select(id => Tools.FirstOrDefault(t => t.Tool.Id == id)).OfType<ToolItem>()];
+    public int ToolCount => Tools.Count;
+
+    /// <summary>A tool from the home page: opened on the Tool tab (also when it is the selected one already).</summary>
+    [RelayCommand]
+    void OpenTool(ToolItem? item)
+    {
+        if (item is null) return;
+        Selected = item;
+        Mode = ToolMode;
+    }
+
+    /// <summary>A category card: the list shows that category, its first tool opens.</summary>
+    [RelayCommand]
+    void OpenCategory(ToolCategoryCard? card)
+    {
+        if (card is null) return;
+        Search = "";
+        Category = card.Name;
+        OpenTool(card.Tools.FirstOrDefault());
     }
 
     public string Title => "Developer tools";
@@ -46,8 +75,9 @@ public sealed partial class ToolsViewModel : ObservableObject
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty] public partial ToolItem? Selected { get; set; }
     [ObservableProperty] public partial ToolSession? Session { get; private set; }
-    /// <summary>Tab: 0 = single tool, 1 = recipe.</summary>
+    /// <summary>Tab: <see cref="HomeMode"/> (categories, pinned and recent tools), <see cref="ToolMode"/> or <see cref="RecipeMode"/>.</summary>
     [ObservableProperty] public partial int Mode { get; set; }
+    public const int HomeMode = 0, ToolMode = 1, RecipeMode = 2;
 
     /// <summary>Favorites first, then catalog order; every search word must match the name, category, keywords or description.</summary>
     public IReadOnlyList<ToolItem> Filtered
@@ -66,7 +96,10 @@ public sealed partial class ToolsViewModel : ObservableObject
         var input = Session?.Input ?? "";
         if (Session is { } previous) Remember(previous);
         Session = newValue is null ? null : new ToolSession(newValue.Tool, this, input);
-        if (newValue is not null) Use(_settings, newValue.Tool.Id);
+        if (newValue is null) return;
+        Use(_settings, newValue.Tool.Id);
+        Mode = ToolMode;
+        OnPropertyChanged(nameof(RecentItems));
     }
 
     /// <summary>Raised after a tool is used (the sidebar refreshes its Recent group).</summary>
@@ -85,7 +118,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     /// <summary>"Open in Tools" with text: the best matching tool, else the current one.</summary>
     public void OpenWith(string text)
     {
-        Mode = 0;
+        Mode = ToolMode;
         if (ToolCatalog.Detect(Tools.Select(t => t.Tool), text, 1) is [var best] && Tools.FirstOrDefault(t => t.Tool == best) is { } item)
         {
             Search = "";
@@ -109,6 +142,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (t.IsFavorite) _settings.ToolFavorites.Add(t.Tool.Id);
         _settings.Save();
         OnPropertyChanged(nameof(Filtered));
+        OnPropertyChanged(nameof(PinnedItems));
     }
 
     /// <summary>The current tool with its options as the recipe's next step.</summary>
@@ -118,7 +152,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (Session is not { Tool.Chainable: true } s) return;
         if (Recipe.Steps.Count == 0) Recipe.Input = s.Input;
         Recipe.Add(s.Tool, s.Args());
-        Mode = 1;
+        Mode = RecipeMode;
     }
 
     // ---- Recipes ----
@@ -142,7 +176,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     {
         if (recipe is null) return;
         Recipe.Load(recipe);
-        Mode = 1;
+        Mode = RecipeMode;
     }
 
     [RelayCommand]
@@ -188,6 +222,13 @@ public sealed partial class ToolsViewModel : ObservableObject
         _settings.Save();
         Session?.RefreshHistory();
     }
+}
+
+/// <summary>A category on the Tools home page.</summary>
+public sealed record ToolCategoryCard(string Name, string Icon, IReadOnlyList<ToolItem> Tools)
+{
+    public string Count => $"{Tools.Count} tools";
+    public string Sample => string.Join(", ", Tools.Take(4).Select(t => t.Name)) + (Tools.Count > 4 ? ", …" : "");
 }
 
 /// <summary>A category button of the tools list; picking it filters the list (picking the selected one shows all again).</summary>
