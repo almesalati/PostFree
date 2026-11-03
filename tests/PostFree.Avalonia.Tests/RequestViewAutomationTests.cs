@@ -38,8 +38,11 @@ public sealed class RequestViewAutomationTests
             .Where(c => c is Button or ToggleButton or TextBox or ComboBox && c.IsEffectivelyVisible && c.Bounds.Width > 0)
             .Where(c => c.TemplatedParent is null or KeyValueGrid) // parts of a control's own template are named by the control
             .Where(c => string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(c).GetName()))
-            .Select(c => $"{c.GetType().Name} {(c as TextBox)?.PlaceholderText} in {string.Join("/", c.GetVisualAncestors().OfType<Control>().Where(a => a.Name is { Length: > 0 } && !a.Name.StartsWith("PART_", StringComparison.Ordinal)).Select(a => a.Name).Take(3))}"),
+            .Select(c => $"{c.GetType().Name} {(c as TextBox)?.PlaceholderText} in {Where(c)}"),
     ];
+
+    static string Where(Control c) => string.Join("/", c.GetVisualAncestors().OfType<Control>()
+        .Where(a => a.Name is { Length: > 0 } && !a.Name.StartsWith("PART_", StringComparison.Ordinal)).Select(a => a.Name).Take(3));
 
     [Fact]
     public Task Request_and_response_controls_have_names() => Sta.Run(async () =>
