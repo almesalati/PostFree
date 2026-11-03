@@ -304,8 +304,9 @@ public sealed partial class RequestTabViewModel : TabViewModel
         // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
         if (!IsHttpLike || IsSending) return null;
         var request = BuildRequest();
-        var vars = Owner.CreateVariableContext(request, env);
-        var before = new Dictionary<string, string>(vars.Environment);
+        var target = env ?? Owner.ActiveEnvironment;
+        var vars = Owner.CreateVariableContext(request, target);
+        var before = ScopeSnapshot.Of(vars);
         using var cts = _cts = new CancellationTokenSource();
         IsSending = true;
         try
@@ -349,8 +350,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         {
             IsSending = false;
             _cts = null;
-            // NOTE: "Send with environment" uses a non-active environment; script changes to it are not persisted.
-            if (env is null) Owner.PersistEnvironmentChanges(vars, before);
+            Owner.PersistScriptChanges(vars, before, request, target);
             Owner.SaveCookies();
             Owner.SessionChanged();
         }

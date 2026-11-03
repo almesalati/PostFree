@@ -11,6 +11,12 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>Everything read from disk to open a workspace; built off the UI thread by <see cref="WorkspaceViewModel.Load"/>.</summary>
 public sealed record LoadedWorkspace(Workspace Workspace, LocalState State, CookieContainer Cookies, SessionFile? Session, IReadOnlyList<string> Notices);
 
+/// <summary>The script-writable scopes of a <see cref="VariableContext"/> before a run, for <see cref="WorkspaceViewModel.PersistScriptChanges"/>.</summary>
+public sealed record ScopeSnapshot(Dictionary<string, string> Environment, Dictionary<string, string> Globals, Dictionary<string, string> Collection)
+{
+    public static ScopeSnapshot Of(VariableContext v) => new(new(v.Environment), new(v.Globals), new(v.Collection));
+}
+
 /// <summary>Local-only state (.postfree/: current values, active environment, cookies, session), Postman import and the mock server.</summary>
 public sealed partial class WorkspaceViewModel
 {
@@ -73,27 +79,38 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>
-    /// Postman-style: environment values changed by scripts during a run become local current values
-    /// (secrets stay secret). <paramref name="before"/> is <c>vars.Environment</c> as it was before the run.
+    /// Postman-style: environment, global and collection values changed by scripts during a run become local current values
+    /// (secrets stay secret). <paramref name="before"/> is taken before the run; <paramref name="env"/> is the environment it ran
+    /// with (none: <c>pm.environment</c> values are kept for "No environment").
     /// </summary>
-    public void PersistEnvironmentChanges(VariableContext vars, IReadOnlyDictionary<string, string> before)
+    // NOTE: script-set globals, collection variables and "No environment" values are applied but not listed in an editor;
+    // a current-value column in the globals and collection variable editors is the upgrade.
+    public void PersistScriptChanges(VariableContext vars, ScopeSnapshot before, TreeItem item, EnvironmentModel? env)
     {
-        if (ActiveEnvironment is not { } env) return;
-        var changed = false;
-        foreach (var (key, value) in vars.Environment)
-        {
-            if (before.TryGetValue(key, out var old) && old == value) continue;
-            State.Set(env.Id, key, value, env.Variables.Any(v => v.Key == key && v.Secret), fromScript: true);
-            changed = true;
-        }
-        foreach (var key in before.Keys.Where(k => !vars.Environment.ContainsKey(k)))
-        {
-            State.Remove(env.Id, key);
-            changed = true;
-        }
+        var envChanged = Persist(vars.Environment, before.Environment, env?.Id ?? LocalState.NoEnvironmentScope, key => env?.Variables.Any(v => v.Key == key && v.Secret) == true);
+        var changed = Persist(vars.Globals, before.Globals, LocalState.GlobalsScope, _ => false)
+            | Persist(vars.Collection, before.Collection, item.Collection.Id, _ => false)
+            | envChanged;
         if (!changed) return;
         SaveState();
-        Publish(env, ChangeKind.Updated, remote: false);
+        if (envChanged && env is not null) Publish(env, ChangeKind.Updated, remote: false);
+    }
+
+    bool Persist(Dictionary<string, string> now, IReadOnlyDictionary<string, string> before, Guid scope, Func<string, bool> secret)
+    {
+        var changed = false;
+        foreach (var (key, value) in now)
+        {
+            if (before.TryGetValue(key, out var old) && old == value) continue;
+            State.Set(scope, key, value, secret(key), fromScript: true);
+            changed = true;
+        }
+        foreach (var key in before.Keys.Where(k => !now.ContainsKey(k)))
+        {
+            State.Remove(scope, key);
+            changed = true;
+        }
+        return changed;
     }
 
     /// <summary>Sets <paramref name="key"/>'s current value in the active environment, as a script would (local, never committed).</summary>

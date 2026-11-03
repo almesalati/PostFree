@@ -89,8 +89,8 @@ Scripts read and write the same scopes as `{{variable}}` references (see [Variab
 
 | Scope | Lasts |
 | --- | --- |
-| `pm.environment` | Saved after the send as current values of the active environment (local to your machine; secret variables stay secret). With no active environment, or with **Send with environment**, changes are discarded after the send. |
-| `pm.collectionVariables`, `pm.globals` | The send, or the whole collection run. They are not written back to the collection or the workspace. |
+| `pm.environment` | Saved after the send as current values of the environment it ran with (the active one, or the one picked in **Send with environment**), local to your machine; secret variables stay secret. With no environment active they are kept for "No environment", so later requests without one see them. |
+| `pm.collectionVariables`, `pm.globals` | Saved after the send, or the collection run, as local current values (of the collection, or of the globals): later requests read them. They are not written back to the collection or the workspace files, so they aren't shared or committed. |
 | `pm.variables` (`set`) | The send, or the whole collection run. |
 | `pm.iterationData` | The current iteration of a collection run. |
 

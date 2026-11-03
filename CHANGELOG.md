@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Fixed
+
+- Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.
+
 ## [0.2.1] - 2026-10-29
 
 Network tools for diagnosing remote hosts: ping, a telnet-style TCP console, TCP and UDP port scans, TLS certificate checks, DNS record lookups, whois and a continuous traceroute (MTR); VLANs tagged by the access point or switch can be recorded, and the LAN scan finds slow and routed devices.

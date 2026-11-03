@@ -76,7 +76,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public VariableContext CreateVariableContext(TreeItem item, EnvironmentModel? env = null)
     {
         env ??= ActiveEnvironment;
-        var vars = VariableContext.For(Workspace, item, env, env is null ? null : State.CurrentValues(env.Id));
+        var vars = VariableContext.For(Workspace, item, env, State.CurrentValues(env?.Id ?? LocalState.NoEnvironmentScope));
+        vars.Overlay(vars.Globals, State.CurrentValues(LocalState.GlobalsScope));
+        vars.Overlay(vars.Collection, State.CurrentValues(item.Collection.Id));
         vars.StoredTokens = State.GetToken;
         return vars;
     }

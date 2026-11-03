@@ -58,6 +58,13 @@ public sealed partial class VariableContext
             ScriptWritten.UnionWith(values.ScriptSet.Where(k => !off.Contains(k))); // written by a script in an earlier run
     }
 
+    /// <summary>Local current values over a scope (<see cref="Globals"/>, <see cref="Collection"/>), keeping their script marks.</summary>
+    public void Overlay(Dictionary<string, string> scope, IReadOnlyDictionary<string, string> values)
+    {
+        foreach (var (k, v) in values) scope[k] = v;
+        if (values is EnvironmentValues { ScriptSet.Count: > 0 } marked) ScriptWritten.UnionWith(marked.ScriptSet);
+    }
+
     /// <summary>Names a script set, unset or cleared in this context: a request file path that reads one is checked like a script's
     /// own file (<see cref="Scripting.ScriptFiles"/>).</summary>
     public HashSet<string> ScriptWritten { get; } = new(StringComparer.Ordinal);

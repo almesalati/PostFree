@@ -98,8 +98,9 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     {
         Results.Clear();
         (_passed, _failed, _errors) = (0, 0, 0);
-        var vars = owner.CreateVariableContext(folder);
-        var before = new Dictionary<string, string>(vars.Environment);
+        var env = owner.ActiveEnvironment;
+        var vars = owner.CreateVariableContext(folder, env);
+        var before = ScopeSnapshot.Of(vars);
         var options = new CollectionRunOptions(Math.Max(0, Iterations), _data, Math.Max(0, DelayMs), StopOnError);
         // Rows are made on the runner's thread and queued; the UI takes them in batches at most once per frame, so a fast run
         // (hundreds of requests a second) costs one small layout per frame instead of one dispatcher job and layout per result.
@@ -124,7 +125,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
             flush.Dispose();
             _cts = null;
             IsRunning = false;
-            owner.PersistEnvironmentChanges(vars, before);
+            owner.PersistScriptChanges(vars, before, folder, env);
             owner.SaveCookies();
         }
     }
