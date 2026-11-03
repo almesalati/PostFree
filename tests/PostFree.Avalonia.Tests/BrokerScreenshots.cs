@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using PostFree.Core.Brokers;
 using PostFree.Core.Http;
 using PostFree.Core.Storage;
@@ -49,6 +50,10 @@ public sealed class BrokerScreenshots(BrokersRabbit mq) : IClassFixture<BrokersR
         frame.Save(Path.Combine(Out, file), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
+    /// <summary>Moves the pointer over <paramref name="control"/>, <paramref name="across"/> of its width in, halfway down.</summary>
+    static void Hover(Window window, Control control, double across) =>
+        window.MouseMove(control.TranslatePoint(new Point(control.Bounds.Width * across, control.Bounds.Height / 2), window)!.Value);
+
     [Fact(Explicit = true)]
     public Task Capture() => Sta.Run(async () =>
     {
@@ -62,18 +67,50 @@ public sealed class BrokerScreenshots(BrokersRabbit mq) : IClassFixture<BrokersR
         state.Set(broker.Id, "password", "rabbitmq", secret: true);
         state.Save();
         using var api = new RabbitApi(mq.Target);
-        await api.DeclareExchangeAsync("/", "orders", "topic", true, false, false, null, CancellationToken.None);
-        foreach (var (q, type) in new[] { ("orders.created", "quorum"), ("orders.shipped", "classic"), ("audit", "stream") })
+        var ct = CancellationToken.None;
+        // A shop's routing: orders (topic) to its queues and, through an exchange-to-exchange binding, notifications (fanout).
+        await api.DeclareExchangeAsync("/", "orders", "topic", true, false, false, null, ct);
+        await api.DeclareExchangeAsync("/", "notifications", "fanout", true, false, false, null, ct);
+        await api.DeclareExchangeAsync("/", "payments", "direct", true, false, false, null, ct);
+        await api.BindAsync("/", "orders", "notifications", false, "orders.shipped", null, ct);
+        foreach (var (q, type, from, key) in new[]
         {
-            await api.DeclareQueueAsync("/", q, type, true, false, null, CancellationToken.None);
-            await api.BindAsync("/", "orders", q, true, q, null, CancellationToken.None);
+            ("orders.created", "quorum", "orders", "orders.created"), ("orders.shipped", "classic", "orders", "orders.shipped"), ("audit", "stream", "orders", "#"),
+            ("email", "classic", "notifications", ""), ("sms", "classic", "notifications", ""), ("payments.capture", "quorum", "payments", "capture"),
+            ("payments.refund", "quorum", "payments", "refund"),
+        })
+        {
+            await api.DeclareQueueAsync("/", q, type, true, false, null, ct);
+            await api.BindAsync("/", from, q, true, key, null, ct);
         }
-        for (var i = 0; i < 40; i++) await api.PublishAsync("/", "orders", i % 2 == 0 ? "orders.created" : "orders.shipped", $"{{\"order\": {i}}}", false, [], CancellationToken.None);
+        await api.BindAsync("/", "payments", "audit", true, "capture", null, ct);
+        await api.DeclareQueueAsync("/", "dead-letters", "classic", true, false, null, ct);
+
+        // Traffic for the charts: publishes and gets (deliveries and acks) for the whole capture
+        using var traffic = new CancellationTokenSource();
+        var load = Task.Run(async () =>
+        {
+            var n = 0;
+            while (!traffic.IsCancellationRequested)
+            {
+                try
+                {
+                    var key = (n % 3) switch { 0 => "orders.created", 1 => "orders.shipped", _ => "orders.cancelled" };
+                    await api.PublishAsync("/", "orders", key, $"{{\"order\": {n}}}", false, [], CancellationToken.None);
+                    if (n % 4 == 0) await api.PublishAsync("/", "payments", n % 8 == 0 ? "capture" : "refund", "{}", false, [], CancellationToken.None);
+                    if (n % 5 == 0) await api.GetMessagesAsync("/", "orders.shipped", 2, "ack_requeue_false", false, 1000, CancellationToken.None);
+                    if (n % 7 == 0) await api.GetMessagesAsync("/", "email", 3, "ack_requeue_false", false, 1000, CancellationToken.None);
+                    n++;
+                    await Task.Delay(40 + (int)(30 * Math.Sin(n / 25.0) + 30), traffic.Token);
+                }
+                catch (OperationCanceledException) { }
+            }
+        });
 
         var settings = new AppSettings();
         AppSettings.Current = settings;
         var main = new MainViewModel(settings, new ServerSession(settings));
-        var window = new MainWindow(main, settings) { Width = 1400, Height = 900 };
+        var window = new MainWindow(main, settings) { Width = 1440, Height = 960 };
         window.Show();
         try
         {
@@ -84,31 +121,54 @@ public sealed class BrokerScreenshots(BrokersRabbit mq) : IClassFixture<BrokersR
             var ws = main.Workspace!;
             var tab = ws.OpenBroker(ws.Brokers.Brokers.Single());
             await Until(() => tab.Totals.Count > 0 && tab.Charts.Count > 0);
-            await Task.Delay(2500); // a few samples for the charts
+            await Task.Delay(TimeSpan.FromSeconds(75)); // samples every 10 s: a few minutes would fill the charts, this shows a trend
             await tab.Refresh();
+            var queue = ws.OpenBrokerObject(broker, BrokerObjectKind.Queue, "/", "orders.shipped");
+            var exchange = ws.OpenBrokerObject(broker, BrokerObjectKind.Exchange, "/", "orders");
             foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
             {
                 Application.Current!.RequestedThemeVariant = theme;
                 var t = theme == ThemeVariant.Dark ? "dark" : "light";
                 ws.SelectedTab = tab;
                 tab.SubTab = (int)BrokerPage.Overview;
-                await Until(() => tab.Nodes.RowCount == 1);
+                await tab.Refresh();
+                await Until(() => tab.Nodes.RowCount == 1 && tab.NodeCards.Count == 1);
+                var overview = window.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.IsEffectivelyVisible && v.Extent.Height > v.Viewport.Height);
+                overview.ScrollToHome();
+                await Settle();
                 Save(window, $"overview-{t}.png");
+                Hover(window, window.GetVisualDescendants().OfType<BrokerTimeChart>().First(c => c.IsEffectivelyVisible), 0.82);
+                await Settle();
+                Save(window, $"overview-hover-{t}.png");
+                overview.ScrollToEnd();
+                await Settle();
+                Save(window, $"overview-nodes-{t}.png");
+                tab.SubTab = (int)BrokerPage.Topology;
+                await Until(() => tab.Topology.Nodes.Count >= 10);
+                var map = window.GetVisualDescendants().OfType<BrokerTopologyMap>().First(m => m.IsEffectivelyVisible);
+                Save(window, $"topology-{t}.png");
+                var node = tab.Topology.Nodes.First(n => n.Name == "orders");
+                window.MouseMove(map.TranslatePoint(new Point(16 + node.Column * 390 + 100, 16 + node.Y * 64 + 25), window)!.Value);
+                await Settle();
+                Save(window, $"topology-hover-{t}.png");
                 tab.SubTab = (int)BrokerPage.Queues;
-                await Until(() => tab.Queues.RowCount >= 3);
+                await Until(() => tab.Queues.RowCount >= 8);
                 Save(window, $"queues-{t}.png");
-                tab.SubTab = (int)BrokerPage.Admin;
-                await Until(() => tab.SelectedAdmin.RowCount > 0);
-                Save(window, $"admin-{t}.png");
-                var queue = ws.OpenBrokerObject(broker, BrokerObjectKind.Queue, "/", "orders.shipped");
-                await Until(() => queue.Facts.Count > 0);
-                await queue.GetMessagesCommand.ExecuteAsync(null);
+                ws.SelectedTab = queue;
+                await queue.Refresh();
+                await Until(() => queue.Facts.Count > 0 && queue.Charts.Count > 0);
                 Save(window, $"queue-{t}.png");
+                ws.SelectedTab = exchange;
+                await exchange.Refresh();
+                await Until(() => exchange.Charts.Count > 0);
+                Save(window, $"exchange-{t}.png");
             }
             Console.WriteLine($"Screenshots in {Out}");
         }
         finally
         {
+            await traffic.CancelAsync();
+            await load;
             Ui.ShowDialogOverride = _ => Task.FromResult<bool?>(false);
             try { window.Close(); }
             finally { Ui.ShowDialogOverride = null; }

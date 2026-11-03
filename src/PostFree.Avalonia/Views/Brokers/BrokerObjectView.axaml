@@ -82,24 +82,17 @@
                                 <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:BrokerChart">
-                                    <Border Theme="{StaticResource CardTheme}" Width="240" AutomationProperties.Name="{Binding Title}">
-                                        <Grid RowDefinitions="Auto,40">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" />
-                                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Text}" />
-                                            </Grid>
-                                            <views:Sparkline Grid.Row="1" Values="{Binding Values}" Capacity="{x:Static vm:BrokerChart.Samples}" Margin="0,4,0,0" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
+                                <DataTemplate x:DataType="vm:BrokerChart"><views:BrokerChartCard /></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Details" />
                         <ItemsControl ItemsSource="{Binding Facts}" AutomationProperties.Name="Details">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing24}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:NetworkField">
-                                    <Grid ColumnDefinitions="260,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,1">
+                                    <Grid ColumnDefinitions="230,240" ColumnSpacing="{StaticResource Spacing12}" Margin="0,1">
                                         <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
                                         <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
                                     </Grid>

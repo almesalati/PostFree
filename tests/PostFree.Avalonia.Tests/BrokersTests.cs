@@ -245,7 +245,7 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             var queue = ws.OpenBrokerObject(broker, BrokerObjectKind.Queue, "/", "orders");
             await Settle(4);
             Assert.Single(window.GetVisualDescendants().OfType<BrokerObjectView>(), v => v.IsEffectivelyVisible);
-            await Until(() => queue.Facts.Any(f => f.Label == "name" && f.Value == "orders") && queue.Charts.Count > 0, "the queue's page");
+            await Until(() => queue.Facts.Any(f => f.Label == "Name" && f.Value == "orders") && queue.Charts.Count > 0, "the queue's page");
             await queue.GetMessagesCommand.ExecuteAsync(null);
             Assert.Equal("{\"id\": 1}", Assert.Single(queue.Messages.Messages).Payload);
             Answer(new() { ["Payload"] = "second" });
@@ -253,6 +253,21 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             Ui.ShowDialogOverride = null;
             Assert.Equal("Published and confirmed by the broker.", queue.Notice);
             Assert.Contains(ws.CaptureSession().Tabs, s => s.Kind == "broker-object" && s.Draft == "Queue\u001f/\u001forders");
+
+            // Node gauges on the overview; the topology map of 5,000 queues: cut to what it draws, without stalling the UI thread.
+            Assert.Contains(tab.NodeCards, n => n.Running && n.Gauges.Any(g => g.Title == "Memory" && g.Fraction > 0));
+            await api.BindAsync("/", "amq.topic", "load.0001", true, "load.#", null, CancellationToken.None);
+            ws.SelectedTab = tab;
+            int before;
+            lock (stalls) before = stalls.Count;
+            tab.SubTab = (int)BrokerPage.Topology;
+            await Until(() => tab.Topology.Nodes.Any(n => n.Name == "amq.topic"), "the topology");
+            await Settle(4);
+            Assert.Equal(RabbitTopology.MaxNodes, tab.Topology.Nodes.Count);
+            Assert.True(tab.Topology.Cut > 0 && tab.Topology.Hidden > 0, tab.TopologySummary);
+            Assert.Contains(tab.Topology.Edges, e => tab.Topology.Nodes[e.From].Name == "amq.topic" && e.Keys == "load.#");
+            Assert.Single(window.GetVisualDescendants().OfType<BrokerTopologyMap>(), m => m.IsEffectivelyVisible && m.Bounds.Height > 1000);
+            lock (stalls) Assert.True(before == stalls.Count, $"UI stalls while the topology showed: {string.Join(", ", stalls.Skip(before).Select(ms => $"{ms:0} ms"))}");
 
             // Admin: the users list; the firehose turns tracing on, shows traffic, and off again when the tab closes.
             ws.SelectedTab = tab;

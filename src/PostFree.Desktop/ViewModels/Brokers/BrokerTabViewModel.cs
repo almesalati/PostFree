@@ -10,12 +10,12 @@ using PostFree.Core.Brokers;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>The pages of a broker tab, in tab order (the tab's <see cref="TabViewModel.SubTab"/>).</summary>
-public enum BrokerPage { Overview, Connections, Channels, Exchanges, Queues, Admin, Definitions, Firehose, Shovels, Federation }
+public enum BrokerPage { Overview, Connections, Channels, Exchanges, Queues, Topology, Admin, Definitions, Firehose, Shovels, Federation }
 
 /// <summary>
-/// A RabbitMQ broker, page by page as the management UI shows it: overview (totals, rates, nodes, listeners), connections,
-/// channels, exchanges, queues and streams, admin, definitions, the firehose tracer, and the shovel and federation pages when
-/// those plugins are on. Only the page on screen is read, at the tab's interval (5 s by default).
+/// A RabbitMQ broker, page by page as the management UI shows it: overview (totals, rate charts, node usage, listeners),
+/// connections, channels, exchanges, queues and streams, a topology map of a virtual host's routing, admin, definitions, the
+/// firehose tracer, and the shovel and federation pages when those plugins are on. Only the page on screen is read, at the tab's interval (5 s by default).
 /// </summary>
 public sealed partial class BrokerTabViewModel : BrokerTabBase
 {
@@ -116,10 +116,23 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
     [ObservableProperty] public partial string? DeprecatedNote { get; private set; }
     [ObservableProperty] public partial bool HasShovel { get; private set; }
     [ObservableProperty] public partial bool HasFederation { get; private set; }
+    /// <summary>The nodes' usage bars (memory, disk, file descriptors, sockets, processes).</summary>
+    [ObservableProperty] public partial IReadOnlyList<RabbitNodeUsage> NodeCards { get; private set; } = [];
+
+    static readonly string NodesPath = $"{RabbitTables.Nodes.Path}?columns={RabbitApi.E(string.Join(',', RabbitTables.Nodes.RequestColumns))}";
 
     async Task ReadOverviewAsync(RabbitApi api, CancellationToken ct)
     {
-        using var doc = await api.OverviewAsync(ct);
+        var overview = api.OverviewAsync(ct); // both at once: one round trip of waiting
+        var nodes = api.GetAsync(NodesPath, ct);
+        try { await Task.WhenAll(overview, nodes); }
+        catch
+        {
+            foreach (var t in new[] { overview, nodes }) if (t.IsCompletedSuccessfully) t.Result.Dispose();
+            throw;
+        }
+        using var doc = overview.Result;
+        using var nodesDoc = nodes.Result;
         var r = doc.RootElement;
         string S(string path) => RabbitTables.Get(r, path)?.ToString() ?? "";
         string N(string path) => RabbitTables.Get(r, path) is { ValueKind: JsonValueKind.Number } n ? n.GetInt64().ToString("N0", CultureInfo.CurrentCulture) : "–";
@@ -139,10 +152,16 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
         StatsNote = disabled
             ? "This broker doesn't collect management metrics (management_agent.disable_metrics_collector), so message rates, queue totals and charts are blank. Counts, lists and every action still work; use Prometheus for metrics."
             : RabbitTables.Get(r, "message_stats") is null ? "No message rates yet: nothing has been published since the broker started, or rates collection is off (management.rates_mode = none)." : null;
-        BrokerChart.Update(Charts, RabbitTables.Series(r));
+        BrokerChart.Update(Charts, RabbitTables.Series(r), Interval.Seconds);
         Listeners.Apply(RabbitTables.Read(r, RabbitTables.Listeners));
         Contexts.Apply(RabbitTables.Read(r, RabbitTables.Contexts));
-        await Nodes.RefreshAsync(api, null, ct);
+        Nodes.Apply(RabbitTables.Read(nodesDoc.RootElement, RabbitTables.Nodes));
+        NodeCards = nodesDoc.RootElement.ValueKind == JsonValueKind.Array ? [.. nodesDoc.RootElement.EnumerateArray().Select(RabbitCharts.NodeUsage)] : [];
+    }
+
+    /// <summary>Deprecated features in use: read once per tab (they change with a broker upgrade, not by the second).</summary>
+    async Task ReadDeprecatedAsync(RabbitApi api, CancellationToken ct)
+    {
         try
         {
             using var used = await api.GetAsync("deprecated-features/used", ct);
@@ -151,6 +170,37 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
         }
         catch (RabbitApiException) { DeprecatedNote = null; } // before 3.13: no such endpoint
     }
+
+    // ---- Topology ----
+
+    /// <summary>The routing map of the chosen virtual host ("/" while all are shown).</summary>
+    [ObservableProperty] public partial RabbitTopology Topology { get; private set; } = RabbitTopology.Empty;
+    /// <summary>Also draw exchanges no binding touches (the built-in amq.* ones, mostly).</summary>
+    [ObservableProperty] public partial bool TopologyAll { get; set; }
+    [ObservableProperty] public partial string TopologySummary { get; private set; } = "";
+
+    string TopologyVhost => VhostFilter ?? "/";
+
+    partial void OnTopologyAllChanged(bool value)
+    {
+        if (IsLive) _ = Refresh();
+    }
+
+    async Task ReadTopologyAsync(RabbitApi api, CancellationToken ct)
+    {
+        var vhost = TopologyVhost;
+        var map = await api.TopologyAsync(vhost, TopologyAll, ct);
+        if (!map.Nodes.SequenceEqual(Topology.Nodes) || !map.Edges.SequenceEqual(Topology.Edges)) Topology = map; // unchanged: no redraw
+        var (exchanges, queues) = (map.Nodes.Count(n => !n.IsQueue), map.Nodes.Count(n => n.IsQueue));
+        TopologySummary = $"Virtual host {vhost}{(VhostFilter is null ? " (choose another in the toolbar)" : "")}: {exchanges:N0} exchange{(exchanges == 1 ? "" : "s")}, "
+            + $"{queues:N0} queue{(queues == 1 ? "" : "s")}, {map.Edges.Count:N0} binding{(map.Edges.Count == 1 ? "" : "s")}"
+            + (map.Hidden > 0 ? $"; {map.Hidden:N0} unbound exchange{(map.Hidden == 1 ? "" : "s")} not shown" : "")
+            + (map.Cut > 0 ? $"; {map.Cut:N0} more not drawn (at most {RabbitTopology.MaxNodes:N0})" : "") + ".";
+    }
+
+    /// <summary>Double-click on the map: the exchange's or queue's own tab.</summary>
+    public void OpenTopologyNode(TopologyNode node) =>
+        _ = Open(node.IsQueue ? BrokerObjectKind.Queue : BrokerObjectKind.Exchange, TopologyVhost, node.Name);
 
     // ---- Lists ----
 
@@ -186,7 +236,7 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
         {
             var ext = await api.ExtensionsAsync(ct);
             (HasShovel, HasFederation, _pluginsRead) = (ext.Contains("shovel"), ext.Contains("federation"), true);
-            await ReadVhostsAsync(api, ct);
+            await Task.WhenAll(ReadVhostsAsync(api, ct), ReadDeprecatedAsync(api, ct));
         }
         var vhost = VhostFilter;
         switch (Page)
@@ -196,6 +246,7 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
             case BrokerPage.Channels: await Channels.RefreshAsync(api, vhost, ct); break;
             case BrokerPage.Exchanges: await Exchanges.RefreshAsync(api, vhost, ct); break;
             case BrokerPage.Queues: await Queues.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Topology: await ReadTopologyAsync(api, ct); break;
             case BrokerPage.Admin: await SelectedAdmin.RefreshAsync(api, vhost, ct); break;
             case BrokerPage.Shovels when HasShovel: await Shovels.RefreshAsync(api, vhost, ct); break;
             case BrokerPage.Federation when HasFederation:

@@ -7,31 +7,62 @@ using PostFree.Core.Brokers;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>A chart card: a rate or a count with its recent history, updated in place on each refresh.</summary>
-public sealed partial class BrokerChart(string name) : ObservableObject
+/// <summary>A line of a chart card: its legend entry (title, colour slot, current value) and its history, oldest first.</summary>
+public sealed partial class BrokerChartLine(string name, int slot) : ObservableObject
 {
-    public const int Samples = 60;
-
     public string Name { get; } = name;
     public string Title { get; } = RabbitTables.Title(name);
-    [ObservableProperty] public partial IReadOnlyList<double> Values { get; private set; } = [];
-    [ObservableProperty] public partial string Text { get; private set; } = "";
+    /// <summary>The ChartSeries brush (0-based): fixed per statistic.</summary>
+    public int Slot { get; } = slot;
+    [ObservableProperty] public partial IReadOnlyList<double> Values { get; set; } = [];
+    [ObservableProperty] public partial string Text { get; set; } = "";
+}
+
+/// <summary>
+/// A chart card: related series on one axis (queued messages, message rates, data rates…) with ten minutes of history, updated
+/// in place on each refresh. <see cref="Lines"/> is a new list per refresh, which redraws the chart.
+/// </summary>
+public sealed partial class BrokerChart(string title, RabbitUnit unit) : ObservableObject
+{
+    /// <summary>Points across a chart: the API's ten minutes at one sample every ten seconds.</summary>
+    public const int Samples = 60;
+
+    public string Title { get; } = title;
+    public RabbitUnit Unit { get; } = unit;
+    [ObservableProperty] public partial IReadOnlyList<BrokerChartLine> Lines { get; private set; } = [];
+    /// <summary>Seconds between points: 10 for the API's samples, else the refresh interval (history kept here).</summary>
+    [ObservableProperty] public partial int StepSeconds { get; private set; } = 10;
+    /// <summary>"Ready 20, Unacked 0" for screen readers.</summary>
+    [ObservableProperty] public partial string Summary { get; private set; } = "";
 
     /// <summary>
-    /// Updates the cards from the API's series (adds new ones, keeps the rest in place). A series without samples (statistics off, or
-    /// an old broker) gets its history here, one point per refresh.
+    /// Updates the cards from the API's series (adds new ones, keeps the rest in place, drops those gone). A series without
+    /// samples (statistics off, or an old broker) gets its history here, one point per refresh of <paramref name="pollSeconds"/>.
     /// </summary>
-    public static void Update(ObservableCollection<BrokerChart> charts, IReadOnlyList<RabbitSeries> series)
+    public static void Update(ObservableCollection<BrokerChart> charts, IReadOnlyList<RabbitSeries> series, int pollSeconds)
     {
-        foreach (var s in series)
+        var groups = RabbitCharts.Group(series);
+        for (var i = charts.Count - 1; i >= 0; i--)
+            if (!groups.Any(g => g.Title == charts[i].Title)) charts.RemoveAt(i);
+        for (var gi = 0; gi < groups.Count; gi++)
         {
-            var chart = charts.FirstOrDefault(c => c.Name == s.Name);
-            if (chart is null) charts.Add(chart = new BrokerChart(s.Name));
-            chart.Values = s.History.Length > 0 ? s.History : [.. chart.Values.Skip(Math.Max(0, chart.Values.Count - Samples + 1)), s.Current];
-            var bytes = s.Name.EndsWith("_oct", StringComparison.Ordinal);
-            chart.Text = bytes ? RabbitTables.Size((long)s.Current) + "/s"
-                : s.IsRate ? s.Current.ToString("0.#", CultureInfo.CurrentCulture) + "/s"
-                : s.Name is "mem_used" or "disk_free" ? RabbitTables.Size((long)s.Current) : s.Current.ToString("N0", CultureInfo.CurrentCulture);
+            var g = groups[gi];
+            var chart = charts.FirstOrDefault(c => c.Title == g.Title);
+            if (chart is null) charts.Insert(Math.Min(gi, charts.Count), chart = new BrokerChart(g.Title, g.Unit));
+            var lines = new BrokerChartLine[g.Lines.Count];
+            var sampled = false;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var (s, slot) = (g.Lines[i].Series, g.Lines[i].Slot);
+                var line = chart.Lines.FirstOrDefault(l => l.Name == s.Name) ?? new BrokerChartLine(s.Name, slot);
+                sampled |= s.History.Length > 0;
+                line.Values = s.History.Length > 0 ? s.History : [.. line.Values.Skip(Math.Max(0, line.Values.Count - Samples + 1)), s.Current];
+                line.Text = RabbitCharts.Format(g.Unit, s.Current);
+                lines[i] = line;
+            }
+            chart.StepSeconds = sampled ? 10 : Math.Max(1, pollSeconds);
+            chart.Lines = lines;
+            chart.Summary = string.Join(", ", lines.Select(l => $"{l.Title} {l.Text}"));
         }
     }
 }

@@ -8,6 +8,24 @@ namespace PostFree.Desktop.ViewModels;
 
 public enum BrokerObjectKind { Queue, Exchange, Connection, Channel, Node }
 
+/// <summary>An object's details as the page lists them: readable names ("Message bytes ready", "Arguments › x-max-length") and sizes in bytes as sizes.</summary>
+public static class BrokerFacts
+{
+    public static List<NetworkField> Display(IReadOnlyList<(string Name, string Value)> facts)
+    {
+        var list = new List<NetworkField>(facts.Count);
+        foreach (var (name, value) in facts)
+        {
+            var parts = name.Split('.');
+            var head = parts[0].Replace('_', ' ');
+            var label = head.Length == 0 ? name : char.ToUpperInvariant(head[0]) + head[1..] + string.Concat(parts.Skip(1).Select(p => " › " + p));
+            var bytes = parts[^1] == "memory" || parts[^1].Contains("bytes", StringComparison.Ordinal) || parts[^1].EndsWith("_oct", StringComparison.Ordinal);
+            list.Add(new(label, bytes && long.TryParse(value, out var n) ? RabbitTables.Size(n) : value));
+        }
+        return list;
+    }
+}
+
 /// <summary>
 /// One queue or stream, exchange, connection, channel or node, as its management UI page: charts of its rates and counts (ten minutes
 /// of history from the API), its details, its consumers / bindings / channels, and its actions (get messages, purge, move, publish,
@@ -98,11 +116,14 @@ public sealed partial class BrokerObjectTabViewModel : BrokerTabBase
             HasShovel = (await api.ExtensionsAsync(ct)).Contains("shovel");
             _extensionsRead = true;
         }
+        // The object and its lists at once: one round trip of waiting per refresh, not up to four.
+        var lists = Task.WhenAll(new[] { Bindings, BindingsIn, Channels }.OfType<BrokerTableViewModel>().Select(t => t.RefreshAsync(api, null, ct)));
         JsonDocument doc;
         try { doc = await api.GetAsync(Path + "?" + RabbitApi.History, ct); }
         catch (RabbitApiException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound)
         {
             IsGone = true;
+            await lists.ContinueWith(static _ => { }, TaskScheduler.Default); // they fail the same way: observed, not rethrown
             throw new InvalidOperationException($"{Title} no longer exists.", ex);
         }
         using (doc)
@@ -110,14 +131,12 @@ public sealed partial class BrokerObjectTabViewModel : BrokerTabBase
             var r = doc.RootElement;
             IsGone = false;
             IsStream = IsQueue && RabbitTables.Get(r, "type")?.ToString() == "stream";
-            BrokerChart.Update(Charts, RabbitTables.Series(r));
-            var facts = RabbitTables.Facts(r).Select(f => new NetworkField(f.Name, f.Value)).ToList();
+            BrokerChart.Update(Charts, RabbitTables.Series(r), Interval.Seconds);
+            var facts = BrokerFacts.Display(RabbitTables.Facts(r));
             if (!facts.SequenceEqual(Facts)) Facts = facts;
             Consumers?.Apply(RabbitTables.Read(r, Consumers.Spec));
         }
-        if (Bindings is not null) await Bindings.RefreshAsync(api, null, ct);
-        if (BindingsIn is not null) await BindingsIn.RefreshAsync(api, null, ct);
-        if (Channels is not null) await Channels.RefreshAsync(api, null, ct);
+        await lists;
     }
 
     // ---- Actions ----

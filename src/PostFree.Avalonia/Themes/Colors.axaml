@@ -22,6 +22,17 @@
             <SolidColorBrush x:Key="MethodGqlBrush" Color="#AE177C" />
             <SolidColorBrush x:Key="MethodGrpcBrush" Color="#3157A6" />
 
+            <!-- Chart series, in this order (a series keeps its slot): blue, orange, aqua, yellow, magenta, green, violet, red.
+                 Checked for colour-blind separation on the card surface; a few sit under 3:1, so charts always label values in text. -->
+            <SolidColorBrush x:Key="ChartSeries1Brush" Color="#2A78D6" />
+            <SolidColorBrush x:Key="ChartSeries2Brush" Color="#EB6834" />
+            <SolidColorBrush x:Key="ChartSeries3Brush" Color="#1BAF7A" />
+            <SolidColorBrush x:Key="ChartSeries4Brush" Color="#EDA100" />
+            <SolidColorBrush x:Key="ChartSeries5Brush" Color="#E87BA4" />
+            <SolidColorBrush x:Key="ChartSeries6Brush" Color="#008300" />
+            <SolidColorBrush x:Key="ChartSeries7Brush" Color="#6250D6" />
+            <SolidColorBrush x:Key="ChartSeries8Brush" Color="#E34948" />
+
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="EditorSelectionBrush" Color="#4D2F7FD8" />
@@ -87,6 +98,17 @@
             <SolidColorBrush x:Key="MethodWsBrush" Color="#4FD1C5" />
             <SolidColorBrush x:Key="MethodGqlBrush" Color="#F391D2" />
             <SolidColorBrush x:Key="MethodGrpcBrush" Color="#8FB4F0" />
+
+            <!-- Chart series, in this order (a series keeps its slot): blue, orange, aqua, yellow, magenta, green, violet, red.
+                 Checked for colour-blind separation on the card surface; a few sit under 3:1, so charts always label values in text. -->
+            <SolidColorBrush x:Key="ChartSeries1Brush" Color="#3987E5" />
+            <SolidColorBrush x:Key="ChartSeries2Brush" Color="#D95926" />
+            <SolidColorBrush x:Key="ChartSeries3Brush" Color="#199E70" />
+            <SolidColorBrush x:Key="ChartSeries4Brush" Color="#C98500" />
+            <SolidColorBrush x:Key="ChartSeries5Brush" Color="#D55181" />
+            <SolidColorBrush x:Key="ChartSeries6Brush" Color="#008300" />
+            <SolidColorBrush x:Key="ChartSeries7Brush" Color="#9085E9" />
+            <SolidColorBrush x:Key="ChartSeries8Brush" Color="#E66767" />
 
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#14FFFFFF" />

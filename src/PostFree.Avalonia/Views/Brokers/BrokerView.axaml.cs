@@ -17,12 +17,26 @@ public static class BrokerLive
     }
 }
 
+/// <summary>A legend line: a ChartSeries colour and what it stands for.</summary>
+public sealed record LegendEntry(int Slot, string Label);
+
 /// <summary>The broker tab (<see cref="BrokerTabViewModel"/>).</summary>
 public partial class BrokerView : UserControl
 {
     BrokerTabBase? _live;
 
-    public BrokerView() => InitializeComponent();
+    /// <summary>The topology map's colours (<see cref="BrokerTopologyMap.Slot"/>).</summary>
+    public static IReadOnlyList<LegendEntry> TopologyLegend { get; } =
+    [
+        new(0, "direct"), new(1, "fanout"), new(2, "topic"), new(3, "headers"), new(6, "other exchange"),
+        new(4, "classic queue"), new(5, "quorum queue"), new(7, "stream"),
+    ];
+
+    public BrokerView()
+    {
+        InitializeComponent();
+        TopologyMap.NodeOpened += node => (DataContext as BrokerTabViewModel)?.OpenTopologyNode(node);
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {

@@ -8,7 +8,7 @@
              x:Class="PostFree.Desktop.Views.BrokerView"
              x:DataType="vm:BrokerTabViewModel">
     <!-- A RabbitMQ broker, page by page as its management UI: overview, connections, channels, exchanges, queues and streams,
-         admin, definitions, the firehose, and the shovel / federation pages when those plugins are on. Only the page on screen
+         a topology map, admin, definitions, the firehose, and the shovel / federation pages when those plugins are on. Only the page on screen
          is read, at the chosen interval, while the tab shows. F5 refreshes now. DataContext: BrokerTabViewModel. -->
     <UserControl.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -64,24 +64,54 @@
                                 <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:BrokerChart">
-                                    <Border Theme="{StaticResource CardTheme}" Width="240" AutomationProperties.Name="{Binding Title}">
-                                        <Grid RowDefinitions="Auto,40">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" />
-                                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Text}" />
-                                            </Grid>
-                                            <views:Sparkline Grid.Row="1" Values="{Binding Values}" Capacity="{x:Static vm:BrokerChart.Samples}" Margin="0,4,0,0" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
+                                <DataTemplate x:DataType="vm:BrokerChart"><views:BrokerChartCard /></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <Grid ColumnDefinitions="Auto,*,Auto">
                             <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Nodes" VerticalAlignment="Center" />
                             <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RenameClusterCommand}" Content="Rename cluster…" />
                         </Grid>
-                        <views:BrokerTableView DataContext="{Binding Nodes}" Height="200" />
+                        <ItemsControl ItemsSource="{Binding NodeCards}" AutomationProperties.Name="Node usage">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="brokers:RabbitNodeUsage">
+                                    <Border Theme="{StaticResource CardTheme}" Width="400" AutomationProperties.Name="{Binding Name}">
+                                        <StackPanel Spacing="{StaticResource Spacing6}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Server" />
+                                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center">
+                                                    <Run Text="{Binding Type}" /><Run Text=" · up " /><Run Text="{Binding Uptime}" />
+                                                </TextBlock>
+                                            </Grid>
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding !Running}">
+                                                <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" />
+                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Not running" />
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Gauges}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="brokers:RabbitGauge">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="0,2"
+                                                              AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Text}">
+                                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" />
+                                                            <StackPanel Grid.Column="1" Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding Alarm}">
+                                                                <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" />
+                                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="alarm" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Text}" />
+                                                            <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Minimum="0" Maximum="1" Value="{Binding Fraction}" MinHeight="4" Margin="0,3,0,0" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <views:BrokerTableView DataContext="{Binding Nodes}" Height="120" />
                         <ItemsControl ItemsSource="{Binding About}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing16}" /></ItemsPanelTemplate>
@@ -112,8 +142,37 @@
             <TabItem views:TabIcon.Symbol="ArrowRouting" Header="Exchanges">
                 <views:BrokerTableView DataContext="{Binding Exchanges}" />
             </TabItem>
-            <TabItem views:TabIcon.Symbol="Mail" Header="Queues and streams">
+            <TabItem views:TabIcon.Symbol="Mail" Header="Queues">
                 <views:BrokerTableView DataContext="{Binding Queues}" />
+            </TabItem>
+
+            <!-- ===== Topology ===== -->
+            <TabItem views:TabIcon.Symbol="Flowchart" Header="Topology">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding TopologySummary}" VerticalAlignment="Center" />
+                        <CheckBox IsChecked="{Binding TopologyAll}" Content="Unbound exchanges" ToolTip.Tip="Also draw exchanges no binding touches (most built-in amq.* ones)" />
+                        <ItemsControl ItemsSource="{x:Static views:BrokerView.TopologyLegend}" VerticalAlignment="Center" AutomationProperties.Name="Colours by type">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="views:LegendEntry">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                                        <views:ChartSwatch Slot="{Binding Slot}" VerticalAlignment="Center" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </WrapPanel>
+                    <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                            <views:BrokerTopologyMap x:Name="TopologyMap" Topology="{Binding Topology}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                     AutomationProperties.Name="Topology map: exchanges, queues and their bindings" />
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </TabItem>
 
             <!-- ===== Admin ===== -->

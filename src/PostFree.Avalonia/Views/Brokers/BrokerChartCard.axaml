@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.BrokerChartCard"
+             x:DataType="vm:BrokerChart">
+    <!-- A broker chart card: its title, a legend with each line's current value, and the ten-minute chart (hover for values
+         at a moment). DataContext: BrokerChart. -->
+    <Border Theme="{StaticResource CardTheme}" Width="480" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Summary}">
+        <Grid RowDefinitions="Auto,Auto,150">
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" />
+            <ItemsControl Grid.Row="1" ItemsSource="{Binding Lines}" Margin="0,4,0,6">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing12}" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BrokerChartLine">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                            <views:ChartSwatch Slot="{Binding Slot}" VerticalAlignment="Center" />
+                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Text}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <views:BrokerTimeChart Grid.Row="2" Lines="{Binding Lines}" Unit="{Binding Unit}" StepSeconds="{Binding StepSeconds}" />
+        </Grid>
+    </Border>
+</UserControl>
