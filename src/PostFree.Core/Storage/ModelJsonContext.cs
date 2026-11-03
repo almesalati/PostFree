@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PostFree.Core.Model;
+using PostFree.Core.Sql;
 
 namespace PostFree.Core.Storage;
 
@@ -13,4 +14,7 @@ namespace PostFree.Core.Storage;
 [JsonSerializable(typeof(RequestItem))]
 [JsonSerializable(typeof(EnvironmentModel))]
 [JsonSerializable(typeof(MonitorModel))]
+[JsonSerializable(typeof(DbGroup))]
+[JsonSerializable(typeof(DbConnectionModel))]
+[JsonSerializable(typeof(SavedQuery))]
 internal sealed partial class ModelJsonContext : JsonSerializerContext;

@@ -5,6 +5,7 @@ using Acornima.Ast;
 using Jint;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
+using PostFree.Core.Sql;
 using PostFree.Core.Storage;
 
 namespace PostFree.Core.Scripting;
@@ -97,6 +98,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         engine.SetValue("__pf_send", so.AllowSendRequest
             ? new Func<string, string>(json => Send(json, ctx, ct))
             : new Func<string, string>(_ => throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.")));
+        engine.SetValue("__pf_sql", new Func<string, string, string?, string>((name, sql, args) => Sql(name, sql, args, vars, limit, ct)));
         engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
         engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
         engine.SetValue("__pf_vis", new Action<string?>(html => ctx.Visualizer = html));
@@ -192,6 +194,24 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         {
             ctx.Exchanges.Add(new(ctx.Console.Count, req.Method, vars.Resolve(req.Url), null, error, DateTimeOffset.Now));
             return JsonSerializer.Serialize(new { error });
+        }
+    }
+
+    /// <summary>
+    /// <c>pm.sql.query</c>: one read-only statement against a workspace connection (<see cref="SqlScript"/>), at most
+    /// <see cref="SqlScript.MaxRows"/> rows. Sync over async like <see cref="Send"/>; the wait is bounded by what is left of the script
+    /// timeout, so a slow query can't hold the script past it.
+    /// </summary>
+    string Sql(string name, string sql, string? args, VariableContext vars, TimeSpan limit, CancellationToken ct)
+    {
+        if (http.SqlConnections is not { } connections) throw new InvalidOperationException("pm.sql.query is not available here (no workspace connections).");
+        var target = connections(name, vars.Resolve) ?? throw new InvalidOperationException($"pm.sql.query: no database connection named \"{name}\".");
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (limit > TimeSpan.Zero) cts.CancelAfter(limit);
+        try { return Task.Run(() => SqlScript.QueryAsync(target, sql, SqlScript.Args(args), SqlScript.MaxRows, cts.Token), cts.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException($"pm.sql.query timed out after {limit.TotalSeconds:0.###}s (the script timeout).");
         }
     }
 
@@ -731,6 +751,11 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
               if (typeof cb === 'function') { cb(err, res); return; }
               // Settled already (the send is synchronous); .then callbacks run before the script ends.
               return err ? Promise.reject(err) : Promise.resolve(res);
+            },
+            sql: {
+              query(connection, sql, params) {
+                return JSON.parse(__pf_sql(String(connection), String(sql), params == null ? null : JSON.stringify(params)));
+              },
             },
             visualizer: {
               set(template, data) { __pf_vis((render ??= defineTemplates())(str(template), data === undefined ? {} : data)); },

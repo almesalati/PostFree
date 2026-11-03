@@ -6,6 +6,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="MQTTnet.Server" />
+    <!-- PostgreSQL engine tests (skipped without Docker). -->
+    <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -12,7 +12,7 @@ namespace PostFree.Core.Storage;
 /// environments/&lt;name&gt;.env.json, monitors/&lt;name&gt;.monitor.json. .postfree/ is local-only (gitignored).
 /// Directory/file names are for humans; identity is the Id inside each file.
 /// </summary>
-public sealed class WorkspaceStore(string root)
+public sealed partial class WorkspaceStore(string root)
 {
     /// <summary>After this store changed the disk: (kind, full path, old full path for moves). Unchanged rewrites don't raise it.</summary>
     public event Action<StoreMutation, string, string?>? Mutated;

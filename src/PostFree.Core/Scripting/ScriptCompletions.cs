@@ -7,7 +7,7 @@ using PostFree.Core.Text;
 
 namespace PostFree.Core.Scripting;
 
-public enum CompletionKind { Property, Method, Variable, Header, JsonPath, Snippet }
+public enum CompletionKind { Property, Method, Variable, Header, JsonPath, Snippet, Keyword, Schema, Table, Column, Function }
 
 /// <summary>
 /// One suggestion. Accepting it replaces the script from <see cref="CompletionResult.Start"/> up to the caret with

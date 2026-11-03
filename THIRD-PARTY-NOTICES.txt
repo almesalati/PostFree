@@ -40,6 +40,8 @@ Microsoft.AspNetCore.SignalR.Client.Core 10.0.14  [desktop app, server]
 Microsoft.AspNetCore.SignalR.Client 10.0.14  [desktop app, server]
 Microsoft.AspNetCore.SignalR.Common 10.0.14  [desktop app]
 Microsoft.AspNetCore.SignalR.Protocols.Json 10.0.14  [desktop app]
+Microsoft.Data.Sqlite.Core 10.0.14  [desktop app, server]
+Microsoft.Data.Sqlite 10.0.14  [desktop app, server]
 Microsoft.EntityFrameworkCore.Abstractions 10.0.14  [server]
 Microsoft.EntityFrameworkCore.Relational 10.0.14  [server]
 Microsoft.EntityFrameworkCore 10.0.14  [server]
@@ -132,7 +134,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-.NET runtime 10.0.13  [desktop app (self-contained packages), server image]
+.NET runtime 10.0.14  [desktop app (self-contained packages), server image]
 https://github.com/dotnet/runtime
 Copyright (c) .NET Foundation and Contributors
 License: MIT (full text under "License texts" below)
@@ -1946,6 +1948,15 @@ Copyright 2013-2026 © The AvaloniaUI Project
 License: MIT (full text under "License texts" below)
 
 --------------------------------------------------------------------------------
+SQLitePCLRaw.bundle_e_sqlite3 2.1.13  [desktop app, server]
+SQLitePCLRaw.core 2.1.13  [desktop app, server]
+SQLitePCLRaw.lib.e_sqlite3 2.1.13  [desktop app, server]
+SQLitePCLRaw.provider.e_sqlite3 2.1.13  [desktop app, server]
+https://github.com/ericsink/SQLitePCL.raw
+Copyright 2014-2024 SourceGear, LLC
+License: Apache-2.0 (full text under "License texts" below)
+
+--------------------------------------------------------------------------------
 Google.Protobuf 3.36.2  [desktop app, server]
 https://github.com/protocolbuffers/protobuf
 Copyright 2015, Google Inc.
@@ -2079,7 +2090,7 @@ License: MIT (full text under "License texts" below)
 
 --------------------------------------------------------------------------------
 Npgsql.EntityFrameworkCore.PostgreSQL 10.0.3  [server]
-Npgsql 10.0.3  [server]
+Npgsql 10.0.3  [desktop app, server]
 https://github.com/npgsql/efcore.pg
 Copyright 2025 © The Npgsql Development Team
 License: PostgreSQL (full text under "License texts" below)
@@ -3365,7 +3376,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-From: Microsoft.Extensions.DependencyInjection.Abstractions 10.0.14, Microsoft.Extensions.DependencyInjection 10.0.14, Microsoft.Extensions.Logging.Abstractions 10.0.14, Microsoft.Extensions.Logging 10.0.14, Microsoft.Extensions.Options 10.0.14, Microsoft.Extensions.Primitives 10.0.14, System.Formats.Cbor 10.0.14, System.Security.Cryptography.ProtectedData 10.0.14, .NET runtime 10.0.13
+From: Microsoft.Extensions.DependencyInjection.Abstractions 10.0.14, Microsoft.Extensions.DependencyInjection 10.0.14, Microsoft.Extensions.Logging.Abstractions 10.0.14, Microsoft.Extensions.Logging 10.0.14, Microsoft.Extensions.Options 10.0.14, Microsoft.Extensions.Primitives 10.0.14, System.Formats.Cbor 10.0.14, System.Security.Cryptography.ProtectedData 10.0.14, .NET runtime 10.0.14
 --------------------------------------------------------------------------------
 
 .NET Runtime uses third-party libraries or other resources that may be
