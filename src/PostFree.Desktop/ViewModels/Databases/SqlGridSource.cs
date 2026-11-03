@@ -10,6 +10,18 @@ namespace PostFree.Desktop.ViewModels;
 
 public enum SqlCellState { Normal, Edited, Inserted, Deleted }
 
+/// <summary>A status colour for a cell's text (and its dot): good, warning, danger, or muted.</summary>
+public enum SqlTone { None, Good, Warning, Danger, Muted }
+
+/// <summary>
+/// What a cell shows beyond its value (read-only sources such as the broker lists): a <see cref="Tone"/> (with a status dot when
+/// <see cref="Dot"/>), a data bar of <see cref="Bar"/> (0–1) of the cell's width behind the value, a sparkline of <see cref="Trend"/>.
+/// </summary>
+public readonly record struct SqlCellCue(SqlTone Tone = SqlTone.None, bool Dot = false, double Bar = 0, IReadOnlyList<double>? Trend = null);
+
+/// <summary>A context-menu item the source adds above the grid's own (copy, view): it acts on the selected rows.</summary>
+public sealed record SqlGridMenuItem(string Header, string Icon, System.Windows.Input.ICommand Command, string? Gesture = null, bool Danger = false);
+
 /// <summary>
 /// A grid column: name, the database's type name, and the <see cref="SqlKind"/> that decides how its cells look (an <c>id</c> /
 /// <c>…_id</c> column with no type of its own, or BLOB, holds GUIDs: <see cref="SqlTypes.KindOf(string?, string)"/>).
@@ -45,6 +57,10 @@ public interface ISqlGridSource
     bool CanLoadFull(int row, int column) => false;
     /// <summary>Reads the cell's whole value off the UI thread and shows it in the grid; says why when it can't.</summary>
     Task LoadFullAsync(int row, int column) => Task.CompletedTask;
+    /// <summary>The cell's tone, bar and trend (read once per cell until the next <see cref="Changed"/>).</summary>
+    SqlCellCue Cue(int row, int column) => default;
+    /// <summary>The source's own context-menu items for the selected rows (none: the grid's menu only).</summary>
+    IReadOnlyList<SqlGridMenuItem> MenuItems => [];
 }
 
 public enum SqlCopyFormat { Tsv, TsvWithHeader, Csv, Json }

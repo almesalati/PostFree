@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -48,6 +49,13 @@ public sealed class BrokerScreenshots(BrokersRabbit mq) : IClassFixture<BrokersR
     {
         using var frame = top.CaptureRenderedFrame()!;
         frame.Save(Path.Combine(Out, file), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+
+    /// <summary>Closes an open context menu (the headless platform draws popups into the window, so a capture shows them).</summary>
+    static void CloseMenus(Window window)
+    {
+        foreach (var menu in window.GetVisualDescendants().OfType<ContextMenu>().Where(m => m.IsOpen).ToList()) menu.Close();
+        Dispatcher.UIThread.RunJobs();
     }
 
     /// <summary>Moves the pointer over <paramref name="control"/>, <paramref name="across"/> of its width in, halfway down.</summary>
@@ -162,6 +170,57 @@ public sealed class BrokerScreenshots(BrokersRabbit mq) : IClassFixture<BrokersR
                 await exchange.Refresh();
                 await Until(() => exchange.Charts.Count > 0);
                 Save(window, $"exchange-{t}.png");
+
+                // The row menu, the bulk actions of a filter, the map's menu, a node's memory, a policy preset.
+                ws.SelectedTab = tab;
+                tab.SubTab = (int)BrokerPage.Queues;
+                await Until(() => tab.Queues.RowCount >= 8);
+                var grid = window.GetVisualDescendants().OfType<SqlGrid>().First(g => g.IsEffectivelyVisible);
+                var row = grid.TranslatePoint(new Point(160, 38 + 22 * 4 + 11), window)!.Value;
+                window.MouseDown(row, MouseButton.Right);
+                window.MouseUp(row, MouseButton.Right);
+                await Settle();
+                Save(window, $"queues-menu-{t}.png");
+                CloseMenus(window);
+                tab.Queues.Filter = "orders";
+                await Until(() => tab.Queues.RowCount == 2);
+                Save(window, $"queues-filter-{t}.png");
+                tab.Queues.Filter = "";
+                tab.SubTab = (int)BrokerPage.Topology;
+                await Until(() => tab.Topology.Nodes.Count >= 10);
+                map = window.GetVisualDescendants().OfType<BrokerTopologyMap>().First(m => m.IsEffectivelyVisible);
+                node = tab.Topology.Nodes.First(n => n.Name == "orders.created");
+                var at = map.TranslatePoint(new Point(16 + node.Column * 390 + 100, 16 + node.Y * 64 + 25), window)!.Value;
+                window.MouseMove(at);
+                await Settle();
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                await Settle();
+                Save(window, $"topology-menu-{t}.png");
+                CloseMenus(window);
+                var nodeTab = ws.OpenBrokerObject(broker, BrokerObjectKind.Node, null, tab.Nodes.Rows.Single().Key);
+                await nodeTab.Refresh();
+                await Until(() => nodeTab.Memory.Parts.Count > 0 && nodeTab.Charts.Count > 0);
+                Save(window, $"node-{t}.png");
+                ws.SelectedTab = tab;
+                tab.SubTab = (int)BrokerPage.Admin;
+                tab.SelectedAdmin = tab.AdminSections.Single(s => s.Spec == RabbitTables.Policies);
+                await Settle();
+                Ui.ShowDialogOverride = async dialog =>
+                {
+                    var form = (BrokerFormViewModel)dialog.DataContext!;
+                    form["Name"].Value = "orders-cap";
+                    form["Pattern"].Value = "^orders\\.";
+                    form["Start from"].Value = "Max length, drop the oldest";
+                    dialog.Show();
+                    await Settle();
+                    Save(dialog, $"policy-preset-{t}.png");
+                    dialog.Close();
+                    return false;
+                };
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)tab.SelectedAdmin.Actions[0].Command).ExecuteAsync(null);
+                Ui.ShowDialogOverride = null;
+                ws.Tabs.Remove(nodeTab);
             }
             Console.WriteLine($"Screenshots in {Out}");
         }

@@ -29,6 +29,36 @@ public sealed class ChartSwatch : Control
         context.DrawRectangle(BrokerTimeChart.SeriesBrush(this, Slot), null, new Rect(Bounds.Size).Deflate(new Thickness(0, 3)), 1.5, 1.5);
 }
 
+/// <summary>A node's memory as one bar: each part's share in its series colour, allocated-but-unused in the neutral fill.</summary>
+public sealed class BrokerStackBar : Control
+{
+    public static readonly StyledProperty<IReadOnlyList<RabbitMemoryPart>?> PartsProperty = AvaloniaProperty.Register<BrokerStackBar, IReadOnlyList<RabbitMemoryPart>?>(nameof(Parts));
+
+    static BrokerStackBar() => AffectsRender<BrokerStackBar>(PartsProperty);
+
+    public BrokerStackBar()
+    {
+        Height = 14;
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
+
+    public IReadOnlyList<RabbitMemoryPart>? Parts { get => GetValue(PartsProperty); set => SetValue(PartsProperty, value); }
+
+    public override void Render(DrawingContext context)
+    {
+        if (Parts is not { Count: > 0 } parts) return;
+        var bounds = new Rect(Bounds.Size);
+        using var clip = context.PushClip(new RoundedRect(bounds, 3));
+        var x = 0d;
+        foreach (var p in parts)
+        {
+            var w = bounds.Width * p.Fraction;
+            context.FillRectangle(BrokerTimeChart.SeriesBrush(this, p.Slot), new Rect(x, 0, Math.Max(0, w - 1), bounds.Height)); // 1px gap between parts
+            x += w;
+        }
+    }
+}
+
 /// <summary>
 /// A broker chart card's plot: its lines on one axis over the last ten minutes (newest at the right), with a "nice" value
 /// axis, recessive grid lines, time labels, and on hover a crosshair with every line's value at that moment. Drawn by one
@@ -63,8 +93,9 @@ public sealed class BrokerTimeChart : Control
 
     static readonly string[] SeriesKeys = [.. Enumerable.Range(1, 8).Select(i => $"ChartSeries{i}Brush")];
 
+    /// <summary>A series colour by slot; a negative slot: the neutral fill (a part that isn't a series, such as unused memory).</summary>
     public static IBrush SeriesBrush(Control owner, int slot) =>
-        owner.TryFindResource(SeriesKeys[Math.Clamp(slot, 0, SeriesKeys.Length - 1)], owner.ActualThemeVariant, out var v) && v is IBrush b ? b : Brushes.Gray;
+        owner.TryFindResource(slot < 0 ? "ControlStrongFillColorDisabledBrush" : SeriesKeys[Math.Min(slot, SeriesKeys.Length - 1)], owner.ActualThemeVariant, out var v) && v is IBrush b ? b : Brushes.Gray;
 
     sealed record ThemeBrushes(IBrush Text, IBrush Secondary, IPen Grid, IPen Axis, IPen Cross, IBrush TipFill, IPen TipPen, IBrush Surface, Typeface Face, Typeface Strong, double Size);
 

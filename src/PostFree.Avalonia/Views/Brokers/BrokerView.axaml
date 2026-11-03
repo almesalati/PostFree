@@ -9,7 +9,8 @@
              x:DataType="vm:BrokerTabViewModel">
     <!-- A RabbitMQ broker, page by page as its management UI: overview, connections, channels, exchanges, queues and streams,
          a topology map, admin, definitions, the firehose, and the shovel / federation pages when those plugins are on. Only the page on screen
-         is read, at the chosen interval, while the tab shows. F5 refreshes now. DataContext: BrokerTabViewModel. -->
+         is read, at the chosen interval, while the tab shows. F5 refreshes now. The overview leads with the health panel; a list's or
+         a map node's right-click has its actions. DataContext: BrokerTabViewModel. -->
     <UserControl.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
     </UserControl.KeyBindings>
@@ -55,10 +56,34 @@
                             <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Info" />
                             <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding StatsNote}" />
                         </StackPanel>
-                        <StackPanel Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding DeprecatedNote, Converter={StaticResource NullToBool}}">
-                            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" />
-                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding DeprecatedNote}" />
-                        </StackPanel>
+                        <Border Theme="{StaticResource CardTheme}" IsVisible="{Binding !!Health.Count}" AutomationProperties.Name="Health">
+                            <StackPanel Spacing="{StaticResource Spacing4}">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Health" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding HealthSummary}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Health}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:BrokerHealthLine">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="0,4"
+                                                  AutomationProperties.Name="{Binding Item.Title}" AutomationProperties.HelpText="{Binding Item.Detail}">
+                                                <Panel VerticalAlignment="Top" Margin="0,2,0,0">
+                                                    <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IsVisible="{Binding IsOk}" />
+                                                    <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding IsWarning}" />
+                                                    <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsCritical}" />
+                                                </Panel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Item.Title}" TextWrapping="Wrap" />
+                                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Item.Detail}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Content="{Binding LinkText}" IsVisible="{Binding HasLink}" VerticalAlignment="Top"
+                                                        Command="{Binding $parent[views:BrokerView].((vm:BrokerTabViewModel)DataContext).ShowHealthCommand}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                         <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Message rates and queued messages">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
@@ -69,7 +94,28 @@
                         </ItemsControl>
                         <Grid ColumnDefinitions="Auto,*,Auto">
                             <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Nodes" VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RenameClusterCommand}" Content="Rename cluster…" />
+                            <StackPanel Grid.Column="2" Theme="{StaticResource ButtonRowTheme}">
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RebalanceQueuesCommand}" AutomationProperties.Name="Rebalance queue leaders"
+                                        ToolTip.Tip="Spread the leaders of quorum queues and streams evenly over the nodes">
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSwap" />
+                                        <TextBlock Text="Rebalance queue leaders…" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ResetStatisticsCommand}" AutomationProperties.Name="Reset statistics"
+                                        ToolTip.Tip="Clear the collected rates and chart samples (queues and messages are not touched)">
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
+                                        <TextBlock Text="Reset statistics…" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RenameClusterCommand}" AutomationProperties.Name="Rename cluster">
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Rename" />
+                                        <TextBlock Text="Rename cluster…" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </Grid>
                         <ItemsControl ItemsSource="{Binding NodeCards}" AutomationProperties.Name="Node usage">
                             <ItemsControl.ItemsPanel>

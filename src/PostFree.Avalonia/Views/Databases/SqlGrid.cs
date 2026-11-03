@@ -179,8 +179,13 @@ public sealed class SqlGrid : Grid
         (int Column, bool Descending) _headerSort;
         Typeface _mono, _ui, _uiBold, _monoItalic;
 
-        /// <summary>A cell's laid-out text and badge; <see cref="Width"/>: both together, as drawn.</summary>
-        readonly record struct Cell(TextLayout Text, TextLayout? Badge, bool RightAligned, double Width);
+        /// <summary>A cell's laid-out text and badge; <see cref="Width"/>: both together, as drawn; its source's cue (tone, bar, trend).</summary>
+        readonly record struct Cell(TextLayout Text, TextLayout? Badge, bool RightAligned, double Width, SqlCellCue Cue);
+
+        /// <summary>This frame's cue brushes: tones by <see cref="SqlTone"/>, the data bar, the trend line.</summary>
+        IBrush?[] _tones = new IBrush?[5];
+        IBrush? _barFill;
+        IPen? _trendPen;
 
         void ClearTexts()
         {
@@ -297,7 +302,8 @@ public sealed class SqlGrid : Grid
             for (var r = Math.Max(0, first); r <= last && r < s.RowCount && chars < maxChars; r++)
             {
                 var v = s.Value(r, c);
-                var len = v is null ? Options.NullText.Length : CellText(v, SqlTypes.KindOf(v, col.Kind), maxChars + 1).Length + (Badge(v, col.Kind) is { } b ? b.Length + 2 : 0);
+                var len = v is null ? Options.NullText.Length : CellText(v, SqlTypes.KindOf(v, col.Kind), maxChars + 1).Length + (Badge(v, col.Kind) is { } b ? b.Length + 2 : 0)
+                    + (s.Cue(r, c).Dot ? 2 : 0); // the status dot
                 if (len > chars) chars = len;
             }
             return Math.Max(MinColumn, Math.Min(chars, maxChars) * _charWidth + Pad * 2 + 4);
@@ -677,6 +683,16 @@ public sealed class SqlGrid : Grid
                 new() { Header = header, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture), Command = new CommunityToolkit.Mvvm.Input.RelayCommand(action) };
             var (r0, r1, c0, c1) = Range();
             var menu = new ContextMenu();
+            if (r0 >= 0 && s.MenuItems is { Count: > 0 } own)
+            {
+                foreach (var i in own)
+                    menu.Items.Add(new MenuItem
+                    {
+                        Header = i.Header, Command = i.Command, InputGesture = i.Gesture is null ? null : KeyGesture.Parse(i.Gesture),
+                        Icon = new FluentIcons.Avalonia.SymbolIcon { Symbol = Enum.TryParse<FluentIcons.Common.Symbol>(i.Icon, out var icon) ? icon : default, Theme = AppThemes.Get("InlineIconTheme") },
+                    });
+                menu.Items.Add(new Separator());
+            }
             menu.Items.Add(Item("Copy", "Ctrl+C", () => _ = Copy(s, SqlCopyFormat.Tsv)));
             menu.Items.Add(Item("Copy with headers", "Ctrl+Shift+C", () => _ = Copy(s, SqlCopyFormat.TsvWithHeader)));
             menu.Items.Add(Item("Copy as CSV", null, () => _ = Copy(s, SqlCopyFormat.Csv)));
@@ -740,6 +756,12 @@ public sealed class SqlGrid : Grid
             var (edited, inserted, deleted) = (Brush("SystemFillColorCautionBackgroundBrush"), Brush("DiffAddedWordBrush"), Brush("DiffRemovedWordBrush"));
             var (number, keyword, str) = (Brush("SyntaxNumberBrush") ?? primary, Brush("SyntaxKeywordBrush") ?? primary, Brush("SyntaxStringBrush") ?? primary);
             var badgeFill = Brush("SubtleFillColorTertiaryBrush") ?? headerFill;
+            _tones = [primary, Brush("SystemFillColorSuccessBrush"), Brush("SystemFillColorCautionBrush"), Brush("SystemFillColorCriticalBrush"), tertiary];
+            if (accent is ISolidColorBrush a)
+            {
+                _barFill = new Avalonia.Media.Immutable.ImmutableSolidColorBrush(a.Color, 0.2);
+                _trendPen = new Pen(accent, 1.25, lineJoin: PenLineJoin.Round);
+            }
             var first = FirstRow;
             var last = Math.Min(Rows - 1, first + (int)((Bounds.Height - _header) / _row) + 1);
             var x0 = ScrollX;
@@ -833,7 +855,8 @@ public sealed class SqlGrid : Grid
                 var columnKind = s.Columns[c].Kind;
                 var kind = SqlTypes.KindOf(v, columnKind);
                 var max = Math.Max(4, (int)(box.Width / _charWidth) + 2);
-                var brush = v is null ? tertiary : kind switch
+                var cue = s.Cue(r, c);
+                var brush = cue.Tone != SqlTone.None ? _tones[(int)cue.Tone] : v is null ? tertiary : kind switch
                 {
                     SqlKind.Number or SqlKind.Money => number,
                     SqlKind.Bool => keyword,
@@ -843,13 +866,21 @@ public sealed class SqlGrid : Grid
                 TextLayout? badge = null;
                 if (Badge(v, columnKind) is { } b && !_badges.TryGetValue(b, out badge)) _badges[b] = badge = Text(b, tertiary, _ui, FontSize - 3);
                 var text = Text(CellText(v, kind, max), brush, v is null ? _monoItalic : _mono, strike: state == SqlCellState.Deleted);
-                var width = text.Width + (badge is null ? 0 : badge.Width + 12);
-                _texts[(r, c)] = cell = new Cell(text, badge, SqlTypes.IsRightAligned(kind) && v is not null, width);
+                var width = text.Width + (badge is null ? 0 : badge.Width + 12) + (cue.Dot ? Dot + 4 : 0);
+                _texts[(r, c)] = cell = new Cell(text, badge, SqlTypes.IsRightAligned(kind) && v is not null, width, cue);
             }
+            if (cell.Cue.Bar > 0 && _barFill is not null)
+                ctx.FillRectangle(_barFill, new Rect(box.X + 1, box.Y + 2, Math.Max(2, (box.Width - 2) * Math.Min(1, cell.Cue.Bar)), box.Height - 4));
+            if (cell.Cue.Trend is { Count: > 1 } trend && _trendPen is not null) DrawTrend(ctx, trend, box.Deflate(new Thickness(Pad, 4)));
             // Only a cell whose content overflows it is clipped (most fit: one draw call, no clip).
             using (cell.Width > box.Width - Pad - 2 ? ctx.PushClip(box.Deflate(new Thickness(Pad, 0, 2, 0))) : default(DrawingContext.PushedState?))
             {
                 var left = box.X + Pad;
+                if (cell.Cue.Dot && _tones[(int)cell.Cue.Tone] is { } dot)
+                {
+                    ctx.DrawEllipse(dot, null, new Point(left + Dot / 2, box.Y + box.Height / 2), Dot / 2, Dot / 2);
+                    left += Dot + 4;
+                }
                 if (cell.Badge is { } b)
                 {
                     var pill = new Rect(left, box.Y + (box.Height - b.Height - 2) / 2, b.Width + 8, b.Height + 2);
@@ -861,6 +892,24 @@ public sealed class SqlGrid : Grid
                 var x = cell.RightAligned ? Math.Max(left, box.Right - Pad - text.Width) : left;
                 text.Draw(ctx, new Point(x, box.Y + (box.Height - text.Height) / 2));
             }
+        }
+
+        const double Dot = 7;
+
+        /// <summary>A sparkline across the cell: the values from zero to their own maximum, oldest at the left.</summary>
+        void DrawTrend(DrawingContext ctx, IReadOnlyList<double> values, Rect box)
+        {
+            var max = 0d;
+            foreach (var v in values) max = Math.Max(max, v);
+            var geometry = new StreamGeometry();
+            using (var g = geometry.Open())
+                for (var i = 0; i < values.Count; i++)
+                {
+                    var p = new Point(box.X + box.Width * i / (values.Count - 1), box.Bottom - (max > 0 ? box.Height * values[i] / max : 0));
+                    if (i == 0) g.BeginFigure(p, false);
+                    else g.LineTo(p);
+                }
+            ctx.DrawGeometry(null, _trendPen, geometry);
         }
 
         // ---- Automation ----

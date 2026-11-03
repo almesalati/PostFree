@@ -6,7 +6,8 @@
              x:Class="PostFree.Desktop.Views.BrokerTableView"
              x:DataType="vm:BrokerTableViewModel">
     <!-- A broker list: its actions (on the selected rows), the name filter (server-side for paged lists), the pager, and the drawn
-         grid (only rows in view are painted; double-click or Enter opens a row). DataContext: BrokerTableViewModel. -->
+         grid (only rows in view are painted; double-click or Enter opens a row; right-click for the row's actions; Delete and F2 run
+         the list's delete and edit). While a filter is typed, its bulk actions act on every match. DataContext: BrokerTableViewModel. -->
     <Grid RowDefinitions="Auto,*">
         <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
             <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}" VerticalAlignment="Center">
@@ -30,6 +31,24 @@
             <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" MinWidth="220" PlaceholderText="Filter"
                      AutomationProperties.Name="Filter the list" ToolTip.Tip="Paged lists filter names on the broker; the others filter every column here" />
             <CheckBox Content="Regex" IsChecked="{Binding UseRegex}" VerticalAlignment="Center" ToolTip.Tip="The filter is a regular expression" />
+            <ItemsControl ItemsSource="{Binding FilterActions}" IsVisible="{Binding HasFilterActions}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BrokerAction">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Command}" AutomationProperties.Name="{Binding Title}"
+                                ToolTip.Tip="Acts on every row the filter matches, on every page (it asks first, with the count)">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                <TextBlock Text="{Binding Title}" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding IsPaged}" VerticalAlignment="Center">
                 <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding PreviousPageCommand}" ToolTip.Tip="Previous page" AutomationProperties.Name="Previous page">
                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronLeft" />

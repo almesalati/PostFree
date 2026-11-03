@@ -180,7 +180,10 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             Assert.Contains(ws.CaptureSession().Tabs, t => t.Kind == "broker" && t.ParentId == broker.Id);
 
             foreach (var t in new[] { tab.Queues, tab.Exchanges, tab.Connections, tab.Shovels, tab.Upstreams }.Concat(tab.AdminSections))
-                foreach (var a in t.Actions)
+                foreach (var a in t.Actions.Concat(t.Menu).Concat(t.FilterActions))
+                    Assert.True(Enum.TryParse<Symbol>(a.Icon, out _), $"{a.Title}: no icon {a.Icon}");
+            foreach (var node in new[] { new TopologyNode("q", true, "classic", "", 0, 1, 0), new TopologyNode("x", false, "topic", "", 0, 0, 0) })
+                foreach (var a in tab.TopologyMenu(node))
                     Assert.True(Enum.TryParse<Symbol>(a.Icon, out _), $"{a.Title}: no icon {a.Icon}");
         }
         finally { Close(window, root); }
@@ -203,6 +206,9 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             Assert.True(tab.HasShovel && tab.HasFederation); // plugin pages shown
             Assert.Contains(tab.Totals, f => f.Label == "Queues");
             Assert.Contains(tab.Listeners.Rows, r => r.Values[0] is "amqp");
+            await Until(() => tab.Health.Count > 0, "the health panel");
+            Assert.DoesNotContain(tab.Health, h => h.IsCritical);
+            Assert.NotEqual("Unknown", tab.HealthSummary);
 
             // 5,000 queues: the broker pages and sorts; the UI thread only diffs a page and repaints what is in view.
             await mq.DeclareQueuesAsync("load.", 5000);
@@ -239,6 +245,30 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             Assert.True(changed < 50 && unchanged < 50, $"apply took {changed:0.0} / {unchanged:0.0} ms on the UI thread");
             lock (stalls) Assert.Empty(stalls);
 
+            // Cues and the row menu: a running queue's state dot; Delete, Purge and Copy name on right-click.
+            var state = RabbitTables.Queues.Columns.ToList().FindIndex(c => c.Header == "State");
+            Assert.Equal(new SqlCellCue(SqlTone.Good, Dot: true), tab.Queues.Cue(0, state));
+            Assert.Contains(tab.Queues.MenuItems, m => m.Header == "Purge…");
+            Assert.Contains(tab.Queues.MenuItems, m => m.Header == "Copy name");
+            Assert.Equal("Delete…", tab.Queues.ActionFor("Delete")?.Title);
+
+            // Bulk: the filter's matches on every page, after a confirm.
+            tab.Interval = BrokerInterval.All.Single(i => i.Seconds == 0);
+            for (var i = 0; i < 3; i++) await api.DeclareQueueAsync("/", $"bulk.{i}", "classic", true, false, null, CancellationToken.None);
+            Assert.False(tab.Queues.HasFilterActions);
+            tab.Queues.Filter = "bulk.";
+            Assert.True(tab.Queues.HasFilterActions);
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)tab.Queues.FilterActions.Single(a => a.Title == "Delete all matching…").Command).ExecuteAsync(null);
+            Assert.Equal("Delete: 3 queues matching “bulk.”.", tab.Notice);
+            Assert.Equal(0, (await api.ListAsync(RabbitTables.Queues, "/", new RabbitListQuery("bulk."), CancellationToken.None)).Filtered);
+            tab.Queues.Filter = "";
+
+            // A health line's link: the list it is about, sorted to put it first.
+            tab.SubTab = (int)BrokerPage.Overview;
+            tab.ShowHealthCommand.Execute(new BrokerHealthLine(new(RabbitSeverity.Warning, "t", "d", RabbitHealthLink.Queues)));
+            Assert.Equal((int)BrokerPage.Queues, tab.SubTab);
+            Assert.Equal((RabbitTables.Queues.Columns.ToList().FindIndex(c => c.Header == "Total"), true), (tab.Queues.SortColumn, tab.Queues.SortDescending));
+
             // A queue's page: charts and details, get messages (requeued), publish with confirms through the form.
             await api.DeclareQueueAsync("/", "orders", "classic", true, false, null, CancellationToken.None);
             await api.PublishAsync("/", "", "orders", "{\"id\": 1}", false, [], CancellationToken.None);
@@ -253,6 +283,12 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             Ui.ShowDialogOverride = null;
             Assert.Equal("Published and confirmed by the broker.", queue.Notice);
             Assert.Contains(ws.CaptureSession().Tabs, s => s.Kind == "broker-object" && s.Draft == "Queue\u001f/\u001forders");
+
+            // A node's page: where its memory goes.
+            var node = ws.OpenBrokerObject(broker, BrokerObjectKind.Node, null, tab.Nodes.Rows.Single().Key);
+            await Until(() => node.Memory.Parts.Count > 0, "the node's memory breakdown");
+            Assert.Contains(node.Memory.Parts, p => p.Title == "Code and atoms");
+            ws.Tabs.Remove(node);
 
             // Node gauges on the overview; the topology map of 5,000 queues: cut to what it draws, without stalling the UI thread.
             Assert.Contains(tab.NodeCards, n => n.Running && n.Gauges.Any(g => g.Title == "Memory" && g.Fraction > 0));

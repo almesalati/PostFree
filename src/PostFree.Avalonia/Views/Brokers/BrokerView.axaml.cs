@@ -36,6 +36,18 @@ public partial class BrokerView : UserControl
     {
         InitializeComponent();
         TopologyMap.NodeOpened += node => (DataContext as BrokerTabViewModel)?.OpenTopologyNode(node);
+        TopologyMap.NodeMenu += node =>
+        {
+            if (DataContext is not BrokerTabViewModel vm) return;
+            var menu = new ContextMenu();
+            foreach (var a in vm.TopologyMenu(node))
+                menu.Items.Add(new MenuItem
+                {
+                    Header = a.Title, Command = a.Command,
+                    Icon = new FluentIcons.Avalonia.SymbolIcon { Symbol = Enum.TryParse<FluentIcons.Common.Symbol>(a.Icon, out var icon) ? icon : default, Theme = AppThemes.Get("InlineIconTheme") },
+                });
+            menu.Open(TopologyMap);
+        };
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

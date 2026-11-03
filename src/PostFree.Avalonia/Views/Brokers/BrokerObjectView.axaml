@@ -4,6 +4,7 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:brokers="using:PostFree.Core.Brokers"
              x:Class="PostFree.Desktop.Views.BrokerObjectView"
              x:DataType="vm:BrokerObjectTabViewModel">
     <!-- One queue or stream, exchange, connection, channel or node: its actions, charts (ten minutes of history), details,
@@ -24,7 +25,13 @@
             <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
         </WrapPanel>
         <WrapPanel Grid.Row="1" Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}">
-            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding PublishCommand}" IsVisible="{Binding !IsConnection}" AutomationProperties.Name="Publish message">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding PublishCommand}" AutomationProperties.Name="Publish message">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding Path="IsQueue" />
+                        <Binding Path="IsExchange" />
+                    </MultiBinding>
+                </Button.IsVisible>
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Send" />
                     <TextBlock Text="Publish…" />
@@ -77,6 +84,27 @@
             <TabItem views:TabIcon.Symbol="DataLine" Header="Overview">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <StackPanel Spacing="{StaticResource Spacing6}" IsVisible="{Binding !!Memory.Parts.Count}" AutomationProperties.Name="Memory breakdown">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Memory" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Memory.Total}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <views:BrokerStackBar Parts="{Binding Memory.Parts}" MaxWidth="980" HorizontalAlignment="Stretch" />
+                            <ItemsControl ItemsSource="{Binding Memory.Parts}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing16}" LineSpacing="{StaticResource Spacing4}" MaxWidth="980" HorizontalAlignment="Left" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="brokers:RabbitMemoryPart">
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Text}">
+                                            <views:ChartSwatch Slot="{Binding Slot}" VerticalAlignment="Center" />
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" />
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Text}" FontWeight="SemiBold" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                         <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Charts">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>

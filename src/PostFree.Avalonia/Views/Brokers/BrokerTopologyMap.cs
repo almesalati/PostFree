@@ -13,7 +13,8 @@ namespace PostFree.Desktop.Views;
 /// <summary>
 /// A virtual host's routing drawn as a map (<see cref="RabbitTopology"/>): exchanges on the left, the exchanges they feed next,
 /// queues on the right, each binding a curve labelled with its routing keys. A node's colour stripe is its type, a queue's bar
-/// its depth against the deepest queue. Hovering a node lights its bindings and dims the rest; double-click opens its tab.
+/// its depth against the deepest queue. Hovering a node lights its bindings and dims the rest; double-click opens its tab,
+/// right-click its actions (<see cref="NodeMenu"/>).
 /// One control, sized to the map (it scrolls in a ScrollViewer): only the nodes and bindings in view are drawn, and a node's
 /// text is shaped the first time it comes into view, kept until the map or the theme changes.
 /// </summary>
@@ -57,6 +58,17 @@ public sealed class BrokerTopologyMap : Control
 
     /// <summary>A node was double-clicked.</summary>
     public event Action<TopologyNode>? NodeOpened;
+
+    /// <summary>A node was right-clicked: the view opens its menu.</summary>
+    public event Action<TopologyNode>? NodeMenu;
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed || _hover < 0 || Topology is not { } map || _hover >= map.Nodes.Count) return;
+        NodeMenu?.Invoke(map.Nodes[_hover]);
+        e.Handled = true;
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -232,7 +244,7 @@ public sealed class BrokerTopologyMap : Control
         var lines = new List<string> { $"{(n.IsQueue ? "Queue" : "Exchange")} {n.Name} ({n.Type})", n.Detail };
         lines.AddRange(map.Edges.Where(e => e.From == i).Select(e => $"→ {map.Nodes[e.To].Name}{(e.Keys.Length > 0 ? $"  [{e.Keys}]" : "")}"));
         lines.AddRange(map.Edges.Where(e => e.To == i).Select(e => $"← {map.Nodes[e.From].Name}{(e.Keys.Length > 0 ? $"  [{e.Keys}]" : "")}"));
-        lines.Add("Double-click to open");
+        lines.Add("Double-click to open, right-click for its actions");
         return string.Join('\n', lines);
     }
 

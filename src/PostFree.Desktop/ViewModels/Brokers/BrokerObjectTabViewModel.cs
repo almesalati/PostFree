@@ -84,6 +84,12 @@ public sealed partial class BrokerObjectTabViewModel : BrokerTabBase
     public bool IsQueue => Kind == BrokerObjectKind.Queue;
     public bool IsExchange => Kind == BrokerObjectKind.Exchange;
     public bool IsConnection => Kind == BrokerObjectKind.Connection;
+    public bool IsNode => Kind == BrokerObjectKind.Node;
+
+    /// <summary>A node's memory breakdown (read at most every <see cref="MemoryEvery"/>: the node works it out on each read).</summary>
+    [ObservableProperty] public partial RabbitMemory Memory { get; private set; } = RabbitMemory.Empty;
+    static readonly TimeSpan MemoryEvery = TimeSpan.FromSeconds(10);
+    DateTime _memoryDue;
     [ObservableProperty] public partial bool IsStream { get; private set; }
     [ObservableProperty] public partial bool HasShovel { get; private set; }
     [ObservableProperty] public partial bool IsGone { get; private set; }
@@ -118,6 +124,7 @@ public sealed partial class BrokerObjectTabViewModel : BrokerTabBase
         }
         // The object and its lists at once: one round trip of waiting per refresh, not up to four.
         var lists = Task.WhenAll(new[] { Bindings, BindingsIn, Channels }.OfType<BrokerTableViewModel>().Select(t => t.RefreshAsync(api, null, ct)));
+        var memory = IsNode && DateTime.UtcNow >= _memoryDue ? ReadMemoryAsync(api, ct) : Task.CompletedTask;
         JsonDocument doc;
         try { doc = await api.GetAsync(Path + "?" + RabbitApi.History, ct); }
         catch (RabbitApiException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound)
@@ -136,7 +143,18 @@ public sealed partial class BrokerObjectTabViewModel : BrokerTabBase
             if (!facts.SequenceEqual(Facts)) Facts = facts;
             Consumers?.Apply(RabbitTables.Read(r, Consumers.Spec));
         }
-        await lists;
+        await Task.WhenAll(lists, memory);
+    }
+
+    async Task ReadMemoryAsync(RabbitApi api, CancellationToken ct)
+    {
+        _memoryDue = DateTime.UtcNow + MemoryEvery;
+        try
+        {
+            var memory = await api.NodeMemoryAsync(Name, ct);
+            if (!memory.Parts.SequenceEqual(Memory.Parts)) Memory = memory;
+        }
+        catch (RabbitApiException) { Memory = RabbitMemory.Empty; } // a user without the monitoring tag, or an old broker
     }
 
     // ---- Actions ----

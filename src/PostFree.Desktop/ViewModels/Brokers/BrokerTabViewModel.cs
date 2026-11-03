@@ -9,6 +9,22 @@ using PostFree.Core.Brokers;
 
 namespace PostFree.Desktop.ViewModels;
 
+/// <summary>A line of the overview's health panel, with what its icon and link need.</summary>
+public sealed record BrokerHealthLine(RabbitHealthItem Item)
+{
+    public bool IsOk => Item.Severity == RabbitSeverity.Ok;
+    public bool IsWarning => Item.Severity == RabbitSeverity.Warning;
+    public bool IsCritical => Item.Severity == RabbitSeverity.Critical;
+    public bool HasLink => Item.Link != RabbitHealthLink.None;
+    public string LinkText => Item.Link switch
+    {
+        RabbitHealthLink.Queues => "Show queues",
+        RabbitHealthLink.Connections => "Show connections",
+        RabbitHealthLink.Exchanges => "Show exchanges",
+        _ => "Show",
+    };
+}
+
 /// <summary>The pages of a broker tab, in tab order (the tab's <see cref="TabViewModel.SubTab"/>).</summary>
 public enum BrokerPage { Overview, Connections, Channels, Exchanges, Queues, Topology, Admin, Definitions, Firehose, Shovels, Federation }
 
@@ -112,8 +128,14 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
     [ObservableProperty] public partial string ClusterName { get; private set; } = "";
     /// <summary>Why rates or totals are missing (management metrics collection off), or null.</summary>
     [ObservableProperty] public partial string? StatsNote { get; private set; }
-    /// <summary>Deprecated features this broker uses, or null.</summary>
-    [ObservableProperty] public partial string? DeprecatedNote { get; private set; }
+    /// <summary>The health panel: worst first (one "healthy" line when all is well).</summary>
+    [ObservableProperty] public partial IReadOnlyList<BrokerHealthLine> Health { get; private set; } = [];
+    [ObservableProperty] public partial string HealthSummary { get; private set; } = "";
+    DateTime _healthDue;
+    IReadOnlyList<string> _deprecated = [];
+
+    /// <summary>The health panel reads its checks, the deepest queues and the connections at most this often (the rest comes with the overview).</summary>
+    static readonly TimeSpan HealthEvery = TimeSpan.FromSeconds(15);
     [ObservableProperty] public partial bool HasShovel { get; private set; }
     [ObservableProperty] public partial bool HasFederation { get; private set; }
     /// <summary>The nodes' usage bars (memory, disk, file descriptors, sockets, processes).</summary>
@@ -123,16 +145,27 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
 
     async Task ReadOverviewAsync(RabbitApi api, CancellationToken ct)
     {
-        var overview = api.OverviewAsync(ct); // both at once: one round trip of waiting
+        var overview = api.OverviewAsync(ct); // all at once: one round trip of waiting
         var nodes = api.GetAsync(NodesPath, ct);
-        try { await Task.WhenAll(overview, nodes); }
+        var health = DateTime.UtcNow >= _healthDue ? ReadHealthAsync(api, ct) : null;
+        try { await Task.WhenAll(overview, nodes, health ?? Task.FromResult<RabbitHealthReads?>(null)); }
         catch
         {
             foreach (var t in new[] { overview, nodes }) if (t.IsCompletedSuccessfully) t.Result.Dispose();
+            if (health is { IsCompletedSuccessfully: true, Result: { } h }) h.Dispose();
             throw;
         }
         using var doc = overview.Result;
         using var nodesDoc = nodes.Result;
+        using (var reads = health?.Result)
+            if (reads is not null)
+            {
+                Health = [.. reads.Assess(doc.RootElement, nodesDoc.RootElement, _deprecated).Select(i => new BrokerHealthLine(i))];
+                var (critical, warnings) = (Health.Count(h => h.IsCritical), Health.Count(h => h.IsWarning));
+                HealthSummary = critical + warnings == 0 ? "Healthy"
+                    : string.Join(", ", new[] { critical > 0 ? $"{critical} problem{(critical == 1 ? "" : "s")}" : null, warnings > 0 ? $"{warnings} warning{(warnings == 1 ? "" : "s")}" : null }.OfType<string>());
+                _healthDue = DateTime.UtcNow + HealthEvery;
+            }
         var r = doc.RootElement;
         string S(string path) => RabbitTables.Get(r, path)?.ToString() ?? "";
         string N(string path) => RabbitTables.Get(r, path) is { ValueKind: JsonValueKind.Number } n ? n.GetInt64().ToString("N0", CultureInfo.CurrentCulture) : "–";
@@ -159,16 +192,54 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
         NodeCards = nodesDoc.RootElement.ValueKind == JsonValueKind.Array ? [.. nodesDoc.RootElement.EnumerateArray().Select(RabbitCharts.NodeUsage)] : [];
     }
 
-    /// <summary>Deprecated features in use: read once per tab (they change with a broker upgrade, not by the second).</summary>
+    /// <summary>The health panel's reads; a user whose tags don't allow them gets the panel's reason instead of a failed overview.</summary>
+    async Task<RabbitHealthReads?> ReadHealthAsync(RabbitApi api, CancellationToken ct)
+    {
+        try { return await api.HealthReadsAsync(ct); }
+        catch (RabbitApiException ex)
+        {
+            Health = [new(new(RabbitSeverity.Warning, "Health checks unavailable", ex.Message))];
+            HealthSummary = "Unknown";
+            _healthDue = DateTime.UtcNow + HealthEvery;
+            return null;
+        }
+    }
+
+    /// <summary>A health line's link: the list it is about, sorted to put it first.</summary>
+    [RelayCommand]
+    void ShowHealth(BrokerHealthLine line)
+    {
+        switch (line.Item.Link)
+        {
+            case RabbitHealthLink.Queues:
+                Queues.Filter = "";
+                Queues.SortBy("Total", descending: true);
+                SubTab = (int)BrokerPage.Queues;
+                break;
+            case RabbitHealthLink.Connections:
+                Connections.Filter = "";
+                Connections.SortBy("State", descending: false); // blocked, blocking and flow sort before running
+                SubTab = (int)BrokerPage.Connections;
+                break;
+            case RabbitHealthLink.Exchanges:
+                SubTab = (int)BrokerPage.Exchanges;
+                break;
+            case RabbitHealthLink.DeprecatedFeatures:
+                SelectedAdmin = AdminSections.First(t => t.Spec == RabbitTables.DeprecatedFeatures);
+                SubTab = (int)BrokerPage.Admin;
+                break;
+        }
+    }
+
+    /// <summary>Deprecated features in use: read once per tab (they change with a broker upgrade, not by the second); the health panel lists them.</summary>
     async Task ReadDeprecatedAsync(RabbitApi api, CancellationToken ct)
     {
         try
         {
             using var used = await api.GetAsync("deprecated-features/used", ct);
-            var names = used.RootElement.ValueKind == JsonValueKind.Array ? used.RootElement.EnumerateArray().Select(f => RabbitTables.Get(f, "name")?.ToString()).ToList() : [];
-            DeprecatedNote = names.Count == 0 ? null : $"This broker uses deprecated features: {string.Join(", ", names)}. They will be removed in a future RabbitMQ version.";
+            _deprecated = used.RootElement.ValueKind == JsonValueKind.Array ? [.. used.RootElement.EnumerateArray().Select(f => RabbitTables.Get(f, "name")?.ToString() ?? "")] : [];
         }
-        catch (RabbitApiException) { DeprecatedNote = null; } // before 3.13: no such endpoint
+        catch (RabbitApiException) { _deprecated = []; } // before 3.13: no such endpoint
     }
 
     // ---- Topology ----
@@ -255,6 +326,23 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
                 break;
             case BrokerPage.Definitions or BrokerPage.Firehose: await ReadVhostsAsync(api, ct); break;
         }
+    }
+
+    [RelayCommand]
+    async Task RebalanceQueues()
+    {
+        if (await Ui.ConfirmAsync("Rebalance queue leaders",
+            "Spread the leaders of quorum queues and streams evenly over the running nodes? Each moved queue pauses briefly while its leader changes.", "Rebalance")
+            && await ActAsync("Rebalance queue leaders", (api, ct) => api.RebalanceQueuesAsync(ct)))
+            Notice = "Rebalancing queue leaders: the nodes move them in the background.";
+    }
+
+    [RelayCommand]
+    async Task ResetStatistics()
+    {
+        if (await Ui.ConfirmAsync("Reset statistics", "Clear the collected message rates and chart samples of every node? Queues, messages and counts are not touched.", "Reset", danger: true)
+            && await ActAsync("Reset statistics", (api, ct) => api.ResetStatisticsAsync(ct)))
+            Notice = "Statistics reset: rates and charts start again from now.";
     }
 
     [RelayCommand]
