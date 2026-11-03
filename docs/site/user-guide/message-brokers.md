@@ -55,8 +55,8 @@ The tab's toolbar has the **virtual host** the lists show (or all of them), the 
 ### Overview
 
 - **Totals**: connections, channels, exchanges, queues, consumers, and messages (total, ready, unacknowledged).
-- **Charts** of the last ten minutes: queued messages and every message rate the broker reports (publish, deliver / get, ack, confirm, redelivered, unroutable…), from the broker's own samples.
-- **Nodes**: memory, disk free, file descriptors, sockets and Erlang processes against their limits (with **ALARM** when a memory or disk alarm is on), uptime, cores. Double-click a node for its page.
+- **Charts** of the last ten minutes, from the broker's own samples (one every 10 seconds). Related series share a chart and its axis: **Queued messages** (ready, unacknowledged, total), **Message rates** (publish, confirm, deliver / get, ack, redelivered, unroutable…), **Deliveries** (deliver and get, with and without acks), **Data rates** and **Disk I/O**. A rate that stays at zero is left off its chart. The legend shows each series' current value; hold the pointer over a chart to read every series at that moment. A series keeps its colour wherever it appears.
+- **Nodes**: a card per node with its type, uptime and a bar for memory, disk free (how close to the free-space alarm), file descriptors, sockets and Erlang processes against their limits; an alarm is marked with a warning. The table under the cards has the same figures and cores; double-click a node for its page.
 - **About**: cluster name (**Rename cluster…**), RabbitMQ and Erlang versions, node, rates mode.
 - **Ports and listeners**, and **Web contexts**.
 
@@ -82,6 +82,16 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 - **Publish…** to the queue (through the default exchange).
 - **Move messages…** to another queue of the virtual host, with a one-off shovel that removes itself (shown when the shovel plugin is on).
 - **Live tail** for streams (see below).
+
+### Topology
+
+**Topology** draws the routing of a virtual host (the one picked in the toolbar, or `/` while all are shown):
+
+- Exchanges on the left, the exchanges they feed through exchange-to-exchange bindings next, and queues on the right. Each node sits level with what feeds it.
+- Each binding is a curve into its destination, labelled with its routing keys (several bindings between the same two nodes share one curve). The default exchange's implicit bindings are left out.
+- A node's colour stripe is its type (direct, fanout, topic, headers; classic, quorum, stream: the legend is above the map). An exchange shows its publish rates in and out. A queue shows its messages, publish rate and consumers, and a bar of its depth against the deepest queue on the map.
+- Hold the pointer over a node to light its bindings and dim the rest; its tooltip has the full name and every binding. Double-click a node to open its page.
+- Exchanges no binding touches (most built-in `amq.*` ones) are hidden; **Unbound exchanges** shows them. The map draws at most 400 nodes and says how many it left out.
 
 ### Publishing
 
