@@ -424,7 +424,7 @@ Per-machine "current values", which override `value`, are not in this file eithe
 
 ## Databases
 
-The SQL client's connections, server groups and saved queries live under `databases/` (models in `PostFree.Core.Sql`; see [Databases](../user-guide/databases.md)):
+The SQL client's connections, server groups, saved queries and diagrams live under `databases/` (models in `PostFree.Core.Sql`; see [Databases](../user-guide/databases.md)):
 
 ```text
 databases/
@@ -432,6 +432,7 @@ databases/
     group.json
     orders.conn.json          a connection
     Top customers.sql         a saved query
+    orders.erd.json           a diagram
     Reports/                  groups nest
       group.json
   local.conn.json             a connection outside any group
@@ -466,6 +467,62 @@ select * from customers order by revenue desc limit 10
 ```
 
 A `.sql` file without the header (added by hand) gets a new id when loaded.
+
+### Diagrams (*.erd.json)
+
+A [database diagram](../user-guide/erd.md) is a file `<name>.erd.json` in the directory of its connection's group (model `ErdDiagram` in `PostFree.Core.Erd`). Lists are kept sorted (tables by key, notes and areas by id) and coordinates are whole numbers, so moving one table changes two lines of a diff. Tables are identified by their key (`schema.table`; on SQLite just the table name), notes and areas by their id, never by position in a list.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Diagram id; the session file refers to it. | new GUID |
+| `connectionId` | GUID | The connection drawn. Omitted for a model-first diagram. | omitted |
+| `database` | string | PostgreSQL database. | omitted |
+| `engine` | `Postgres` \| `Sqlite` | The engine (for a model-first diagram, the one its DDL is written for). | `Postgres` |
+| `schemas` | string[] | Schemas read from the database; omitted: every user schema. | omitted |
+| `hiddenSchemas` | string[] | Schemas not drawn. | omitted |
+| `colorBy` | `Schema` \| `Table` | Tables take their schema's colour, or the colour picked for them. | `Schema` |
+| `snapToGrid` | boolean | Drops snap to the 10-unit grid. | `true` |
+| `tables` | object[] | Placements: `table` (key), `x`, `y`, `color` (a palette name: `blue`, `green`, `orange`, `purple`, `teal`, `pink`, `red`, `gray`; omitted: default), `collapsed` (keys only; omitted when false). | `[]` |
+| `notes` | object[] | Sticky notes: `id`, `x`, `y`, `width`, `height`, `text`, `color`. | `[]` |
+| `areas` | object[] | Titled regions: `id`, `x`, `y`, `width`, `height`, `title`, `color`. | `[]` |
+| `model` | object | Model-first: the model. Connected: the pending design (changes not applied to the database yet); omitted when there is none. | omitted |
+
+`model.tables[]`: `schema`, `name`, `isView` (omitted when false), `comment`, `was` (the table's name in the database; a different `name` is a rename; omitted for a new table), `columns`, `foreignKeys`, `indexes`, `checks`.
+
+- A column: `name`, `type`, `notNull`, `default`, `primaryKey`, `unique` (a one-column unique constraint), `identity` (PostgreSQL identity, SQLite autoincrement), `comment`, `was`. Flags are omitted when false.
+- A foreign key: `name`, `columns`, `refSchema`, `refTable`, `refColumns`, `onDelete` and `onUpdate` (`NoAction`, `Restrict`, `Cascade`, `SetNull`, `SetDefault`; omitted for `NoAction`).
+- An index: `name`, `columns` (names or expressions), `unique`, `method` (PostgreSQL access method other than btree), `constraint` (a UNIQUE constraint of several columns rather than an index; omitted when false).
+- A check: `name`, `expression`.
+
+```json
+{
+  "id": "1111…",
+  "connectionId": "6666…",
+  "database": "shop",
+  "engine": "Postgres",
+  "schemas": [
+    "public"
+  ],
+  "colorBy": "Schema",
+  "snapToGrid": true,
+  "tables": [
+    {
+      "table": "public.customer",
+      "x": 0,
+      "y": 0,
+      "color": "green"
+    },
+    {
+      "table": "public.orders",
+      "x": 300,
+      "y": 40,
+      "collapsed": true
+    }
+  ],
+  "notes": [],
+  "areas": []
+}
+```
 
 ## Monitor files (*.monitor.json)
 

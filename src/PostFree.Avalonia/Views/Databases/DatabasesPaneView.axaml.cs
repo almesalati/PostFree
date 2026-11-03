@@ -72,7 +72,7 @@ public partial class DatabasesPaneView : UserControl
             });
         void Sep() { if (menu.Items.Count > 0 && menu.Items[^1] is not Separator) menu.Items.Add(new Separator()); }
 
-        if (node?.HasConnection == true && node.Kind is not (DbNodeKind.Message or DbNodeKind.Query))
+        if (node?.HasConnection == true && node.Kind is not (DbNodeKind.Message or DbNodeKind.Query or DbNodeKind.Diagram))
         {
             Add("New query", "DocumentText", vm.NewQueryCommand);
             if (node.IsTableLike)
@@ -88,6 +88,7 @@ public partial class DatabasesPaneView : UserControl
             }
             else if (node.Kind == DbNodeKind.Column) Add("Table properties", "Info", vm.PropertiesCommand);
             if (node.IsPostgres && node.Kind is DbNodeKind.Connection or DbNodeKind.Database) Add("Server dashboard", "DataLine", vm.DashboardCommand);
+            if (node.CanDiagram) Add("Open diagram", "Organization", vm.OpenDiagramCommand);
             // A database's own actions: a PostgreSQL database row, or the connection (for SQLite it is the database).
             if (node.Kind is DbNodeKind.Connection or DbNodeKind.Database or DbNodeKind.Schema)
             {
@@ -119,6 +120,7 @@ public partial class DatabasesPaneView : UserControl
             if (node is { Kind: DbNodeKind.Database, IsPostgres: true }) { Sep(); Add("Drop database…", "Delete", vm.DropDatabaseCommand); }
         }
         if (node?.Kind == DbNodeKind.Query) Add("Open", "DocumentText", vm.ActivateCommand);
+        if (node?.Kind == DbNodeKind.Diagram) Add("Open", "Organization", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Connection) { Sep(); Add("Edit connection…", "Edit", vm.EditConnectionCommand); }
         if (node?.IsEditable == true)
         {
@@ -129,6 +131,7 @@ public partial class DatabasesPaneView : UserControl
         Sep();
         Add("New connection…", "DatabaseLink", vm.NewConnectionCommand);
         Add("New group…", "FolderAdd", vm.NewGroupCommand, node?.Kind == DbNodeKind.Group ? node : null);
+        Add("New diagram…", "TableAdd", vm.NewDiagramCommand);
         menu.Open(List);
         e.Handled = true;
     }

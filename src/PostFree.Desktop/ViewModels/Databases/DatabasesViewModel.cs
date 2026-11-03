@@ -91,7 +91,7 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
         Tree = tree;
         IsLoaded = true;
         Connections = [.. tree.AllConnections()];
-        IsEmpty = Connections.Count == 0 && !tree.AllGroups().Any() && !tree.AllQueries().Any();
+        IsEmpty = Connections.Count == 0 && !tree.AllGroups().Any() && !tree.AllQueries().Any() && !tree.AllDiagrams().Any();
         if (tree.Notices.Count > 0) Owner.Notice = $"Databases: {string.Join(" ", tree.Notices)}";
         RefreshScriptTargets();
         RebuildRows();
@@ -187,8 +187,8 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
 
     public async Task RenameAsync(DbNode node)
     {
-        var current = node.Group?.Name ?? node.Connection?.Name ?? node.Query?.Name;
-        if (current is null || node.Kind is not (DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query)) return;
+        var current = node.Kind == DbNodeKind.Diagram ? node.Diagram?.Name : node.Group?.Name ?? node.Connection?.Name ?? node.Query?.Name;
+        if (current is null || !node.IsEditable) return;
         if (await Ui.InputAsync("Rename", "New name:", "Name", current, "Rename") is not { Length: > 0 } name || name == current) return;
         name = name.Trim();
         switch (node.Kind)
@@ -197,6 +197,9 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
                 var g = new DbGroup { Id = node.Group!.Id, Name = name, Seq = node.Group.Seq, Path = node.Group.Path };
                 var parentDir = Path.GetDirectoryName(g.Path)!;
                 await Track(Locked(() => Task.Run(() => Owner.Store.Save(g, parentDir)), $"Rename database group {name}"));
+                break;
+            case DbNodeKind.Diagram:
+                await RenameDiagramAsync(node.Diagram!, name);
                 break;
             case DbNodeKind.Connection:
                 var c = Clone(node.Connection!);
@@ -218,6 +221,7 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
             DbNodeKind.Group => ("group", node.Group!.Name, node.Group.Path),
             DbNodeKind.Connection => ("connection", node.Connection!.Name, node.Connection.Path),
             DbNodeKind.Query => ("saved query", node.Query!.Name, node.Query.Path),
+            DbNodeKind.Diagram => ("diagram", node.Diagram!.Name, node.Diagram.Path),
             _ => ("", "", ""),
         };
         if (path.Length == 0) return;

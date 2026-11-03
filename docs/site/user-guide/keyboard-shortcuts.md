@@ -182,6 +182,24 @@ In a SQL query tab and the results grid ([Databases](databases.md)).
 | `Ctrl+Arrow keys` | Results grid: jump to the first or last row or column (Shift extends the selection), fixed |
 | `Shift+F10` | Results grid: the cell's menu (copy, view value, load full value), fixed |
 
+## Diagram
+
+On the canvas of a [database diagram](erd.md).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Z` | Undo the last diagram edit |
+| `Ctrl+Y` | Redo (also Ctrl+Shift+Z) |
+| `Delete` | Delete the selected tables, notes and areas, or the selected relationship |
+| `Ctrl+A` | Select every table, note and area |
+| `Ctrl+C` | Copy the CREATE statements of the selected tables |
+| `Shift+1` | Fit the whole diagram in view |
+| `Insert` | New table in the middle of the view |
+| Arrow keys | Move the selection one grid step (Shift: ten), fixed |
+| `+` / `-` | Zoom in / out (Ctrl+wheel: at the pointer), fixed |
+| `Space`+drag | Pan (also the middle button or the wheel), fixed |
+| `Esc` | Clear the selection, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

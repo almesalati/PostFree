@@ -6,7 +6,7 @@ using PostFree.Core.Sql;
 
 namespace PostFree.Desktop.ViewModels;
 
-public enum DbNodeKind { Group, Connection, Database, Schema, Folder, Object, Column, Query, Message }
+public enum DbNodeKind { Group, Connection, Database, Schema, Folder, Object, Column, Query, Message, Diagram }
 
 /// <summary>
 /// One row of the database explorer. Groups, connections and saved queries come from the workspace files; databases, schemas,
@@ -36,8 +36,9 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     public DbObjectKind? Folder { get; init; }
     public DbObject? Object { get; init; }
     public SavedQuery? Query { get; init; }
+    public Core.Erd.ErdDiagram? Diagram { get; init; }
 
-    public bool CanExpand => Kind is not (DbNodeKind.Column or DbNodeKind.Query or DbNodeKind.Message)
+    public bool CanExpand => Kind is not (DbNodeKind.Column or DbNodeKind.Query or DbNodeKind.Message or DbNodeKind.Diagram)
         && !(Kind == DbNodeKind.Object && Object?.Kind is not (DbObjectKind.Table or DbObjectKind.View or DbObjectKind.MaterializedView));
 
     /// <summary>Kinds the context menu offers actions for.</summary>
@@ -46,10 +47,12 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     public bool HasConnection => Connection is not null;
     public bool IsPostgres => Connection?.Engine == DbEngine.Postgres;
     public bool IsGroupOrRoot => Kind == DbNodeKind.Group;
-    public bool IsEditable => Kind is DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query;
+    public bool IsEditable => Kind is DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query or DbNodeKind.Diagram;
+    /// <summary>A level "Open diagram" draws: a connection, a database or a schema.</summary>
+    public bool CanDiagram => Connection is not null && Kind is DbNodeKind.Connection or DbNodeKind.Database or DbNodeKind.Schema;
 
     /// <summary>Stable identity across rebuilds (keeps expansion): the chain of kinds and names.</summary>
-    public string Key => field ??= (Parent is null ? "" : Parent.Key + "/") + Kind + ":" + (Group?.Id.ToString() ?? Connection?.Id.ToString() ?? Query?.Id.ToString() ?? Name);
+    public string Key => field ??= (Parent is null ? "" : Parent.Key + "/") + Kind + ":" + (Group?.Id.ToString() ?? Diagram?.Id.ToString() ?? Connection?.Id.ToString() ?? Query?.Id.ToString() ?? Name);
 }
 
 /// <summary>The explorer: a flat, virtualized list of the visible rows (<see cref="Rows"/>), expanded lazily, filtered by name.</summary>
@@ -119,6 +122,14 @@ public sealed partial class DatabasesViewModel
                 Connection = q.ConnectionId is { } id ? Tree.FindConnection(id) : null,
                 Database = q.Database,
                 Detail = q.ConnectionId is { } cid ? Tree.FindConnection(cid)?.Name : null,
+            });
+        foreach (var d in group.Diagrams)
+            list.Add(new DbNode(DbNodeKind.Diagram, d.Name, "Organization", parent)
+            {
+                Diagram = d,
+                Connection = d.ConnectionId is { } id ? Tree.FindConnection(id) : null,
+                Database = d.Database,
+                Detail = d.ConnectionId is { } cid ? Tree.FindConnection(cid)?.Name : SqlEngines.Name(d.Engine) + " model",
             });
         return list;
     }
@@ -298,6 +309,7 @@ public sealed partial class DatabasesViewModel
         switch (node)
         {
             case { Kind: DbNodeKind.Query }: OpenQueryNode(node); break;
+            case { Kind: DbNodeKind.Diagram, Diagram: { } diagram }: Owner.OpenDiagram(diagram); break;
             case { IsTableLike: true }: Owner.OpenTableData(node.Connection!, node.Database, node.Object!); break;
             case { Kind: DbNodeKind.Object }: Owner.OpenDbObject(node.Connection!, node.Database, node.Object!); break;
             case not null: await Toggle(node); break;
