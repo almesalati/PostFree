@@ -179,6 +179,24 @@ In a SQL query tab and the results grid ([Databases](databases.md)).
 | `Enter`, `F2` | Results grid: open the value viewer (data editor: edit the cell), fixed |
 | `Delete` | Data editor: mark the selected rows deleted (again: keep them), fixed |
 
+## Diagram
+
+On the canvas of a [database diagram](erd.md).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Z` | Undo the last diagram edit |
+| `Ctrl+Y` | Redo (also Ctrl+Shift+Z) |
+| `Delete` | Delete the selected tables, notes and areas, or the selected relationship |
+| `Ctrl+A` | Select every table, note and area |
+| `Ctrl+C` | Copy the CREATE statements of the selected tables |
+| `Shift+1` | Fit the whole diagram in view |
+| `Insert` | New table in the middle of the view |
+| Arrow keys | Move the selection one grid step (Shift: ten), fixed |
+| `+` / `-` | Zoom in / out (Ctrl+wheel: at the pointer), fixed |
+| `Space`+drag | Pan (also the middle button or the wheel), fixed |
+| `Esc` | Clear the selection, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

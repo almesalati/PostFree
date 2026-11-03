@@ -8,6 +8,8 @@
   href: infrastructure.md
 - name: Databases (SQL client)
   href: databases.md
+- name: Database diagrams (ERD)
+  href: erd.md
 - name: Requests
   items:
   - name: HTTP requests

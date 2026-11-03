@@ -13,6 +13,7 @@ Connections, server groups and saved queries are workspace files, so they are ve
 | Workspace > **Databases > New connection…** | The connection dialog. |
 | Workspace > **Databases > New group…** | A new server group. |
 | Workspace > **Databases > Server dashboard** | The dashboard of the selected PostgreSQL connection. |
+| Workspace > **Databases > Open diagram** / **New diagram…** | A [diagram](erd.md) of the selected database, or a new model. |
 
 Every entry is also in the [command palette](command-palette.md): type `databases`.
 
@@ -172,4 +173,4 @@ The query is read-only, and the database enforces it. On PostgreSQL it runs in a
 
 ## Workspace files
 
-Connections, groups and saved queries are stored under `databases/`. See [Files](../workspace-format/files.md#databases) for the format. Passwords and the query history are stored in `.postfree/`; see [Local state](../workspace-format/local-state.md).
+Connections, groups, saved queries and [diagrams](erd.md) are stored under `databases/`. See [Files](../workspace-format/files.md#databases) for the format. Passwords and the query history are stored in `.postfree/`; see [Local state](../workspace-format/local-state.md).
