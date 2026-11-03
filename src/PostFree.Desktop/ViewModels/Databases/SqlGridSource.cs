@@ -10,8 +10,14 @@ namespace PostFree.Desktop.ViewModels;
 
 public enum SqlCellState { Normal, Edited, Inserted, Deleted }
 
-/// <summary>A grid column: name, the database's type name, and the <see cref="SqlKind"/> that decides how its cells look.</summary>
-public sealed record SqlGridColumn(string Name, string Type, SqlKind Kind);
+/// <summary>
+/// A grid column: name, the database's type name, and the <see cref="SqlKind"/> that decides how its cells look (an <c>id</c> /
+/// <c>…_id</c> column with no type of its own, or BLOB, holds GUIDs: <see cref="SqlTypes.KindOf(string?, string)"/>).
+/// </summary>
+public sealed record SqlGridColumn(string Name, string Type, SqlKind Kind)
+{
+    public SqlKind Kind { get; init; } = Kind is SqlKind.Text or SqlKind.Binary && SqlTypes.KindOf(Type, Name) == SqlKind.Uuid ? SqlKind.Uuid : Kind;
+}
 
 /// <summary>
 /// What the results grid draws: a table of values by (row, column) in view order, with per-cell edit state. The grid reads only
@@ -35,6 +41,10 @@ public interface ISqlGridSource
     /// <summary>An inline edit committed (editable sources): text as typed, or null for NULL.</summary>
     void SetValue(int row, int column, object? value);
     event Action<bool>? Changed;
+    /// <summary>The cell holds a capped value the source can read again whole ("Load full value" in the grid's menu).</summary>
+    bool CanLoadFull(int row, int column) => false;
+    /// <summary>Reads the cell's whole value off the UI thread and shows it in the grid; says why when it can't.</summary>
+    Task LoadFullAsync(int row, int column) => Task.CompletedTask;
 }
 
 /// <summary>Copy and export of a grid selection, shared by the result sets and the data editor.</summary>
@@ -45,11 +55,11 @@ public static class SqlGridCopy
     static IEnumerable<object?[]> Rows(ISqlGridSource s, int first, int last) { for (var r = first; r <= last; r++) yield return s.Row(r); }
     static int[] Cols(int first, int last) => [.. Enumerable.Range(first, last - first + 1)];
 
-    /// <summary>One cell: its full text (binary as \x hex).</summary>
-    public static string Cell(ISqlGridSource s, int row, int col) => SqlTypes.Text(s.Value(row, col));
+    /// <summary>One cell: its full text (binary as \x hex, a BLOB GUID as its GUID).</summary>
+    public static string Cell(ISqlGridSource s, int row, int col) => s.Value(row, col) is var v ? SqlTypes.Text(v, SqlTypes.KindOf(v, s.Columns[col].Kind)) : "";
 
     public static string Tsv(ISqlGridSource s, int r0, int r1, int c0, int c1, bool header) =>
-        r0 == r1 && c0 == c1 && !header ? Cell(s, r0, c0) : SqlValues.ToTsv(Headers(s), Rows(s, r0, r1), Cols(c0, c1), header);
+        r0 == r1 && c0 == c1 && !header ? Cell(s, r0, c0) : SqlValues.ToTsv(Headers(s), Rows(s, r0, r1), Cols(c0, c1), header, Kinds(s));
 
     public static string Csv(ISqlGridSource s, int r0, int r1, int c0, int c1) => SqlValues.ToCsv(Headers(s), Kinds(s), Rows(s, r0, r1), Cols(c0, c1));
 
@@ -86,7 +96,7 @@ public sealed partial class SqlResultViewModel : ObservableObject, ISqlGridSourc
         _owner = owner;
         Set = set;
         Number = number;
-        Columns = [.. set.Columns.Select(c => new SqlGridColumn(c.Name, c.Type, SqlTypes.KindOf(c.Type)))];
+        Columns = [.. set.Columns.Select(c => new SqlGridColumn(c.Name, c.Type, SqlTypes.KindOf(c.Type, c.Name)))];
     }
 
     public SqlResultSet Set { get; }
@@ -144,7 +154,7 @@ public sealed partial class SqlResultViewModel : ObservableObject, ISqlGridSourc
         {
             IEnumerable<int> idx = Enumerable.Range(0, rows.Length);
             if (filter.Length > 0)
-                idx = idx.Where(i => rows[i].Any(v => v is not null && SqlTypes.Text(v).Contains(filter, StringComparison.OrdinalIgnoreCase)));
+                idx = idx.Where(i => rows[i].Where((v, c) => v is not null && SqlTypes.Text(v, kinds[c]).Contains(filter, StringComparison.OrdinalIgnoreCase)).Any());
             if (sort >= 0)
             {
                 var cmp = Comparer<object?>.Create((a, b) => SqlTypes.Compare(a, b, kinds[sort]));
@@ -166,7 +176,49 @@ public sealed partial class SqlResultViewModel : ObservableObject, ISqlGridSourc
     {
         if (row < 0 || row >= RowCount) return;
         var col = Columns[column];
-        Ui.Show(new CellViewerViewModel($"{col.Name} · row {row + 1}", col, Value(row, column), null, null));
+        var computed = Set.Columns[column].Source is null;
+        Ui.Show(new CellViewerViewModel($"{col.Name} · row {row + 1}", col, Value(row, column), null,
+            computed ? null : () => ReadFullAsync(row, column), computed ? SqlFullValues.ComputedReason : null));
+    }
+
+    SqlKeyedColumn[]? _keys;
+
+    public bool CanLoadFull(int row, int column) => row >= 0 && row < RowCount && Value(row, column) is SqlTruncated;
+
+    public async Task LoadFullAsync(int row, int column)
+    {
+        try { await ReadFullAsync(row, column); }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException or TimeoutException)
+        {
+            _ = Ui.AlertAsync("Load full value", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Reads a capped cell whole by its row's key (<see cref="SqlFullValues"/>) on the pool and keeps it in the result, so the grid,
+    /// copy and export get it too. The key columns are found once per result set.
+    /// </summary>
+    // NOTE: the read runs on a connection of its own (the tab's session may hold a paused reader), so a row only visible inside the
+    // tab's open transaction, or in a temporary table, can't be read again; using the session when no reader is paused is the upgrade.
+    async Task<object?> ReadFullAsync(int row, int column)
+    {
+        if (Set.Columns[column].Source is null) throw new InvalidOperationException(SqlFullValues.ComputedReason);
+        if (_owner.Connection is not { } connection) throw new InvalidOperationException("Pick a connection first.");
+        var cells = Row(row);
+        var shown = cells[column];
+        if (shown is not SqlTruncated) return shown;
+        var (engine, target, database, columns) = (SqlEngines.For(connection.Engine), _owner.Databases.Target(connection),
+            connection.Engine == DbEngine.Postgres ? _owner.Database : null, Set.Columns);
+        var full = await Task.Run(async () =>
+        {
+            var c = await engine.OpenAsync(target, database, CancellationToken.None).ConfigureAwait(false);
+            await using var scope = c.ConfigureAwait(false);
+            var keys = _keys ??= await SqlFullValues.ResolveAsync(engine, c, columns, CancellationToken.None).ConfigureAwait(false);
+            return await SqlFullValues.ReadAsync(engine, c, keys[column], cells, shown, CancellationToken.None).ConfigureAwait(false);
+        });
+        cells[column] = full;
+        Changed?.Invoke(false);
+        return full;
     }
 
     [RelayCommand] Task FetchMore() => _owner.FetchMoreAsync(this);
@@ -188,19 +240,25 @@ public sealed partial class CellViewerViewModel : ObservableObject
     readonly Func<Task<object?>>? _loadFull;
     byte[]? _bytes;
 
-    public CellViewerViewModel(string title, SqlGridColumn column, object? value, Func<object?, Task>? apply, Func<Task<object?>>? loadFull)
+    /// <param name="cantLoadFull">Why a capped value can't be read whole (a computed column), shown instead of "Load full value".</param>
+    public CellViewerViewModel(string title, SqlGridColumn column, object? value, Func<object?, Task>? apply, Func<Task<object?>>? loadFull, string? cantLoadFull = null)
     {
         Title = title;
         Column = column;
         _apply = apply;
         _loadFull = loadFull;
+        _cantLoadFull = cantLoadFull;
         Show(value);
     }
+
+    readonly string? _cantLoadFull;
 
     public string Title { get; }
     public SqlGridColumn Column { get; }
     public bool IsEditable => _apply is not null;
     public bool CanLoadFull => _loadFull is not null && IsTruncated;
+    /// <summary>Why the capped value can't be loaded whole, or null.</summary>
+    public string? FullValueNote => IsTruncated && _loadFull is null ? _cantLoadFull : null;
 
     [ObservableProperty] public partial object? Value { get; private set; }
     [ObservableProperty] public partial SqlKind Kind { get; private set; }
@@ -234,7 +292,7 @@ public sealed partial class CellViewerViewModel : ObservableObject
         HexDump = "";
         _bytes = null;
         Syntax = Kind switch { SqlKind.Json => "Json", SqlKind.Xml => "XML", _ => "" };
-        var text = SqlTypes.Text(value);
+        var text = SqlTypes.Text(value, Kind);
         List<string> info = [Column.Type.Length > 0 ? Column.Type : Kind.ToString()];
         switch (Kind)
         {
@@ -279,6 +337,7 @@ public sealed partial class CellViewerViewModel : ObservableObject
         OnPropertyChanged(nameof(IsArray));
         OnPropertyChanged(nameof(HasText));
         OnPropertyChanged(nameof(CanLoadFull));
+        OnPropertyChanged(nameof(FullValueNote));
     }
 
     [RelayCommand] Task Copy() => Ui.CopyTextAsync(IsBinary ? SqlTypes.Text(Value) : Text);
@@ -339,6 +398,6 @@ public sealed partial class CellViewerViewModel : ObservableObject
     {
         if (_loadFull is null) return;
         try { Show(await _loadFull()); }
-        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException) { Error = ex.Message; }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException or IOException or TimeoutException) { Error = ex.Message; }
     }
 }

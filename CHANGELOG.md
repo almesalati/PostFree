@@ -8,6 +8,9 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ### Added
 
+- SQL results grid: **Load full value** (right-click menu and value viewer) reads a value cut at 256 KB again whole by its row's key, when the column comes from a table whose primary key (or SQLite `rowid`) is in the result; otherwise the viewer says why. Screen readers see the grid as a data grid (row and column counts, column headers with types, the cells in view, the focused cell's value read as you move), and the keyboard gains `Ctrl+Arrow`, `Shift+F10` and Tab out of the last column.
+- SQL GUIDs: `uuid`, `guid` and `uniqueidentifier` columns, and 16-byte BLOB ids, show, copy, export, sort and filter as GUID text; the data editor's **Set new UUID** (`Ctrl+Shift+U`) fills the selected cells of a UUID column.
+
 - **Ctrl+PageDown** / **Ctrl+PageUp** go to the next / previous tab in tab order, wrapping around (Ctrl+Tab keeps the most-recently-used order); both can be rebound in Keyboard preferences.
 - Developer tools: the input and output of a tool and of a recipe are code editors with JSON and XML syntax highlighting (picked from the text), line numbers, find (Ctrl+F) and folding-free word wrap.
 - **Rack builder** in the infrastructure rack view: **New rack**, drag a device to another unit or rack, drag hardware from **Not in a rack** onto a unit (a dashed outline shows where it lands and turns red where it doesn't fit), double-click an empty unit to add a device there, and right-click for **Add hardware at U…**, **Edit** and **Remove from rack**; every move is saved to the item's file at once.
@@ -47,6 +50,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ### Fixed
 
+- SQL query results sized their columns before the first rows arrived, cutting text and JSON to the header's width: columns now widen to the first 100 rows (up to about 40 characters, the rest on hover), never shrink one you resized, and a double-click on a header's edge fits the column.
 - Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.
 - **Explain analyze** failed inside an open transaction; it now rolls back to a savepoint there, keeping the rest of the transaction.
 

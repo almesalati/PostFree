@@ -106,9 +106,12 @@ The grid draws only the rows and columns in view, so large results scroll smooth
 - **JSON** (and JSON stored in SQLite `TEXT`) shows on one line with a JSON badge.
 - **Binary** shows its detected type and size, such as `PNG image · 12.4 KB`, never raw bytes.
 - **Arrays** show as `[1, 2, 3]` with a count badge. Booleans show as `✓ true` and `✗ false`. A timestamp with a time zone shows your local time in its tooltip.
-- Values larger than 256 KB are read only up to that size for the grid.
-- Select with the mouse, Shift and the arrow keys, or `Ctrl+A`. `Ctrl+C` copies tab-separated values (`Ctrl+Shift+C` adds the headers). The right-click menu also copies as CSV or JSON.
+- **GUIDs**: `uuid`, `guid` and `uniqueidentifier` columns are UUID columns. A 16-byte BLOB in such a column, or in a column named `id`, `…_id` or `…Id` that has no type or just `BLOB`, shows as its GUID (`0f8fad5b-d9cb-469f-a165-70867728950e`), read in .NET's byte order as Microsoft.Data.Sqlite writes it. Copy, export, sort and filter use that text. GUIDs stored as text show as they are.
+- Columns size themselves to the first 100 rows, up to about 40 characters; a longer value ends in `…` and shows whole in its tooltip and the viewer. Drag a header's right edge to resize a column, or double-click it to fit the column to its content.
+- Values larger than 256 KB are read only up to that size for the grid. **Load full value** (in the right-click menu and the value viewer) reads one again whole, by its row's key: the column must come straight from a table, and the result must include that table's primary key (or, in SQLite, its `rowid`: `select rowid, * from t`). For a computed column, or when the key isn't in the result, the viewer says why. The value is read on a connection of its own, so a row only visible inside the tab's open transaction can't be read again, and a value that changed since the query ran isn't loaded.
+- Select with the mouse, Shift and the arrow keys, or `Ctrl+A`. `Ctrl+Arrow` jumps to the first or last row or column, `Home` / `End` to the row's first or last cell, `Ctrl+Home` / `Ctrl+End` to the first or last cell, and `Page Up` / `Page Down` by a screen; add Shift to any of them to extend the selection. `Ctrl+C` copies tab-separated values (`Ctrl+Shift+C` adds the headers). The right-click menu (`Shift+F10` from the keyboard) also copies as CSV or JSON.
 - **Export** writes CSV or JSON. JSON export keeps JSON values as nested JSON, numbers as numbers and binary as Base64.
+- **Screen readers** see the grid as a data grid with its row and column counts: the column headers (name and type), and the rows and cells in view. Moving with the keyboard reads the new cell's value; NULL is read as "null", binary as its type and size, JSON as its one-line text.
 
 Double-click a cell (or press Enter) to open the **value viewer**:
 
@@ -125,7 +128,7 @@ The viewer copies the value as text, hex or Base64, and saves it to a file.
 
 When the table has a primary key, you can change it:
 
-- Double-click a cell, or start typing on it, to edit it in place. JSON, binary, long and multi-line values open in the value viewer, which can also **Set NULL**, **Load from file** and **Load full value** (for a capped large value).
+- Double-click a cell, or start typing on it, to edit it in place. JSON, binary, long and multi-line values open in the value viewer, which can also **Set NULL**, **Load from file** and **Load full value** (for a capped large value). In a UUID column, **Set new UUID** (`Ctrl+Shift+U`, also in the right-click menu) puts a new random UUID in the selected cells.
 - **Add row** appends a new row. **Delete rows** (or Delete) marks the selected rows deleted; do it again to keep them.
 - Changes stay pending and are highlighted: edited cells, new rows and deleted rows each get their own colour.
 - **Save** shows the generated `UPDATE`, `INSERT` and `DELETE` statements, then runs them in one transaction. The statements run with parameters, never with values spliced into the text. If a row was changed or deleted in the meantime, nothing is saved. **Discard** drops the pending changes.

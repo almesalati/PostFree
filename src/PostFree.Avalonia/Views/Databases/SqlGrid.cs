@@ -1,6 +1,8 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -16,11 +18,11 @@ namespace PostFree.Desktop.Views;
 /// The results grid of the SQL client (query results and the table data editor): one drawn control that paints only the cells in
 /// view, so a million rows or a hundred columns cost what fits the screen. Sticky header (name and type, sort arrow) and row numbers;
 /// type-aware cells (NULL apart from empty, JSON / XML / array badges, binary as type and size, numbers right-aligned, booleans as
-/// checks, pending edits tinted); columns sized from a sample and resizable by their header edge; a rectangular selection
-/// (click, Shift, drag, arrows, Ctrl+A) copied with Ctrl+C. Double-click or Enter opens the value viewer, or edits a simple cell
-/// in place where the source is editable.
+/// checks, pending edits tinted); columns sized from the first rows (again when the first rows arrive after the columns), resizable
+/// by their header edge and fitted to their content by a double-click on it; a rectangular selection (click, Shift, drag, arrows,
+/// Ctrl+A) copied with Ctrl+C. Double-click or Enter opens the value viewer, or edits a simple cell in place where the source is
+/// editable. Screen readers see a data grid: column headers, the rows and cells in view, the focused cell.
 /// </summary>
-// NOTE: screen readers get the grid as one named element (no per-cell automation peers); the DrawnRowsPeer pattern is the upgrade.
 public sealed class SqlGrid : Grid
 {
     public static readonly StyledProperty<ISqlGridSource?> SourceProperty = AvaloniaProperty.Register<SqlGrid, ISqlGridSource?>(nameof(Source));
@@ -45,13 +47,14 @@ public sealed class SqlGrid : Grid
         SetRow(_horizontal, 1);
         Children.Add(_vertical);
         Children.Add(_horizontal);
-        _vertical.ValueChanged += (_, _) => _canvas.InvalidateVisual();
-        _horizontal.ValueChanged += (_, _) => _canvas.InvalidateVisual();
+        _vertical.ValueChanged += (_, _) => _canvas.Scrolled();
+        _horizontal.ValueChanged += (_, _) => _canvas.Scrolled();
         _editor.Theme = (Avalonia.Styling.ControlTheme?)Application.Current?.FindResource("CellBoxTheme") ?? _editor.Theme;
         _editor.Bind(TextBox.FontFamilyProperty, _editor.GetResourceObservable("MonoFont"));
         _editor.KeyDown += Editor_KeyDown;
         _editor.LostFocus += (_, _) => CommitEdit();
-        AutomationProperties.SetName(this, "Results grid");
+        AutomationProperties.SetName(_editor, "Cell value");
+        AutomationProperties.SetName(_canvas, "Results grid");
     }
 
     public ISqlGridSource? Source
@@ -110,7 +113,7 @@ public sealed class SqlGrid : Grid
         if (_source is not { IsReadOnly: false } s) return;
         _editing = (row, column);
         var value = s.Value(row, column);
-        _editor.Text = value is null ? "" : SqlTypes.Text(value);
+        _editor.Text = value is null ? "" : SqlTypes.Text(value, SqlTypes.KindOf(value, s.Columns[column].Kind));
         _editor.Width = Math.Max(cell.Width, 80);
         _editor.Height = cell.Height;
         Canvas.SetLeft(_editor, cell.X);
@@ -133,7 +136,7 @@ public sealed class SqlGrid : Grid
         _editor.IsVisible = false;
         var before = s.Value(at.Row, at.Column);
         var text = _editor.Text ?? "";
-        if (!(before is null && text.Length == 0) && SqlTypes.Text(before) != text) s.SetValue(at.Row, at.Column, text);
+        if (!(before is null && text.Length == 0) && SqlTypes.Text(before, SqlTypes.KindOf(before, s.Columns[at.Column].Kind)) != text) s.SetValue(at.Row, at.Column, text);
         _canvas.Focus();
     }
 
@@ -150,10 +153,15 @@ public sealed class SqlGrid : Grid
 
     sealed class GridCanvas : Control
     {
-        const double Gutter = 52, MinColumn = 48, MaxAutoWidth = 360, Pad = 6, ResizeGrip = 4;
+        const double Gutter = 52, MinColumn = 48, Pad = 6, ResizeGrip = 4;
+        /// <summary>Auto widths: from this many rows, at most this many characters (longer values ellipsize; hover or the viewer shows them).</summary>
+        const int SampleRows = 100, MaxAutoChars = 40, MaxFitChars = 120;
         readonly SqlGrid _grid;
         double[] _widths = [];
         double[] _lefts = [];
+        bool[] _userSized = [];
+        int _sampled;
+        GridPeer? _peer;
         double _row = 22, _header = 38, _charWidth = 7.5;
         (int Row, int Column) _anchor = (-1, -1), _active = (-1, -1);
         int _resizing = -1;
@@ -186,9 +194,19 @@ public sealed class SqlGrid : Grid
                 Measure();
                 AutoWidths();
             }
+            else Remeasure();
             if (_active.Row >= Rows) _active = _anchor = (Rows - 1, _active.Column);
+            if (_active.Row < 0 && Rows > 0 && Cols > 0) _active = _anchor = (0, Math.Max(0, _active.Column)); // the first rows arrived
             UpdateScroll();
             InvalidateVisual();
+            _peer?.Reset();
+        }
+
+        /// <summary>The view scrolled: repaint; the cells screen readers see change.</summary>
+        public void Scrolled()
+        {
+            InvalidateVisual();
+            _peer?.Scrolled();
         }
 
         void Measure()
@@ -205,25 +223,56 @@ public sealed class SqlGrid : Grid
 
         double FontSize => Avalonia.Controls.Documents.TextElement.GetFontSize(this);
 
-        /// <summary>Widths from the header, the type and the first 200 rows' text, capped; then the left edges.</summary>
+        /// <summary>Widths from the header, the type and the first rows' one-line text (badge included), capped; then the left edges.</summary>
         void AutoWidths()
         {
-            if (S is not { } s) { _widths = []; _lefts = []; return; }
+            if (S is not { } s) { _widths = []; _lefts = []; _userSized = []; return; }
             _widths = new double[s.Columns.Count];
-            var sample = Math.Min(s.RowCount, 200);
-            for (var c = 0; c < _widths.Length; c++)
-            {
-                var col = s.Columns[c];
-                var chars = Math.Max(col.Name.Length + 2, Math.Min(col.Type.Length, 24));
-                for (var r = 0; r < sample; r++)
-                {
-                    var v = s.Value(r, c);
-                    var len = v is null ? Options.NullText.Length : CellText(v, SqlTypes.KindOf(v, col.Kind), 60).Length + (Badge(v, col.Kind) is { } b ? b.Length + 2 : 0);
-                    if (len > chars) chars = len;
-                }
-                _widths[c] = Math.Clamp(chars * _charWidth + Pad * 2 + 4, MinColumn, MaxAutoWidth);
-            }
+            _userSized = new bool[_widths.Length];
+            _sampled = Math.Min(s.RowCount, SampleRows);
+            for (var c = 0; c < _widths.Length; c++) _widths[c] = Fit(s, c, 0, _sampled - 1, MaxAutoChars);
             Lefts();
+        }
+
+        /// <summary>
+        /// The first rows arrived after the columns (a query's result starts empty): widen the auto-sized columns to them, once; a column
+        /// the user sized keeps its width, and none shrinks.
+        /// </summary>
+        void Remeasure()
+        {
+            if (S is not { } s || _widths.Length != Cols || Math.Min(Rows, SampleRows) is var sample && sample <= _sampled) return;
+            for (var c = 0; c < _widths.Length; c++)
+                if (!_userSized[c]) _widths[c] = Math.Max(_widths[c], Fit(s, c, _sampled, sample - 1, MaxAutoChars));
+            _sampled = sample;
+            Lefts();
+        }
+
+        /// <summary>A column's width for its header and rows <paramref name="first"/>..<paramref name="last"/>, at most <paramref name="maxChars"/> characters.</summary>
+        double Fit(ISqlGridSource s, int c, int first, int last, int maxChars)
+        {
+            var col = s.Columns[c];
+            var chars = Math.Max(col.Name.Length + 2, Math.Min(col.Type.Length, 24));
+            for (var r = Math.Max(0, first); r <= last && r < s.RowCount && chars < maxChars; r++)
+            {
+                var v = s.Value(r, c);
+                var len = v is null ? Options.NullText.Length : CellText(v, SqlTypes.KindOf(v, col.Kind), maxChars + 1).Length + (Badge(v, col.Kind) is { } b ? b.Length + 2 : 0);
+                if (len > chars) chars = len;
+            }
+            return Math.Max(MinColumn, Math.Min(chars, maxChars) * _charWidth + Pad * 2 + 4);
+        }
+
+        /// <summary>Double-click on a header's right edge: the column fits the first rows and those in view (up to a wide cap).</summary>
+        void FitColumn(int c)
+        {
+            if (S is not { } s || c < 0 || c >= _widths.Length) return;
+            var (first, last) = VisibleRows();
+            var width = Math.Max(Fit(s, c, 0, SampleRows - 1, MaxFitChars), Fit(s, c, first, last, MaxFitChars));
+            _widths[c] = Math.Min(width, Math.Max(MinColumn, Bounds.Width - Gutter));
+            _userSized[c] = true;
+            Lefts();
+            UpdateScroll();
+            _texts.Clear();
+            InvalidateVisual();
         }
 
         void Lefts()
@@ -281,6 +330,24 @@ public sealed class SqlGrid : Grid
         Rect CellRect(int row, int col) =>
             new(Gutter + _lefts[col] - ScrollX, _header + (row - FirstRow) * _row, _widths[col], _row);
 
+        Rect HeaderRect(int col) => new(Gutter + _lefts[col] - ScrollX, 0, _widths[col], _header);
+
+        Rect RowRect(int row) => new(0, _header + (row - FirstRow) * _row, Math.Min(Bounds.Width, Gutter + TotalWidth - ScrollX), _row);
+
+        /// <summary>First and last row at least partly in view; (0, -1) when none.</summary>
+        (int First, int Last) VisibleRows() =>
+            Rows == 0 ? (0, -1) : (Math.Min(FirstRow, Rows - 1), Math.Min(Rows - 1, FirstRow + (int)Math.Ceiling(Math.Max(0, Bounds.Height - _header) / _row) - 1));
+
+        /// <summary>First and last column at least partly in view; (0, -1) when none.</summary>
+        (int First, int Last) VisibleColumns()
+        {
+            if (Cols == 0 || _widths.Length != Cols) return (0, -1);
+            var first = Math.Max(0, HitTest(new Point(Gutter, _header)).Column);
+            var last = first;
+            while (last + 1 < Cols && Gutter + _lefts[last + 1] - ScrollX < Bounds.Width) last++;
+            return (first, last);
+        }
+
         /// <summary>The column whose right edge is under the pointer (header only), or -1.</summary>
         int ResizeEdgeAt(Point p)
         {
@@ -311,7 +378,14 @@ public sealed class SqlGrid : Grid
             if (!point.Properties.IsLeftButtonPressed) return;
             if (ResizeEdgeAt(p) is var edge and >= 0)
             {
+                if (e.ClickCount == 2)
+                {
+                    FitColumn(edge);
+                    e.Handled = true;
+                    return;
+                }
                 (_resizing, _resizeStart, _resizeWidth) = (edge, p.X, _widths[edge]);
+                _userSized[edge] = true;
                 e.Pointer.Capture(this);
                 e.Handled = true;
                 return;
@@ -326,7 +400,7 @@ public sealed class SqlGrid : Grid
                 {
                     // The gutter: whole rows.
                     if (!shift) _anchor = (row, 0);
-                    _active = (row, Cols - 1);
+                    MoveActive((row, Cols - 1));
                     InvalidateVisual();
                 }
                 else if (e.ClickCount == 2) Activate(row, col);
@@ -359,7 +433,7 @@ public sealed class SqlGrid : Grid
                 col = Math.Clamp(col, 0, Math.Max(0, Cols - 1));
                 if ((row, col) != _active)
                 {
-                    _active = (row, col);
+                    MoveActive((row, col));
                     ScrollIntoView(row, col);
                     InvalidateVisual();
                 }
@@ -397,19 +471,23 @@ public sealed class SqlGrid : Grid
             ToolTip.SetTip(this, key is null || S is not { } s ? null : Tip(s, row, col));
         }
 
-        static string? Tip(ISqlGridSource s, int row, int col)
+        /// <summary>The cell's tooltip: NULL and its type, a large value's note, a JSON / binary hint, or a text cut by the column's width.</summary>
+        string? Tip(ISqlGridSource s, int row, int col)
         {
             var v = s.Value(row, col);
             var column = s.Columns[col];
             var kind = SqlTypes.KindOf(v, column.Kind);
             if (v is null) return $"NULL · {column.Type}";
-            if (v is SqlTruncated) return $"Large value: only the first {SqlTypes.Size(SqlTypes.CellCap)} was read. Double-click to view it.";
+            if (v is SqlTruncated) return $"Large value: only the first {SqlTypes.Size(SqlTypes.CellCap)} was read. Double-click to view it{(s.CanLoadFull(row, col) ? ", or right-click to load it whole" : "")}.";
+            if (kind == SqlKind.Json && Badge(v, column.Kind) is { } badge && (CellText(v, kind, 2000).Length + badge.Length + 2) * _charWidth > _widths[col] - Pad * 2)
+                return SqlTypes.Compact(SqlTypes.Text(v), 2000);
             return kind switch
             {
                 SqlKind.TimestampTz => SqlTypes.LocalTime(SqlTypes.Text(v)),
                 SqlKind.Binary => SqlTypes.Display(v, kind) + " · double-click to view",
                 SqlKind.Json or SqlKind.Xml or SqlKind.Array => "Double-click to view",
-                _ => SqlTypes.Text(v) is { Length: > 60 } t ? (t.Length > 2000 ? t[..2000] + "…" : t) : null,
+                // A value wider than its column (auto widths stop at 40 characters) shows whole on hover.
+                _ => SqlTypes.Text(v, kind) is var t && CellText(v, kind, 2000).Length * _charWidth > _widths[col] - Pad * 2 - 2 ? (t.Length > 2000 ? t[..2000] + "…" : t) : null,
             };
         }
 
@@ -421,14 +499,25 @@ public sealed class SqlGrid : Grid
             var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             if (ctrl && e.Key == Key.C) { _ = Copy(s, shift ? Format.TsvWithHeader : Format.Tsv); e.Handled = true; return; }
             if (ctrl && e.Key == Key.A) { SelectAll(); e.Handled = true; return; }
+            if (ctrl && shift && e.Key == Key.U) { SetNewUuids(s); e.Handled = true; return; }
+            if (e.Key == Key.Apps || shift && e.Key == Key.F10)
+            {
+                // The context menu from the keyboard, at the focused cell.
+                if (_active is var (ar, ac) && ar >= 0 && ac >= 0) ScrollIntoView(ar, ac);
+                BuildMenu(s).Open(this);
+                e.Handled = true;
+                return;
+            }
             var page = Math.Max(1, (int)((Bounds.Height - _header) / _row) - 1);
             var (r, c) = _active;
             (int, int)? to = e.Key switch
             {
-                Key.Down => (r + 1, c),
-                Key.Up => (r - 1, c),
-                Key.Left => (r, c - 1),
-                Key.Right or Key.Tab when !shift || e.Key == Key.Right => (r, c + 1),
+                Key.Down => ctrl ? (Rows - 1, c) : (r + 1, c),
+                Key.Up => ctrl ? (0, c) : (r - 1, c),
+                Key.Left => ctrl ? (r, 0) : (r, c - 1),
+                Key.Right => ctrl ? (r, Cols - 1) : (r, c + 1),
+                Key.Tab when !shift && c < Cols - 1 => (r, c + 1), // past the last column Tab leaves the grid
+
                 Key.Home => ctrl ? (0, 0) : (r, 0),
                 Key.End => ctrl ? (Rows - 1, Cols - 1) : (r, Cols - 1),
                 Key.PageDown => (r + page, c),
@@ -477,17 +566,36 @@ public sealed class SqlGrid : Grid
 
         void Select(int row, int col, bool extend)
         {
-            _active = (row, col);
-            if (!extend) _anchor = _active;
+            if (!extend) _anchor = (row, col);
             ScrollIntoView(row, col);
+            MoveActive((row, col));
             InvalidateVisual();
         }
 
         void SelectAll()
         {
             if (Rows == 0 || Cols == 0) return;
-            (_anchor, _active) = ((0, 0), (Rows - 1, Cols - 1));
+            _anchor = (0, 0);
+            MoveActive((Rows - 1, Cols - 1));
             InvalidateVisual();
+        }
+
+        /// <summary>The focused cell moved (keyboard, pointer, automation): screen readers hear the new one.</summary>
+        void MoveActive((int Row, int Column) to)
+        {
+            var old = _active;
+            _active = to;
+            _peer?.ActiveMoved(old, to);
+        }
+
+        /// <summary>"Set new UUID" (Ctrl+Shift+U): each selected cell of a UUID column of an editable grid gets a new random UUID.</summary>
+        void SetNewUuids(ISqlGridSource s)
+        {
+            var (r0, r1, c0, c1) = Range();
+            if (s.IsReadOnly || r0 < 0 || c0 < 0) return;
+            for (var c = c0; c <= c1; c++)
+                if (s.Columns[c].Kind == SqlKind.Uuid)
+                    for (var r = r0; r <= r1; r++) s.SetValue(r, c, Guid.NewGuid().ToString());
         }
 
         public (int, int) RowRange => Range() is var (r0, r1, _, _) ? (r0, r1) : (-1, -1);
@@ -542,10 +650,14 @@ public sealed class SqlGrid : Grid
             if (r0 >= 0 && c0 >= 0)
             {
                 menu.Items.Add(new Separator());
-                menu.Items.Add(Item("View value…", "Enter", () => s.Open(_active.Row, _active.Column)));
+                var (ar, ac) = _active;
+                menu.Items.Add(Item("View value…", "Enter", () => s.Open(ar, ac)));
+                if (s.CanLoadFull(ar, ac)) menu.Items.Add(Item("Load full value", null, () => _ = s.LoadFullAsync(ar, ac)));
                 if (!s.IsReadOnly)
                 {
-                    if (IsInlineEditable(s, _active.Row, _active.Column)) menu.Items.Add(Item("Edit cell", "F2", () => Activate(_active.Row, _active.Column)));
+                    if (IsInlineEditable(s, ar, ac)) menu.Items.Add(Item("Edit cell", "F2", () => Activate(ar, ac)));
+                    if (Enumerable.Range(c0, c1 - c0 + 1).Any(c => s.Columns[c].Kind == SqlKind.Uuid))
+                        menu.Items.Add(Item("Set new UUID", "Ctrl+Shift+U", () => SetNewUuids(s)));
                     menu.Items.Add(Item("Set NULL", null, () =>
                     {
                         for (var r = r0; r <= r1; r++)
@@ -693,6 +805,231 @@ public sealed class SqlGrid : Grid
                 var x = SqlTypes.IsRightAligned(kind) && v is not null ? Math.Max(left, box.Right - Pad - text.Width) : left;
                 ctx.DrawText(text, new Point(x, box.Y + (box.Height - text.Height) / 2));
             }
+        }
+
+        // ---- Automation ----
+
+        protected override AutomationPeer OnCreateAutomationPeer() => _peer = new GridPeer(this);
+
+        protected override void OnGotFocus(FocusChangedEventArgs e)
+        {
+            base.OnGotFocus(e);
+            InvalidateVisual();
+        }
+
+        protected override void OnLostFocus(FocusChangedEventArgs e)
+        {
+            base.OnLostFocus(e);
+            InvalidateVisual();
+        }
+
+        /// <summary>What a screen reader says for a cell: its one-line text, NULL as "null", binary as type and size, JSON on one line.</summary>
+        string Speech(int row, int col)
+        {
+            if (S is not { } s || row >= Rows || col >= Cols) return "";
+            var v = s.Value(row, col);
+            var kind = SqlTypes.KindOf(v, s.Columns[col].Kind);
+            if (v is null) return "null";
+            if (kind == SqlKind.Bool && SqlTypes.Bool(v) is { } b) return b ? "true" : "false";
+            var text = CellText(v, kind, 200);
+            return v is SqlTruncated ? text.TrimEnd(' ', '…') + ", value cut, open the viewer for the rest" : text.Length == 0 ? "empty" : text;
+        }
+
+        /// <summary>A column header for screen readers: name, type and sort order.</summary>
+        string HeaderSpeech(int col)
+        {
+            if (S is not { } s || col >= Cols) return "";
+            var c = s.Columns[col];
+            var sort = s.SortColumn == col ? s.SortDescending ? ", sorted descending" : ", sorted ascending" : "";
+            return c.Type.Length > 0 ? $"{c.Name}, {c.Type}{sort}" : c.Name + sort;
+        }
+
+        Rect ToRoot(Rect box) =>
+            TopLevel.GetTopLevel(this) is { } root && this.TransformToVisual(root) is { } transform ? box.TransformToAABB(transform) : default;
+
+        /// <summary>
+        /// The grid as screen readers see it: a DataGrid ("1,500 rows, 5 columns") whose children are the column headers (name and
+        /// type) and the rows in view, each with its cells in view, plus the focused cell wherever it is; peers exist only for those
+        /// (virtualized like the paint). Cells are selectable (the rectangular selection) and focusable (the focused cell); moving the
+        /// focused cell raises its selection change, so the reader says the new cell's value.
+        /// </summary>
+        sealed class GridPeer(GridCanvas canvas) : ControlAutomationPeer(canvas), ISelectionProvider
+        {
+            readonly Dictionary<int, RowPeer> _rows = [];
+            HeaderPeer? _header;
+
+            internal GridCanvas Canvas => canvas;
+
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.DataGrid;
+            protected override string GetClassNameCore() => "SqlGrid";
+
+            protected override string? GetHelpTextCore() => base.GetHelpTextCore() is { Length: > 0 } help ? help
+                : $"{canvas.Rows.ToString("N0", CultureInfo.CurrentCulture)} row{(canvas.Rows == 1 ? "" : "s")}, {canvas.Cols} column{(canvas.Cols == 1 ? "" : "s")}";
+
+            protected override IReadOnlyList<AutomationPeer> GetChildrenCore()
+            {
+                if (canvas.Cols == 0 || canvas._widths.Length != canvas.Cols) return [];
+                var (first, last) = canvas.VisibleRows();
+                var active = canvas._active.Row;
+                foreach (var r in _rows.Keys.Where(r => (r < first || r > last) && r != active).ToList()) _rows.Remove(r);
+                List<AutomationPeer> children = [_header ??= new HeaderPeer(this)];
+                if (active >= 0 && active < first) children.Add(Row(active));
+                for (var r = first; r <= last; r++) children.Add(Row(r));
+                if (active > last && active < canvas.Rows) children.Add(Row(active));
+                return children;
+            }
+
+            RowPeer Row(int row)
+            {
+                if (!_rows.TryGetValue(row, out var peer)) _rows[row] = peer = new RowPeer(this, row);
+                return peer;
+            }
+
+            internal CellPeer? Cell(int row, int col) =>
+                row >= 0 && row < canvas.Rows && col >= 0 && col < canvas.Cols ? Row(row).Cell(col) : null;
+
+            /// <summary>The rows or columns themselves changed: every peer is dropped.</summary>
+            public void Reset()
+            {
+                _rows.Clear();
+                _header = null;
+                InvalidateChildren();
+            }
+
+            public void Scrolled() => InvalidateChildren();
+
+            public void ActiveMoved((int Row, int Column) old, (int Row, int Column) now)
+            {
+                if (old == now) return;
+                InvalidateChildren(); // the focused cell's row may be one out of view
+                if (Cell(old.Row, old.Column) is { } was && !canvas.InSelection(old.Row, old.Column))
+                    was.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
+                Cell(now.Row, now.Column)?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
+                RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
+            }
+
+            bool ISelectionProvider.CanSelectMultiple => true;
+            bool ISelectionProvider.IsSelectionRequired => false;
+
+            /// <summary>The selected cells among those in view (a selection of a million cells isn't listed), the focused one first.</summary>
+            IReadOnlyList<AutomationPeer> ISelectionProvider.GetSelection()
+            {
+                List<AutomationPeer> selected = [];
+                if (Cell(canvas._active.Row, canvas._active.Column) is { } focused) selected.Add(focused);
+                var (r0, r1) = canvas.VisibleRows();
+                var (c0, c1) = canvas.VisibleColumns();
+                for (var r = r0; r <= r1; r++)
+                    for (var c = c0; c <= c1; c++)
+                        if ((r, c) != canvas._active && canvas.InSelection(r, c) && Cell(r, c) is { } cell) selected.Add(cell);
+                return selected;
+            }
+        }
+
+        /// <summary>A part of the drawn grid (header row, header, row, cell): no control of its own; the canvas holds focus.</summary>
+        abstract class PartPeer(GridPeer grid) : UnrealizedElementAutomationPeer
+        {
+            protected GridPeer Grid => grid;
+            protected GridCanvas Canvas => grid.Canvas;
+            protected override string? GetAcceleratorKeyCore() => null;
+            protected override string? GetAccessKeyCore() => null;
+            protected override string? GetAutomationIdCore() => null;
+            protected override AutomationPeer? GetLabeledByCore() => null;
+            protected override AutomationPeer GetParentCore() => grid;
+            protected override bool IsContentElementCore() => true;
+            protected override bool IsControlElementCore() => true;
+            protected override bool IsEnabledCore() => Canvas.IsEffectivelyEnabled;
+            protected override string GetClassNameCore() => "SqlGridPart";
+            protected abstract Rect Box();
+            protected override Rect GetBoundingRectangleCore() => Canvas.ToRoot(Box());
+        }
+
+        sealed class HeaderPeer(GridPeer grid) : PartPeer(grid)
+        {
+            readonly Dictionary<int, HeaderItemPeer> _items = [];
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Header;
+            protected override string GetNameCore() => "Column headers";
+            protected override Rect Box() => new(0, 0, Canvas.Bounds.Width, Canvas._header);
+
+            protected override IReadOnlyList<AutomationPeer> GetOrCreateChildrenCore()
+            {
+                var (first, last) = Canvas.VisibleColumns();
+                var active = Canvas._active.Column;
+                foreach (var c in _items.Keys.Where(c => (c < first || c > last) && c != active).ToList()) _items.Remove(c);
+                List<AutomationPeer> items = [];
+                if (active >= 0 && active < first) items.Add(Item(active));
+                for (var c = first; c <= last; c++) items.Add(Item(c));
+                if (active > last && active < Canvas.Cols) items.Add(Item(active));
+                return items;
+            }
+
+            HeaderItemPeer Item(int col)
+            {
+                if (!_items.TryGetValue(col, out var peer)) _items[col] = peer = new HeaderItemPeer(Grid, this, col);
+                return peer;
+            }
+        }
+
+        sealed class HeaderItemPeer(GridPeer grid, HeaderPeer header, int col) : PartPeer(grid)
+        {
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.HeaderItem;
+            protected override string GetNameCore() => Canvas.HeaderSpeech(col);
+            protected override string? GetHelpTextCore() => "Click to sort by this column";
+            protected override AutomationPeer GetParentCore() => header;
+            protected override Rect Box() => col < Canvas._widths.Length ? Canvas.HeaderRect(col) : default;
+        }
+
+        sealed class RowPeer(GridPeer grid, int row) : PartPeer(grid)
+        {
+            readonly Dictionary<int, CellPeer> _cells = [];
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.DataItem;
+            protected override string GetNameCore() => $"Row {(row + 1).ToString("N0", CultureInfo.CurrentCulture)}";
+            protected override Rect Box() => Canvas.RowRect(row);
+
+            protected override IReadOnlyList<AutomationPeer> GetOrCreateChildrenCore()
+            {
+                var (first, last) = Canvas.VisibleColumns();
+                var active = Canvas._active.Row == row ? Canvas._active.Column : -1;
+                foreach (var c in _cells.Keys.Where(c => (c < first || c > last) && c != active).ToList()) _cells.Remove(c);
+                List<AutomationPeer> cells = [];
+                if (active >= 0 && active < first) cells.Add(Cell(active));
+                for (var c = first; c <= last; c++) cells.Add(Cell(c));
+                if (active > last && active < Canvas.Cols) cells.Add(Cell(active));
+                return cells;
+            }
+
+            public CellPeer Cell(int col)
+            {
+                if (!_cells.TryGetValue(col, out var peer)) _cells[col] = peer = new CellPeer(Grid, this, row, col);
+                return peer;
+            }
+        }
+
+        /// <summary>One cell: its value as the name, the column and row as help text; selectable and focusable.</summary>
+        sealed class CellPeer(GridPeer grid, RowPeer rowPeer, int row, int col) : PartPeer(grid), ISelectionItemProvider
+        {
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+            protected override string GetLocalizedControlTypeCore() => "cell";
+            protected override string GetNameCore() => Canvas.Speech(row, col);
+            protected override string? GetHelpTextCore() => Canvas.S is { } s && col < s.Columns.Count
+                ? $"{s.Columns[col].Name}, row {(row + 1).ToString("N0", CultureInfo.CurrentCulture)}" : null;
+            protected override AutomationPeer GetParentCore() => rowPeer;
+            protected override Rect Box() => col < Canvas._widths.Length ? Canvas.CellRect(row, col) : default;
+            protected override bool IsKeyboardFocusableCore() => Canvas.Focusable;
+            protected override bool HasKeyboardFocusCore() => Canvas.IsFocused && Canvas._active == (row, col);
+
+            protected override void SetFocusCore()
+            {
+                Canvas.Select(row, col, extend: false);
+                Canvas.Focus();
+            }
+
+            protected override void BringIntoViewCore() => Canvas.ScrollIntoView(row, col);
+
+            public bool IsSelected => Canvas.InSelection(row, col);
+            public ISelectionProvider SelectionContainer => Grid;
+            public void Select() => Canvas.Select(row, col, extend: false);
+            public void AddToSelection() => Canvas.Select(row, col, extend: true); // the selection is a rectangle: it grows to the cell
+            public void RemoveFromSelection() { } // a rectangle can't lose one cell
         }
     }
 }

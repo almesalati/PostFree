@@ -11,6 +11,8 @@
     <Grid RowDefinitions="Auto,*,Auto">
         <StackPanel Margin="12,4,12,6" Spacing="2">
             <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Info}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding FullValueNote}" TextWrapping="Wrap"
+                       IsVisible="{Binding FullValueNote, Converter={StaticResource NullToBool}}" />
             <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
         </StackPanel>
         <TabControl Grid.Row="1" Margin="12,0">

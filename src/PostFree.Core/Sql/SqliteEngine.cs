@@ -169,4 +169,7 @@ public sealed class SqliteEngine : ISqlEngine
         var rows = await RowsAsync(connection, "EXPLAIN QUERY PLAN " + sql, ct).ConfigureAwait(false);
         return ExplainPlan.FromSqliteRows(rows.Select(r => (Convert.ToInt64(r[0], CultureInfo.InvariantCulture), Convert.ToInt64(r[1], CultureInfo.InvariantCulture), S(r[3]))));
     }
+
+    /// <summary>SQLite reports result column sources by name already.</summary>
+    public Task<IReadOnlyList<SqlColumnSource?>> NameSourcesAsync(DbConnection connection, IReadOnlyList<SqlColumnSource?> sources, CancellationToken ct) => Task.FromResult(sources);
 }

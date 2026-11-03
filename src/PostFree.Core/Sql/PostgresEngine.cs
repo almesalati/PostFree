@@ -323,6 +323,21 @@ public sealed class PostgresEngine : ISqlEngine
         return ExplainPlan.FromPostgresJson(json);
     }
 
+    /// <summary>Names the (table oid, column number) pairs of a result's columns, every table in one catalog query.</summary>
+    public async Task<IReadOnlyList<SqlColumnSource?>> NameSourcesAsync(DbConnection connection, IReadOnlyList<SqlColumnSource?> sources, CancellationToken ct)
+    {
+        long[] oids = [.. sources.Where(s => s is { TableOid: > 0, Table: null }).Select(s => (long)s!.TableOid).Distinct()];
+        if (oids.Length == 0) return sources;
+        var rows = await RowsAsync(connection, """
+            select a.attrelid::int8, a.attnum::int4, n.nspname, c.relname, a.attname
+            from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+            where a.attrelid = any(@o::oid[]) and a.attnum > 0 and not a.attisdropped
+            """, ct, ("o", oids)).ConfigureAwait(false);
+        var names = rows.ToDictionary(r => ((uint)(long)r[0]!, (short)(int)r[1]!), r => (Schema: S(r[2]), Table: S(r[3]), Column: S(r[4])));
+        return [.. sources.Select(s => s is { TableOid: > 0, Table: null } && names.TryGetValue((s.TableOid, s.Attribute), out var n)
+            ? s with { Schema = n.Schema, Table = n.Table, Column = n.Column } : s)];
+    }
+
     // ---- Server dashboard ----
 
     /// <summary>Sessions of the server (pg_stat_activity), this one excluded.</summary>
