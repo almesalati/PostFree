@@ -130,8 +130,13 @@ public static class BinaryTools
     static ToolResult HexDump(string input, ToolArgs args)
     {
         var data = BinaryText.Parse(input, args.Get("in", "Auto"));
-        var width = Math.Clamp(args.Int("width", 16), 1, 64);
-        var shown = Math.Min(data.Length, MaxDump);
+        return new(Dump(data, Math.Clamp(args.Int("width", 16), 1, 64), MaxDump), [F("Size", Size(data.Length))]);
+    }
+
+    /// <summary>The classic dump (offset, hex bytes, ASCII) of at most <paramref name="max"/> bytes; also the SQL cell viewer's.</summary>
+    internal static string Dump(ReadOnlySpan<byte> data, int width, int max)
+    {
+        var shown = Math.Min(data.Length, max);
         var sb = new StringBuilder((shown / width + 1) * (10 + width * 4 + 4));
         for (var row = 0; row < shown; row += width)
         {
@@ -148,7 +153,7 @@ public static class BinaryTools
         }
         if (shown < data.Length) sb.Append(CultureInfo.InvariantCulture, $"… {Size(data.Length - shown)} more not shown\n");
         sb.Append(shown.ToString("x8", CultureInfo.InvariantCulture)).Append('\n');
-        return new(sb.ToString(), [F("Size", Size(data.Length))]);
+        return sb.ToString();
     }
 
     const string HexDigits = "0123456789abcdef";

@@ -145,6 +145,33 @@ public sealed class PostgresEngineTests(PostgresFixture db) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task Values_arrive_as_text_with_types_and_large_ones_are_capped()
+    {
+        await using var c = await Open();
+        List<SqlRunEvent> events = [];
+        await using (var run = new SqlRun(c, Pg, ["""
+            select '{"a": [1, 2]}'::jsonb as doc, '\x89504e470d0a1a0a'::bytea as img, array[1, null, 3] as ids, 12345678901234567890.123::numeric as n,
+                   true as ok, '2026-11-03 10:00:00+00'::timestamptz as at, gen_random_uuid() as id, '1 day 02:00'::interval as span,
+                   repeat('x', 300000) as big, decode(repeat('ab', 200000), 'hex') as blob
+            """]))
+            await run.ContinueAsync(10, events.Add, Ct);
+        var result = events.OfType<SqlResultStarted>().Single().Result;
+        var kinds = result.Columns.Select(col => SqlTypes.KindOf(col.Type)).ToList();
+        Assert.Equal([SqlKind.Json, SqlKind.Binary, SqlKind.Array, SqlKind.Number, SqlKind.Bool, SqlKind.TimestampTz, SqlKind.Uuid, SqlKind.Interval, SqlKind.Text, SqlKind.Binary], kinds);
+        var row = events.OfType<SqlRowsRead>().Single().Rows.Single();
+        Assert.Equal("{\"a\": [1, 2]}", row[0]);
+        Assert.Equal("PNG image · 8 bytes", SqlTypes.Display(row[1], kinds[1]));
+        Assert.Equal("[1, NULL, 3]", SqlTypes.Display(row[2], kinds[2]));
+        Assert.Equal("12345678901234567890.123", row[3]);
+        Assert.Equal("✓ true", SqlTypes.Display(row[4], kinds[4]));
+        Assert.EndsWith("+00", (string)row[5]!);
+        var big = Assert.IsType<SqlTruncated>(row[8]);
+        Assert.Equal(SqlTypes.CellCap, ((string)big.Preview).Length);
+        Assert.IsType<SqlTruncated>(row[9]);
+        Assert.StartsWith("Binary · more than", SqlTypes.Display(row[9], kinds[9]));
+    }
+
+    [Fact]
     public async Task Explain_analyze_rolls_back_and_parses()
     {
         await using var c = await Open();

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
@@ -69,7 +70,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                     if (_command is Npgsql.NpgsqlCommand npgsql) npgsql.AllResultTypesAreUnknown = true;
                     _clock.Restart();
                     _statementRows = 0;
-                    _reader = await _command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                    _reader = await _command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, ct).ConfigureAwait(false);
                     StartResult(report);
                 }
                 if (_current is not null)
@@ -137,13 +138,51 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
         for (var i = 0; i < row.Length; i++)
         {
             if (reader.IsDBNull(i)) continue;
-            try { row[i] = reader.GetValue(i); }
+            try { row[i] = ReadCell(reader, i); }
             catch (Exception ex) when (ex is InvalidCastException or OverflowException or NotSupportedException or ArgumentException)
             {
                 row[i] = $"<{SafeTypeName(reader, i)}: {ex.Message}>";
             }
         }
         return row;
+    }
+
+    /// <summary>
+    /// One value, cut at <see cref="SqlTypes.CellCap"/>: PostgreSQL text is read through a reader that stops there (the reader runs
+    /// with sequential access, so the rest is skipped, never buffered); a SQLite blob is copied only up to the cap.
+    /// </summary>
+    static object? ReadCell(DbDataReader reader, int i)
+    {
+        if (reader is Npgsql.NpgsqlDataReader)
+        {
+            using var text = reader.GetTextReader(i);
+            var buffer = new char[4096];
+            var sb = new StringBuilder();
+            int n;
+            while (sb.Length < SqlTypes.CellCap && (n = text.Read(buffer, 0, Math.Min(buffer.Length, SqlTypes.CellCap - sb.Length))) > 0) sb.Append(buffer, 0, n);
+            var value = sb.ToString();
+            return sb.Length >= SqlTypes.CellCap && text.Peek() >= 0 ? new SqlTruncated(value, -1) : value;
+        }
+        var type = reader.GetFieldType(i);
+        if (type == typeof(byte[]))
+        {
+            var length = reader.GetBytes(i, 0, null, 0, 0);
+            var bytes = new byte[Math.Min(length, SqlTypes.CellCap)];
+            reader.GetBytes(i, 0, bytes, 0, bytes.Length);
+            return length > SqlTypes.CellCap ? new SqlTruncated(bytes, length) : bytes;
+        }
+        var v = reader.GetValue(i);
+        return v is string { Length: > SqlTypes.CellCap } s ? new SqlTruncated(s[..SqlTypes.CellCap], s.Length) : v;
+    }
+
+    /// <summary>A whole value, uncapped (the data editor's "load full value"), PostgreSQL's as text like the grid's.</summary>
+    public static async Task<object?> ReadValueAsync(DbConnection connection, SqlStatement statement, CancellationToken ct)
+    {
+        var cmd = SqlEngines.Command(connection, statement.Sql, [.. statement.Parameters]);
+        await using var cmdScope = cmd.ConfigureAwait(false);
+        if (cmd is Npgsql.NpgsqlCommand npgsql) npgsql.AllResultTypesAreUnknown = true;
+        var value = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return value is DBNull ? null : value;
     }
 
     static string SafeTypeName(DbDataReader reader, int i)
@@ -233,33 +272,31 @@ public static class SqlValues
     public static bool IsNumber(object? value) => value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
 
     /// <summary>Tab-separated, one line per row, header first; tabs and newlines inside a value become spaces. NULL is empty.</summary>
-    public static string ToTsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null)
+    public static string ToTsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool header = true)
     {
         var sb = new StringBuilder();
         var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
-        sb.AppendJoin('\t', cols.Select(c => Flat(headers[c]))).Append('\n');
-        foreach (var row in rows) sb.AppendJoin('\t', cols.Select(c => Flat(Text(row[c])))).Append('\n');
+        if (header) sb.AppendJoin('\t', cols.Select(c => Flat(headers[c]))).Append('\n');
+        foreach (var row in rows) sb.AppendJoin('\t', cols.Select(c => Flat(SqlTypes.Text(row[c])))).Append('\n');
         return sb.ToString();
 
         static string Flat(string s) => s.AsSpan().IndexOfAny('\t', '\n', '\r') < 0 ? s : s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
     }
 
-    /// <summary>RFC 4180 CSV (CRLF rows, quoted when needed), header first. NULL is an empty field.</summary>
-    public static string ToCsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null)
+    /// <summary>RFC 4180 CSV (CRLF rows, quoted when needed), header first. NULL is an empty field, binary is base64.</summary>
+    public static string ToCsv(IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null)
     {
         var sb = new StringBuilder();
         var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
         sb.AppendJoin(',', cols.Select(c => Field(headers[c]))).Append("\r\n");
-        foreach (var row in rows) sb.AppendJoin(',', cols.Select(c => Field(Text(row[c])))).Append("\r\n");
+        foreach (var row in rows) sb.AppendJoin(',', cols.Select(c => Field(SqlTypes.CsvText(row[c], SqlTypes.KindOf(row[c], kinds[c]))))).Append("\r\n");
         return sb.ToString();
 
         static string Field(string s) => s.AsSpan().IndexOfAny(",\"\r\n") < 0 ? s : "\"" + s.Replace("\"", "\"\"") + "\"";
     }
 
-    /// <summary>A JSON array of objects (column → value); numbers and booleans stay typed, binary is base64, times ISO 8601.</summary>
-    /// <param name="types">Column type names: PostgreSQL's text values of numeric and boolean columns are written as numbers and booleans.</param>
-    public static string ToJson(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool indented = true,
-        IReadOnlyList<string>? types = null)
+    /// <summary>A JSON array of objects (column → value): JSON columns nested, numbers exact, booleans typed, binary base64, arrays as arrays.</summary>
+    public static string ToJson(IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool indented = true)
     {
         var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
         using var stream = new MemoryStream();
@@ -272,7 +309,7 @@ public static class SqlValues
                 foreach (var c in cols)
                 {
                     w.WritePropertyName(headers[c]);
-                    WriteValue(w, Typed(row[c], types?[c]));
+                    SqlTypes.WriteJson(w, row[c], SqlTypes.KindOf(row[c], kinds[c]));
                 }
                 w.WriteEndObject();
             }
@@ -280,21 +317,6 @@ public static class SqlValues
         }
         return Encoding.UTF8.GetString(stream.ToArray());
     }
-
-    /// <summary>A text value of a numeric or boolean column as that type (PostgreSQL text results); anything else unchanged.</summary>
-    public static object? Typed(object? value, string? type)
-    {
-        if (value is not string s || type is null) return value;
-        if (IsNumericType(type) && decimal.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return d;
-        if (type is "bool" or "boolean") return s is "t" or "true" ? true : s is "f" or "false" ? false : value;
-        return value;
-    }
-
-    /// <summary>Numeric column types (right-aligned in the grid): PostgreSQL's and SQLite's names.</summary>
-    public static bool IsNumericType(string type) =>
-        type.StartsWith("int", StringComparison.OrdinalIgnoreCase) || type.StartsWith("float", StringComparison.OrdinalIgnoreCase)
-        || type.StartsWith("numeric", StringComparison.OrdinalIgnoreCase) || type.StartsWith("decimal", StringComparison.OrdinalIgnoreCase)
-        || type is "smallint" or "bigint" or "real" or "double precision" or "money" or "oid" or "REAL" or "INTEGER" or "BIGINT";
 
     public static void WriteValue(Utf8JsonWriter w, object? v)
     {

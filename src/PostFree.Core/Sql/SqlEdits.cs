@@ -111,6 +111,21 @@ public static class SqlEdits
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>The query that reads one whole value of a row by its key (the editor's "load full value").</summary>
+    public static SqlStatement ValueSql(ISqlEngine engine, DbObject table, IReadOnlyList<DbColumn> columns, int column, object?[] original)
+    {
+        var key = columns.Select((c, i) => (c, i)).Where(x => x.c.PrimaryKey).Select(x => x.i).ToList();
+        if (key.Count == 0) throw new InvalidOperationException("The table has no primary key.");
+        List<(string, object?)> args = [];
+        var where = string.Join(" AND ", key.Select(k =>
+        {
+            var p = "p" + args.Count;
+            args.Add((p, original[k]));
+            return $"{engine.Quote(columns[k].Name)} = {(engine.Kind == DbEngine.Postgres && original[k] is string ? $"CAST(@{p} AS {columns[k].Type})" : "@" + p)}";
+        }));
+        return new($"SELECT {engine.Quote(columns[column].Name)} FROM {engine.Qualified(table)} WHERE {where}", args);
+    }
+
     /// <summary>The data editor's page query: the columns in table order, optional WHERE / ORDER BY as typed, LIMIT / OFFSET.</summary>
     public static string PageSql(ISqlEngine engine, DbObject table, IReadOnlyList<DbColumn> columns, string? filter, string? orderBy, int limit, long offset)
     {
