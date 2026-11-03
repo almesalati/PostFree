@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Storage;
@@ -18,6 +19,9 @@ public sealed partial class ResponseViewModel
 
     CancellationTokenSource? _filterCts;
     string? _filterResult;
+    /// <summary>The shown body parsed once for the queries typed over it (a 10 MB body parses in ~90 ms); dropped when the bar closes.</summary>
+    (string Raw, JsonNode? Root)? _filterRoot;
+    readonly Lock _filterGate = new();
 
     [ObservableProperty] public partial bool IsFilterOpen { get; set; }
     [ObservableProperty] public partial string FilterText { get; set; } = "";
@@ -30,7 +34,11 @@ public sealed partial class ResponseViewModel
     public bool IsFiltered => IsFilterOpen && FilterDocument is not null;
     public ObservableCollection<string> RecentQueries { get; } = [];
 
-    partial void OnIsFilterOpenChanged(bool value) => OnPropertyChanged(nameof(IsFiltered));
+    partial void OnIsFilterOpenChanged(bool value)
+    {
+        if (!value) _filterRoot = null;
+        OnPropertyChanged(nameof(IsFiltered));
+    }
     partial void OnFilterTextChanged(string value) => _ = RunFilterAsync(value);
 
     async Task RunFilterAsync(string query)
@@ -46,16 +54,21 @@ public sealed partial class ResponseViewModel
         catch (OperationCanceledException) { return; }
 
         var raw = Shown._raw;
+        var parsed = _filterRoot is { } c && ReferenceEquals(c.Raw, raw);
+        var cached = _filterRoot?.Root;
         var ui = Thread.CurrentThread;
         IsFiltering = true;
         try
         {
             var t = Perf.Now;
-            var (text, doc) = await Task.Run(() =>
+            var (text, doc, root) = await Task.Run(() =>
             {
-                var result = JsonFilter.Apply(raw, query);
-                return (result, Document(result, ui));
+                var root = parsed ? cached : JsonFilter.Parse(raw);
+                string result;
+                lock (_filterGate) result = JsonFilter.Apply(root, query); // a superseded query may still be running on the same root
+                return (result, Document(result, ui), root);
             });
+            _filterRoot = (raw, root);
             if (cts.IsCancellationRequested) return;
             (FilterDocument, FilterError, _filterResult) = (doc, null, text);
             _ = Perf.Rendered("json filter → rendered", t);

@@ -13,12 +13,22 @@ public static class JsonFilter
     /// Applies <paramref name="query"/> to <paramref name="json"/>. Returns the single match, or an array of all matches,
     /// pretty-printed. A blank query returns the input pretty-printed. Throws <see cref="FormatException"/> on bad JSON or query.
     /// </summary>
-    public static string Apply(string json, string? query)
-    {
-        JsonNode? root;
-        try { root = JsonNode.Parse(json); }
-        catch (JsonException ex) { throw new FormatException($"Body is not valid JSON: {ex.Message}", ex); }
+    public static string Apply(string json, string? query) => Apply(Parse(json), query);
 
+    /// <summary>
+    /// <paramref name="json"/> parsed for <see cref="Apply(JsonNode?, string?)"/>, so several queries over one body parse it once.
+    /// Throws <see cref="FormatException"/> on bad JSON. The nodes fill in lazily as queries read them: don't query one root from
+    /// two threads at once.
+    /// </summary>
+    public static JsonNode? Parse(string json)
+    {
+        try { return JsonNode.Parse(json); }
+        catch (JsonException ex) { throw new FormatException($"Body is not valid JSON: {ex.Message}", ex); }
+    }
+
+    /// <summary><see cref="Apply(string, string?)"/> over a body already <see cref="Parse"/>d.</summary>
+    public static string Apply(JsonNode? root, string? query)
+    {
         if (string.IsNullOrWhiteSpace(query)) return Format(root);
         var text = query.Trim();
         if (!text.StartsWith('$')) text = "$" + (text.StartsWith('.') || text.StartsWith('[') ? "" : ".") + text; // allow "items[0].name"

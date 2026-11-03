@@ -308,6 +308,52 @@ public sealed class PerfTests : IDisposable
         for (var n = 0; n < cases.Length; n++) Report($"Script {cases[n].Name} (best of 30)", best[n], 300);
     }
 
+    /// <summary>Minified JSON of user objects, about <paramref name="bytes"/> long.</summary>
+    static string UsersJson(int bytes)
+    {
+        var sb = new StringBuilder(bytes + 256).Append('[');
+        for (var i = 0; sb.Length < bytes; i++)
+            sb.Append(i == 0 ? "" : ",").Append($$$"""{"id":{{{i}}},"name":"user {{{i}}}","email":"user{{{i}}}@example.com","active":{{{(i % 2 == 0 ? "true" : "false")}}},"tags":["a","b","c"],"address":{"street":"{{{i}}} Main St","city":"Springfield","zip":"{{{10000 + i}}}"}}""");
+        return sb.Append(']').ToString();
+    }
+
+    /// <summary>Typing a JSONPath filter over a 10 MB body: each settled query is one evaluation.</summary>
+    [Fact(Explicit = true)]
+    public void Json_filter_queries_on_10MB()
+    {
+        var json = UsersJson(10 * 1024 * 1024);
+        string[] queries = ["$[0]", "$[0].address", "$[0].address.city", "$[?@.id < 3].name", "$[5].tags"];
+        JsonFilter.Apply(json, "$[1]");
+        Report("JsonFilter.Apply 10 MB, 5 queries (best of 3)", Enumerable.Range(0, 3).Min(_ => Time(() =>
+        {
+            foreach (var q in queries) JsonFilter.Apply(json, q);
+        })), queries.Length);
+        Report("JsonFilter.Parse once + Apply(root) 10 MB, 5 queries (best of 3)", Enumerable.Range(0, 3).Min(_ => Time(() =>
+        {
+            var root = JsonFilter.Parse(json);
+            foreach (var q in queries) JsonFilter.Apply(root, q);
+        })), queries.Length);
+        var parsed = JsonFilter.Parse(json);
+        Report("JsonFilter.Apply(root) 10 MB, one query, body parsed (best of 3)", Enumerable.Range(0, 3).Min(_ => Time(() => JsonFilter.Apply(parsed, "$[5].tags"))));
+        Assert.Equal("\"Springfield\"", JsonFilter.Apply(json, "$[0].address.city"));
+    }
+
+    /// <summary>Recording a send in the response history and listing it again (what every send does, off the UI thread).</summary>
+    [Fact(Explicit = true)]
+    public void Response_history_add_and_list()
+    {
+        var body = Encoding.UTF8.GetBytes(UsersJson(1000 * 1024)); // under MaxBodyBytes: kept whole
+        var response = new ResponseData(200, "OK", [new("Content-Type", "application/json"), new("X-Request-Id", "abc")], body, TimeSpan.FromMilliseconds(12), "application/json");
+        var history = new ResponseHistory(_root, 25);
+        var id = Guid.NewGuid();
+        for (var i = 0; i < 25; i++) history.Add(id, "GET", "http://api.test/users", response);
+        Report("ResponseHistory.Add 1 MB JSON (best of 10)", Enumerable.Range(0, 10).Min(_ => Time(() => history.Add(id, "GET", "http://api.test/users", response))));
+        Report("ResponseHistory.List 25 x 1 MB (best of 5)", Enumerable.Range(0, 5).Min(_ => Time(() => Assert.Equal(25, history.List(id).Count))));
+        var list = history.List(id);
+        Report("ResponseHistory.Load 1 MB (best of 5)", Enumerable.Range(0, 5).Min(_ => Time(() => Assert.Equal(body, history.Load(id, list[3])!.ToResponse().Body))));
+        Report($"  (entry file {new FileInfo(Directory.EnumerateFiles(Path.Combine(_root, WorkspaceStore.LocalDir, "responses", id.ToString("N"))).First()).Length / 1024} KB)", TimeSpan.Zero);
+    }
+
     [Fact(Explicit = true)]
     public void Prompt_scan_100k_without_prompts()
     {
