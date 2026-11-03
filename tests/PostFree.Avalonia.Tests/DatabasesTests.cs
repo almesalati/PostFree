@@ -291,6 +291,21 @@ public sealed class DatabasesTests
             Assert.Contains("no primary key", log.ReadOnlyReason);
             log.SetValue(0, 0, "x");
             Assert.False(log.HasPending);
+
+            // Re-typing a BLOB GUID key as its GUID text is no change.
+            var guid = Guid.NewGuid();
+            using (var c = new SqliteConnection($"Data Source={Path.Combine(root, "data", "shop.db")};Pooling=False"))
+            {
+                c.Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "create table tokens (id blob primary key, note text); insert into tokens values ($id, 'a')";
+                cmd.Parameters.AddWithValue("$id", guid.ToByteArray());
+                cmd.ExecuteNonQuery();
+            }
+            var tokens = ws.OpenTableData(live, null, new DbObject(DbObjectKind.Table, "tokens", "main"));
+            await Until(() => tokens.Columns.Count == 2 && tokens.RowCount > 0 && !tokens.Job.IsBusy, "the tokens table");
+            tokens.SetValue(0, 0, guid.ToString());
+            Assert.False(tokens.HasPending);
         }
         finally
         {

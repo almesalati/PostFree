@@ -116,7 +116,8 @@ public sealed partial class TableDataTabViewModel : DbTabViewModel, ISqlGridSour
         {
             var original = _rows[row];
             var edits = _edits.TryGetValue(original, out var e) ? e : _edits[original] = [];
-            if (SqlTypes.Text(original[column]) == SqlTypes.Text(value) && (original[column] is null) == (value is null)) edits.Remove(column);
+            var kind = SqlTypes.KindOf(original[column], col.Kind);
+            if (SqlTypes.Text(original[column], kind) == SqlTypes.Text(value, kind) && (original[column] is null) == (value is null)) edits.Remove(column);
             else edits[column] = value;
             if (edits.Count == 0) _edits.Remove(original);
         }
