@@ -272,10 +272,9 @@ public sealed class RabbitApi : IDisposable
     }
 
     /// <summary>
-    /// Every row a filter matches (all pages of a paged list, keys only): what a bulk action acts on. At most <paramref name="max"/>;
-    /// <see cref="RabbitRows.Filtered"/> says how many matched in all.
+    /// Every row a filter matches (all pages of a paged list, keys only, 500 a page): what a bulk action acts on.
     /// </summary>
-    public async Task<RabbitRows> MatchingAsync(RabbitTableSpec spec, string? vhost, string filter, bool regex, CancellationToken ct, int max = 10_000)
+    public async Task<RabbitRows> MatchingAsync(RabbitTableSpec spec, string? vhost, string filter, bool regex, CancellationToken ct)
     {
         var keys = spec with { Columns = [], Query = null };
         List<RabbitRow> rows = [];
@@ -286,8 +285,8 @@ public sealed class RabbitApi : IDisposable
             page = await ListAsync(keys, vhost, new RabbitListQuery(filter, regex, n++, 500), ct).ConfigureAwait(false);
             rows.AddRange(page.Rows);
         }
-        while (page.Page < page.PageCount && rows.Count < max);
-        return page with { Rows = rows.Count > max ? rows[..max] : rows };
+        while (page.Page < page.PageCount);
+        return page with { Rows = rows };
     }
 
     // ---- Queues and exchanges ----

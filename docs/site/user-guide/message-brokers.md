@@ -62,8 +62,8 @@ The tab's toolbar has the **virtual host** the lists show (or all of them), the 
   | A node is down, or partitioned from others | The nodes |
   | Memory or disk alarm (publishers blocked), or memory above 80% of its limit, free disk under twice its limit, file descriptors, sockets or Erlang processes above 90% | The nodes |
   | A virtual host is down, quorum queues depend on this node, a TLS certificate expires within a month, the node isn't ready, is at its connection limit or its metadata store isn't initialised | The broker's health checks (`/api/health/checks/…`), run on the node that answers the API; a check an older broker doesn't have is skipped |
-  | Queues not running (crashed, down, minority…), or holding messages with no consumer (streams excepted) | The 500 deepest queues |
-  | Connections blocked by an alarm, or in flow control | The connections, by state |
+  | Queues not running (crashed, down, minority…), or holding messages with no consumer (streams excepted), deepest first | Every queue |
+  | Connections blocked by an alarm, or in flow control | The connections sorted by state, 500 at most ("or more" when there may be others) |
   | Messages returned or dropped as unroutable | The overview's rates |
   | Deprecated features in use | The broker, once per tab |
 - **Charts** of the last ten minutes, from the broker's own samples (one every 10 seconds). Related series share a chart and its axis: **Queued messages** (ready, unacknowledged, total), **Message rates** (publish, confirm, deliver / get, ack, redelivered, unroutable…), **Deliveries** (deliver and get, with and without acks), **Data rates** and **Disk I/O**. A rate that stays at zero is left off its chart. The legend shows each series' current value; hold the pointer over a chart to read every series at that moment. A series keeps its colour wherever it appears.
@@ -99,7 +99,7 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 
 - Right-click a row (or `Shift+F10`) for its actions: a queue's **Open**, **Publish…**, **Bind to an exchange…**, **Move messages…**, **Purge…** and **Delete…**; an exchange's **Publish…**, **Bind a queue or exchange to it…** and **Delete…**; a connection's **Close…** and **Close every connection of this user…**; a user's **Set permissions…** and **Close their connections…**; a virtual host's **Show its queues**, **Show its topology**, **Restart on a node…** (a virtual host that stopped there) and **Close its connections…**. Every list also has **Copy name** and the grid's copy commands.
 - `Delete` deletes, closes or clears the selected rows (after the usual confirmation) and `F2` edits the selected user, virtual host, permission or policy.
-- While a filter is typed, the queue, exchange and connection lists offer **Purge all matching…**, **Delete all matching…** or **Close all matching…**: they act on every row the filter matches, on every page, in the toolbar's virtual host. The confirmation shows how many and the first few names; at most 10,000 at a time, eight calls at once.
+- While a filter is typed, the queue, exchange and connection lists offer **Purge all matching…**, **Delete all matching…** or **Close all matching…**: they act on every row the filter matches, on every page, in the toolbar's virtual host. The confirmation shows how many and the first few names; eight calls go out at once, a long run shows how far it is, and a row that went meanwhile is skipped.
 - States are coloured the same everywhere: green running, amber flow or starting, red blocked, crashed, down or stopped, grey idle.
 
 ### Topology

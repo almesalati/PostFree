@@ -68,4 +68,23 @@ public sealed class RabbitHealthTests
         Assert.Contains(items, i => i.Title == "Deprecated features in use" && i.Link == RabbitHealthLink.DeprecatedFeatures);
         Assert.DoesNotContain(items, i => i.Severity == RabbitSeverity.Ok);
     }
+
+    [Fact]
+    public void Every_queue_counts_deepest_first_and_a_full_page_of_connections_says_or_more()
+    {
+        // 6,000 queues, unsorted as the broker lists them: an empty crashed one at the end, the deepest unread one in the middle.
+        var queues = string.Join(',', Enumerable.Range(0, 6000).Select(i => i switch
+        {
+            5999 => """{"name": "late", "type": "classic", "state": "crashed", "messages": 0, "consumers": 0}""",
+            3000 => """{"name": "deepest", "type": "classic", "state": "running", "messages": 9000, "consumers": 0}""",
+            _ => $$"""{"name": "q{{i}}", "type": "classic", "state": "running", "messages": {{i % 7}}, "consumers": {{(i % 2 == 0 ? 1 : 0)}}}""",
+        }));
+        var blocked = string.Join(',', Enumerable.Range(0, 500).Select(i => $$"""{"name": "c{{i}}", "state": "blocked"}"""));
+        var items = Assess(queues: $"[{queues}]", connections: $$"""{"items": [{{blocked}}]}""");
+
+        Assert.Contains(items, i => i.Title == "1 queue is not running" && i.Detail.StartsWith("late (crashed)", StringComparison.Ordinal));
+        Assert.StartsWith("deepest (9", items.Single(i => i.Title.EndsWith("messages with no consumer", StringComparison.Ordinal)).Detail);
+        Assert.Contains(items, i => i.Title == "500 or more connections are blocked");
+        Assert.Contains(Assess(connections: """{"items": [{"name": "c", "state": "blocked"}, {"name": "d", "state": "running"}]}"""), i => i.Title == "1 connection is blocked");
+    }
 }

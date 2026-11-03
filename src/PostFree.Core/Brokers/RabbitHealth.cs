@@ -45,13 +45,15 @@ public static class RabbitHealth
         ("metadata-store/initialized", RabbitSeverity.Critical, "The metadata store isn't initialised"),
     ];
 
-    /// <summary>The deepest queues, the ones the panel looks at: queues sorted by messages, one page.</summary>
-    // NOTE: only the 500 deepest queues are checked for a crashed state or a missing consumer; a crashed, empty queue beyond them
-    // shows in the queue list's State column. Reading every queue's state would cost a full list read each time.
-    public const string QueuesPath = "queues?page=1&page_size=500&sort=messages&sort_reverse=true&columns=name,vhost,type,state,messages,consumers";
+    /// <summary>
+    /// Every queue, five fields each, unpaged and unsorted: 5,000 queues cost the broker about 170 ms, read every 15 s beside the
+    /// overview (a sorted page of the deepest 500 cost 115 ms but missed the rest).
+    /// </summary>
+    public const string QueuesPath = "queues?columns=name,vhost,type,state,messages,consumers";
 
-    /// <summary>Connections sorted by state: "blocked" and "blocking" sort first, so one page finds them.</summary>
-    public const string ConnectionsPath = "connections?page=1&page_size=100&sort=state&columns=name,state";
+    /// <summary>Connections sorted by state: "blocked" and "blocking" sort first, so one page finds them (and says when there are more).</summary>
+    public const string ConnectionsPath = "connections?page=1&page_size=500&sort=state&columns=name,state";
+    const int ConnectionsPage = 500;
 
     static readonly HashSet<string> BrokenQueue = new(StringComparer.Ordinal) { "crashed", "down", "minority", "stopped", "terminated" };
 
@@ -75,14 +77,16 @@ public static class RabbitHealth
 
         if (Items(queues) is { } qs)
         {
-            List<string> broken = [], idle = [];
+            List<string> broken = [];
+            List<(string Name, double Messages)> unread = [];
             foreach (var q in qs.EnumerateArray())
             {
-                var name = Text(q, "name");
-                if (BrokenQueue.Contains(Text(q, "state"))) broken.Add($"{name} ({Text(q, "state")})");
+                var state = Text(q, "state");
+                if (BrokenQueue.Contains(state)) broken.Add($"{Text(q, "name")} ({state})");
                 else if (Number(q, "messages") is > 0 and var m && Number(q, "consumers") == 0 && Text(q, "type") != "stream")
-                    idle.Add($"{name} ({m.ToString("N0", CultureInfo.CurrentCulture)})");
+                    unread.Add((Text(q, "name"), m));
             }
+            var idle = unread.OrderByDescending(q => q.Messages).Select(q => $"{q.Name} ({q.Messages.ToString("N0", CultureInfo.CurrentCulture)})").ToList(); // deepest first
             if (broken.Count > 0)
                 items.Add(new(RabbitSeverity.Critical, $"{Count(broken.Count, "queue is", "queues are")} not running", Names(broken)
                     + ". Clients can't use them until they recover: check the nodes their replicas are on.", RabbitHealthLink.Queues));
@@ -93,18 +97,21 @@ public static class RabbitHealth
 
         if (Items(connections) is { } cs)
         {
-            var (blocked, flow) = (0, 0);
+            var (blocked, flow, last) = (0, 0, "");
             foreach (var c in cs.EnumerateArray())
-                switch (Text(c, "state"))
+                switch (last = Text(c, "state"))
                 {
                     case "blocked" or "blocking": blocked++; break;
                     case "flow": flow++; break;
                 }
+            // One page sorted by state: when it is full and ends on a state, more may follow on the next page.
+            var full = cs.GetArrayLength() >= ConnectionsPage;
+            string Connections(int n, bool more) => more ? $"{n:N0} or more connections are" : Count(n, "connection is", "connections are");
             if (blocked > 0)
-                items.Add(new(RabbitSeverity.Critical, $"{Count(blocked, "connection is", "connections are")} blocked",
+                items.Add(new(RabbitSeverity.Critical, $"{Connections(blocked, full && last is "blocked" or "blocking")} blocked",
                     "A resource alarm pauses their publishing until memory or disk space recovers.", RabbitHealthLink.Connections));
             if (flow > 0)
-                items.Add(new(RabbitSeverity.Warning, $"{Count(flow, "connection is", "connections are")} in flow control",
+                items.Add(new(RabbitSeverity.Warning, $"{Connections(flow, full && last == "flow")} in flow control",
                     "The broker slows their publishing to keep up: consumers or disks are behind.", RabbitHealthLink.Connections));
         }
 

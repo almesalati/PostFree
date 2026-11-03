@@ -186,14 +186,14 @@ public sealed partial class BrokerTabViewModel
             return;
         }
         var names = string.Join(", ", rows.Take(5).Select(r => r.KeyParts[^1])) + (rows.Count > 5 ? $" and {rows.Count - 5:N0} more" : "");
-        var capped = found.Filtered > found.Rows.Count ? $"\n\nOnly the first {found.Rows.Count:N0} of {found.Filtered:N0} matches are included; run it again for the rest." : "";
         if (!await Ui.ConfirmAsync($"{verb} {rows.Count:N0} {noun}{(rows.Count == 1 ? "" : "s")}",
-            $"{verb} every {noun} matching “{filter}”{(vhost is null ? " in every virtual host" : $" in {vhost}")}: {names}?\n\n{warning}{capped}", verb, danger: true)) return;
+            $"{verb} every {noun} matching “{filter}”{(vhost is null ? " in every virtual host" : $" in {vhost}")}: {names}?\n\n{warning}", verb, danger: true)) return;
         var done = 0;
         if (await ActAsync($"{verb} matching", (api, ct) => Parallel.ForEachAsync(rows, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct }, async (r, c) =>
         {
-            await work(api, r, c).ConfigureAwait(false);
-            Interlocked.Increment(ref done);
+            try { await work(api, r, c).ConfigureAwait(false); }
+            catch (RabbitApiException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound) { } // gone meanwhile: nothing left to do
+            if (Interlocked.Increment(ref done) is var n && n % 250 == 0) Ui.Post(() => Notice = $"{verb}: {n:N0} of {rows.Count:N0}…"); // a long run says how far it is
         })))
             Notice = $"{verb}: {done:N0} {noun}{(done == 1 ? "" : "s")} matching “{filter}”.";
         else if (done > 0) Notice = $"{verb}: {done:N0} of {rows.Count:N0} done before it failed.";

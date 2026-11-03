@@ -160,7 +160,9 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
         using (var reads = health?.Result)
             if (reads is not null)
             {
-                Health = [.. reads.Assess(doc.RootElement, nodesDoc.RootElement, _deprecated).Select(i => new BrokerHealthLine(i))];
+                var deprecated = _deprecated;
+                var items = await Task.Run(() => reads.Assess(doc.RootElement, nodesDoc.RootElement, deprecated), ct); // walks every queue: off the UI thread
+                Health = [.. items.Select(i => new BrokerHealthLine(i))];
                 var (critical, warnings) = (Health.Count(h => h.IsCritical), Health.Count(h => h.IsWarning));
                 HealthSummary = critical + warnings == 0 ? "Healthy"
                     : string.Join(", ", new[] { critical > 0 ? $"{critical} problem{(critical == 1 ? "" : "s")}" : null, warnings > 0 ? $"{warnings} warning{(warnings == 1 ? "" : "s")}" : null }.OfType<string>());
