@@ -105,6 +105,8 @@ public sealed partial class MainViewModel
             new("File/Reopen closed tab", ReopenClosedTabCommand, AppShortcuts.ReopenTab, null, "ArrowUndo24"),
             new("File/Next tab", CycleTabCommand, AppShortcuts.NextTab, false) { InPalette = false },
             new("File/Previous tab", CycleTabCommand, AppShortcuts.PreviousTab, true) { InPalette = false },
+            new("File/Next tab in order", StepTabCommand, AppShortcuts.NextTabInOrder, 1, "ArrowRight24"),
+            new("File/Previous tab in order", StepTabCommand, AppShortcuts.PreviousTabInOrder, -1, "ArrowLeft24"),
             Sep("File"),
             new(PreferencesPath, OpenPreferencesCommand, AppShortcuts.Preferences, null, "Settings24"),
             Sep("File"),
@@ -317,6 +319,15 @@ public sealed partial class MainViewModel
         if (_cycle is null) return;
         _cycle = null;
         Touch(Workspace?.SelectedTab);
+    }
+
+    /// <summary>Ctrl+PageDown / Ctrl+PageUp: the tab after / before the selected one in tab order, wrapping around.</summary>
+    [RelayCommand]
+    void StepTab(int step)
+    {
+        if (Workspace is not { Tabs.Count: > 1 } ws) return;
+        var at = ws.SelectedTab is { } t ? ws.Tabs.IndexOf(t) : -1;
+        ws.SelectedTab = ws.Tabs[((at + step) % ws.Tabs.Count + ws.Tabs.Count) % ws.Tabs.Count];
     }
 
     /// <summary>Ctrl+1…8: that tab; Ctrl+9: the last one.</summary>

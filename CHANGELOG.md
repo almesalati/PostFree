@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Ctrl+PageDown** / **Ctrl+PageUp** go to the next / previous tab in tab order, wrapping around (Ctrl+Tab keeps the most-recently-used order); both can be rebound in Keyboard preferences.
+
 ### Fixed
 
 - Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.

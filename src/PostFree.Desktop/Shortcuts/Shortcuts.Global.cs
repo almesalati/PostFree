@@ -15,6 +15,8 @@ public static partial class AppShortcuts
     public static readonly Shortcut ReopenTab = new("Ctrl+Shift+T", "Reopen closed tab", "Tabs");
     public static readonly Shortcut NextTab = new("Ctrl+Tab", "Next tab (most recently used)", "Tabs") { Fixed = true };
     public static readonly Shortcut PreviousTab = new("Ctrl+Shift+Tab", "Previous tab (most recently used)", "Tabs") { Fixed = true };
+    public static readonly Shortcut NextTabInOrder = new("Ctrl+PageDown", "Next tab (left to right)", "Tabs");
+    public static readonly Shortcut PreviousTabInOrder = new("Ctrl+PageUp", "Previous tab (left to right)", "Tabs");
     public static readonly Shortcut GoToTab = new("Ctrl+1…9", "Go to tab 1…9", "Tabs") { Fixed = true };
 
     // Navigation
@@ -44,7 +46,7 @@ public static partial class AppShortcuts
 
     public static readonly Shortcut[] Global =
     [
-        NewRequest, NewCollection, Save, Send, CloseTab, ReopenTab, NextTab, PreviousTab, GoToTab,
+        NewRequest, NewCollection, Save, Send, CloseTab, ReopenTab, NextTab, PreviousTab, NextTabInOrder, PreviousTabInOrder, GoToTab,
         QuickOpen, CommandPalette, SwitchEnvironment, ToggleSidebar, FocusSidebarSearch, NextCollection, PreviousCollection,
         Sync, CheatSheet, Preferences, SwitchBranch, NewBranch, PullRequests, WorkspaceHome, SourceControl, DeveloperTools,
         ZoomIn, ZoomOut, ZoomReset,

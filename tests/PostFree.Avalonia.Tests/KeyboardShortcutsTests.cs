@@ -160,4 +160,37 @@ public sealed class KeyboardShortcutsTests
             AppShortcuts.NotifyKeysChanged();
         }
     });
+    [Fact]
+    public Task Ctrl_PageDown_and_PageUp_step_through_tabs_in_order_and_wrap() => Sta.Run(async () =>
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-steptab-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var created = PostFree.Core.Storage.WorkspaceStore.Create(root, "Tabs");
+            var store = new PostFree.Core.Storage.WorkspaceStore(root);
+            var col = store.CreateCollection(created, "C");
+            foreach (var name in new[] { "A", "B", "C" }) store.CreateRequest(col, name);
+            var settings = new AppSettings();
+            AppSettings.Current = settings;
+            var vm = new MainViewModel(settings, new ServerSession(settings));
+            await vm.OpenRecentCommand.ExecuteAsync(root);
+            var ws = vm.Workspace!;
+            foreach (var r in ws.Workspace.AllItems().OfType<PostFree.Core.Model.RequestItem>()) ws.Open(r);
+            var tabs = ws.Tabs.ToList();
+            ws.SelectedTab = tabs[^1];
+
+            vm.StepTabCommand.Execute(1);
+            Assert.Same(tabs[0], ws.SelectedTab);
+            vm.StepTabCommand.Execute(-1);
+            Assert.Same(tabs[^1], ws.SelectedTab);
+            vm.StepTabCommand.Execute(-1);
+            Assert.Same(tabs[^2], ws.SelectedTab);
+            await ws.FlushOnExit();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    });
 }

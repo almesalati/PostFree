@@ -181,6 +181,7 @@ Each request, collection or folder opens in at most one tab; opening it again se
 | Action | How |
 |---|---|
 | Next / previous tab in most-recently-used order | Ctrl+Tab / Ctrl+Shift+Tab (hold Ctrl to keep stepping) |
+| Next / previous tab in tab order | Ctrl+PageDown / Ctrl+PageUp |
 | Go to tab 1 to 8, or the last tab | Ctrl+1 … Ctrl+8, Ctrl+9 |
 | Close | Ctrl+W, the tab's close button, or middle-click |
 | Reopen closed tab | Ctrl+Shift+T (the last 20 closed tabs) |

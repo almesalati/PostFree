@@ -23,6 +23,8 @@ Window-level: these work wherever focus is.
 | `Ctrl+Shift+T` | Reopen closed tab |
 | `Ctrl+Tab` | Next tab (most recently used), fixed |
 | `Ctrl+Shift+Tab` | Previous tab (most recently used), fixed |
+| `Ctrl+PageDown` | Next tab in tab order (wraps around) |
+| `Ctrl+PageUp` | Previous tab in tab order (wraps around) |
 | `Ctrl+1…9` | Go to tab 1…9 (`Ctrl+9` is the last tab), fixed |
 
 ## Navigation
