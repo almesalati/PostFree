@@ -9,6 +9,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ### Added
 
 - **Ctrl+PageDown** / **Ctrl+PageUp** go to the next / previous tab in tab order, wrapping around (Ctrl+Tab keeps the most-recently-used order); both can be rebound in Keyboard preferences.
+- Developer tools: the input and output of a tool and of a recipe are code editors with JSON and XML syntax highlighting (picked from the text), line numbers, find (Ctrl+F) and folding-free word wrap.
 
 ### Fixed
 

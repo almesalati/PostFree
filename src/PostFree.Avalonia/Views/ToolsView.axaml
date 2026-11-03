@@ -196,8 +196,9 @@
                                         <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="{Binding InputHint}" VerticalAlignment="Center" />
                                         <Button Theme="{StaticResource SubtleButtonTheme}" Content="Paste" Command="{Binding PasteCommand}" />
                                     </StackPanel>
-                                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap"
-                                             VerticalContentAlignment="Top" AutomationProperties.Name="Input" />
+                                    <Border Theme="{StaticResource PaneTheme}">
+                                        <views:CodeEditor Code="{Binding Input}" Syntax="{Binding InputSyntax}" WordWrap="True" AutomationProperties.Name="Input" />
+                                    </Border>
                                 </DockPanel>
 
                                 <DockPanel Grid.Row="4" Margin="0,8,0,4">
@@ -232,8 +233,9 @@
                                             </ItemsControl>
                                         </ScrollViewer>
                                     </Border>
-                                    <TextBox Grid.Row="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Output}" IsReadOnly="True" AcceptsReturn="True"
-                                             TextWrapping="Wrap" VerticalContentAlignment="Top" AutomationProperties.Name="Output" />
+                                    <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+                                        <views:CodeEditor Code="{Binding Output, Mode=OneWay}" Syntax="{Binding OutputSyntax}" IsReadOnly="True" WordWrap="True" AutomationProperties.Name="Output" />
+                                    </Border>
                                 </Grid>
                             </Grid>
                         </DataTemplate>
@@ -267,8 +269,9 @@
                         </StackPanel>
                     </DockPanel>
                     <TextBlock Grid.Row="1" Theme="{StaticResource StrongFieldLabelTheme}" Text="Input" />
-                    <TextBox Grid.Row="2" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Input}" AcceptsReturn="True" TextWrapping="Wrap"
-                             VerticalContentAlignment="Top" AutomationProperties.Name="Recipe input" />
+                    <Border Grid.Row="2" Theme="{StaticResource PaneTheme}">
+                        <views:CodeEditor Code="{Binding Input}" Syntax="{Binding InputSyntax}" WordWrap="True" AutomationProperties.Name="Recipe input" />
+                    </Border>
 
                     <ItemsControl Grid.Row="3" ItemsSource="{Binding Steps}" Margin="0,8">
                         <ItemsControl.ItemTemplate>
@@ -314,8 +317,9 @@
                     </DockPanel>
                     <Grid Grid.Row="5" RowDefinitions="Auto,*">
                         <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" Margin="{StaticResource Gap8B}" />
-                        <TextBox Grid.Row="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Output}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                                 VerticalContentAlignment="Top" AutomationProperties.Name="Recipe output" />
+                        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+                            <views:CodeEditor Code="{Binding Output, Mode=OneWay}" Syntax="{Binding OutputSyntax}" IsReadOnly="True" WordWrap="True" AutomationProperties.Name="Recipe output" />
+                        </Border>
                     </Grid>
                 </Grid>
             </TabItem>

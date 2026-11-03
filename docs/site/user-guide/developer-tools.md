@@ -5,7 +5,7 @@
 ## Using a tool
 
 - The list on the left has every tool. Type in the search box to filter by name, category or keyword (`jwt`, `base64`, `cert`, `yaml`…). Pinned tools (the star) come first.
-- Each tool shows an **input**, its **options** and the **output**. Most tools run as you type. Slow or networked ones (TLS inspector, key generation, password hashing, PBKDF2) have a **Run** button instead.
+- Each tool shows an **input**, its **options** and the **output**. Input and output are code editors: JSON and XML are highlighted (picked from the text), with line numbers and find (Ctrl+F). Most tools run as you type. Slow or networked ones (TLS inspector, key generation, password hashing, PBKDF2) have a **Run** button instead.
 - Structured results (a certificate's subject and dates, a JWT's claims, every hash at once) show as a table above the output. Click a value to select and copy it.
 - **Use as input** runs the tool again on its output, for example to decode twice. **Copy** copies the output.
 - **Recent inputs** (the history button) lists what you last left in a tool. Inputs of Crypto and Security tools are never kept, because they are keys, passwords and tokens.

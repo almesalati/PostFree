@@ -21,6 +21,16 @@ public sealed class SyntaxHighlightingTests
         Assert.NotNull(editor.SyntaxHighlighting);
     });
 
+    // Tools pick the input and output editor highlighting from the text.
+    [Theory]
+    [InlineData("  {\"a\": 1}", "Json")]
+    [InlineData("\n[1, 2]", "Json")]
+    [InlineData("<root />", "XML")]
+    [InlineData("SGVsbG8=", "")]
+    [InlineData("   ", "")]
+    public void Tool_text_syntax_is_sniffed_from_the_first_character(string text, string syntax) =>
+        Assert.Equal(syntax, PostFree.Desktop.ViewModels.ToolRunner.SyntaxOf(text));
+
     // Scripts are mostly pm.* calls: calls, members and object keys are colored, not only keywords, strings and numbers.
     [Theory]
     [InlineData("Light")]

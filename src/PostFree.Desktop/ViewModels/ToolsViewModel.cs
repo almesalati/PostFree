@@ -251,6 +251,14 @@ public abstract partial class ToolRunner : ObservableObject
     [ObservableProperty] public partial bool IsRunning { get; private set; }
     [ObservableProperty] public partial string Elapsed { get; private set; } = "";
 
+    /// <summary>Highlighting for a tool's input or output editor, from its first non-blank character: "Json", "XML" or "" (plain).</summary>
+    public static string SyntaxOf(string text)
+    {
+        foreach (var c in text)
+            if (!char.IsWhiteSpace(c)) return c is '{' or '[' ? "Json" : c == '<' ? "XML" : "";
+        return "";
+    }
+
     protected abstract bool RunsLive { get; }
     protected abstract Func<CancellationToken, Task<Action>> Work();
     /// <summary>A tool threw (a bug: tools report bad input as a failed result); shown as the error.</summary>
@@ -328,8 +336,8 @@ public sealed partial class ToolSession : ToolRunner
     public bool NeedsRun => !Tool.Live;
     public string InputHint => Tool.InputHint.Length > 0 ? Tool.InputHint : "Input";
 
-    [ObservableProperty] public partial string Input { get; set; } = "";
-    [ObservableProperty] public partial string Output { get; private set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(InputSyntax))] public partial string Input { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OutputSyntax))] public partial string Output { get; private set; } = "";
     [ObservableProperty] public partial IReadOnlyList<ToolFieldRow> Fields { get; private set; } = [];
     [ObservableProperty] public partial string? Error { get; private set; }
     /// <summary>Other tools that recognize the input ("Looks like a JWT").</summary>
@@ -340,6 +348,8 @@ public sealed partial class ToolSession : ToolRunner
     partial void OnFieldsChanged(IReadOnlyList<ToolFieldRow> value) => OnPropertyChanged(nameof(HasFields));
 
     partial void OnInputChanged(string value) => Changed();
+    public string InputSyntax => SyntaxOf(Input);
+    public string OutputSyntax => SyntaxOf(Output);
 
     protected override bool RunsLive => Tool.Live;
 
@@ -393,12 +403,14 @@ public sealed partial class RecipeViewModel(ToolsViewModel owner) : ToolRunner
     public IReadOnlyList<DevTool> Chainable { get; } = [.. owner.Tools.Select(t => t.Tool).Where(t => t.Chainable && !t.NoInput && t.Live)];
 
     [ObservableProperty] public partial string Name { get; set; } = "";
-    [ObservableProperty] public partial string Input { get; set; } = "";
-    [ObservableProperty] public partial string Output { get; private set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(InputSyntax))] public partial string Input { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OutputSyntax))] public partial string Output { get; private set; } = "";
     [ObservableProperty] public partial string? Error { get; private set; }
     [ObservableProperty] public partial DevTool? ToAdd { get; set; }
 
     partial void OnInputChanged(string value) => Changed();
+    public string InputSyntax => SyntaxOf(Input);
+    public string OutputSyntax => SyntaxOf(Output);
 
     partial void OnToAddChanged(DevTool? value)
     {
