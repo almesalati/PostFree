@@ -12,6 +12,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Developer tools: the input and output of a tool and of a recipe are code editors with JSON and XML syntax highlighting (picked from the text), line numbers, find (Ctrl+F) and folding-free word wrap.
 - **Rack builder** in the infrastructure rack view: **New rack**, drag a device to another unit or rack, drag hardware from **Not in a rack** onto a unit (a dashed outline shows where it lands and turns red where it doesn't fit), double-click an empty unit to add a device there, and right-click for **Add hardware at U…**, **Edit** and **Remove from rack**; every move is saved to the item's file at once.
 
+### Changed
+
+- Script autocomplete lists the infrastructure inventory's values as a submenu: one **infra.** entry, then one per item, then its fields (accepting a level opens the next), instead of every `infra.*` name in one long list.
+
 ### Fixed
 
 - Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.

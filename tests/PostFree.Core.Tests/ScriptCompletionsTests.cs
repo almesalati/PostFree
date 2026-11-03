@@ -33,6 +33,26 @@ public sealed class ScriptCompletionsTests
     static string[] Labels(CompletionResult r) => [.. r.Items.Select(i => i.Label)];
 
     [Fact]
+    public void Inventory_values_are_a_submenu_one_level_per_dot()
+    {
+        var vars = new VariableContext();
+        vars.Globals["tenant"] = "4";
+        foreach (var field in new[] { "ip", "mac", "url" }) vars.Globals[$"infra.core-switch.{field}"] = "x";
+        vars.Globals["infra.web.url"] = "y";
+        var ctx = CompletionContext.For(ScriptStage.PreRequest, vars);
+        CompletionResult Complete(string s) => ScriptCompletions.Complete(s, s.Length, ctx);
+
+        var top = Complete("pm.globals.get(\"");
+        Assert.Equal(["infra.", "tenant"], Labels(top).Order());
+        Assert.True(top.Items.Single(i => i.Label == "infra.").Reopens);
+        Assert.Equal(["infra.core-switch.", "infra.web."], Labels(Complete("pm.globals.get(\"infra.")).Order());
+        Assert.Equal(["infra.core-switch.ip", "infra.core-switch.mac", "infra.core-switch.url"], Labels(Complete("pm.globals.get(\"infra.core-switch.")).Order());
+        Assert.Equal("infra.web.url}}", Complete("const u = \"{{infra.web.").Items.Single(i => i.Label == "infra.web.url").Insert);
+        Assert.Contains("infra.", Labels(Complete("const u = \"{{")));
+        Assert.DoesNotContain("infra.web.url", Labels(Complete("const u = \"{{")));
+    }
+
+    [Fact]
     public void Libraries_and_pm_crypto_are_offered()
     {
         var globals = Labels(At("", ScriptStage.PreRequest));

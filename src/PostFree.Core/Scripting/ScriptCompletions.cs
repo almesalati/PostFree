@@ -13,7 +13,11 @@ public enum CompletionKind { Property, Method, Variable, Header, JsonPath, Snipp
 /// One suggestion. Accepting it replaces the script from <see cref="CompletionResult.Start"/> up to the caret with
 /// <see cref="Insert"/> and puts the caret at <see cref="Caret"/> (an index into <see cref="Insert"/>).
 /// </summary>
-public sealed record CompletionItem(string Label, CompletionKind Kind, string Insert, int Caret, string? Signature, string? Doc);
+public sealed record CompletionItem(string Label, CompletionKind Kind, string Insert, int Caret, string? Signature, string? Doc)
+{
+    /// <summary>A group (a submenu such as <c>infra.</c>): accepting it opens the suggestions of the next level.</summary>
+    public bool Reopens { get; init; }
+}
 
 /// <summary>Ranked suggestions; <see cref="Start"/> is where the word being completed starts (the caret when nothing is typed yet).</summary>
 public sealed record CompletionResult(int Start, IReadOnlyList<CompletionItem> Items)
@@ -556,10 +560,11 @@ public static class ScriptCompletions
         if (open >= 0 && text[(open + 2)..].IndexOf("}}") < 0 && text[(open + 2)..].IndexOfAny(" \t\r\n\"'`") < 0)
         {
             var close = script.AsSpan(caret).StartsWith("}}") ? "" : "}}";
-            var all = AllVariables(ctx).Select(v => new Candidate(new(v.Name, CompletionKind.Variable, v.Name + close, v.Name.Length, null, v.Scope), false))
+            var typed = text[(open + 2)..].ToString();
+            var all = Grouped(AllVariables(ctx), typed, close, CompletionKind.Variable)
                 .Concat(FakeData.All.Select(g => new Candidate(new(g.Name, CompletionKind.Variable, g.Name + close, g.Name.Length,
                     g.Args.Length > 0 ? g.Name + " " + g.Args : null, $"{g.Description} ({g.Category})"), false)));
-            return Rank(stringStart + open + 2, text[(open + 2)..].ToString(), all, ctx);
+            return Rank(stringStart + open + 2, typed, all, ctx);
         }
 
         // The first argument of a call: name("…
@@ -581,8 +586,7 @@ public static class ScriptCompletions
             _ => [],
         };
         var kind = type.Type is "responseHeaders" or "responseHave" ? CompletionKind.Header : CompletionKind.Variable;
-        var items = names.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(v => new Candidate(new(v.Name, kind, v.Name, v.Name.Length, null, v.Scope), false));
+        var items = Grouped(names.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase), text.ToString(), "", kind);
         return Rank(stringStart, text.ToString(), items, ctx);
     }
 
@@ -757,6 +761,40 @@ public static class ScriptCompletions
         var caret = body.IndexOf("$0", StringComparison.Ordinal);
         var text = caret < 0 ? body : body.Remove(caret, 2);
         return new(s.Label, CompletionKind.Snippet, text, caret < 0 ? text.Length : caret, raw.Replace("$0", ""), s.Doc);
+    }
+
+    const string InfraHead = "infra.";
+
+    /// <summary>
+    /// <paramref name="names"/> as suggestions for <paramref name="typed"/>, with the inventory's values (<c>infra.&lt;item&gt;.&lt;field&gt;</c>,
+    /// dozens per device) as a submenu: one <c>infra.</c> entry, then one per item, then its fields, a level per dot typed.
+    /// Leaves end with <paramref name="close"/>; other names are listed as they are.
+    /// </summary>
+    static IEnumerable<Candidate> Grouped(IEnumerable<(string Name, string Scope)> names, string typed, string close, CompletionKind kind)
+    {
+        var head = typed[..(typed.LastIndexOf('.') + 1)];
+        var inInfra = head.StartsWith(InfraHead, StringComparison.Ordinal);
+        Dictionary<string, int> groups = new(StringComparer.Ordinal);
+        foreach (var (name, scope) in names)
+        {
+            if (!name.StartsWith(InfraHead, StringComparison.Ordinal))
+            {
+                yield return new(new(name, kind, name + close, name.Length, null, scope), false);
+                continue;
+            }
+            string group;
+            if (!inInfra) group = InfraHead;
+            else if (!name.StartsWith(head, StringComparison.Ordinal)) continue;
+            else if (name.IndexOf('.', head.Length) is var dot and >= 0) group = name[..(dot + 1)];
+            else
+            {
+                yield return new(new(name, kind, name + close, name.Length, null, "Infrastructure inventory"), false);
+                continue;
+            }
+            groups[group] = groups.GetValueOrDefault(group) + 1;
+        }
+        foreach (var (group, count) in groups)
+            yield return new(new(group, kind, group, group.Length, null, $"Infrastructure inventory · {count} value{(count == 1 ? "" : "s")}") { Reopens = true }, false);
     }
 
     /// <summary>Every variable name once, labelled with the scope it resolves from (narrowest wins, like <see cref="VariableContext.Get"/>).</summary>

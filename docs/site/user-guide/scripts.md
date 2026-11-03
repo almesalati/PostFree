@@ -64,7 +64,7 @@ Completion opens:
 
 - after `.` (members of `pm`, `pm.response`, `console`, assertion chains and so on);
 - after `("` or `('` as the first argument of variable and header methods, such as `pm.environment.get("`, listing the variable names of that scope or the last response's header names;
-- after `{{` inside a string, listing variable names and dynamic variables;
+- after `{{` inside a string, listing variable names and dynamic variables; the infrastructure inventory's `infra.*` values are a submenu: one `infra.` entry, then one per item, then its fields (accepting a level opens the next);
 - on Ctrl+Space, at once.
 
 When opened by typing, completion waits for Preferences > General > **Autocomplete delay (ms)**. Tab or Enter accepts, Esc closes. Nothing is suggested inside comments or unrelated strings.

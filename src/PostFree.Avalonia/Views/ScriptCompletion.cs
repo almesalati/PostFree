@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
@@ -147,6 +148,9 @@ public static class ScriptCompletion
             textArea.Document.Replace(at, segment.Length, item.Insert);
             textArea.Caret.Offset = at + item.Caret;
             Remember(item.Label);
+            // A submenu (infra. → item. → field): its next level opens once this window has closed.
+            if (item.Reopens && textArea.FindAncestorOfType<CodeEditor>() is { } editor)
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => Open(editor, fromTyping: false));
         }
     }
 }
