@@ -88,10 +88,35 @@ public partial class DatabasesPaneView : UserControl
             }
             else if (node.Kind == DbNodeKind.Column) Add("Table properties", "Info", vm.PropertiesCommand);
             if (node.IsPostgres && node.Kind is DbNodeKind.Connection or DbNodeKind.Database) Add("Server dashboard", "DataLine", vm.DashboardCommand);
+            // A database's own actions: a PostgreSQL database row, or the connection (for SQLite it is the database).
+            if (node.Kind is DbNodeKind.Connection or DbNodeKind.Database or DbNodeKind.Schema)
+            {
+                Sep();
+                Add("New table…", "TableAdd", vm.NewTableCommand);
+                if (node.IsPostgres && node.Kind != DbNodeKind.Schema) Add("New schema…", "FolderAdd", vm.NewSchemaCommand);
+                if (node.IsPostgres && node.Kind == DbNodeKind.Connection) Add("New database…", "DatabaseLink", vm.NewDatabaseCommand);
+            }
+            if (node.Kind == DbNodeKind.Database || node is { Kind: DbNodeKind.Connection, IsPostgres: false })
+            {
+                var maintenance = new MenuItem { Header = "Maintenance", Icon = new SymbolIcon { Symbol = Symbol.Wrench, FontSize = 16 } };
+                void Task(string header, ICommand command) => maintenance.Items.Add(new MenuItem { Header = header, Command = command, CommandParameter = node });
+                Task("Vacuum", vm.VacuumCommand);
+                Task("Analyze", vm.AnalyzeCommand);
+                Task("Reindex", vm.ReindexCommand);
+                if (!node.IsPostgres)
+                {
+                    Task("Integrity check", vm.IntegrityCheckCommand);
+                    Task("Optimize", vm.OptimizeCommand);
+                }
+                menu.Items.Add(maintenance);
+                if (!node.IsPostgres) Add("Back up file…", "Save", vm.BackUpFileCommand);
+            }
+            if (node.Kind is DbNodeKind.Connection or DbNodeKind.Database) Add("Copy connection URL", "Link", vm.CopyConnectionUrlCommand);
             Sep();
             Add("Refresh", "ArrowClockwise", vm.RefreshCommand);
             Add("Copy name", "Copy", vm.CopyNameCommand);
             if (node.Kind is DbNodeKind.Object or DbNodeKind.Schema) { Sep(); Add("Drop…", "Delete", vm.DropCommand); }
+            if (node is { Kind: DbNodeKind.Database, IsPostgres: true }) { Sep(); Add("Drop database…", "Delete", vm.DropDatabaseCommand); }
         }
         if (node?.Kind == DbNodeKind.Query) Add("Open", "DocumentText", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Connection) { Sep(); Add("Edit connection…", "Edit", vm.EditConnectionCommand); }

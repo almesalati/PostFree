@@ -106,7 +106,7 @@ public sealed record DbConnectionSettings
     public DbConnectionSettings? Stored() => this with { Engine = default, ClientKeyPassphrase = "" } is var s && s == new DbConnectionSettings() ? null : s;
 }
 
-public enum SqlKeywordCase { Upper, Lower }
+public enum SqlKeywordCase { Upper, Lower, Keep }
 
 /// <summary>
 /// The SQL client's app-wide preferences (Preferences → SQL, a property grid): how cells read, the data editor's page, autocomplete,
@@ -153,7 +153,7 @@ public sealed class SqlClientOptions : INotifyPropertyChanged
     [Category(Editor), DisplayName("Suggest while typing"), Description("Open suggestions on a word's second letter and after a dot.")]
     public bool AutocompleteWhileTyping { get => _autocompleteWhileTyping; set => Set(ref _autocompleteWhileTyping, value); }
 
-    [Category(Editor), DisplayName("Format keywords as"), Description("The case Format SQL gives keywords.")]
+    [Category(Editor), DisplayName("Format keywords as"), Description("The case Format SQL gives keywords; Keep leaves them as typed.")]
     public SqlKeywordCase FormatKeywordCase { get => field; set => Set(ref field, value); }
 
     /// <summary>A grid value in the chosen date format, or null to show it as is.</summary>

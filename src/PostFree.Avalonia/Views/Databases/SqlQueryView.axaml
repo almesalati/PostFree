@@ -222,8 +222,37 @@
                 </TabItem>
                 <TabItem views:TabIcon.Symbol="Flow" Header="Plan">
                     <Grid RowDefinitions="Auto,*">
-                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding PlanSummary}" Margin="{StaticResource Gap4B}" IsVisible="{Binding HasPlan}" />
-                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Plan}" AutomationProperties.Name="Query plan" IsVisible="{Binding HasPlan}">
+                        <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}" IsVisible="{Binding HasPlan}">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding PlanSummary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding PlanAsDiagram}" ToolTip.Tip="Diagram: data flows left to right into the result"
+                                              AutomationProperties.Name="Plan as a diagram">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Flowchart" />
+                                </ToggleButton>
+                                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding !PlanAsDiagram}" ToolTip.Tip="Tree: one indented row per node"
+                                              AutomationProperties.Name="Plan as a tree">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletListTree" />
+                                </ToggleButton>
+                            </StackPanel>
+                        </Grid>
+                        <!-- The diagram, with the selected node's numbers and details beside it. -->
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding HasPlan}">
+                            <Border Theme="{StaticResource PaneTheme}" IsVisible="{Binding PlanAsDiagram}">
+                                <views:ExplainDiagram Root="{Binding PlanRoot}" SelectedNode="{Binding SelectedPlanNode}" AutomationProperties.Name="Query plan diagram"
+                                                      ToolTip.Tip="Drag to pan, wheel to zoom, double-click to fit, click a node for its details, arrows to walk the plan" />
+                            </Border>
+                            <ScrollViewer Grid.Column="1" Width="300" Margin="8,0,0,0" IsVisible="{Binding PlanAsDiagram}">
+                                <StackPanel Spacing="{StaticResource Spacing4}" DataContext="{Binding SelectedPlanRow}" x:DataType="vm:PlanRow" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" TextWrapping="Wrap" />
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" IsVisible="{Binding !!Time.Length}" />
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Rows}" IsVisible="{Binding !!Rows.Length}" />
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Cost}" IsVisible="{Binding !!Cost.Length}" />
+                                    <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding HeatText, StringFormat='{}{0} of the plan'}" IsVisible="{Binding !!HeatText.Length}" />
+                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Plan}" AutomationProperties.Name="Query plan" IsVisible="{Binding !PlanAsDiagram}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:PlanRow">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}">

@@ -36,6 +36,9 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Query tabs ask before closing when they hold unsaved text (**Save** names a new saved query; cancelling the name keeps the tab), and database tabs (queries with their unsaved text, table data, object properties, dashboards) come back when the workspace reopens.
 - **Auto-commit** connection setting (Advanced > Behaviour): off, a query tab's run opens a transaction that stays open; the toolbar shows **Transaction open** with **Commit** and **Roll back** whenever the tab is inside one (also after your own `BEGIN`).
 - **Run alone** on a result cut short because more statements followed it: the statement runs by itself so **Fetch more** pages through all of its rows.
+- **Query plans as a diagram**: data flows from the scans into the result, a card per node with its own time or cost share and actual vs estimated rows, warmer and thicker where the work and rows are, the selected node's details beside it; pan, zoom, fit and arrow keys to walk it. The indented tree is one click away.
+- Database actions in the explorer's menu: **New table…** (a template keyed by a database-made UUID), **New schema…**, **New database…**, **Maintenance** (vacuum, analyze, reindex; integrity check and optimize on SQLite), **Back up file…** (SQLite), **Copy connection URL** (never the password) and **Drop database…** (type the name to confirm).
+- GUID keys in the data editor: a GUID typed into a SQLite column that keeps GUIDs as 16-byte BLOBs is written as bytes, so it still matches; PostgreSQL `uuid` keys are cast as before. Format SQL can keep keywords as typed (Preferences > SQL > Format keywords as: Keep).
 
 ### Changed
 

@@ -36,6 +36,38 @@ public sealed class SqlEditsTests
     }
 
     [Fact]
+    public async Task Guid_keys_edit_as_uuid_on_postgres_and_as_16_byte_blobs_on_sqlite()
+    {
+        var id = Guid.NewGuid();
+        DbColumn[] pg = [new("id", "uuid", false, "gen_random_uuid()", true), new("owner", "uuid", true, null, false)];
+        var update = SqlEdits.Build(SqlEngines.Postgres, Table, pg, [new(SqlEditKind.Update, [id.ToString(), null], new Dictionary<int, object?> { [1] = id.ToString() })]);
+        Assert.Equal("UPDATE shop.\"Order Items\" SET owner = CAST(@p0 AS uuid) WHERE id = CAST(@p1 AS uuid)", update[0].Sql);
+
+        // SQLite, GUIDs kept as 16-byte BLOBs (.NET's Guid byte layout): the key matches as read, a typed GUID is written as bytes too.
+        await using var c = new SqliteConnection("Data Source=:memory:");
+        await c.OpenAsync(TestContext.Current.CancellationToken);
+        await using (var create = c.CreateCommand())
+        {
+            create.CommandText = "create table t (id blob primary key, ref blob, name text); insert into t values ($id, $ref, 'a');";
+            create.Parameters.AddWithValue("$id", id.ToByteArray());
+            create.Parameters.AddWithValue("$ref", Guid.Empty.ToByteArray());
+            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+        DbColumn[] lite = [new("id", "blob", false, null, true), new("ref", "blob", true, null, false), new("name", "text", true, null, false)];
+        var row = new object?[] { id.ToByteArray(), Guid.Empty.ToByteArray(), "a" };
+        var other = Guid.NewGuid();
+        var edits = SqlEdits.Build(SqlEngines.Sqlite, new DbObject(DbObjectKind.Table, "t", "main"), lite,
+            [new(SqlEditKind.Update, row, new Dictionary<int, object?> { [1] = other.ToString(), [2] = "b" })]);
+        Assert.IsType<byte[]>(edits[0].Parameters[0].Value);
+        await SqlEdits.ApplyAsync(c, edits, TestContext.Current.CancellationToken);
+        await using var read = c.CreateCommand();
+        read.CommandText = "select typeof(ref), ref, name from t";
+        await using var r = await read.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.True(await r.ReadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(("blob", other, "b"), (r.GetString(0), new Guid((byte[])r[1]), r.GetString(2)));
+    }
+
+    [Fact]
     public void Sqlite_needs_no_casts_and_unchanged_updates_are_skipped()
     {
         var statements = SqlEdits.Build(SqlEngines.Sqlite, Table, Columns,

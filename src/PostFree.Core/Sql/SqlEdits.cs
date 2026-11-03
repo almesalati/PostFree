@@ -52,6 +52,13 @@ public static class SqlEdits
             string Param(int column, object? value)
             {
                 if (value is null) return "NULL";
+                // A GUID typed into a SQLite column that holds GUIDs as 16-byte BLOBs (.NET's Guid byte layout) is written the same way,
+                // so it still matches and sorts with the others; a TEXT GUID column keeps text.
+                // NOTE: decided from the row's own value (an insert has none, so it writes text); the column's declared type or a
+                // sample of its values would cover inserts too.
+                if (engine.Kind == DbEngine.Sqlite && value is string s && Guid.TryParse(s, out var guid)
+                    && edit.Original is { } row && column < row.Length && row[column] is byte[] { Length: 16 })
+                    value = guid.ToByteArray();
                 var p = "p" + args.Count;
                 args.Add((p, value));
                 return engine.Kind == DbEngine.Postgres && value is string ? $"CAST(@{p} AS {columns[column].Type})" : "@" + p;

@@ -98,6 +98,13 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     public ObservableCollection<PlanRow> Plan { get; } = [];
     [ObservableProperty] public partial string PlanSummary { get; private set; } = "";
     [ObservableProperty] public partial bool HasPlan { get; private set; }
+    /// <summary>The plan as a diagram (the default) or the indented tree.</summary>
+    [ObservableProperty] public partial bool PlanAsDiagram { get; set; } = true;
+    [ObservableProperty] public partial PlanNode? PlanRoot { get; private set; }
+    /// <summary>The diagram's selected node: its details show beside it.</summary>
+    [ObservableProperty] public partial PlanNode? SelectedPlanNode { get; set; }
+    public PlanRow? SelectedPlanRow => SelectedPlanNode is { } n ? new PlanRow(n, 0) : null;
+    partial void OnSelectedPlanNodeChanged(PlanNode? value) => OnPropertyChanged(nameof(SelectedPlanRow));
 
     public ObservableCollection<SqlHistoryEntry> History { get; } = [];
     [ObservableProperty] public partial bool IsHistoryOpen { get; set; }
@@ -127,7 +134,19 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
 
     /// <summary>Unsaved: a saved query's text differs from its file, or a scratch query has any text. Closing the tab or the app asks
     /// first (Save names a new saved query); the text also lives in the session file, so a restart brings it back.</summary>
-    bool HasUnsavedText => Saved is null ? Sql.Trim().Length > 0 : Sql != Saved.Sql;
+    bool HasUnsavedText => Saved is null ? Sql.Trim().Length > 0 && Sql != _generated : Sql != Saved.Sql;
+
+    /// <summary>Text the app put in (a CREATE TABLE template, a maintenance statement): not unsaved until it is edited.</summary>
+    string? _generated;
+
+    internal void SetGeneratedSql(string sql)
+    {
+        _generated = sql;
+        Sql = sql;
+    }
+
+    /// <summary>Runs the whole text outside any transaction the tab would open (VACUUM, CREATE DATABASE can't run inside one).</summary>
+    internal Task RunAllOutsideTransactionAsync() => RunText(Sql, 0, implicitTransaction: false);
 
     partial void OnSqlChanged(string value)
     {
@@ -208,7 +227,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     [RelayCommand]
     void Cancel() => _cts?.Cancel();
 
-    async Task RunText(string text, int baseOffset)
+    async Task RunText(string text, int baseOffset, bool implicitTransaction = true)
     {
         var pieces = SqlText.Split(text);
         if (pieces.Count == 0) return;
@@ -234,7 +253,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         IsRunning = true;
         Status = pieces.Count == 1 ? "Running…" : $"Running {pieces.Count} statements…";
         var statements = pieces.Select(p => text.Substring(p.Start, p.Length)).ToList();
-        var begin = !settings.AutoCommit && !InTransaction;
+        var begin = implicitTransaction && !settings.AutoCommit && !InTransaction;
         _offsets = [.. pieces.Select(p => baseOffset + p.Start)];
         var started = DateTimeOffset.Now;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -409,6 +428,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
                 foreach (var child in n.Children) Add(child, depth + 1);
             }
             Add(plan.Root, 0);
+            (PlanRoot, SelectedPlanNode) = (plan.Root, plan.Root.DepthFirst().MaxBy(n => n.Heat)); // the hottest node selected
             HasPlan = true;
             PlanSummary = plan.Analyzed
                 ? $"Planning {ExplainPlan.Ms(plan.PlanningMs ?? 0)} · execution {ExplainPlan.Ms(plan.ExecutionMs ?? 0)} · hot spots by time (self)"
@@ -431,7 +451,12 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     [RelayCommand]
     void Format()
     {
-        if (Sql.Trim().Length > 0) Sql = SqlText.Format(Sql, AppSettings.Current?.Preferences.Sql.FormatKeywordCase != SqlKeywordCase.Lower);
+        if (Sql.Trim().Length > 0) Sql = SqlText.Format(Sql, (AppSettings.Current?.Preferences.Sql.FormatKeywordCase ?? SqlKeywordCase.Upper) switch
+        {
+            SqlKeywordCase.Lower => false,
+            SqlKeywordCase.Keep => null, // as typed
+            _ => true,
+        });
     }
 
     [RelayCommand]

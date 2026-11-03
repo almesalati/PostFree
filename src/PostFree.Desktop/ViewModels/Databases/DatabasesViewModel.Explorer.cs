@@ -312,7 +312,7 @@ public sealed partial class DatabasesViewModel
         var sql = node?.Object is { Kind: DbObjectKind.Table or DbObjectKind.View or DbObjectKind.MaterializedView } o && node.Connection is { } c
             ? $"SELECT *\nFROM {SqlEngines.For(c.Engine).Qualified(o)}\nLIMIT 100;" : "";
         var tab = Owner.OpenSqlQuery(node?.Connection, node?.Database ?? node?.Connection?.Database, null);
-        if (sql.Length > 0) tab.Sql = sql;
+        if (sql.Length > 0) tab.SetGeneratedSql(sql); // a template: not unsaved until edited
     }
 
     [RelayCommand]

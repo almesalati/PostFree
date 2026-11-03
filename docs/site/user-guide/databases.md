@@ -52,6 +52,15 @@ The explorer reads the server only when you expand a level: databases, then sche
 
 Double-click a table or view to see its data. Double-click another object to see its properties, or a saved query to open it. Right-click for the rest: **New query**, **View data**, **Properties**, **Generate DDL**, **Server dashboard** (PostgreSQL), **Refresh**, **Copy name**, and **Drop…**. Drop shows the statement and asks before running it.
 
+On a database (and on a SQLite connection, which is its database) the menu also has:
+
+- **New table…**: a query tab with a `CREATE TABLE` template keyed by a UUID the database makes: `uuid DEFAULT gen_random_uuid()` on PostgreSQL, a random version 4 UUID as text on SQLite.
+- **New schema…** and, on a PostgreSQL connection, **New database…**.
+- **Maintenance**: **Vacuum**, **Analyze** and **Reindex**, plus **Integrity check** and **Optimize** on SQLite. They run in a query tab, outside any transaction, so their output shows under **Messages**.
+- **Back up file…** (SQLite): a consistent copy of the database file, safe while it is in use.
+- **Copy connection URL**: `postgresql://user@host:port/database?sslmode=…` or `sqlite:///path`, with the environment's variables filled in and never the password.
+- **Drop database…** (PostgreSQL): type the database's name to confirm. Its open sessions are ended (PostgreSQL 13 and later).
+
 ## Query tabs
 
 A query tab has a SQL editor, the connection and database pickers, and the output below it.
@@ -126,7 +135,9 @@ Without a primary key, a view, or a read-only connection, the editor is read-onl
 
 ## Query plans
 
-**Explain** shows the plan of the statement at the caret as a tree. PostgreSQL runs `EXPLAIN (FORMAT JSON)`; SQLite runs `EXPLAIN QUERY PLAN`.
+**Explain** shows the plan of the statement at the caret. PostgreSQL runs `EXPLAIN (FORMAT JSON)`; SQLite runs `EXPLAIN QUERY PLAN`.
+
+The plan opens as a **diagram**: data flows from left to right, from the scans that read tables, through joins, sorts and aggregates, into the result at the far right. Each node is a card with its operation, its relation or condition, its own time or cost and its rows. A node's left strip and border warm with its share of the plan, and an edge grows thicker with the rows it carries. The hottest node is selected, and the panel beside the diagram shows the selected node's numbers and every detail. Drag to pan, use the wheel to zoom, double-click to fit the whole plan, click a node to select it, or walk the plan with the arrow keys (left: into a node's inputs, right: to the node it feeds, up and down: among siblings). The list button switches to the indented **tree**.
 
 Each PostgreSQL node shows its cost, its estimated rows and, with **Explain analyze**, its actual rows, loops and its own time (its children's time subtracted). A bar shows each node's share of the whole plan, so hot spots stand out. When actual and estimated rows differ tenfold or more, the node is marked with ⚠. On SQLite, full table scans are marked.
 

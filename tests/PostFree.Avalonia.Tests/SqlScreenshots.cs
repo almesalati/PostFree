@@ -104,6 +104,23 @@ public sealed class SqlScreenshots
             }
             Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
 
+            tab.Sql = """
+                select c.country, count(*) as orders, sum(o.total) as total
+                from orders o
+                join customers c on c.id = o.customer_id
+                where o.status = 'shipped' and c.id in (select customer_id from orders where paid = 1)
+                group by c.country
+                order by total desc;
+                """;
+            tab.Caret = 5;
+            await tab.ExplainCommand.ExecuteAsync(false);
+            await Settle(10);
+            Save(window, "plan-light.png");
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            await Settle(10);
+            Save(window, "plan-dark.png");
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+
             tab.Sql = "begin;\nselect * from orders;\nupdate orders set status = status where id = 1;\nselect count(*) as n from customers;";
             await tab.RunAllCommand.ExecuteAsync(null);
             tab.OutputTab = 1;

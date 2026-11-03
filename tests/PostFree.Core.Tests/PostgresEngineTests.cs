@@ -67,7 +67,8 @@ public sealed class PostgresEngineTests(PostgresFixture db) : IClassFixture<Post
     {
         await using var c = await Open();
         Assert.Contains("postgres", await Pg.DatabasesAsync(c, Ct));
-        Assert.Equal(["public", "shop"], await Pg.SchemasAsync(c, Ct));
+        var schemas = await Pg.SchemasAsync(c, Ct);
+        Assert.Equal(["public", "shop"], schemas.Where(s => s is "public" or "shop")); // the DDL test may add its own "copy" first
         Assert.Equal(["customer", "purchase"], (await Pg.ObjectsAsync(c, "shop", DbObjectKind.Table, Ct)).Select(o => o.Name));
         Assert.Equal(["big"], (await Pg.ObjectsAsync(c, "shop", DbObjectKind.View, Ct)).Select(o => o.Name));
         Assert.Equal(["totals"], (await Pg.ObjectsAsync(c, "shop", DbObjectKind.MaterializedView, Ct)).Select(o => o.Name));
