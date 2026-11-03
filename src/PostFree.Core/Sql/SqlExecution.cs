@@ -8,7 +8,14 @@ using System.Text.Json;
 
 namespace PostFree.Core.Sql;
 
-public sealed record SqlColumnInfo(string Name, string Type);
+/// <summary>A result column; <see cref="Source"/>: the table column its values are read from, as the driver reports it (null: computed).</summary>
+public sealed record SqlColumnInfo(string Name, string Type, SqlColumnSource? Source = null);
+
+/// <summary>
+/// The table column behind a result column. PostgreSQL reports it by number (<see cref="TableOid"/>, <see cref="Attribute"/>), named on
+/// demand by <see cref="ISqlEngine.NameSourcesAsync"/>; SQLite by name (<see cref="Schema"/> null for the main database).
+/// </summary>
+public sealed record SqlColumnSource(string? Schema, string? Table, string? Column, uint TableOid = 0, short Attribute = 0);
 
 /// <summary>One result set of a run. <see cref="Rows"/> grows as more are fetched (by whoever owns the set: the UI applies them).</summary>
 public sealed class SqlResultSet(int statement, IReadOnlyList<SqlColumnInfo> columns)
@@ -148,9 +155,35 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
         _current = null;
         if (_reader is not { FieldCount: > 0 } reader) return;
         var columns = new SqlColumnInfo[reader.FieldCount];
-        for (var i = 0; i < columns.Length; i++) columns[i] = new(reader.GetName(i), SafeTypeName(reader, i));
+        var sources = Sources(reader);
+        for (var i = 0; i < columns.Length; i++) columns[i] = new(reader.GetName(i), SafeTypeName(reader, i), sources?[i]);
         _current = new SqlResultSet(_next - 1, columns);
         report(new SqlResultStarted(_current));
+    }
+
+    /// <summary>
+    /// Where each column's values come from, from the result's metadata: Npgsql's table oid and column number (from the row description,
+    /// no query: the reader runs without KeyInfo), SQLite's base table and column (sqlite3_column_table_name / origin_name). Null when
+    /// the driver can't tell.
+    /// </summary>
+    static SqlColumnSource?[]? Sources(DbDataReader reader)
+    {
+        try
+        {
+            if (!reader.CanGetColumnSchema()) return null;
+            var schema = reader.GetColumnSchema();
+            var sources = new SqlColumnSource?[reader.FieldCount];
+            for (var i = 0; i < schema.Count && i < sources.Length; i++)
+                sources[i] = schema[i] switch
+                {
+                    Npgsql.Schema.NpgsqlDbColumn pg => pg.TableOID > 0 && pg.ColumnAttributeNumber is > 0 and var n ? new(null, null, null, pg.TableOID, n) : null,
+                    { BaseTableName: { Length: > 0 } table, BaseColumnName: { Length: > 0 } column } c =>
+                        new(c.BaseSchemaName is { Length: > 0 } s && s != SqliteEngine.Main ? s : null, table, column),
+                    _ => null,
+                };
+            return sources;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or InvalidCastException or DbException) { return null; }
     }
 
     static object?[] ReadValues(DbDataReader reader)
@@ -256,6 +289,81 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
     public async ValueTask DisposeAsync() => await CloseReaderAsync().ConfigureAwait(false);
 }
 
+/// <summary>How one result column's value is read again whole: the table, its key's place in the result, the column; or why it can't be.</summary>
+public sealed record SqlKeyedColumn(DbObject? Table, IReadOnlyList<(int Result, DbColumn Column)> Key, DbColumn? Column, string? Reason)
+{
+    public static SqlKeyedColumn Not(string reason) => new(null, [], null, reason);
+}
+
+/// <summary>
+/// "Load full value" for a query result: a value cut at <see cref="SqlTypes.CellCap"/> is read again by its row's key, when the result
+/// column comes straight from a table (the driver's metadata says which) and the result also holds that table's primary key (SQLite:
+/// or its rowid). The value read must start with what the result showed, so a changed row, or a key from another row of the same
+/// table (a self-join), loads nothing rather than a wrong value.
+/// </summary>
+public static class SqlFullValues
+{
+    public const string ComputedReason = "This column is computed by the query, not read from a table column, so it can't be read again on its own: run a statement that selects just this value.";
+
+    /// <summary>For each result column, how to read a value again (one metadata query per table involved).</summary>
+    public static async Task<SqlKeyedColumn[]> ResolveAsync(ISqlEngine engine, DbConnection connection, IReadOnlyList<SqlColumnInfo> columns, CancellationToken ct)
+    {
+        var sources = await engine.NameSourcesAsync(connection, [.. columns.Select(c => c.Source)], ct).ConfigureAwait(false);
+        var names = engine.Kind == DbEngine.Sqlite ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        Dictionary<(string?, string), IReadOnlyList<DbColumn>> tables = [];
+        var result = new SqlKeyedColumn[columns.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            if (sources[i] is not { Table: { } table, Column: { } column } source) { result[i] = SqlKeyedColumn.Not(ComputedReason); continue; }
+            var obj = new DbObject(DbObjectKind.Table, table, source.Schema);
+            if (!tables.TryGetValue((source.Schema, table), out var tableColumns))
+                tables[(source.Schema, table)] = tableColumns = await engine.ColumnsAsync(connection, obj, ct).ConfigureAwait(false);
+            var target = tableColumns.FirstOrDefault(c => names.Equals(c.Name, column));
+            if (target is null) { result[i] = SqlKeyedColumn.Not($"The column {table}.{column} isn't there any more."); continue; }
+            var pk = tableColumns.Where(c => c.PrimaryKey).ToList();
+            var rowid = engine.Kind == DbEngine.Sqlite ? At("rowid") : -1;
+            if (pk.Count > 0 && pk.All(k => At(k.Name) >= 0)) result[i] = new(obj, [.. pk.Select(k => (At(k.Name), k))], target with { PrimaryKey = false }, null);
+            else if (rowid >= 0) result[i] = new(obj, [(rowid, new DbColumn("rowid", "integer", false, null, true))], target with { PrimaryKey = false }, null);
+            else if (pk.Count > 0) result[i] = SqlKeyedColumn.Not($"The result doesn't include {table}'s key ({string.Join(", ", pk.Select(k => k.Name))}): add it to the SELECT to load full values.");
+            else if (engine.Kind == DbEngine.Sqlite) result[i] = SqlKeyedColumn.Not($"{table} has no primary key and the result doesn't include its rowid: add rowid to the SELECT to load full values.");
+            else result[i] = SqlKeyedColumn.Not($"{table} has no primary key, so its row can't be found again: run a statement that selects just this value.");
+
+            // Where a column of the same table sits in the result, or -1.
+            int At(string name)
+            {
+                for (var j = 0; j < sources.Count; j++)
+                    if (sources[j] is { Table: { } t, Column: { } c } s && s.Schema == source.Schema && names.Equals(t, table) && names.Equals(c, name)) return j;
+                return -1;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The whole value of <paramref name="keyed"/>'s column in <paramref name="row"/>; <paramref name="shown"/> is the value the result
+    /// holds (the read must start with it). Throws <see cref="InvalidOperationException"/> with the reason when it can't.
+    /// </summary>
+    public static async Task<object?> ReadAsync(ISqlEngine engine, DbConnection connection, SqlKeyedColumn keyed, object?[] row, object? shown, CancellationToken ct)
+    {
+        if (keyed is not { Table: { } table, Column: { } column }) throw new InvalidOperationException(keyed.Reason ?? SqlFullValues.ComputedReason);
+        object?[] key = [.. keyed.Key.Select(k => row[k.Result])];
+        if (key.Any(v => v is null or SqlTruncated)) throw new InvalidOperationException("This row's key is NULL or too large, so the row can't be found again.");
+        // The data editor's keyed read: the key columns, then the column (PostgreSQL text keys cast back to their types).
+        var statement = SqlEdits.ValueSql(engine, table, [.. keyed.Key.Select(k => k.Column), column], key.Length, [.. key, null]);
+        var full = await SqlRun.ReadValueAsync(connection, statement, ct).ConfigureAwait(false);
+        return Matches(full, shown) ? full
+            : throw new InvalidOperationException("The value read again doesn't match the one in the result (the row changed or was deleted since the query ran, or the key belongs to another row, as in a self-join), so nothing was loaded.");
+    }
+
+    static bool Matches(object? full, object? shown) => shown switch
+    {
+        null => full is null,
+        SqlTruncated { Preview: string s } => full is string f && f.StartsWith(s, StringComparison.Ordinal),
+        SqlTruncated { Preview: byte[] b } => full is byte[] f && f.AsSpan().StartsWith(b),
+        _ => SqlTypes.Text(full) == SqlTypes.Text(shown),
+    };
+}
+
 /// <summary>Cell values: how the grid shows them, and copy / export as TSV, CSV and JSON.</summary>
 public static class SqlValues
 {
@@ -293,12 +401,12 @@ public static class SqlValues
     public static bool IsNumber(object? value) => value is sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal;
 
     /// <summary>Tab-separated, one line per row, header first; tabs and newlines inside a value become spaces. NULL is empty.</summary>
-    public static string ToTsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool header = true)
+    public static string ToTsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null, bool header = true, IReadOnlyList<SqlKind>? kinds = null)
     {
         var sb = new StringBuilder();
         var cols = columns ?? [.. Enumerable.Range(0, headers.Count)];
         if (header) sb.AppendJoin('\t', cols.Select(c => Flat(headers[c]))).Append('\n');
-        foreach (var row in rows) sb.AppendJoin('\t', cols.Select(c => Flat(SqlTypes.Text(row[c])))).Append('\n');
+        foreach (var row in rows) sb.AppendJoin('\t', cols.Select(c => Flat(kinds is null ? SqlTypes.Text(row[c]) : SqlTypes.Text(row[c], SqlTypes.KindOf(row[c], kinds[c]))))).Append('\n');
         return sb.ToString();
 
         static string Flat(string s) => s.AsSpan().IndexOfAny('\t', '\n', '\r') < 0 ? s : s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');

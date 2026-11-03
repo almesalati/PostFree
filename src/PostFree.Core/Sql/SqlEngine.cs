@@ -90,6 +90,8 @@ public interface ISqlEngine
     string DropSql(DbObject obj);
     /// <summary>The plan of <paramref name="sql"/>; ANALYZE runs the statement, inside a transaction that is rolled back.</summary>
     Task<ExplainPlan> ExplainAsync(DbConnection connection, string sql, bool analyze, CancellationToken ct);
+    /// <summary>Result column sources with their schema, table and column names (PostgreSQL reports numbers; one query per call).</summary>
+    Task<IReadOnlyList<SqlColumnSource?>> NameSourcesAsync(DbConnection connection, IReadOnlyList<SqlColumnSource?> sources, CancellationToken ct);
 }
 
 public static class SqlEngines

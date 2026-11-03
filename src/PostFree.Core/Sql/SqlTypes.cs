@@ -10,7 +10,8 @@ public enum SqlKind { Text, Number, Bool, Json, Xml, Binary, Array, Uuid, Networ
 
 /// <summary>
 /// A value cut at <see cref="SqlTypes.CellCap"/> when read for the grid: <see cref="Preview"/> is its start (text, or bytes for a SQLite
-/// blob), <see cref="Length"/> its full length when the driver knows it (-1 otherwise). The data editor fetches the whole value on demand.
+/// blob), <see cref="Length"/> its full length when the driver knows it (-1 otherwise). The data editor, and a query result whose column
+/// comes from a table with its key in the result, fetch the whole value on demand (<see cref="SqlFullValues"/>).
 /// </summary>
 public sealed record SqlTruncated(object Preview, long Length);
 
@@ -21,9 +22,7 @@ public sealed record SqlTruncated(object Preview, long Length);
 /// </summary>
 public static class SqlTypes
 {
-    /// <summary>Characters (bytes for a SQLite blob) of one value kept for the grid; the rest is fetched on demand.</summary>
-    // NOTE: only the data editor can fetch the rest (by primary key); a query result's capped value can't be re-read, as its statement
-    // may not be repeatable. Running the statement for that one value (or the data editor) is the way to the whole of it.
+    /// <summary>Characters (bytes for a SQLite blob) of one value kept for the grid; the rest is fetched on demand, by the row's key.</summary>
     public const int CellCap = 256 * 1024;
 
     // ---- Kinds ----
@@ -41,7 +40,7 @@ public static class SqlTypes
             "json" or "jsonb" => SqlKind.Json,
             "xml" => SqlKind.Xml,
             "bytea" or "blob" => SqlKind.Binary,
-            "uuid" => SqlKind.Uuid,
+            "uuid" or "guid" or "uniqueidentifier" => SqlKind.Uuid,
             "inet" or "cidr" or "macaddr" or "macaddr8" => SqlKind.Network,
             "interval" => SqlKind.Interval,
             "timestamp with time zone" or "timestamptz" => SqlKind.TimestampTz,
@@ -64,12 +63,28 @@ public static class SqlTypes
     /// <summary>A value's kind: SQLite stores any type in any column, and JSON often lives in TEXT; otherwise the column's.</summary>
     public static SqlKind KindOf(object? value, SqlKind column) => value switch
     {
+        byte[] { Length: 16 } when column == SqlKind.Uuid => SqlKind.Uuid,
         byte[] => SqlKind.Binary,
         SqlTruncated { Preview: byte[] } => SqlKind.Binary,
         long or int or short or double or float or decimal when column is not (SqlKind.Bool or SqlKind.Money) => SqlKind.Number,
         string s when column == SqlKind.Text && LooksLikeJson(s) => SqlKind.Json,
         _ => column,
     };
+
+    /// <summary>
+    /// A column's kind from its type and name: one named <c>id</c>, <c>…_id</c> or <c>…Id</c> with no type of its own (or just BLOB)
+    /// holds GUIDs, so its 16-byte values show as GUIDs (other values keep their own kind). <paramref name="type"/> may carry a " · " note.
+    /// </summary>
+    public static SqlKind KindOf(string? type, string name)
+    {
+        var kind = KindOf(type);
+        if (kind is not (SqlKind.Text or SqlKind.Binary) || !IsIdName(name)) return kind;
+        var t = (type ?? "").Split(" · ")[0].Trim();
+        return t.Length == 0 || t.Equals("blob", StringComparison.OrdinalIgnoreCase) ? SqlKind.Uuid : kind;
+    }
+
+    static bool IsIdName(string name) => name.Equals("id", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith("_id", StringComparison.OrdinalIgnoreCase) || name.Length > 2 && name.EndsWith("Id", StringComparison.Ordinal);
 
     public static bool IsRightAligned(SqlKind kind) => kind is SqlKind.Number or SqlKind.Money;
 
@@ -100,7 +115,7 @@ public static class SqlTypes
             case SqlKind.Number when value is double or float:
                 return Text(value);
             default:
-                var s = Line(Text(value), max);
+                var s = Line(Text(value, kind), max);
                 return truncated && !s.EndsWith('…') ? s + " …" : s;
         }
     }
@@ -121,6 +136,13 @@ public static class SqlTypes
         SqlTruncated { Preview: byte[] b } => "\\x" + Convert.ToHexString(b).ToLowerInvariant(),
         _ => SqlValues.Text(value),
     };
+
+    /// <summary>The full text of a value of <paramref name="kind"/>: a 16-byte value of a GUID column as its GUID, else <see cref="Text(object?)"/>.</summary>
+    // NOTE: a BLOB GUID is read in .NET's byte layout (new Guid(bytes): the first three groups little-endian), as Microsoft.Data.Sqlite
+    // reads one; a BLOB written in RFC 4122 (big-endian) order by another tool shows with those groups' bytes swapped. A per-connection
+    // byte-order setting is the upgrade.
+    public static string Text(object? value, SqlKind kind) =>
+        kind == SqlKind.Uuid && value is byte[] { Length: 16 } bytes ? new Guid(bytes).ToString() : Text(value);
 
     /// <summary>The first line, at most <paramref name="max"/> characters, "…" when cut.</summary>
     static string Line(string s, int max)
@@ -314,7 +336,7 @@ public static class SqlTypes
         }
         else if (kind == SqlKind.Bool && Bool(a) is { } p && Bool(b) is { } q) return p.CompareTo(q);
         else if (kind == SqlKind.Binary && Bytes(a) is { } ba && Bytes(b) is { } bb) return ba.AsSpan().SequenceCompareTo(bb);
-        return string.Compare(Text(a), Text(b), StringComparison.OrdinalIgnoreCase);
+        return string.Compare(Text(a, kind), Text(b, kind), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>A numeric value (exact when it fits a decimal, else a double); money's currency sign and separators ignored.</summary>
@@ -348,6 +370,9 @@ public static class SqlTypes
             case SqlKind.Binary when Bytes(value) is { } bytes:
                 w.WriteBase64StringValue(bytes);
                 return;
+            case SqlKind.Uuid:
+                w.WriteStringValue(Text(value, kind));
+                return;
             case SqlKind.Number when value is string n && IsJsonNumber(n):
                 w.WriteRawValue(n, skipInputValidation: true); // exact: no decimal or double rounding
                 return;
@@ -370,7 +395,7 @@ public static class SqlTypes
 
     /// <summary>A value for CSV: binary as base64, everything else its text.</summary>
     public static string CsvText(object? value, SqlKind kind) =>
-        kind == SqlKind.Binary && Bytes(value) is { } bytes ? Convert.ToBase64String(bytes) : Text(value);
+        kind == SqlKind.Binary && Bytes(value) is { } bytes ? Convert.ToBase64String(bytes) : Text(value, kind);
 
     /// <summary>JSON's number grammar (so the text can be written raw): -?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?</summary>
     public static bool IsJsonNumber(string s)
