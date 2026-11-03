@@ -18,6 +18,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - **Traffic & connections** tab: live download and upload of all adapters together and of each one (charts of the last two minutes, peaks, totals since opened, packets per second, link speed, errors and discards), pause, and this computer's TCP connections and TCP/UDP listeners with counts by state and a filter.
 - Developer tools open on a **Home** tab: pinned and recent tools, and a card per category with its tool count and first tools (a card opens the category); the last tool used is one click away on the **Tool** tab. The Tools tab's **Network** list adds Network home, Host monitor and Traffic & connections.
 - **Network overview** adapter cards show live download and upload with a two-minute chart.
+- **Infrastructure inventory** home: a card per category (hardware, systems, services with how many are up and down, networks) that filters the list, column headers, a right-click menu on an item (**Open**, **Ping and check** its address in Ping & ports, **Add to Host monitor**, **Duplicate**, **Delete**), and **Add hardware**, **Import from a network scan** and **Import YAML** on the empty inventory.
 - The sidebar **Network** pane has a **Ping a host or IP** box (Enter pings it in Ping & ports, the plug button opens a TCP console) and a live traffic line and chart in its status card.
 
 ### Changed

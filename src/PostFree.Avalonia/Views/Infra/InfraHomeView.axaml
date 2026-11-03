@@ -11,7 +11,7 @@
         Infrastructure inventory: counts, the toolbar, search and filters, and a virtualized list of every item.
         Click or Enter opens the item's editor. DataContext: InfraHomeViewModel.
     -->
-    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,Auto,Auto,*">
+    <Grid Theme="{StaticResource PageTheme}" RowDefinitions="Auto,Auto,Auto,Auto,*">
         <Grid ColumnDefinitions="Auto,*" Margin="{StaticResource Gap12B}">
             <ic:SymbolIcon Symbol="Server" Theme="{StaticResource EmptyStateIconTheme}" Margin="{StaticResource Gap8R}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -21,7 +21,31 @@
             </StackPanel>
         </Grid>
 
-        <WrapPanel Grid.Row="1" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing4}" LineSpacing="{StaticResource Spacing4}">
+        <!-- A card per category: a click filters the list by it (again: all). -->
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Stats}" Margin="{StaticResource Gap12B}" IsVisible="{Binding !IsEmpty}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:InfraStat">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" MinWidth="170" HorizontalContentAlignment="Left" CommandParameter="{Binding}"
+                            Command="{Binding $parent[UserControl].((vm:InfraHomeViewModel)DataContext).FilterByCommand}"
+                            ToolTip.Tip="Show only this category (click again for all)" AutomationProperties.Name="{Binding Name}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing12}">
+                            <ic:SymbolIcon FontSize="24" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Count}" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Name}" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <WrapPanel Grid.Row="2" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing4}" LineSpacing="{StaticResource Spacing4}">
             <Button Classes="accent" AutomationProperties.Name="New item" ToolTip.Tip="Add hardware, a system, a service or a network">
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
                     <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
@@ -95,16 +119,24 @@
             </Button>
         </WrapPanel>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap8B}">
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap8B}">
             <TextBox x:Name="SearchBox" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" PlaceholderText="Search name, IP, MAC, tag or notes"
                      AutomationProperties.Name="Search the inventory" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" AutomationProperties.Name="Category" />
             <ComboBox Grid.Column="2" ItemsSource="{Binding Tags}" SelectedItem="{Binding Tag}" AutomationProperties.Name="Tag" />
         </Grid>
 
-        <Border Grid.Row="3" Theme="{StaticResource PaneTheme}">
-            <Panel>
-                <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Inventory"
+        <Border Grid.Row="4" Theme="{StaticResource PaneTheme}">
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="Auto,2*,*,2*,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="12,6" IsVisible="{Binding !IsEmpty}">
+                    <Panel Width="{StaticResource IconSize}" />
+                    <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Name" />
+                    <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Kind" />
+                    <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Address" />
+                    <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="Tags" />
+                    <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Text="Health" />
+                </Grid>
+                <ListBox x:Name="List" Grid.Row="1" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Inventory"
                          ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          Tapped="List_Tapped">
                     <ListBox.ItemTemplate>
@@ -123,14 +155,30 @@
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open" Icon="{icm:SymbolIcon Symbol=Open}" Command="{Binding OpenRowCommand}" CommandParameter="{Binding Current}" />
+                            <MenuItem Header="Ping and check" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding PingCommand}" CommandParameter="{Binding Current}"
+                                      ToolTip.Tip="Its address in Ping &amp; ports: ping, ports and TLS" />
+                            <MenuItem Header="Add to Host monitor" Icon="{icm:SymbolIcon Symbol=HeartPulse}" Command="{Binding MonitorCommand}" CommandParameter="{Binding Current}" />
+                            <Separator />
+                            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=Copy}" Command="{Binding DuplicateCommand}" CommandParameter="{Binding Current}" />
+                            <MenuItem Header="Delete…" Icon="{icm:SymbolIcon Symbol=Delete}" Command="{Binding DeleteCommand}" CommandParameter="{Binding Current}" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                 </ListBox>
-                <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding IsEmpty}">
+                <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding IsEmpty}">
                     <ic:SymbolIcon Symbol="Server" Theme="{StaticResource EmptyStateIconTheme}" />
                     <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No infrastructure yet" />
                     <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
                                Text="Record servers, switches, VMs, services and networks; each is a YAML file under infrastructure/ in the workspace." />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource Spacing8}">
+                        <Button Classes="accent" Content="Add hardware" Command="{Binding NewCommand}" CommandParameter="{x:Static infra:InfraCategory.Hardware}" />
+                        <Button Content="Import from a network scan" Command="{Binding ImportScanCommand}" />
+                        <Button Content="Import YAML" Command="{Binding ImportYamlCommand}" />
+                    </StackPanel>
                 </StackPanel>
-            </Panel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

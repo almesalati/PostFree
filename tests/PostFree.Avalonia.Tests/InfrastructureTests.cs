@@ -238,6 +238,41 @@ public sealed class InfrastructureTests
     }
 
     [Fact]
+    public Task Home_stat_cards_filter_and_row_actions_reach_the_network_tools() => Sta.Run(async () =>
+    {
+        var f = Generate();
+        var (window, main, ws) = await Open(f.Root);
+        try
+        {
+            var home = Shell<InfraHomeViewModel>(main, ws, "Workspace/Infrastructure/Inventory");
+            Assert.Equal([4, 1, 1, 1], home.Stats.Select(s => s.Count));
+            home.FilterByCommand.Execute(home.Stats[2]); // services
+            Assert.Equal(["Web API"], home.Rows.Select(r => r.Name));
+            home.FilterByCommand.Execute(home.Stats[2]); // again: all
+            Assert.Equal(7, home.Rows.Count);
+
+            Assert.Equal("10.0.0.2", InfraHomeViewModel.TargetOf(f.Switch));
+            Assert.Equal("10.0.1.5", InfraHomeViewModel.TargetOf(f.Vm));
+            Assert.StartsWith("https://web.local", InfraHomeViewModel.TargetOf(f.Web));
+            Assert.Null(InfraHomeViewModel.TargetOf(f.Laptop));
+
+            var sw = home.Rows.Single(r => r.Name == "Core Switch");
+            home.MonitorCommand.Execute(sw);
+            var monitor = Assert.IsType<NetworkMonitorTabViewModel>(ws.SelectedTab);
+            Assert.Contains("10.0.0.2", monitor.Hosts, StringComparison.Ordinal);
+            monitor.CheckJob.Cancel();
+
+            await home.DuplicateCommand.ExecuteAsync(sw);
+            await ws.Infra.WhenIdle;
+            var copy = ws.Infra.Inventory.Hardware.Single(h => h.Name == "Core Switch copy");
+            Assert.NotEqual(f.Switch.Id, copy.Id);
+            Assert.Equal("10.0.0.2", copy.Nics[0].Ip);
+            Assert.NotSame(ws.Infra.Inventory.Hardware.Single(h => h.Id == f.Switch.Id).Nics, copy.Nics);
+        }
+        finally { Close(window, f.Root); }
+    });
+
+    [Fact]
     public Task Rack_builder_fits_places_unracks_and_adds_hardware() => Sta.Run(async () =>
     {
         var f = Generate();

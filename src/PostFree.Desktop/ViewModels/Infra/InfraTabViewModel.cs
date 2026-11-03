@@ -164,6 +164,56 @@ public sealed partial class InfraHomeViewModel : InfraTabViewModel
 
     public void Open(InfraRow row) => OpenItem(row.Item);
 
+    /// <summary>A card per category: its count, and for services how many answered the last check. A click filters by it.</summary>
+    [ObservableProperty] public partial IReadOnlyList<InfraStat> Stats { get; private set; } = [];
+
+    [RelayCommand]
+    void FilterBy(InfraStat? stat)
+    {
+        if (stat is null) return;
+        Category = Category?.Value is InfraCategory c && c == stat.Category ? AllCategories : Categories.First(x => x.Value is InfraCategory k && k == stat.Category);
+    }
+
+    // ---- Row actions (context menu) ----
+
+    [RelayCommand] void OpenRow(InfraRow? row) { if (row is not null) Open(row); }
+
+    /// <summary>The address the network tools check for an item: its first IP, the service's URL or host:port, the network's gateway.</summary>
+    public static string? TargetOf(InfraItem item) => item switch
+    {
+        HardwareItem h => h.Nics.Select(n => n.Ip).FirstOrDefault(ip => !string.IsNullOrEmpty(ip)),
+        SystemItem s => s.Ips.FirstOrDefault(),
+        ServiceItem s => InfraServices.UrlOf(s) ?? (s.Host is { } host ? s.Port is { } p ? $"{host}:{p}" : host : null),
+        NetworkItem n => n.Gateway,
+        _ => null,
+    };
+
+    [RelayCommand]
+    void Ping(InfraRow? row)
+    {
+        if (row is not null && TargetOf(row.Item) is { Length: > 0 } target) NetworkHosts.OpenAndRun(Owner, target, t => t.CheckAllCommand.Execute(null));
+    }
+
+    [RelayCommand]
+    void Monitor(InfraRow? row)
+    {
+        if (row is null || TargetOf(row.Item) is not { Length: > 0 } target) return;
+        var tab = Owner.OpenNetwork(w => new NetworkMonitorTabViewModel(w));
+        tab.Add(target);
+        tab.CheckNowCommand.Execute(null);
+    }
+
+    /// <summary>A copy (new id, name "… copy") saved at once and opened in its editor.</summary>
+    [RelayCommand]
+    Task Duplicate(InfraRow? row) => row is null ? Task.CompletedTask : Infra.NewAsync(row.Item.Category, copy =>
+    {
+        var id = copy.Id;
+        InfrastructureViewModel.CopyInto(copy, InfraStore.Clone(row.Item)); // lists not shared with the original
+        (copy.Id, copy.Name) = (id, row.Item.Name + " copy");
+    });
+
+    [RelayCommand] Task Delete(InfraRow? row) => row is null ? Task.CompletedTask : Infra.DeleteAsync(row.Item);
+
     protected override void OnInventoryChanged() => Refresh();
 
     partial void OnCategoryChanged(InfraChoice? value) => Filter();
@@ -200,6 +250,15 @@ public sealed partial class InfraHomeViewModel : InfraTabViewModel
         KindCounts = string.Join(" · ", items.Where(i => i is HardwareItem or SystemItem).CountBy(i => i.KindName).OrderBy(k => k.Key, StringComparer.Ordinal)
             .Select(k => $"{k.Key} {k.Value}"));
         IssuesLabel = Infra.Issues.Count == 0 ? "Issues" : $"Issues ({Infra.Issues.Count})";
+        var services = items.OfType<ServiceItem>().ToList();
+        var (up, down) = (services.Count(s => Infra.Health.TryGetValue(s.Id, out var h) && h.Up), services.Count(s => Infra.Health.TryGetValue(s.Id, out var h) && !h.Up));
+        Stats = [.. Enum.GetValues<InfraCategory>().Select(c => new InfraStat(c, InfraNames.Of(c), byCategory.GetValueOrDefault(c), c switch
+        {
+            InfraCategory.Hardware => "Server24",
+            InfraCategory.System => "Desktop24",
+            InfraCategory.Service => "Globe24",
+            _ => "Organization24",
+        }, c == InfraCategory.Service && up + down > 0 ? $"{up} up · {down} down" : ""))];
         var tag = Tag?.Value as string;
         Tags = [AllTags, .. items.SelectMany(i => i.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Select(s => new InfraChoice(s, s))];
         Tag = Tags.FirstOrDefault(c => c.Value is string s && string.Equals(s, tag, StringComparison.OrdinalIgnoreCase)) ?? AllTags;
@@ -217,6 +276,12 @@ public sealed partial class InfraHomeViewModel : InfraTabViewModel
             && (query.Length == 0 || r.Search.Contains(query, StringComparison.Ordinal)))];
         Current = Rows.FirstOrDefault(r => r.Item == current);
     }
+}
+
+/// <summary>A category card on the inventory home: name, count, icon, and a status line (services: up / down).</summary>
+public sealed record InfraStat(InfraCategory Category, string Name, int Count, string Icon, string Detail)
+{
+    public bool HasDetail => Detail.Length > 0;
 }
 
 /// <summary>A validation issue or a load notice.</summary>

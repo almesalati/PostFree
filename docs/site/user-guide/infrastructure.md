@@ -96,7 +96,9 @@ Inventory files are committed and shared. Never put a password or key in them. T
 
 ### Inventory home
 
-Counts by category and kind, a search box (name, address, MAC, tag, notes), category and tag filters, and the list of items. Services show their last health result. Click an item, or select it and press Enter, to open it.
+Counts by category and kind, a search box (name, address, MAC, tag, notes), category and tag filters, and the list of items. Services show their last health result. Click an item, or select it and press Enter, to open it. A card per category (hardware, systems, services with how many are up and down, networks) filters the list to that category; click it again to show everything.
+
+Right-click an item for **Open**, **Ping and check** (its first IP address, a service's URL or a network's gateway, in **Ping & ports** with ping, ports and TLS), **Add to Host monitor**, **Duplicate** (a copy named "… copy", opened in its editor) and **Delete**. An empty inventory offers **Add hardware**, **Import from a network scan** and **Import YAML**.
 
 The toolbar creates items (**New**), runs **Check all services**, opens the other views, and imports and exports.
 
