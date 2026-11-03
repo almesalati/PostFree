@@ -524,6 +524,39 @@ A [database diagram](../user-guide/erd.md) is a file `<name>.erd.json` in the di
 }
 ```
 
+
+## Message brokers
+
+Each RabbitMQ broker is one file under `brokers/`, named after the broker (a rename moves it): `brokers/<name>.broker.json` (`BrokerModel` in `PostFree.Core.Brokers`; see [Message brokers](../user-guide/message-brokers.md)).
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Broker id; local state and the session refer to it. | new GUID |
+| `name` | string | Display name. | `""` |
+| `apiUrl` | string | Management API base URL; may hold `{{variables}}`. | `http://localhost:15672` |
+| `amqpUrl` | string | AMQP URL (`amqp://` or `amqps://`); omitted: the API host on 5672 (5671 for https). | omitted |
+| `username` | string | The user to sign in as. | omitted |
+| `vhost` | string | The virtual host the lists start on; omitted: all. | omitted |
+| `tlsSkipVerify` | boolean | Accept any TLS certificate. | `false` |
+| `caCertificate` | string | A PEM CA certificate to trust, absolute or relative to the workspace. | omitted |
+| `seq` | number | Order in the pane. | `0` |
+
+```json
+{
+  "id": "11111111-2222-3333-4444-555555555555",
+  "name": "orders-bus",
+  "apiUrl": "https://{{rabbitHost}}:15671",
+  "amqpUrl": "amqps://{{rabbitHost}}:5671",
+  "username": "ops",
+  "vhost": "orders",
+  "tlsSkipVerify": false,
+  "caCertificate": "certs/ca.pem",
+  "seq": 0
+}
+```
+
+The password is never in this file: it is stored per machine, encrypted, in `.postfree/state.json` under the broker's id.
+
 ## Monitor files (*.monitor.json)
 
 One file per monitor in `monitors/`. A monitor is a scheduled run of a collection, run by the server and by the desktop app while the workspace is open. Model: `MonitorModel`. See [Monitors](../user-guide/monitors.md).

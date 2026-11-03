@@ -10,6 +10,8 @@
   href: databases.md
 - name: Database diagrams (ERD)
   href: erd.md
+- name: Message brokers (RabbitMQ)
+  href: message-brokers.md
 - name: Requests
   items:
   - name: HTTP requests

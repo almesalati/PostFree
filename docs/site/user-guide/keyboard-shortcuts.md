@@ -200,6 +200,16 @@ On the canvas of a [database diagram](erd.md).
 | `Space`+drag | Pan (also the middle button or the wheel), fixed |
 | `Esc` | Clear the selection, fixed |
 
+## Message brokers
+
+In the Message brokers pane and broker tabs ([Message brokers](message-brokers.md)). The lists are results grids: the grid keys above apply.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+M` | Message brokers (window level) |
+| `Enter` | Broker lists: open the selected queue, exchange, connection, channel or node, fixed |
+| `F5` | Broker tab: refresh now, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

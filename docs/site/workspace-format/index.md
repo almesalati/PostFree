@@ -21,6 +21,9 @@ All reads and writes of these files go through `WorkspaceStore` in `PostFree.Cor
 │   └── <environment>.env.json
 ├── monitors/
 │   └── <monitor>.monitor.json
+├── databases/                     SQL client connections, groups, saved queries
+├── brokers/
+│   └── <broker>.broker.json       a RabbitMQ broker (message brokers)
 └── .postfree/                     local only, never committed (see Local state)
 ```
 
@@ -32,8 +35,10 @@ All reads and writes of these files go through `WorkspaceStore` in `PostFree.Cor
 | `.../<name>.req.json` | A request (HTTP, GraphQL, WebSocket or gRPC) | `RequestItem` |
 | `environments/<name>.env.json` | An environment | `EnvironmentModel` |
 | `monitors/<name>.monitor.json` | A scheduled collection run | `MonitorModel` |
+| `databases/…` | SQL connections, server groups and saved queries ([details](files.md#databases)) | `DbGroup`, `DbConnectionModel`, `SavedQuery` |
+| `brokers/<name>.broker.json` | A RabbitMQ broker ([details](files.md#message-brokers)) | `BrokerModel` |
 
-`collections/` and `environments/` are created with a new workspace. `monitors/` is created when the first monitor is saved.
+`collections/` and `environments/` are created with a new workspace. `monitors/`, `databases/` and `brokers/` are created when their first item is saved.
 
 ## How the tree is read
 
