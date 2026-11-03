@@ -62,6 +62,32 @@ public sealed class JsonToolsTests : IDisposable
         Assert.Empty(history.List(id));
     }
 
+    [Fact]
+    public void Response_history_lists_entries_written_before_the_body_went_last()
+    {
+        var history = new ResponseHistory(_root);
+        var id = Guid.NewGuid();
+        var dir = Path.Combine(_root, WorkspaceStore.LocalDir, "responses", id.ToString("N"));
+        Directory.CreateDirectory(dir);
+        // The earlier layout: body ahead of the flags, every quote escaped.
+        File.WriteAllText(Path.Combine(dir, $"{new DateTimeOffset(2023, 1, 1, 0, 0, 0, TimeSpan.Zero).UtcTicks:D19}.json"),
+            """{"At":"2023-01-01T00:00:00+00:00","Method":"GET","Url":"http://x/old","Status":200,"Reason":"OK","ElapsedMs":3,"TtfbMs":null,"Size":3,"Headers":[],"ContentType":null,"Body":"/w8=","BodyIsBase64":true,"BodyTruncated":false}""");
+        var added = history.Add(id, "GET", "http://x/new", Response("{\"a\":\"<b>\"}"u8.ToArray()));
+        // Headers past the 16 KB head: read in full.
+        var big = Response([0xFF]) with { Headers = [new("X-Big", new string('h', 20_000))] };
+        history.Add(id, "GET", "http://x/big", big);
+
+        var list = history.List(id);
+        Assert.Equal(["http://x/big", "http://x/new", "http://x/old"], list.Select(e => e.Url));
+        Assert.True(list[0].BodyIsBase64);
+        Assert.Equal(20_000, list[0].Headers[0].Value.Length);
+        Assert.False(list[1].BodyIsBase64);
+        Assert.True(list[2].BodyIsBase64);
+        Assert.Equal([0xFF, 0x0F], history.Load(id, list[2])!.ToResponse().Body);
+        Assert.Equal("{\"a\":\"<b>\"}", history.Load(id, added)!.ToResponse().BodyText);
+        Assert.Contains("\"Body\":\"{\\\"a\\\":\\\"<b>\\\"}\"}", File.ReadAllText(Path.Combine(dir, $"{added.At.UtcTicks:D19}.json"))); // last, unescaped
+    }
+
     static ResponseData Response(byte[] body) =>
         new(200, "OK", [new("Content-Type", "application/json")], body, TimeSpan.FromMilliseconds(12), "application/json")
         { TimeToFirstByte = TimeSpan.FromMilliseconds(5) };

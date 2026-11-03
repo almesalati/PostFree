@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Unicode;
 using PostFree.Core.Http;
 
@@ -16,7 +17,7 @@ public sealed record ResponseHistoryEntry(
     long Size,
     List<KeyValuePair<string, string>> Headers,
     string? ContentType,
-    string Body,
+    [property: JsonPropertyOrder(1)] string Body, // written last: List reads the metadata ahead of it and stops there
     bool BodyIsBase64,
     bool BodyTruncated)
 {
@@ -59,7 +60,7 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
 
         var dir = Dir(requestId);
         Directory.CreateDirectory(dir);
-        WorkspaceStore.WriteAtomic(Path.Combine(dir, $"{entry.At.UtcTicks:D19}.json"), JsonSerializer.SerializeToUtf8Bytes(entry));
+        WorkspaceStore.WriteAtomic(Path.Combine(dir, $"{entry.At.UtcTicks:D19}.json"), JsonSerializer.SerializeToUtf8Bytes(entry, Write));
         foreach (var old in Files(dir).Skip(Math.Max(1, maxEntries))) File.Delete(old);
         return entry;
     }
@@ -78,12 +79,49 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
             try
             {
                 using var stream = File.OpenRead(file);
-                if (JsonSerializer.Deserialize<Metadata>(stream) is { } m)
+                if ((ReadHead(stream) ?? JsonSerializer.Deserialize<Metadata>(Rewound(stream))) is { } m)
                     list.Add(new(m.At, m.Method, m.Url, m.Status, m.Reason, m.ElapsedMs, m.TtfbMs, m.Size, m.Headers, m.ContentType, "", m.BodyIsBase64, m.BodyTruncated));
             }
             catch (Exception ex) when (ex is JsonException or IOException) { } // NOTE: a corrupt entry just drops out of the list
         }
         return list;
+
+        static Stream Rewound(Stream s)
+        {
+            s.Position = 0;
+            return s;
+        }
+    }
+
+    /// <summary>Relaxed escaping: a JSON body is stored as its text (the default escapes every quote as ", doubling the file).</summary>
+    static readonly JsonSerializerOptions Write = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    const int HeadBytes = 16 * 1024;
+
+    /// <summary>
+    /// The metadata of an entry written with its body last (<see cref="Add"/>), read from the start of the file only: the members
+    /// before "Body", closed into an object. Null for an older entry (body ahead of the flags) or metadata over 16 KB, which
+    /// <see cref="List"/> reads in full.
+    /// </summary>
+    static Metadata? ReadHead(Stream stream)
+    {
+        var buffer = new byte[HeadBytes];
+        var length = stream.ReadAtLeast(buffer, HeadBytes, throwOnEndOfStream: false);
+        var reader = new Utf8JsonReader(buffer.AsSpan(0, length), isFinalBlock: length < HeadBytes, default);
+        var flags = false;
+        while (reader.Read())
+        {
+            if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != 1) continue;
+            if (reader.ValueTextEquals("BodyIsBase64"u8)) flags = true;
+            else if (reader.ValueTextEquals("Body"u8))
+            {
+                var start = (int)reader.TokenStartIndex;
+                if (!flags || buffer[start - 1] != (byte)',') return null;
+                buffer[start - 1] = (byte)'}'; // the comma ahead of "Body" (written compact)
+                return JsonSerializer.Deserialize<Metadata>(buffer.AsSpan(0, start));
+            }
+        }
+        return null;
     }
 
     /// <summary><paramref name="entry"/> (from <see cref="List"/>) with its body; null when it is gone or unreadable.</summary>
