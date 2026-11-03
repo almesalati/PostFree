@@ -37,7 +37,7 @@ Every entry is also in the [command palette](command-palette.md): type `database
 | Connection | Connect timeout, keepalive, application name, search path (PostgreSQL) |
 | SSL | Root certificate, client certificate and key (with a file picker), and the key's passphrase (kept locally, like the password) |
 | Pooling | On or off, minimum and maximum pool size, connection lifetime |
-| Behaviour | Statement timeout, rows per fetch, confirmation before DROP, TRUNCATE, or DELETE / UPDATE without WHERE |
+| Behaviour | Statement timeout, rows per fetch, confirmation before DROP, TRUNCATE, or DELETE / UPDATE without WHERE, auto-commit |
 | SQLite | Journal mode, foreign keys, busy timeout, cache size |
 
 Settings left at their defaults are not written to the connection file.
@@ -70,9 +70,13 @@ A query tab has a SQL editor, the connection and database pickers, and the outpu
 
 Each statement runs on its own, in order, so every statement reports its own row count, time and error. An error stops the run and puts the caret where the server says it is. PostgreSQL notices (`RAISE NOTICE`) show under **Messages**. The tab keeps one connection open, so a `BEGIN` in one run is still open in the next.
 
-A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the last statement's result. When a large result is followed by more statements, the rows past the first 1,000 are counted and not kept, so the rest of the script runs. To page through such a result, run that statement on its own.
+**Transactions:** while the tab is inside a transaction (after a `BEGIN`, or every run when the connection's **Auto-commit** setting is off), the toolbar shows **Transaction open** with **Commit** and **Roll back**. Nobody else sees the changes until you commit; closing the tab rolls them back. **Explain analyze** inside an open transaction rolls back to a savepoint, so the rest of your transaction stays.
+
+A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the last statement's result. When a large result is followed by more statements, the rows past the first 1,000 are counted and not kept, so the rest of the script runs. To page through such a result, click **Run alone** under its message in **Messages**: the statement runs by itself and **Fetch more** pages through all of it.
 
 **History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back. **Save** stores the query as a workspace file, so it shows in the explorer and syncs with git. Saving again overwrites the file.
+
+A query tab with unsaved text (a new query with anything typed, or a saved query you changed) shows the unsaved dot, and closing it or the app asks first. **Save** there asks for a name for a new query; cancelling the name keeps the tab open. **Discard** on a new query closes it. Query, table data, properties and dashboard tabs come back when you reopen the workspace, with a query's unsaved text; a tab waits for its connection while the workspace's connections load.
 
 ## Results grid
 
@@ -121,7 +125,7 @@ Each PostgreSQL node shows its cost, its estimated rows and, with **Explain anal
 
 ## Properties and DDL
 
-**Properties** shows an object's facts: kind, owner, rows (an estimate on PostgreSQL, an exact count on SQLite), total and table size, and comment. It also lists the columns with their types, nullability and defaults, the constraints, and the indexes.
+**Properties** shows an object's facts: kind, owner, rows (an estimate on PostgreSQL, an exact count on SQLite), total and table size, and comment. Facts the engine doesn't report for that object are left out. It also lists the columns with their types, nullability and defaults, the constraints, and the indexes.
 
 The **DDL** tab shows the object's `CREATE` script. On PostgreSQL it is rebuilt from the catalog: tables with their constraints, indexes and comments, views, materialized views, functions, sequences, indexes, triggers, enums, composite types and domains. On SQLite it is the stored definition. **Generate DDL** in the explorer opens the script in a new query tab.
 

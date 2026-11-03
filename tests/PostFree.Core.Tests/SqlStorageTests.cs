@@ -188,7 +188,8 @@ public sealed class SqlStorageTests : IDisposable
                 "journalMode": "Default",
                 "foreignKeys": true,
                 "busyTimeoutMs": 5000,
-                "cacheSizeKb": 0
+                "cacheSizeKb": 0,
+                "autoCommit": true
               }
             """.ReplaceLineEndings("\n"), text);
         var loaded = Assert.Single(store.LoadDatabases().AllConnections(), c => c.Name == "tuned");

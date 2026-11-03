@@ -7,10 +7,8 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>
 /// Base of the database tabs (query, table data, object properties, dashboard): the connection and database they work on, and the
 /// tab's own database session, opened on first use and reused (a query tab's transaction spans runs), closed with the tab.
-/// Not part of the session file.
+/// Restored with the session (WorkspaceViewModel.Session.cs) by connection id; the connection may load after the tab.
 /// </summary>
-// NOTE: database tabs don't come back after a restart (like the infrastructure tabs); a "sql" case in CaptureTab / RestoreSession
-// (WorkspaceViewModel.Session.cs) holding the connection id, database and editor text is the upgrade.
 public abstract partial class DbTabViewModel : TabViewModel
 {
     readonly SemaphoreSlim _sessionGate = new(1, 1);
@@ -39,12 +37,28 @@ public abstract partial class DbTabViewModel : TabViewModel
     partial void OnConnectionChanged(DbConnectionModel? value) => OnTargetChanged();
     partial void OnDatabaseChanged(string? value) => OnTargetChanged();
 
+    /// <summary>The workspace's connections, groups and saved queries were (re)read.</summary>
+    protected virtual void OnTreeRead() { }
+
+    /// <summary>A restored tab found its connection (<see cref="PendingConnectionId"/>): load what it shows.</summary>
+    protected virtual void OnConnectionRestored() { }
+
     /// <summary>The connection or database changed (or the connection was re-read): the next use reopens the session if its target differs.</summary>
     protected virtual void OnTargetChanged() { }
+
+    /// <summary>A restored tab's connection id until the workspace's connections are read (they load after the session).</summary>
+    public Guid? PendingConnectionId { get; init; }
 
     /// <summary>The workspace's connections were re-read: keep following ours by id (a rename, an edit), or drop it when deleted.</summary>
     void OnTreeChanged()
     {
+        OnTreeRead();
+        if (Connection is null && PendingConnectionId is { } pending && Databases.Tree.FindConnection(pending) is { } found)
+        {
+            Connection = found;
+            OnConnectionRestored();
+            return;
+        }
         if (Connection is not { } c) return;
         var now = Databases.Tree.FindConnection(c.Id);
         if (!ReferenceEquals(now, c)) Connection = now;

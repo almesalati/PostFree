@@ -305,7 +305,15 @@ public sealed class PostgresEngine : ISqlEngine
         var explain = $"EXPLAIN (FORMAT JSON{(analyze ? ", ANALYZE, BUFFERS" : "")}) {sql}";
         if (!analyze) return ExplainPlan.FromPostgresJson(S(await ScalarAsync(connection, explain, ct).ConfigureAwait(false)));
         // ANALYZE runs the statement: in a transaction rolled back afterwards, so an EXPLAIN ANALYZE of a DELETE deletes nothing.
-        var tx = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Inside the tab's own transaction (a BEGIN, or auto-commit off) a savepoint is rolled back instead, keeping the rest.
+        DbTransaction tx;
+        try { tx = await connection.BeginTransactionAsync(ct).ConfigureAwait(false); }
+        catch (InvalidOperationException)
+        {
+            await ScalarAsync(connection, "SAVEPOINT postfree_explain", ct).ConfigureAwait(false);
+            try { return ExplainPlan.FromPostgresJson(S(await ScalarAsync(connection, explain, ct).ConfigureAwait(false))); }
+            finally { await ScalarAsync(connection, "ROLLBACK TO SAVEPOINT postfree_explain; RELEASE SAVEPOINT postfree_explain", CancellationToken.None).ConfigureAwait(false); }
+        }
         await using var txScope = tx.ConfigureAwait(false);
         var cmd = Command(connection, explain);
         await using var cmdScope = cmd.ConfigureAwait(false);

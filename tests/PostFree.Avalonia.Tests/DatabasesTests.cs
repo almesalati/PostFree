@@ -317,7 +317,7 @@ public sealed class DatabasesTests
 
             var tab = ws.OpenSqlQuery(db.Connections.Single(), null, null);
             tab.Sql = "select 42 as answer";
-            Assert.False(tab.IsDirty); // a scratch query is never dirty
+            Assert.True(tab.IsDirty); // unsaved text: closing asks (SqlTabLifecycleTests)
             await tab.SaveQueryCommand.ExecuteAsync(null); // named by the input dialog (its initial text: empty → refused)
             Assert.Null(tab.Saved);
             ws.Tabs.Remove(tab);

@@ -14,8 +14,6 @@ public enum SqliteJournalMode { Default, Wal, Delete, Truncate, Persist, Memory,
 /// SSL key passphrase is not stored here (<see cref="ClientKeyPassphrase"/> is never serialized: it goes to local state).
 /// Property order is the on-disk key order: append, never reorder.
 /// </summary>
-// NOTE: no auto-commit switch: statements autocommit unless the query tab's session is inside a BEGIN (its connection stays open across
-// runs). A setting that wraps each run in BEGIN … and offers Commit / Rollback buttons is the upgrade.
 public sealed record DbConnectionSettings
 {
     const string Connection = "Connection", Ssl = "SSL", Pooling = "Pooling", Behaviour = "Behaviour", Sqlite = "SQLite";
@@ -89,6 +87,10 @@ public sealed record DbConnectionSettings
     [Category(Sqlite), DisplayName("Cache size (KB)"), Description("PRAGMA cache_size; 0 keeps SQLite's default."), Range(0, 4194304)]
     [PropertyVisibilityCondition(nameof(Engine), DbEngine.Sqlite)]
     public int CacheSizeKb { get; set; }
+
+    [Category(Behaviour), DisplayName("Auto-commit"),
+     Description("On: each statement commits by itself (unless you BEGIN). Off: a query tab's run starts a transaction that stays open until you Commit or Roll back; closing the tab rolls it back.")]
+    public bool AutoCommit { get; set; } = true;
 
     /// <summary>The SSL client key's passphrase: edited here, stored in local state (never in the file).</summary>
     [Category(Ssl), DisplayName("Client key passphrase"), Description("Kept on this computer only, like the password."), PasswordPropertyText(true)]

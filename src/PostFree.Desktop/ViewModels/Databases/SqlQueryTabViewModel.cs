@@ -8,7 +8,9 @@ using PostFree.Core.Sql;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>A message of a run: info (row counts and timing), a server notice or an error, with the statement it came from.</summary>
-public sealed record SqlMessageRow(SqlMessageKind Kind, string Text, string? Statement)
+/// <param name="Index">The statement's index in the run, when the message is about one.</param>
+/// <param name="CanRunAlone">Its result was cut because more statements followed: Run alone pages through all of it.</param>
+public sealed record SqlMessageRow(SqlMessageKind Kind, string Text, string? Statement, int? Index = null, bool CanRunAlone = false)
 {
     public bool IsError => Kind == SqlMessageKind.Error;
     public bool IsNotice => Kind == SqlMessageKind.Notice;
@@ -123,10 +125,49 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         _ = LoadPickersAsync();
     }
 
-    /// <summary>A saved query's tab is dirty while its text differs from the file.</summary>
-    // NOTE: a scratch (unsaved) query is never dirty, so closing it or the app doesn't ask; its text is lost like any unsaved
-    // database tab after a restart (see DbTabViewModel). Session drafts for SQL tabs are the upgrade.
-    partial void OnSqlChanged(string value) => IsDirty = Saved is not null && value != Saved.Sql;
+    /// <summary>Unsaved: a saved query's text differs from its file, or a scratch query has any text. Closing the tab or the app asks
+    /// first (Save names a new saved query); the text also lives in the session file, so a restart brings it back.</summary>
+    bool HasUnsavedText => Saved is null ? Sql.Trim().Length > 0 : Sql != Saved.Sql;
+
+    partial void OnSqlChanged(string value)
+    {
+        IsDirty = HasUnsavedText;
+        Owner.SessionChanged(); // debounced: the editor text survives a crash
+    }
+
+    /// <summary>A restored tab's database, applied once its connection is read (the connection's default would win otherwise).</summary>
+    public string? RestoredDatabase { get; init; }
+
+    protected override void OnConnectionRestored()
+    {
+        if (RestoredDatabase is { } d && Connection?.Engine == DbEngine.Postgres) Database = d;
+    }
+
+    /// <summary>The close prompt's Save: waits for the name of a new saved query; false when it was cancelled or failed.</summary>
+    public override async Task<bool> SaveForCloseAsync()
+    {
+        await SaveQueryAsync(asNew: false);
+        return !IsDirty;
+    }
+
+    /// <summary>A restored tab's saved query, bound once the saved queries are read (they load after the session).</summary>
+    public Guid? PendingSavedId { get; init; }
+
+    protected override void OnTreeRead()
+    {
+        if (Saved is not null || PendingSavedId is not { } id || Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == id) is not { } query) return;
+        var draft = IsDirty ? Sql : null;
+        Saved = query;
+        RestoreText(draft ?? query.Sql);
+        UpdateTitle();
+    }
+
+    /// <summary>The restored editor text (session file): the tab stays unsaved.</summary>
+    public void RestoreText(string sql)
+    {
+        Sql = sql;
+        IsDirty = HasUnsavedText;
+    }
 
     void UpdateTitle() => Title = Saved?.Name ?? (Connection is null ? $"Query {_number}" : $"Query {_number} · {Connection.Name}");
 
@@ -193,6 +234,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         IsRunning = true;
         Status = pieces.Count == 1 ? "Running…" : $"Running {pieces.Count} statements…";
         var statements = pieces.Select(p => text.Substring(p.Start, p.Length)).ToList();
+        var begin = !settings.AutoCommit && !InTransaction;
         _offsets = [.. pieces.Select(p => baseOffset + p.Start)];
         var started = DateTimeOffset.Now;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -202,6 +244,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             await WithSessionAsync(async (engine, c, ct) =>
             {
                 if (_run is { } previous) await previous.DisposeAsync().ConfigureAwait(false);
+                if (begin) await ExecAsync(c, "BEGIN", ct).ConfigureAwait(false); // auto-commit off: the run opens a transaction
                 _run = new SqlRun(c, engine, statements, settings.CommandTimeoutSeconds);
                 await _run.ContinueAsync(settings.RowsPerFetch, batch.Report, ct).ConfigureAwait(false);
                 return true;
@@ -211,6 +254,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         {
             batch.Report(new SqlMessage(SqlMessageKind.Error, ex is OperationCanceledException ? "Cancelled." : ex.Message));
         }
+        InTransaction = SqlTransactions.After(InTransaction || begin, statements);
         batch.Flush();
         Finish(clock.Elapsed, cts);
         var rows = Results.Sum(r => (long)r.Set.Rows.Count);
@@ -247,7 +291,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
                     break;
                 case SqlMessage m:
                     var statement = m.Statement is int i && i >= 0 && _run is { } run && i < run.Statements.Count ? First(run.Statements[i]) : null;
-                    Messages.Add(new(m.Kind, m.Text, statement));
+                    Messages.Add(new(m.Kind, m.Text, statement, m.Statement, m.Partial && statement is not null));
                     if (m.Kind == SqlMessageKind.Error)
                     {
                         HasErrors = true;
@@ -256,6 +300,11 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
                     break;
             }
     }
+
+    /// <summary>A statement whose result a longer run cut (<see cref="SqlMessageRow.CanRunAlone"/>), run again by itself so Fetch more pages through it.</summary>
+    [RelayCommand]
+    Task RunAlone(SqlMessageRow? row) =>
+        row is { Index: int i } && _run is { } run && i < run.Statements.Count && i < _offsets.Count ? RunText(run.Statements[i], _offsets[i]) : Task.CompletedTask;
 
     static string First(string sql) => sql.Length <= 80 ? sql.ReplaceLineEndings(" ") : sql[..80].ReplaceLineEndings(" ") + "…";
 
@@ -290,6 +339,46 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             _run = null;
             await run.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    // ---- Transactions ----
+
+    /// <summary>The tab's session is inside a transaction (a BEGIN it ran, or a run with auto-commit off): Commit or Roll back ends it.</summary>
+    [ObservableProperty] public partial bool InTransaction { get; private set; }
+
+    [RelayCommand] Task Commit() => EndTransactionAsync("COMMIT");
+    [RelayCommand] Task Rollback() => EndTransactionAsync("ROLLBACK");
+
+    async Task EndTransactionAsync(string sql)
+    {
+        if (!InTransaction || IsRunning) return;
+        try
+        {
+            await WithSessionAsync(async (_, c, ct) =>
+            {
+                if (_run is { } paused) // a result waiting for Fetch more holds the connection
+                {
+                    _run = null;
+                    await paused.DisposeAsync().ConfigureAwait(false);
+                }
+                await ExecAsync(c, sql, ct).ConfigureAwait(false);
+                return true;
+            }, CancellationToken.None);
+            InTransaction = false;
+            Status = sql == "COMMIT" ? "Committed." : "Rolled back.";
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or System.IO.IOException)
+        {
+            Status = ex.Message;
+        }
+    }
+
+    static async Task ExecAsync(DbConnection c, string sql, CancellationToken ct)
+    {
+        var cmd = c.CreateCommand();
+        await using var scope = cmd.ConfigureAwait(false);
+        cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ---- EXPLAIN ----
@@ -385,11 +474,15 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
                 ? new SavedQuery { Name = name.Trim() } : null;
         if (query is null)
         {
-            IsDirty = Saved is not null && Sql != Saved.Sql;
+            IsDirty = HasUnsavedText; // cancelled: still unsaved
             return;
         }
         (query.Sql, query.ConnectionId, query.Database) = (Sql, Connection?.Id, Connection?.Engine == DbEngine.Postgres ? Database : null);
-        if (await Databases.SaveQueryAsync(query) is not { } saved) return;
+        if (await Databases.SaveQueryAsync(query) is not { } saved)
+        {
+            IsDirty = HasUnsavedText; // the write failed (Save cleared the flag before it ran)
+            return;
+        }
         Saved = Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == saved.Id) ?? saved;
         IsDirty = false;
         UpdateTitle();

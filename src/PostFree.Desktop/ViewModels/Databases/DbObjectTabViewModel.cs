@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using PropertyModels.ComponentModel.DataAnnotations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Sql;
@@ -24,17 +25,30 @@ public sealed class DbObjectInfo
 
     [Category(General), ReadOnly(true)] public string Name { get; }
     [Category(General), ReadOnly(true)] public string Kind { get; }
-    [Category(General), ReadOnly(true), Browsable(true)] public string Schema { get; }
-    [Category(General), ReadOnly(true)] public string Table { get; }
-    [Category(General), ReadOnly(true)] public string Owner { get; }
-    [Category(General), ReadOnly(true)] public string Arguments { get; }
-    [Category(Storage), ReadOnly(true), DisplayName("Rows"), Description("An estimate on PostgreSQL (from the last ANALYZE), an exact count on SQLite.")] public string Rows { get; }
-    [Category(Storage), ReadOnly(true), DisplayName("Total size"), Description("With indexes and TOAST.")] public string TotalSize { get; }
-    [Category(Storage), ReadOnly(true), DisplayName("Table size")] public string TableSize { get; }
-    [Category(Storage), ReadOnly(true)] public string Tablespace { get; }
-    [Category(Storage), ReadOnly(true), DisplayName("Storage options")] public string Options { get; }
-    [Category(Storage), ReadOnly(true), DisplayName("Database file")] public string File { get; }
-    [Category(Notes), ReadOnly(true)] public string Comment { get; }
+    [Category(General), ReadOnly(true), Browsable(true), PropertyVisibilityCondition(nameof(HasSchema), true)] public string Schema { get; }
+    [Category(General), ReadOnly(true), PropertyVisibilityCondition(nameof(HasTable), true)] public string Table { get; }
+    [Category(General), ReadOnly(true), PropertyVisibilityCondition(nameof(HasOwner), true)] public string Owner { get; }
+    [Category(General), ReadOnly(true), PropertyVisibilityCondition(nameof(HasArguments), true)] public string Arguments { get; }
+    [Category(Storage), ReadOnly(true), PropertyVisibilityCondition(nameof(HasRows), true), DisplayName("Rows"), Description("An estimate on PostgreSQL (from the last ANALYZE), an exact count on SQLite.")] public string Rows { get; }
+    [Category(Storage), ReadOnly(true), PropertyVisibilityCondition(nameof(HasTotalSize), true), DisplayName("Total size"), Description("With indexes and TOAST.")] public string TotalSize { get; }
+    [Category(Storage), ReadOnly(true), PropertyVisibilityCondition(nameof(HasTableSize), true), DisplayName("Table size")] public string TableSize { get; }
+    [Category(Storage), ReadOnly(true), PropertyVisibilityCondition(nameof(HasTablespace), true)] public string Tablespace { get; }
+    [Category(Storage), ReadOnly(true), PropertyVisibilityCondition(nameof(HasOptions), true), DisplayName("Storage options")] public string Options { get; }
+    [Category(Storage), ReadOnly(true), PropertyVisibilityCondition(nameof(HasFile), true), DisplayName("Database file")] public string File { get; }
+    [Category(Notes), ReadOnly(true), PropertyVisibilityCondition(nameof(HasComment), true)] public string Comment { get; }
+
+    // Facts this engine doesn't report for the object (SQLite: no owner, sizes or tablespace) are left out, not shown blank.
+    [Browsable(false), ConditionTarget] public bool HasSchema => Schema.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasTable => Table.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasOwner => Owner.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasArguments => Arguments.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasRows => Rows.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasTotalSize => TotalSize.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasTableSize => TableSize.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasTablespace => Tablespace.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasOptions => Options.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasFile => File.Length > 0;
+    [Browsable(false), ConditionTarget] public bool HasComment => Comment.Length > 0;
 }
 
 /// <summary>
@@ -43,12 +57,14 @@ public sealed class DbObjectInfo
 /// </summary>
 public sealed partial class DbObjectTabViewModel : DbTabViewModel
 {
-    public DbObjectTabViewModel(WorkspaceViewModel owner, DbConnectionModel connection, string? database, DbObject obj) : base(owner, connection, database)
+    public DbObjectTabViewModel(WorkspaceViewModel owner, DbConnectionModel? connection, string? database, DbObject obj) : base(owner, connection, database)
     {
         Object = obj;
         Title = obj.Name;
-        _ = Refresh();
+        if (connection is not null) _ = Refresh(); // a restored tab loads when its connection is read
     }
+
+    protected override void OnConnectionRestored() => _ = Refresh();
 
     public override string Icon => DatabasesViewModel.IconOf(Object.Kind);
     public DbObject Object { get; }

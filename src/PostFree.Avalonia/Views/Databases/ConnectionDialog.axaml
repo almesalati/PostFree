@@ -10,7 +10,15 @@
                   Title="{Binding Title}" Width="520" SizeToContent="Height"
                   CanResize="False" CanMinimize="False" CanMaximize="False">
     <!-- New / Edit connection. Enter = Save (when valid), Esc = Cancel. Fields accept {{variables}} from the active environment. -->
-    <StackPanel>
+    <!-- The body scrolls (Advanced can grow tall); the Save / Cancel footer stays in view. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" IsDefault="True" Click="Save_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
             <Grid ColumnDefinitions="*,160" ColumnSpacing="{StaticResource Spacing12}">
                 <StackPanel Spacing="2">
@@ -72,17 +80,16 @@
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Group" />
                     <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding GroupChoices}" SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Group" />
                 </StackPanel>
-                <CheckBox Grid.Column="1" Content="Read-only" IsChecked="{Binding ReadOnly}" VerticalAlignment="Center"
+                <CheckBox Grid.Column="1" Content="Read-only" IsChecked="{Binding ReadOnly}" VerticalAlignment="Bottom" Margin="{StaticResource Gap8B}"
                           ToolTip.Tip="Queries run read-only (PostgreSQL: read-only transactions; SQLite: the file opens read-only); the data editor is off" />
             </Grid>
             <TextBlock Theme="{StaticResource HintTextTheme}" Text="Connection settings are shared through the workspace; any field may use {{variables}} of the active environment." />
 
             <!-- Everything beyond the essentials: timeouts, SSL files, pooling, behaviour, SQLite pragmas (this engine's only). -->
             <Expander x:Name="Advanced" Header="Advanced" HorizontalAlignment="Stretch" Margin="0,8,0,0" AutomationProperties.Name="Advanced settings">
-                <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled">
                     <pgc:PropertyGrid x:Name="SettingsGrid" DataContext="{Binding Settings}" IsHeaderVisible="False" IsTitleVisible="False" IsQuickFilterVisible="False"
                                       AllCategoriesExpanded="True" NameWidth="190" AutomationProperties.Name="Advanced connection settings" />
-                </ScrollViewer>
+
             </Expander>
 
             <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="0,8,0,0">
@@ -101,11 +108,6 @@
             <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" Margin="{DynamicResource Gap4B}"
                        IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
         </StackPanel>
-        <Border Theme="{StaticResource DialogFooterTheme}">
-            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
-                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" IsDefault="True" Click="Save_Click" />
-                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
-            </StackPanel>
-        </Border>
-    </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </views:ToolWindow>

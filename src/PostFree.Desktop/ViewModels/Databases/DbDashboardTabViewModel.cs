@@ -42,10 +42,12 @@ public sealed partial class DbDashboardTabViewModel : DbTabViewModel
     (long Tx, DateTime At)? _last;
     List<DbSessionRow> _sessions = [];
 
-    public DbDashboardTabViewModel(WorkspaceViewModel owner, DbConnectionModel connection, string? database) : base(owner, connection, database)
+    public DbDashboardTabViewModel(WorkspaceViewModel owner, DbConnectionModel? connection, string? database) : base(owner, connection, database)
     {
-        Title = $"Dashboard · {connection.Name}";
+        Title = $"Dashboard · {connection?.Name ?? "…"}";
     }
+
+    protected override void OnConnectionRestored() => Title = $"Dashboard · {Connection?.Name}";
 
     public override string Icon => "DataLine";
     public NetworkJob Job { get; } = new();
@@ -82,6 +84,7 @@ public sealed partial class DbDashboardTabViewModel : DbTabViewModel
     [RelayCommand]
     Task Refresh() => Job.RunAsync(async ct =>
     {
+        if (Connection is null) return; // restored, its connection not read yet
         var (sessions, locks, sizes, counters) = await WithSessionAsync(async (_, c, token) => (
             await PostgresEngine.SessionsAsync(c, token).ConfigureAwait(false),
             await PostgresEngine.LocksAsync(c, token).ConfigureAwait(false),

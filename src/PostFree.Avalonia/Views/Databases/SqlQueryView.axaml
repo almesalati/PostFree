@@ -72,6 +72,23 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
+            <!-- An open transaction (a BEGIN, or auto-commit off): ended here; closing the tab rolls it back. -->
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding InTransaction}">
+                <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="Transaction open" VerticalAlignment="Center"
+                                ToolTip.Tip="Changes are not visible to others until you commit. Closing the tab rolls them back." />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CommitCommand}" ToolTip.Tip="Commit the open transaction">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
+                        <TextBlock Text="Commit" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RollbackCommand}" ToolTip.Tip="Undo everything since the transaction began">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                        <TextBlock Text="Roll back" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
             <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
             <ComboBox ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding Connection}" MinWidth="160" MaxWidth="260"
                       PlaceholderText="Connection" AutomationProperties.Name="Connection">
@@ -189,6 +206,14 @@
                                         <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding Text}" TextWrapping="Wrap" />
                                         <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Statement}" TextTrimming="CharacterEllipsis"
                                                    IsVisible="{Binding Statement, Converter={StaticResource NullToBool}}" />
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Left" IsVisible="{Binding CanRunAlone}" CommandParameter="{Binding}"
+                                                Command="{Binding $parent[UserControl].((vm:SqlQueryTabViewModel)DataContext).RunAloneCommand, FallbackValue={x:Null}}"
+                                                ToolTip.Tip="Run this statement by itself, so Fetch more pages through all of its rows">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                                                <TextBlock Text="Run alone" />
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>

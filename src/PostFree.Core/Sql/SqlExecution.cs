@@ -29,7 +29,8 @@ public sealed record SqlResultStarted(SqlResultSet Result) : SqlRunEvent;
 public sealed record SqlRowsRead(SqlResultSet Result, List<object?[]> Rows, bool HasMore) : SqlRunEvent;
 /// <param name="Statement">Index of the statement, or null for a run-level message.</param>
 /// <param name="Position">Offset of an error in the statement's text (PostgreSQL reports it), else null.</param>
-public sealed record SqlMessage(SqlMessageKind Kind, string Text, int? Statement = null, int? Position = null) : SqlRunEvent;
+/// <param name="Partial">The statement's result was cut to its first page because more statements followed: running it on its own pages through all of it.</param>
+public sealed record SqlMessage(SqlMessageKind Kind, string Text, int? Statement = null, int? Position = null, bool Partial = false) : SqlRunEvent;
 
 /// <summary>
 /// A run of one or more statements on an open connection, as a resumable cursor: <see cref="ContinueAsync"/> executes statements
@@ -107,7 +108,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                         _current.HasMore = false;
                         report(new SqlRowsRead(_current, rows, HasMore: false));
                         report(new SqlMessage(SqlMessageKind.Info,
-                            $"Result {(_current.Rows.Count + rows.Count).ToString("N0", CultureInfo.CurrentCulture)} rows shown, {skipped.ToString("N0", CultureInfo.CurrentCulture)} more not kept (run the statement on its own to page through them).", _next - 1));
+                            $"Result {(_current.Rows.Count + rows.Count).ToString("N0", CultureInfo.CurrentCulture)} rows shown, {skipped.ToString("N0", CultureInfo.CurrentCulture)} more not kept (run the statement on its own to page through them).", _next - 1, Partial: true));
                         budget = maxRows;
                         if (await _reader.NextResultAsync(ct).ConfigureAwait(false)) { StartResult(report); continue; }
                         var affected0 = _reader.RecordsAffected;

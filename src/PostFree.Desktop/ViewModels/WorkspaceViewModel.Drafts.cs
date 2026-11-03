@@ -134,8 +134,7 @@ public sealed partial class WorkspaceViewModel
                 if (!tab.IsDirty || !Tabs.Contains(tab)) continue; // saved or closed meanwhile
                 try
                 {
-                    tab.Save();
-                    saved++;
+                    if (await tab.SaveForCloseAsync()) saved++; // a scratch SQL query asks for its name first
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
@@ -198,6 +197,12 @@ public sealed partial class WorkspaceViewModel
             case EnvironmentsTabViewModel env:
                 env.IsDirty = false;
                 env.ReloadIfClean();
+                break;
+            case SqlQueryTabViewModel { Saved: { } saved } query:
+                query.RestoreText(saved.Sql); // back to the file
+                break;
+            case SqlQueryTabViewModel:
+                Tabs.Remove(tab); // a scratch query has no file to go back to
                 break;
             default:
                 tab.Reload();

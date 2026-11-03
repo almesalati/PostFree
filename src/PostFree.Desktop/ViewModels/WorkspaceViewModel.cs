@@ -441,7 +441,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             var save = await Ui.ChooseAsync("Unsaved changes", $"Save changes to \"{tab.Title}\" before closing?", "Save", "Don't save");
             if (save is null) return;
-            if (save == true) tab.Save();
+            if (save == true && !await tab.SaveForCloseAsync()) return; // cancelled or failed: the tab stays open
         }
         Tabs.Remove(tab);
     }

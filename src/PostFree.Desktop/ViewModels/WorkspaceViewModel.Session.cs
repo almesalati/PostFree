@@ -5,6 +5,7 @@ using System.Text.Json;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
+using PostFree.Core.Sql;
 using PostFree.Core.Storage;
 
 namespace PostFree.Desktop.ViewModels;
@@ -39,7 +40,9 @@ public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> E
 /// <param name="Kind">"request", "folder", "environments" or "home".</param>
 /// <param name="Draft">Unsaved edits as item JSON (dirty tabs only).</param>
 /// <param name="BaseHash">Hash of the saved item the draft was made on: a different saved version on restore means it changed meanwhile.</param>
-public sealed record SessionTab(string Kind, Guid? Id, Guid? ParentId, int SubTab, string? Draft, string? BaseHash, SavedResponse? Response, int? GrpcTimeoutSeconds);
+/// <param name="Database">Database tabs: the database (PostgreSQL); their connection id is <paramref name="ParentId"/>.</param>
+public sealed record SessionTab(string Kind, Guid? Id, Guid? ParentId, int SubTab, string? Draft, string? BaseHash, SavedResponse? Response, int? GrpcTimeoutSeconds,
+    string? Database = null);
 
 public sealed record SavedResponse(int StatusCode, string ReasonPhrase, List<KeyValuePair<string, string>> Headers, byte[] Body,
     double ElapsedMs, double? TimeToFirstByteMs, string? ContentType, List<TestResult> Tests, List<string> Console, string? Error)
@@ -110,8 +113,50 @@ public sealed partial class WorkspaceViewModel
         EnvironmentsTabViewModel e => new("environments", null, null, e.SubTab, null, null, null, null),
         WorkspaceHomeViewModel => new("home", null, null, 0, null, null, null, null),
         ToolsTabViewModel => new("tools", null, null, 0, null, null, null, null),
+        // Database tabs: the connection by id, the database; a query keeps its unsaved text, data and object tabs their object.
+        SqlQueryTabViewModel q => new("sql", q.Saved?.Id ?? q.PendingSavedId, ConnectionIdOf(q), 0, q.IsDirty ? q.Sql : null, null, null, null, q.Database ?? q.RestoredDatabase),
+        TableDataTabViewModel t => new("sql-data", null, ConnectionIdOf(t), 0, EncodeObject(t.Table), null, null, null, t.Database),
+        DbObjectTabViewModel o => new("sql-object", null, ConnectionIdOf(o), 0, EncodeObject(o.Object), null, null, null, o.Database),
+        DbDashboardTabViewModel d => new("sql-dashboard", null, ConnectionIdOf(d), 0, null, null, null, null, d.Database),
         _ => null,
     };
+
+    static Guid? ConnectionIdOf(DbTabViewModel tab) => tab.Connection?.Id ?? tab.PendingConnectionId;
+
+    // A database object as one line: kind, schema, table, name and detail, unit-separated (names can hold any other character);
+    // all five, so a restored tab equals the explorer's object and opening it again focuses the tab.
+    const char Unit = (char)0x1f;
+    static string EncodeObject(DbObject o) => string.Join(Unit, o.Kind, o.Schema ?? "", o.Table ?? "", o.Name, o.Detail ?? "");
+
+    static DbObject? DecodeObject(string? text) =>
+        text?.Split(Unit) is [var kind, var schema, var table, var name, var detail] && Enum.TryParse<DbObjectKind>(kind, out var k)
+            ? new DbObject(k, name, schema.Length > 0 ? schema : null, table.Length > 0 ? table : null, detail.Length > 0 ? detail : null) : null;
+
+    /// <summary>A database tab: with its connection when it is read already, else waiting for it (connections load after the session).</summary>
+    DbTabViewModel? RestoreDbTab(SessionTab saved)
+    {
+        var connection = saved.ParentId is { } cid ? Databases.Tree.FindConnection(cid) : null;
+        var pending = connection is null ? saved.ParentId : null;
+        switch (saved.Kind)
+        {
+            case "sql":
+                var query = saved.Id is { } qid ? Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == qid) : null;
+                var tab = new SqlQueryTabViewModel(this, connection, saved.Database, query)
+                {
+                    PendingConnectionId = pending, RestoredDatabase = saved.Database, PendingSavedId = query is null ? saved.Id : null,
+                };
+                if (saved.Draft is { } sql) tab.RestoreText(sql);
+                return tab;
+            case "sql-data" when DecodeObject(saved.Draft) is { } table:
+                return new TableDataTabViewModel(this, connection, saved.Database, table) { PendingConnectionId = pending };
+            case "sql-object" when DecodeObject(saved.Draft) is { } obj:
+                return new DbObjectTabViewModel(this, connection, saved.Database, obj) { PendingConnectionId = pending };
+            case "sql-dashboard" when connection is not null || pending is not null:
+                return new DbDashboardTabViewModel(this, connection, saved.Database) { PendingConnectionId = pending };
+            default:
+                return null;
+        }
+    }
 
     static string BaseHash(TreeItem item) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson(item))))[..16];
 
@@ -171,6 +216,7 @@ public sealed partial class WorkspaceViewModel
 
     TabViewModel? RestoreTab(SessionTab saved)
     {
+        if (saved.Kind.StartsWith("sql", StringComparison.Ordinal)) return RestoreDbTab(saved);
         TabViewModel? tab;
         switch (saved.Kind)
         {

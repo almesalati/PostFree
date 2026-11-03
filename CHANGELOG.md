@@ -32,14 +32,19 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
   - **PostgreSQL server dashboard:** sessions you can filter, cancel or terminate; locks; database sizes; and transactions per second and connections as sparklines that refresh while the tab shows.
   - **Preferences > SQL:** the NULL text, date and time format, cell preview length, the data editor's page size, autocomplete, and keyword case for Format.
 - **`pm.sql.query(connection, sql, params?)`** in scripts: one read-only statement against a workspace connection, with rows returned as objects (at most 1,000). Read-only is enforced by the database: a read-only transaction on PostgreSQL, a read-only file with `PRAGMA query_only` on SQLite.
+- Query tabs ask before closing when they hold unsaved text (**Save** names a new saved query; cancelling the name keeps the tab), and database tabs (queries with their unsaved text, table data, object properties, dashboards) come back when the workspace reopens.
+- **Auto-commit** connection setting (Advanced > Behaviour): off, a query tab's run opens a transaction that stays open; the toolbar shows **Transaction open** with **Commit** and **Roll back** whenever the tab is inside one (also after your own `BEGIN`).
+- **Run alone** on a result cut short because more statements followed it: the statement runs by itself so **Fetch more** pages through all of its rows.
 
 ### Changed
 
 - Script autocomplete lists the infrastructure inventory's values as a submenu: one **infra.** entry, then one per item, then its fields (accepting a level opens the next), instead of every `infra.*` name in one long list.
+- Object properties leave out the facts the engine doesn't report (SQLite has no owner, sizes or tablespace) instead of blank rows; the connection dialog's body scrolls with **Advanced** open, keeping Save and Cancel in view.
 
 ### Fixed
 
 - Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.
+- **Explain analyze** failed inside an open transaction; it now rolls back to a savepoint there, keeping the rest of the transaction.
 
 ## [0.2.1] - 2026-10-29
 

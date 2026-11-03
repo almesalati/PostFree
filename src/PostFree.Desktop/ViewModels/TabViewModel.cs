@@ -139,6 +139,14 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
         if (Item is not null) Owner.ItemSaved(Item, Title, this);
     }
 
+    /// <summary>Save from a close prompt (one tab, the window, Save all): done when it returns; false if the tab is still unsaved
+    /// (a name dialog was cancelled, a write failed). Tabs whose save asks something first override it.</summary>
+    public virtual Task<bool> SaveForCloseAsync()
+    {
+        Save();
+        return Task.FromResult(!IsDirty);
+    }
+
     public void Receive(WorkspaceChanged m)
     {
         if (m.Workspace != Owner || ReferenceEquals(m.Origin, this)) return;

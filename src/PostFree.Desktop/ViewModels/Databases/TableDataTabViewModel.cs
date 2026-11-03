@@ -24,12 +24,14 @@ public sealed partial class TableDataTabViewModel : DbTabViewModel, ISqlGridSour
     readonly Dictionary<object?[], Dictionary<int, object?>> _insertedValues = new(ReferenceEqualityComparer.Instance);
     IReadOnlyList<DbColumn> _tableColumns = [];
 
-    public TableDataTabViewModel(WorkspaceViewModel owner, DbConnectionModel connection, string? database, DbObject table) : base(owner, connection, database)
+    public TableDataTabViewModel(WorkspaceViewModel owner, DbConnectionModel? connection, string? database, DbObject table) : base(owner, connection, database)
     {
         Table = table;
         Title = table.Name;
-        _ = LoadAsync();
+        if (connection is not null) _ = LoadAsync(); // a restored tab loads when its connection is read
     }
+
+    protected override void OnConnectionRestored() => _ = LoadAsync();
 
     public override string Icon => "TableSimple";
     public DbObject Table { get; }
