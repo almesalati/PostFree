@@ -20,6 +20,8 @@ public sealed partial class ResponseViewModel
     CancellationTokenSource? _filterCts;
     string? _filterResult;
     /// <summary>The shown body parsed once for the queries typed over it (a 10 MB body parses in ~90 ms); dropped when the bar closes.</summary>
+    // NOTE: held for as long as the bar stays open, at up to a few times the body's size once queries have walked all of it. Drop it
+    // after a minute without a query if that memory matters.
     (string Raw, JsonNode? Root)? _filterRoot;
     readonly Lock _filterGate = new();
 

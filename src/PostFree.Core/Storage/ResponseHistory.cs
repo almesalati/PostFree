@@ -96,6 +96,7 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
     /// <summary>Relaxed escaping: a JSON body is stored as its text (the default escapes every quote as ", doubling the file).</summary>
     static readonly JsonSerializerOptions Write = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    // NOTE: metadata past the first 16 KB (very large headers) takes the full read; read on in chunks if such entries are common.
     const int HeadBytes = 16 * 1024;
 
     /// <summary>
