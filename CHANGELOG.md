@@ -56,8 +56,14 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Script autocomplete lists the infrastructure inventory's values as a submenu: one **infra.** entry, then one per item, then its fields (accepting a level opens the next), instead of every `infra.*` name in one long list.
 - Object properties leave out the facts the engine doesn't report (SQLite has no owner, sizes or tablespace) instead of blank rows; the connection dialog's body scrolls with **Advanced** open, keeping Save and Cancel in view.
 
+- SQL client speed: PostgreSQL results read about three times faster with a fraction of the memory (100,000 rows: 1.4 s and 6.6 GB allocated before, 0.5 s and 0.18 GB now); sorting fetched rows by a number column is about six times faster; the results grid and the plan diagram lay out each text once instead of on every frame, so scrolling and panning cost far less on the UI thread; copying a large selection is built off the UI thread, and exports stream to the file instead of building it in memory first; typing in a long query does less work per keystroke.
+- SQL client empty states say what to do next: the query tab's Results (with the run keys as currently bound), Messages and Plan tabs, the dashboard's sessions (when the filter hides them all) and locks. The dashboard's Locks tab has column headers like Sessions.
+- Connection dialog: SSL mode is as wide as the fields beside it, **Read-only** lines up with **Group** under an **Access** label, the SQLite file box's hint fits (the relative-path note is its tooltip), and every field has a name for screen readers. A result cut short because more statements followed now says "Result cut: …".
+
 ### Fixed
 
+- SQLite query results took longer the bigger the table: reading which table each result column comes from scanned the whole table (100,000 rows: about 0.3 s per run, on top of the query). Columns now come from the statement itself, and a 100,000-row result reads in a quarter of the time.
+- Data editor: a read-only table's notice and a load error showed on top of each other.
 - SQL query results sized their columns before the first rows arrived, cutting text and JSON to the header's width: columns now widen to the first 100 rows (up to about 40 characters, the rest on hover), never shrink one you resized, and a double-click on a header's edge fits the column.
 - Variables set by scripts were lost: `pm.globals.set` and `pm.collectionVariables.set` now keep their value for later requests (as local current values, like `pm.environment.set`), `pm.environment.set` works with no environment selected, and **Send with environment** keeps the script's changes to that environment.
 - **Explain analyze** failed inside an open transaction; it now rolls back to a savepoint there, keeping the rest of the transaction.

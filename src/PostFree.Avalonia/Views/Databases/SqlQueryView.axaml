@@ -181,44 +181,65 @@
                             </Button>
                         </Grid>
                         <views:SqlGrid Grid.Row="1" Source="{Binding SelectedResult}" IsVisible="{Binding HasResults}" />
-                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasResults}"
-                                   Text="Run a query to see its rows here. Ctrl+Enter runs the statement at the caret." />
+                        <!-- What to do next: pick a connection first, then run (the keys follow rebinds). -->
+                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}"
+                                   Text="Pick a connection in the toolbar above, then run a query to see its rows here.">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="!HasResults" />
+                                    <Binding Path="Connection" Converter="{x:Static ObjectConverters.IsNull}" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="!HasResults" />
+                                    <Binding Path="Connection" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                            <Run Text="{views:Keys {x:Static sc:AppShortcuts.SqlRun}, Label=''}" /><Run Text=" runs the statement at the caret, " /><Run Text="{views:Keys {x:Static sc:AppShortcuts.SqlRunAll}, Label=''}" /><Run Text=" runs them all; their rows show here." />
+                        </TextBlock>
                     </Grid>
                 </TabItem>
                 <TabItem views:TabIcon.Symbol="TextBulletList" Header="Messages">
-                    <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Messages}" AutomationProperties.Name="Messages">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SqlMessageRow">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}" Margin="0,2">
-                                    <Panel VerticalAlignment="Top">
-                                        <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsError}" />
-                                        <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Info" IsVisible="{Binding IsNotice}" />
-                                        <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="Checkmark">
-                                            <ic:SymbolIcon.IsVisible>
-                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                    <Binding Path="!IsError" />
-                                                    <Binding Path="!IsNotice" />
-                                                </MultiBinding>
-                                            </ic:SymbolIcon.IsVisible>
-                                        </ic:SymbolIcon>
-                                    </Panel>
-                                    <StackPanel Grid.Column="1">
-                                        <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding Text}" TextWrapping="Wrap" />
-                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Statement}" TextTrimming="CharacterEllipsis"
-                                                   IsVisible="{Binding Statement, Converter={StaticResource NullToBool}}" />
-                                        <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Left" IsVisible="{Binding CanRunAlone}" CommandParameter="{Binding}"
-                                                Command="{Binding $parent[UserControl].((vm:SqlQueryTabViewModel)DataContext).RunAloneCommand, FallbackValue={x:Null}}"
-                                                ToolTip.Tip="Run this statement by itself, so Fetch more pages through all of its rows">
-                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
-                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
-                                                <TextBlock Text="Run alone" />
-                                            </StackPanel>
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <Panel>
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Messages.Count}"
+                                   Text="Row counts, timings, server notices and errors of each statement show here." />
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Messages}" AutomationProperties.Name="Messages">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SqlMessageRow">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}" Margin="0,2">
+                                        <Panel VerticalAlignment="Top">
+                                            <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsError}" />
+                                            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Info" IsVisible="{Binding IsNotice}" />
+                                            <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="Checkmark">
+                                                <ic:SymbolIcon.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="!IsError" />
+                                                        <Binding Path="!IsNotice" />
+                                                    </MultiBinding>
+                                                </ic:SymbolIcon.IsVisible>
+                                            </ic:SymbolIcon>
+                                        </Panel>
+                                        <StackPanel Grid.Column="1">
+                                            <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding Text}" TextWrapping="Wrap" />
+                                            <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Statement}" TextTrimming="CharacterEllipsis"
+                                                       IsVisible="{Binding Statement, Converter={StaticResource NullToBool}}" />
+                                            <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Left" IsVisible="{Binding CanRunAlone}" CommandParameter="{Binding}"
+                                                    Command="{Binding $parent[UserControl].((vm:SqlQueryTabViewModel)DataContext).RunAloneCommand, FallbackValue={x:Null}}"
+                                                    ToolTip.Tip="Run this statement by itself, so Fetch more pages through all of its rows">
+                                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                                                    <TextBlock Text="Run alone" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Panel>
                 </TabItem>
                 <TabItem views:TabIcon.Symbol="Flow" Header="Plan">
                     <Grid RowDefinitions="Auto,*">
@@ -278,8 +299,9 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasPlan}"
-                                   Text="Explain (Ctrl+Shift+E) shows how the database runs the statement at the caret; analyze runs it and adds times." />
+                        <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !HasPlan}">
+                            <Run Text="Explain (" /><Run Text="{views:Keys {x:Static sc:AppShortcuts.SqlExplain}, Label=''}" /><Run Text=") shows how the database runs the statement at the caret; analyze (" /><Run Text="{views:Keys {x:Static sc:AppShortcuts.SqlExplainAnalyze}, Label=''}" /><Run Text=") runs it and adds times." />
+                        </TextBlock>
                     </Grid>
                 </TabItem>
             </TabControl>

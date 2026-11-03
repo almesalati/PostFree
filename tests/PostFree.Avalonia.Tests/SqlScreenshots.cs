@@ -91,8 +91,29 @@ public sealed class SqlScreenshots
             panel.Command!.Execute(panel.Parameter);
             await Settle();
 
+            async Task Both(TopLevel top, string name)
+            {
+                foreach (var (variant, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+                {
+                    Application.Current!.RequestedThemeVariant = variant;
+                    await Settle(10);
+                    Save(top, $"{name}-{suffix}.png");
+                }
+                Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            }
+
+            // Empty states: a query tab not run yet (its Results, Messages and Plan tabs).
             var tab = ws.OpenSqlQuery(ws.Databases.Connections.Single(), null, null);
             await Until(() => tab.Schema is not null);
+            await Settle(10);
+            await Both(window, "query-empty");
+            tab.OutputTab = 1;
+            await Settle(6);
+            Save(window, "query-empty-messages.png");
+            tab.OutputTab = 2;
+            await Settle(6);
+            Save(window, "query-empty-plan.png");
+            tab.OutputTab = 0;
             tab.Sql = "select o.id, c.name, c.country, o.total, o.status, o.items, o.paid\nfrom orders o\njoin customers c on c.id = o.customer_id\nwhere o.total > 100\norder by o.total desc;";
             await tab.RunAllCommand.ExecuteAsync(null);
             await Settle(10);
@@ -128,18 +149,29 @@ public sealed class SqlScreenshots
             Save(window, "query-messages.png");
             await tab.RollbackCommand.ExecuteAsync(null);
 
+            // Narrow: the toolbar wraps, nothing overlaps.
+            ws.SelectedTab = tab;
+            window.Width = 900;
+            await Settle(10);
+            Save(window, "query-narrow.png");
+            window.Width = 1440;
+
             ws.OpenTableData(ws.Databases.Connections.Single(), null, new DbObject(DbObjectKind.Table, "orders", "main"));
             await Settle(20);
-            Save(window, "data-editor.png");
+            await Both(window, "data-editor");
             ws.OpenDbObject(ws.Databases.Connections.Single(), null, new DbObject(DbObjectKind.Table, "orders", "main"));
             await Settle(20);
-            Save(window, "object.png");
+            await Both(window, "object");
 
             var vm = new ConnectionDialogViewModel(ws.Databases, null, null);
             var dialog = new ConnectionDialog { DataContext = vm };
             dialog.Show();
             await Settle(10);
-            Save(dialog, "connection-dialog.png");
+            await Both(dialog, "connection-dialog");
+            vm.Engine = DbEngine.Sqlite;
+            await Settle(10);
+            Save(dialog, "connection-sqlite.png");
+            vm.Engine = DbEngine.Postgres;
             dialog.FindControl<Expander>("Advanced")!.IsExpanded = true;
             await Settle(10);
             Save(dialog, "connection-advanced.png");

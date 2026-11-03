@@ -60,9 +60,13 @@
             <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ApplyFilterCommand}" Content="Apply" />
         </Grid>
 
-        <ui:FAInfoBar Grid.Row="2" Severity="Informational" IsClosable="False" Title="Read-only" Message="{Binding ReadOnlyReason}"
-                      IsOpen="{Binding IsReadOnly}" IsVisible="{Binding IsReadOnly}" Margin="{StaticResource Gap8B}" />
-        <TextBlock Grid.Row="2" Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+        <!-- Stacked: a read-only table can also fail to load. -->
+        <StackPanel Grid.Row="2">
+            <ui:FAInfoBar Severity="Informational" IsClosable="False" Title="Read-only" Message="{Binding ReadOnlyReason}"
+                          IsOpen="{Binding IsReadOnly}" IsVisible="{Binding IsReadOnly}" Margin="{StaticResource Gap8B}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" Margin="{StaticResource Gap8B}"
+                       IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
 
         <Border Grid.Row="3" Theme="{StaticResource PaneTheme}">
             <views:SqlGrid x:Name="RowsGrid" Source="{Binding}" />

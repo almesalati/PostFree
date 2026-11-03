@@ -118,7 +118,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                         _current.HasMore = false;
                         report(new SqlRowsRead(_current, rows, HasMore: false));
                         report(new SqlMessage(SqlMessageKind.Info,
-                            $"Result {(_current.Rows.Count + rows.Count).ToString("N0", CultureInfo.CurrentCulture)} rows shown, {skipped.ToString("N0", CultureInfo.CurrentCulture)} more not kept (run the statement on its own to page through them).", _next - 1, Partial: true));
+                            $"Result cut: {(_current.Rows.Count + rows.Count).ToString("N0", CultureInfo.CurrentCulture)} rows shown, {skipped.ToString("N0", CultureInfo.CurrentCulture)} more not kept (run the statement on its own to page through them).", _next - 1, Partial: true));
                         budget = maxRows;
                         if (await _reader.NextResultAsync(ct).ConfigureAwait(false)) { StartResult(report); continue; }
                         var affected0 = _reader.RecordsAffected;

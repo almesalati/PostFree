@@ -23,7 +23,7 @@
             <Grid ColumnDefinitions="*,160" ColumnSpacing="{StaticResource Spacing12}">
                 <StackPanel Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
-                    <TextBox x:Name="FirstField" Margin="{StaticResource Gap8B}" Text="{Binding Name}" PlaceholderText="orders-prod"
+                    <TextBox x:Name="FirstField" Margin="{StaticResource Gap8B}" Text="{Binding Name}" PlaceholderText="orders-prod" AutomationProperties.Name="Name"
                              ToolTip.Tip="Scripts find the connection by this name: pm.sql.query('orders-prod', …)" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
@@ -37,51 +37,60 @@
                 <Grid ColumnDefinitions="*,100" ColumnSpacing="{StaticResource Spacing12}">
                     <StackPanel Spacing="2">
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Host" />
-                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Host}" PlaceholderText="localhost or {{dbHost}}" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Host}" AutomationProperties.Name="Host" PlaceholderText="localhost or {{dbHost}}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Port" />
-                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Port}" PlaceholderText="5432" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Port}" AutomationProperties.Name="Port" PlaceholderText="5432" />
                     </StackPanel>
                 </Grid>
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Database" />
-                <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Database}" PlaceholderText="postgres" />
+                <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Database}" AutomationProperties.Name="Database" PlaceholderText="postgres" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
                     <StackPanel Spacing="2">
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="User" />
-                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Username}" />
+                        <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Username}" AutomationProperties.Name="User" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Password" />
-                        <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}"
+                        <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}" AutomationProperties.Name="Password"
                                  ToolTip.Tip="Kept on this computer only (protected by the OS keyring), never in the workspace files" />
                     </StackPanel>
                 </Grid>
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSL mode" />
-                <ComboBox Margin="{StaticResource Gap8B}" ItemsSource="{Binding SslModes}" SelectedItem="{Binding SslMode}" AutomationProperties.Name="SSL mode" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSL mode" />
+                        <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding SslModes}" SelectedItem="{Binding SslMode}" AutomationProperties.Name="SSL mode" />
+                    </StackPanel>
+                </Grid>
             </StackPanel>
 
             <!-- SQLite -->
             <StackPanel Spacing="2" IsVisible="{Binding IsSqlite}">
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Database file" />
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
-                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding File}" PlaceholderText="data/app.db (relative to the workspace) or a full path" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding File}" AutomationProperties.Name="Database file" PlaceholderText="data/app.db or a full path"
+                             ToolTip.Tip="A relative path is taken from the workspace folder, so the connection works on every clone" />
                     <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseFileCommand}" />
                     <Button Grid.Column="2" Content="Create new…" Command="{Binding CreateFileCommand}" ToolTip.Tip="Create an empty database file" />
                 </Grid>
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Password (encrypted SQLite builds only)" />
-                <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}" />
+                <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}" AutomationProperties.Name="Password" />
             </StackPanel>
 
             <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Extra connection options" />
-            <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Options}" PlaceholderText="Timeout=30;Application Name=reports" />
+            <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Options}" AutomationProperties.Name="Extra connection options" PlaceholderText="Timeout=30;Application Name=reports" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
                 <StackPanel Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Group" />
                     <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding GroupChoices}" SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Group" />
                 </StackPanel>
-                <CheckBox Grid.Column="1" Content="Read-only" IsChecked="{Binding ReadOnly}" VerticalAlignment="Bottom" Margin="{StaticResource Gap8B}"
-                          ToolTip.Tip="Queries run read-only (PostgreSQL: read-only transactions; SQLite: the file opens read-only); the data editor is off" />
+                <!-- Labelled like the Group field beside it, so the box lines up with the combo box. -->
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Access" />
+                    <CheckBox Content="Read-only" IsChecked="{Binding ReadOnly}" Margin="{StaticResource Gap8B}"
+                              ToolTip.Tip="Queries run read-only (PostgreSQL: read-only transactions; SQLite: the file opens read-only); the data editor is off" />
+                </StackPanel>
             </Grid>
             <TextBlock Theme="{StaticResource HintTextTheme}" Text="Connection settings are shared through the workspace; any field may use {{variables}} of the active environment." />
 

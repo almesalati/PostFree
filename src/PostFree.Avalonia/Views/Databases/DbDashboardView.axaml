@@ -57,6 +57,15 @@
                         <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Text="Running" />
                         <TextBlock Grid.Column="6" Theme="{StaticResource ColumnHeaderTheme}" Text="Query" />
                     </Grid>
+                    <!-- Read, but all filtered out (nothing shows before the first read). -->
+                    <TextBlock Grid.Row="2" Theme="{StaticResource EmptyStateTextTheme}" Text="No sessions to show: clear the filter, or tick Show idle.">
+                        <TextBlock.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="!Sessions.Count" />
+                                <Binding Path="!!SessionSummary.Length" />
+                            </MultiBinding>
+                        </TextBlock.IsVisible>
+                    </TextBlock>
                     <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}"
                              AutomationProperties.Name="Sessions">
                         <ListBox.ItemTemplate>
@@ -91,20 +100,33 @@
                 </Grid>
             </TabItem>
             <TabItem views:TabIcon.Symbol="LockClosed" Header="Locks">
-                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Locks}" AutomationProperties.Name="Locks">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:DbLockRow">
-                            <Grid ColumnDefinitions="64,110,170,80,160,*" ColumnSpacing="{StaticResource Spacing8}" ToolTip.Tip="{Binding Query}">
-                                <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Pid}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Type}" />
-                                <TextBlock Grid.Column="2" Text="{Binding Mode}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="3" Text="{Binding Granted, Converter={x:Static views:SqlConverters.Granted}}" />
-                                <TextBlock Grid.Column="4" Theme="{StaticResource MonoTextTheme}" Text="{Binding Target}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="5" Theme="{StaticResource MonoTextTheme}" Text="{Binding QueryLine}" TextTrimming="CharacterEllipsis" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                <Grid RowDefinitions="Auto,*">
+                    <!-- Column headers, as on Sessions (the rows below use the same columns and inset). -->
+                    <Grid ColumnDefinitions="64,110,170,80,160,*" ColumnSpacing="{StaticResource Spacing8}" Margin="6,4,6,4">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="PID" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Type" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Mode" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Granted" />
+                        <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="Target" />
+                        <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Text="Query" />
+                    </Grid>
+                    <TextBlock Grid.Row="1" Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Locks.Count}"
+                               Text="No other session holds or waits for a lock right now. Waiting locks list first, with their query." />
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Locks}" AutomationProperties.Name="Locks">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DbLockRow">
+                                <Grid ColumnDefinitions="64,110,170,80,160,*" ColumnSpacing="{StaticResource Spacing8}" ToolTip.Tip="{Binding Query}">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Pid}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Type}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Mode}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Granted, Converter={x:Static views:SqlConverters.Granted}}" />
+                                    <TextBlock Grid.Column="4" Theme="{StaticResource MonoTextTheme}" Text="{Binding Target}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="5" Theme="{StaticResource MonoTextTheme}" Text="{Binding QueryLine}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
             </TabItem>
             <TabItem views:TabIcon.Symbol="Server" Header="Databases">
                 <ItemsControl ItemsSource="{Binding Sizes}" Margin="0,4,0,0">
