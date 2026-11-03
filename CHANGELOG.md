@@ -55,7 +55,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 - The response's JSONPath filter parses the body once while the filter bar is open: on a 10 MB body each further query answers in milliseconds instead of about 90 ms.
 - Response history is lighter: each recorded response is stored about 40% smaller (JSON bodies are no longer escaped quote by quote), and listing a request's history reads only the start of each entry, so after a send to a request with 25 large responses the list refreshes in about 1 ms instead of 160 ms.
-- Large minified responses are prepared for display in one pass: a 10 MB body allocates 20 MB less and a 50 MB one shows about 20% sooner.
+- Large minified responses are prepared for display in one pass: a 10 MB body allocates 20 MB less (a 50 MB one 100 MB less) and its editor document is ready about 10% sooner.
 - A failed send, and a response without a body, say so in the Body tab (and what to do next) instead of showing an empty editor; the response bar leaves out time and size when there is no response, and the hint under a failed send wraps instead of running off the edge of a narrow window.
 - Times from one second up read in seconds (`1.25 s`) in the response bar, the response history, the console and the collection runner.
 - Script autocomplete lists the infrastructure inventory's values as a submenu: one **infra.** entry, then one per item, then its fields (accepting a level opens the next), instead of every `infra.*` name in one long list.
