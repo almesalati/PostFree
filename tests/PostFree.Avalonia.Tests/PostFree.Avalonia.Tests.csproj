@@ -12,6 +12,8 @@
     <PackageReference Include="Avalonia.Skia" />
     <!-- In-process MQTT broker for the MQTT tab test. -->
     <PackageReference Include="MQTTnet.Server" />
+    <!-- RabbitMQ for the message broker tests (skipped without Docker). -->
+    <PackageReference Include="Testcontainers.RabbitMq" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

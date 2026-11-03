@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.BrokerTableView"
+             x:DataType="vm:BrokerTableViewModel">
+    <!-- A broker list: its actions (on the selected rows), the name filter (server-side for paged lists), the pager, and the drawn
+         grid (only rows in view are painted; double-click or Enter opens a row). DataContext: BrokerTableViewModel. -->
+    <Grid RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BrokerAction">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Command}" AutomationProperties.Name="{Binding Title}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                <TextBlock Text="{Binding Title}" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" IsVisible="{Binding HasActions}" />
+            <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" MinWidth="220" PlaceholderText="Filter"
+                     AutomationProperties.Name="Filter the list" ToolTip.Tip="Paged lists filter names on the broker; the others filter every column here" />
+            <CheckBox Content="Regex" IsChecked="{Binding UseRegex}" VerticalAlignment="Center" ToolTip.Tip="The filter is a regular expression" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding IsPaged}" VerticalAlignment="Center">
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding PreviousPageCommand}" ToolTip.Tip="Previous page" AutomationProperties.Name="Previous page">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronLeft" />
+                </Button>
+                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding PageText}" VerticalAlignment="Center" />
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding NextPageCommand}" ToolTip.Tip="Next page" AutomationProperties.Name="Next page">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronRight" />
+                </Button>
+                <ComboBox ItemsSource="{x:Static vm:BrokerTableViewModel.PageSizes}" SelectedItem="{Binding PageSize}" AutomationProperties.Name="Rows per page"
+                          ToolTip.Tip="Rows per page (the broker sorts and pages)" />
+            </StackPanel>
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+            <views:SqlGrid x:Name="Grid" Source="{Binding}" />
+        </Border>
+    </Grid>
+</UserControl>

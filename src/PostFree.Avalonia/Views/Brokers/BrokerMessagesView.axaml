@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:brokers="using:PostFree.Core.Brokers"
+             x:Class="PostFree.Desktop.Views.BrokerMessagesView"
+             x:DataType="vm:BrokerMessagesViewModel">
+    <!-- Messages (Get messages, a live tail, the firehose): a virtualized list, newest last, and the selected message's
+         properties and payload. DataContext: BrokerMessagesViewModel. -->
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="3*,2*" ColumnSpacing="{StaticResource Spacing8}">
+        <WrapPanel Grid.ColumnSpan="2" Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}">
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Messages.Count, StringFormat='{}{0} shown'}" VerticalAlignment="Center" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" AutomationProperties.Name="Stop">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                    <TextBlock Text="Stop" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ClearCommand}" ToolTip.Tip="Clear the list" AutomationProperties.Name="Clear">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyPayloadCommand}" ToolTip.Tip="Copy the selected message's payload" AutomationProperties.Name="Copy payload">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+            </Button>
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+            <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Messages}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Messages">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="brokers:BrokerMessage">
+                        <Grid ColumnDefinitions="90,90,140,*" ColumnSpacing="{StaticResource Spacing8}" ToolTip.Tip="{Binding RoutingKey}" AutomationProperties.Name="{Binding Preview}">
+                            <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Event}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding RoutingKey}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <ScrollViewer Grid.Row="1" Grid.Column="1" DataContext="{Binding Selected}" x:DataType="brokers:BrokerMessage">
+            <StackPanel Spacing="2" IsVisible="{Binding Converter={StaticResource NullToBool}}">
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Event" />
+                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Event}" Margin="{StaticResource Gap8B}" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Exchange · routing key" />
+                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Margin="{StaticResource Gap8B}">
+                    <Run Text="{Binding Exchange}" /><Run Text=" · " /><Run Text="{Binding RoutingKey}" />
+                </SelectableTextBlock>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Properties" />
+                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Properties}" TextWrapping="Wrap" Margin="{StaticResource Gap8B}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Size, StringFormat='Payload · {0} bytes'}" />
+                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="base64 (not UTF-8 text)" IsVisible="{Binding IsBase64}" />
+                </StackPanel>
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Payload, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                         AutomationProperties.Name="Payload" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding Redelivered}" Text="Redelivered" Margin="0,4,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

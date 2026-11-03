@@ -1,0 +1,73 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.BrokerFormDialog"
+                  x:DataType="vm:BrokerFormViewModel"
+                  Title="{Binding Title}" Width="540" SizeToContent="Height"
+                  CanResize="False" CanMinimize="False" CanMaximize="False">
+    <!-- The message brokers' forms (a broker, a queue, a user, a policy, publish…): the fields in order, each with its help;
+         Enter = the primary button (when the fields are valid), Esc = Cancel. Result: true = the primary button. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="{Binding Primary}" IsDefault="True" Click="Accept_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" IsCancel="True" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Intro}" IsVisible="{Binding HasIntro}" Margin="{StaticResource Gap8B}" />
+                <ItemsControl ItemsSource="{Binding Fields}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:BrokerField">
+                            <StackPanel Spacing="2" Margin="{StaticResource Gap8B}">
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Label}" IsVisible="{Binding ShowsLabel}" />
+                                <TextBox Text="{Binding Value}" PlaceholderText="{Binding Placeholder}" AutomationProperties.Name="{Binding Label}">
+                                    <TextBox.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="IsText" />
+                                            <Binding Path="!IsMono" />
+                                        </MultiBinding>
+                                    </TextBox.IsVisible>
+                                </TextBox>
+                                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Value}" PlaceholderText="{Binding Placeholder}" AutomationProperties.Name="{Binding Label}">
+                                    <TextBox.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="IsText" />
+                                            <Binding Path="IsMono" />
+                                        </MultiBinding>
+                                    </TextBox.IsVisible>
+                                </TextBox>
+                                <TextBox Classes="password revealPasswordButton" Text="{Binding Value}" IsVisible="{Binding IsPassword}" AutomationProperties.Name="{Binding Label}" />
+                                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Value}" PlaceholderText="{Binding Placeholder}" IsVisible="{Binding IsMultiline}"
+                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="220" AutomationProperties.Name="{Binding Label}" />
+                                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding IsChoice}" HorizontalAlignment="Stretch"
+                                          AutomationProperties.Name="{Binding Label}" />
+                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsVisible="{Binding IsCheck}" />
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Help}" IsVisible="{Binding HasHelp}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding CanTest}" Margin="0,4,0,0">
+                    <Button Command="{Binding RunTestCommand}" IsEnabled="{Binding !IsTesting}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
+                            <TextBlock Text="Test connection" />
+                        </StackPanel>
+                    </Button>
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsTesting}" />
+                </StackPanel>
+                <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding TestResult}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding !TestFailed}" />
+                <SelectableTextBlock Text="{Binding TestResult}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                     IsVisible="{Binding TestFailed}" />
+                <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" Margin="{DynamicResource Gap4B}"
+                           IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</views:ToolWindow>

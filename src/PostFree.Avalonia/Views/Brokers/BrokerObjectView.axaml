@@ -1,0 +1,170 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.BrokerObjectView"
+             x:DataType="vm:BrokerObjectTabViewModel">
+    <!-- One queue or stream, exchange, connection, channel or node: its actions, charts (ten minutes of history), details,
+         consumers / bindings / channels, Get messages and the live tail. Polls every 2 s while shown. DataContext: BrokerObjectTabViewModel. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </UserControl.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Subtitle}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding Interval}" AutomationProperties.Name="Refresh interval" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh now (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Job.IsBusy}" />
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <WrapPanel Grid.Row="1" Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding PublishCommand}" IsVisible="{Binding !IsConnection}" AutomationProperties.Name="Publish message">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Send" />
+                    <TextBlock Text="Publish…" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding MoveMessagesCommand}" AutomationProperties.Name="Move messages"
+                    ToolTip.Tip="Moves the messages to another queue with a one-off shovel (shovel plugin)">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsQueue" />
+                        <Binding Path="HasShovel" />
+                    </MultiBinding>
+                </Button.IsVisible>
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowRight" />
+                    <TextBlock Text="Move messages…" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding PurgeCommand}" IsVisible="{Binding IsQueue}" AutomationProperties.Name="Purge">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Broom" />
+                    <TextBlock Text="Purge…" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding DeleteCommand}" AutomationProperties.Name="Delete">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding Path="IsQueue" />
+                        <Binding Path="IsExchange" />
+                    </MultiBinding>
+                </Button.IsVisible>
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                    <TextBlock Text="Delete…" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CloseConnectionCommand}" IsVisible="{Binding IsConnection}" AutomationProperties.Name="Close connection">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugDisconnected" />
+                    <TextBlock Text="Close connection…" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+        <StackPanel Grid.Row="2" Margin="{StaticResource Gap4B}">
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={StaticResource NullToBool}}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
+
+        <TabControl Grid.Row="3">
+            <TabItem views:TabIcon.Symbol="DataLine" Header="Overview">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Charts">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BrokerChart">
+                                    <Border Theme="{StaticResource CardTheme}" Width="240" AutomationProperties.Name="{Binding Title}">
+                                        <Grid RowDefinitions="Auto,40">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" />
+                                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Text}" />
+                                            </Grid>
+                                            <views:Sparkline Grid.Row="1" Values="{Binding Values}" Capacity="{x:Static vm:BrokerChart.Samples}" Margin="0,4,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Details" />
+                        <ItemsControl ItemsSource="{Binding Facts}" AutomationProperties.Name="Details">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Grid ColumnDefinitions="260,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,1">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                        <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="People" Header="Consumers" IsVisible="{Binding Consumers, Converter={StaticResource NullToBool}}">
+                <views:BrokerTableView DataContext="{Binding Consumers}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Link" Header="Bindings" IsVisible="{Binding Bindings, Converter={StaticResource NullToBool}}">
+                <Grid RowDefinitions="*,Auto">
+                    <views:BrokerTableView DataContext="{Binding Bindings}" />
+                    <Grid Grid.Row="1" RowDefinitions="Auto,240" IsVisible="{Binding BindingsIn, Converter={StaticResource NullToBool}}">
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Bindings to this exchange" Margin="0,8,0,0" />
+                        <views:BrokerTableView Grid.Row="1" DataContext="{Binding BindingsIn}" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Channel" Header="Channels" IsVisible="{Binding Channels, Converter={StaticResource NullToBool}}">
+                <views:BrokerTableView DataContext="{Binding Channels}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="MailInbox" Header="Get messages">
+                <TabItem.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsQueue" />
+                        <Binding Path="!IsStream" />
+                    </MultiBinding>
+                </TabItem.IsVisible>
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+                        <ComboBox ItemsSource="{Binding AckModes}" SelectedItem="{Binding AckMode}" AutomationProperties.Name="Ack mode"
+                                  ToolTip.Tip="Nack message requeue true leaves the messages in the queue (redelivered); the others remove them" />
+                        <ComboBox ItemsSource="{Binding Encodings}" SelectedItem="{Binding Encoding}" AutomationProperties.Name="Encoding" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Messages" VerticalAlignment="Center" />
+                        <TextBox Theme="{StaticResource NumberFieldTheme}" Text="{Binding Count}" AutomationProperties.Name="Number of messages" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Truncate at" VerticalAlignment="Center" />
+                        <TextBox Theme="{StaticResource NumberFieldTheme}" Text="{Binding Truncate}" AutomationProperties.Name="Truncate at bytes" />
+                        <Button Classes="accent" Command="{Binding GetMessagesCommand}" Content="Get messages" />
+                    </WrapPanel>
+                    <views:BrokerMessagesView Grid.Row="1" DataContext="{Binding Messages}" />
+                </Grid>
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Live" Header="Live tail" IsVisible="{Binding CanTail}">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel ItemSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap8B}">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Binding key" VerticalAlignment="Center" IsVisible="{Binding IsExchange}" />
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding BindingKey}" MinWidth="160" IsVisible="{Binding IsExchange}" AutomationProperties.Name="Binding key"
+                                 ToolTip.Tip="# on a topic exchange: everything; a key on a direct exchange" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="From" VerticalAlignment="Center" IsVisible="{Binding IsStream}" />
+                        <ComboBox ItemsSource="{Binding Offsets}" SelectedItem="{Binding Offset}" IsVisible="{Binding IsStream}" AutomationProperties.Name="Stream offset" />
+                        <Button Classes="accent" Command="{Binding StartTailCommand}" IsVisible="{Binding !Tail.IsRunning}" IsEnabled="{Binding !Tail.IsStarting}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                                <TextBlock Text="Start" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center"
+                                   Text="Reads through a temporary queue of its own (or a stream offset): other consumers keep every message." />
+                    </WrapPanel>
+                    <views:BrokerMessagesView Grid.Row="1" DataContext="{Binding Tail}" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

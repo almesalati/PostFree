@@ -1,0 +1,210 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:brokers="using:PostFree.Core.Brokers"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.BrokerView"
+             x:DataType="vm:BrokerTabViewModel">
+    <!-- A RabbitMQ broker, page by page as its management UI: overview, connections, channels, exchanges, queues and streams,
+         admin, definitions, the firehose, and the shovel / federation pages when those plugins are on. Only the page on screen
+         is read, at the chosen interval, while the tab shows. F5 refreshes now. DataContext: BrokerTabViewModel. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </UserControl.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Broker.Summary, FallbackValue=''}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <ComboBox ItemsSource="{Binding VhostChoices}" SelectedItem="{Binding Vhost}" MinWidth="150" AutomationProperties.Name="Virtual host"
+                      ToolTip.Tip="Lists show this virtual host only" />
+            <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding Interval}" AutomationProperties.Name="Refresh interval"
+                      ToolTip.Tip="How often the page on screen is read again (only while this tab shows)" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh now (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Job.IsBusy}" />
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Job.Error}" IsVisible="{Binding Job.Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={StaticResource NullToBool}}" Margin="{StaticResource Gap4B}" />
+
+        <TabControl Grid.Row="2" SelectedIndex="{Binding SubTab}">
+            <!-- ===== Overview ===== -->
+            <TabItem views:TabIcon.Symbol="Home" Header="Overview">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <ItemsControl ItemsSource="{Binding Totals}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="120">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Value}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding StatsNote, Converter={StaticResource NullToBool}}">
+                            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Info" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding StatsNote}" />
+                        </StackPanel>
+                        <StackPanel Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding DeprecatedNote, Converter={StaticResource NullToBool}}">
+                            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding DeprecatedNote}" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Message rates and queued messages">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BrokerChart">
+                                    <Border Theme="{StaticResource CardTheme}" Width="240" AutomationProperties.Name="{Binding Title}">
+                                        <Grid RowDefinitions="Auto,40">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" />
+                                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Text}" />
+                                            </Grid>
+                                            <views:Sparkline Grid.Row="1" Values="{Binding Values}" Capacity="{x:Static vm:BrokerChart.Samples}" Margin="0,4,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Nodes" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RenameClusterCommand}" Content="Rename cluster…" />
+                        </Grid>
+                        <views:BrokerTableView DataContext="{Binding Nodes}" Height="200" />
+                        <ItemsControl ItemsSource="{Binding About}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing16}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Ports and listeners" />
+                        <views:BrokerTableView DataContext="{Binding Listeners}" Height="160" />
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Web contexts" />
+                        <views:BrokerTableView DataContext="{Binding Contexts}" Height="130" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem views:TabIcon.Symbol="PlugConnected" Header="Connections">
+                <views:BrokerTableView DataContext="{Binding Connections}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Channel" Header="Channels">
+                <views:BrokerTableView DataContext="{Binding Channels}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="ArrowRouting" Header="Exchanges">
+                <views:BrokerTableView DataContext="{Binding Exchanges}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Mail" Header="Queues and streams">
+                <views:BrokerTableView DataContext="{Binding Queues}" />
+            </TabItem>
+
+            <!-- ===== Admin ===== -->
+            <TabItem views:TabIcon.Symbol="PersonSettings" Header="Admin">
+                <Grid ColumnDefinitions="200,*" ColumnSpacing="{StaticResource Spacing8}">
+                    <ListBox Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding AdminSections}" SelectedItem="{Binding SelectedAdmin}" AutomationProperties.Name="Admin sections">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BrokerTableViewModel">
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <views:BrokerTableView Grid.Column="1" DataContext="{Binding SelectedAdmin}" />
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Definitions ===== -->
+            <TabItem views:TabIcon.Symbol="DocumentArrowDown" Header="Definitions">
+                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,4,0,0">
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}"
+                               Text="Definitions are the broker's topology: users, virtual hosts, permissions, policies, parameters, queues, exchanges and bindings (no messages). Export them to a file, or import a file: it adds and updates, and never deletes." />
+                    <WrapPanel Grid.Row="1" ItemSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap8B}">
+                        <ComboBox ItemsSource="{Binding DefinitionScopes}" SelectedItem="{Binding DefinitionScope}" MinWidth="180" AutomationProperties.Name="Definitions scope" />
+                        <Button Command="{Binding ExportDefinitionsCommand}" AutomationProperties.Name="Export definitions">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDownload" />
+                                <TextBlock Text="Export…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ImportDefinitionsCommand}" AutomationProperties.Name="Import definitions">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUpload" />
+                                <TextBlock Text="Import…" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="2" Theme="{StaticResource BodyStrongTextTheme}" TextWrapping="Wrap" Text="{Binding ImportSummary}" Margin="{StaticResource Gap8B}"
+                               IsVisible="{Binding HasPendingImport}" />
+                    <Border Grid.Row="3" Theme="{StaticResource PaneTheme}" IsVisible="{Binding HasPendingImport}">
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding DefinitionChanges}" AutomationProperties.Name="Import preview">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="brokers:DefinitionChange">
+                                    <Grid ColumnDefinitions="100,150,*" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Kind}" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Category}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <StackPanel Grid.Row="4" Theme="{StaticResource ButtonRowTheme}" Margin="0,8,0,0" IsVisible="{Binding HasPendingImport}">
+                        <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding ApplyImportCommand}" Content="Import" />
+                        <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding CancelImportCommand}" Content="Cancel" />
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Firehose ===== -->
+            <TabItem views:TabIcon.Symbol="Fire" Header="Firehose">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="0,4,0,0">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="{StaticResource Gap8B}">
+                        <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}"
+                                   Text="The firehose copies every message published and delivered in a virtual host to amq.rabbitmq.trace. It costs the broker real throughput: use it on test brokers or briefly. Tracing is turned off again when you stop or close this tab." />
+                    </StackPanel>
+                    <WrapPanel Grid.Row="1" ItemSpacing="{StaticResource Spacing8}" Margin="{StaticResource Gap8B}">
+                        <ComboBox ItemsSource="{Binding VhostNames}" SelectedItem="{Binding FirehoseVhost}" MinWidth="150" AutomationProperties.Name="Virtual host to trace" />
+                        <Button Classes="accent" Command="{Binding StartFirehoseCommand}" IsVisible="{Binding !Firehose.IsRunning}" IsEnabled="{Binding !Firehose.IsStarting}">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                                <TextBlock Text="Start tracing" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <views:BrokerMessagesView Grid.Row="2" DataContext="{Binding Firehose}" />
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Plugins ===== -->
+            <TabItem views:TabIcon.Symbol="ArrowSwap" Header="Shovels" IsVisible="{Binding HasShovel}">
+                <views:BrokerTableView DataContext="{Binding Shovels}" />
+            </TabItem>
+            <TabItem views:TabIcon.Symbol="Organization" Header="Federation" IsVisible="{Binding HasFederation}">
+                <Grid RowDefinitions="Auto,*,Auto,*" Margin="0,4,0,0">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Links" />
+                    <views:BrokerTableView Grid.Row="1" DataContext="{Binding FederationLinks}" />
+                    <TextBlock Grid.Row="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="Upstreams" Margin="0,8,0,0" />
+                    <views:BrokerTableView Grid.Row="3" DataContext="{Binding Upstreams}" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

@@ -132,6 +132,7 @@ public sealed partial class WorkspaceViewModel
         foreach (var tab in Tabs) tab.OnClosed();
         Mocks?.Stop();
         _databases?.Close();
+        _brokers?.Close();
         // After the final commit, so a reopen (this or another window) never races it.
         return OpenLock is { } held ? flushed.ContinueWith(_ => held.Dispose(), TaskScheduler.Default) : flushed;
     }

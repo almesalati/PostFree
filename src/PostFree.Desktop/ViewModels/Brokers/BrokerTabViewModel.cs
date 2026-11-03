@@ -1,0 +1,311 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using PostFree.Core.Brokers;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>The pages of a broker tab, in tab order (the tab's <see cref="TabViewModel.SubTab"/>).</summary>
+public enum BrokerPage { Overview, Connections, Channels, Exchanges, Queues, Admin, Definitions, Firehose, Shovels, Federation }
+
+/// <summary>
+/// A RabbitMQ broker, page by page as the management UI shows it: overview (totals, rates, nodes, listeners), connections,
+/// channels, exchanges, queues and streams, admin, definitions, the firehose tracer, and the shovel and federation pages when
+/// those plugins are on. Only the page on screen is read, at the tab's interval (5 s by default).
+/// </summary>
+public sealed partial class BrokerTabViewModel : BrokerTabBase
+{
+    public const string AllVhosts = "All virtual hosts";
+    bool _pluginsRead;
+
+    public BrokerTabViewModel(WorkspaceViewModel owner, BrokerModel? broker) : base(owner, broker, 5)
+    {
+        Title = broker?.Name ?? "Message broker";
+        Vhost = broker?.Vhost ?? AllVhosts;
+        if (broker?.Vhost is { Length: > 0 } start) VhostChoices = [AllVhosts, start]; // the picker shows it before the list is read
+        Nodes = new(RabbitTables.Nodes, r => Open(BrokerObjectKind.Node, null, r.Key));
+        Listeners = new(RabbitTables.Listeners);
+        Contexts = new(RabbitTables.Contexts);
+        Connections = Table(RabbitTables.Connections, r => Open(BrokerObjectKind.Connection, null, r.Key));
+        Channels = Table(RabbitTables.Channels, r => Open(BrokerObjectKind.Channel, null, r.Key));
+        Exchanges = Table(RabbitTables.Exchanges, r => Open(BrokerObjectKind.Exchange, r.KeyParts[0], r.KeyParts[1]));
+        Queues = Table(RabbitTables.Queues, r => Open(BrokerObjectKind.Queue, r.KeyParts[0], r.KeyParts[1]));
+        Shovels = Table(RabbitTables.Shovels);
+        FederationLinks = Table(RabbitTables.FederationLinks);
+        Upstreams = Table(RabbitTables.Upstreams);
+        AdminSections = [.. AdminSpecs.Select(s => Table(s))];
+        SelectedAdmin = AdminSections[0];
+        AddActions();
+    }
+
+    BrokerTableViewModel Table(RabbitTableSpec spec, Func<RabbitRow, Task>? open = null)
+    {
+        var table = new BrokerTableViewModel(spec, open);
+        table.RefreshRequested += () => _ = Refresh();
+        return table;
+    }
+
+    Task Open(BrokerObjectKind kind, string? vhost, string name)
+    {
+        if (Broker is { } b) Owner.OpenBrokerObject(b, kind, vhost, name);
+        return Task.CompletedTask;
+    }
+
+    protected override void OnBrokerRestored()
+    {
+        Title = Broker?.Name ?? Title;
+        base.OnBrokerRestored();
+    }
+
+    public override string Icon => "BranchFork";
+    public BrokerPage Page => (BrokerPage)SubTab;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(SubTab) && IsLive) _ = Refresh(); // the newly shown page, now
+        else if (e.PropertyName == nameof(Broker) && Broker is { } b) Title = b.Name; // renamed
+    }
+
+    // ---- Virtual host filter ----
+
+    [ObservableProperty] public partial IReadOnlyList<string> VhostChoices { get; private set; } = [AllVhosts];
+    [ObservableProperty] public partial string? Vhost { get; set; }
+
+    /// <summary>The virtual host the lists are narrowed to (null: all).</summary>
+    public string? VhostFilter => _vhost == AllVhosts ? null : _vhost;
+
+    string _vhost = AllVhosts;
+
+    partial void OnVhostChanged(string? value)
+    {
+        if (value is null) // the picker dropped its selection while its list was replaced: keep the one chosen
+        {
+            Ui.Post(() => Vhost ??= _vhost);
+            return;
+        }
+        if (value == _vhost) return;
+        _vhost = value;
+        foreach (var t in new[] { Connections, Channels, Exchanges, Queues }) if (t is not null) t.Page = 1;
+        if (IsLive) _ = Refresh();
+    }
+
+    async Task ReadVhostsAsync(RabbitApi api, CancellationToken ct)
+    {
+        var names = await api.VhostNamesAsync(ct);
+        if (!names.SequenceEqual(VhostChoices.Skip(1))) VhostChoices = [AllVhosts, .. names];
+        if (!VhostChoices.Contains(_vhost)) Vhost = AllVhosts;
+    }
+
+    // ---- Overview ----
+
+    [ObservableProperty] public partial IReadOnlyList<NetworkField> Totals { get; private set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<NetworkField> About { get; private set; } = [];
+    public ObservableCollection<BrokerChart> Charts { get; } = [];
+    public BrokerTableViewModel Nodes { get; }
+    public BrokerTableViewModel Listeners { get; }
+    public BrokerTableViewModel Contexts { get; }
+    [ObservableProperty] public partial string ClusterName { get; private set; } = "";
+    /// <summary>Why rates or totals are missing (management metrics collection off), or null.</summary>
+    [ObservableProperty] public partial string? StatsNote { get; private set; }
+    /// <summary>Deprecated features this broker uses, or null.</summary>
+    [ObservableProperty] public partial string? DeprecatedNote { get; private set; }
+    [ObservableProperty] public partial bool HasShovel { get; private set; }
+    [ObservableProperty] public partial bool HasFederation { get; private set; }
+
+    async Task ReadOverviewAsync(RabbitApi api, CancellationToken ct)
+    {
+        using var doc = await api.OverviewAsync(ct);
+        var r = doc.RootElement;
+        string S(string path) => RabbitTables.Get(r, path)?.ToString() ?? "";
+        string N(string path) => RabbitTables.Get(r, path) is { ValueKind: JsonValueKind.Number } n ? n.GetInt64().ToString("N0", CultureInfo.CurrentCulture) : "–";
+        Totals =
+        [
+            new("Connections", N("object_totals.connections")), new("Channels", N("object_totals.channels")), new("Exchanges", N("object_totals.exchanges")),
+            new("Queues", N("object_totals.queues")), new("Consumers", N("object_totals.consumers")),
+            new("Messages", N("queue_totals.messages")), new("Ready", N("queue_totals.messages_ready")), new("Unacked", N("queue_totals.messages_unacknowledged")),
+        ];
+        About =
+        [
+            new("Cluster", S("cluster_name")), new("RabbitMQ", S("rabbitmq_version")), new("Erlang", S("erlang_version")),
+            new("Node", S("node")), new("User", Broker?.Username ?? ""), new("Rates mode", S("rates_mode")),
+        ];
+        ClusterName = S("cluster_name");
+        var disabled = RabbitTables.Get(r, "disable_stats") is { ValueKind: JsonValueKind.True };
+        StatsNote = disabled
+            ? "This broker doesn't collect management metrics (management_agent.disable_metrics_collector), so message rates, queue totals and charts are blank. Counts, lists and every action still work; use Prometheus for metrics."
+            : RabbitTables.Get(r, "message_stats") is null ? "No message rates yet: nothing has been published since the broker started, or rates collection is off (management.rates_mode = none)." : null;
+        BrokerChart.Update(Charts, RabbitTables.Series(r));
+        Listeners.Apply(RabbitTables.Read(r, RabbitTables.Listeners));
+        Contexts.Apply(RabbitTables.Read(r, RabbitTables.Contexts));
+        await Nodes.RefreshAsync(api, null, ct);
+        try
+        {
+            using var used = await api.GetAsync("deprecated-features/used", ct);
+            var names = used.RootElement.ValueKind == JsonValueKind.Array ? used.RootElement.EnumerateArray().Select(f => RabbitTables.Get(f, "name")?.ToString()).ToList() : [];
+            DeprecatedNote = names.Count == 0 ? null : $"This broker uses deprecated features: {string.Join(", ", names)}. They will be removed in a future RabbitMQ version.";
+        }
+        catch (RabbitApiException) { DeprecatedNote = null; } // before 3.13: no such endpoint
+    }
+
+    // ---- Lists ----
+
+    public BrokerTableViewModel Connections { get; }
+    public BrokerTableViewModel Channels { get; }
+    public BrokerTableViewModel Exchanges { get; }
+    public BrokerTableViewModel Queues { get; }
+    public BrokerTableViewModel Shovels { get; }
+    public BrokerTableViewModel FederationLinks { get; }
+    public BrokerTableViewModel Upstreams { get; }
+
+    // ---- Admin ----
+
+    static readonly RabbitTableSpec[] AdminSpecs =
+    [
+        RabbitTables.Users, RabbitTables.Vhosts, RabbitTables.Permissions, RabbitTables.TopicPermissions, RabbitTables.Policies, RabbitTables.OperatorPolicies,
+        RabbitTables.VhostLimits, RabbitTables.UserLimits, RabbitTables.FeatureFlags, RabbitTables.DeprecatedFeatures,
+    ];
+
+    public IReadOnlyList<BrokerTableViewModel> AdminSections { get; }
+    [ObservableProperty] public partial BrokerTableViewModel SelectedAdmin { get; set; }
+
+    partial void OnSelectedAdminChanged(BrokerTableViewModel value)
+    {
+        if (IsLive) _ = Refresh();
+    }
+
+    // ---- Refresh: the page on screen ----
+
+    protected override async Task RefreshAsync(RabbitApi api, CancellationToken ct)
+    {
+        if (!_pluginsRead)
+        {
+            var ext = await api.ExtensionsAsync(ct);
+            (HasShovel, HasFederation, _pluginsRead) = (ext.Contains("shovel"), ext.Contains("federation"), true);
+            await ReadVhostsAsync(api, ct);
+        }
+        var vhost = VhostFilter;
+        switch (Page)
+        {
+            case BrokerPage.Overview: await ReadOverviewAsync(api, ct); break;
+            case BrokerPage.Connections: await Connections.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Channels: await Channels.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Exchanges: await Exchanges.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Queues: await Queues.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Admin: await SelectedAdmin.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Shovels when HasShovel: await Shovels.RefreshAsync(api, vhost, ct); break;
+            case BrokerPage.Federation when HasFederation:
+                await FederationLinks.RefreshAsync(api, vhost, ct);
+                await Upstreams.RefreshAsync(api, vhost, ct);
+                break;
+            case BrokerPage.Definitions or BrokerPage.Firehose: await ReadVhostsAsync(api, ct); break;
+        }
+    }
+
+    [RelayCommand]
+    async Task RenameCluster()
+    {
+        var form = new BrokerFormViewModel("Cluster name", "Rename") { BrokerField.Text("Name", ClusterName) };
+        form.Validate = f => f.Value("Name").Trim().Length == 0 ? "Give the cluster a name." : null;
+        if (await AskAsync(form) && await ActAsync("Cluster name", (api, ct) => api.SetClusterNameAsync(form.Value("Name").Trim(), ct)))
+            Notice = "Cluster renamed.";
+    }
+
+    // ---- Definitions ----
+
+    [ObservableProperty] public partial string DefinitionScope { get; set; } = "Whole broker";
+    public IReadOnlyList<string> DefinitionScopes => ["Whole broker", .. VhostChoices.Skip(1)];
+    public IReadOnlyList<string> VhostNames => [.. VhostChoices.Skip(1)];
+
+    partial void OnVhostChoicesChanged(IReadOnlyList<string> value)
+    {
+        OnPropertyChanged(nameof(DefinitionScopes));
+        OnPropertyChanged(nameof(VhostNames));
+    }
+    string? ScopeVhost => DefinitionScope == "Whole broker" ? null : DefinitionScope;
+
+    [ObservableProperty] public partial IReadOnlyList<DefinitionChange> DefinitionChanges { get; private set; } = [];
+    [ObservableProperty] public partial string? ImportSummary { get; private set; }
+    [ObservableProperty] public partial bool HasPendingImport { get; private set; }
+    string? _pendingImport, _pendingScope;
+
+    [RelayCommand]
+    async Task ExportDefinitions()
+    {
+        var vhost = ScopeVhost;
+        var name = $"{Broker?.Name ?? "rabbitmq"}{(vhost is null ? "" : "-" + vhost.Replace('/', '_'))}-definitions.json";
+        if (await Ui.PickSaveFileAsync("Export definitions", name, "JSON (*.json)|*.json") is not { } path) return;
+        if (await ActAsync("Export definitions", async (api, ct) =>
+        {
+            var json = await api.ExportDefinitionsAsync(vhost, ct);
+            await Task.Run(() => File.WriteAllText(path, json, new UTF8Encoding(false)), ct);
+        })) Notice = $"Definitions exported to {path}.";
+    }
+
+    /// <summary>Import, first step: reads the file and compares it with the broker (same scope); <see cref="ApplyImport"/> sends it.</summary>
+    [RelayCommand]
+    async Task ImportDefinitions()
+    {
+        if (await Ui.PickOpenFileAsync("Import definitions", "JSON (*.json)|*.json|All files|*.*") is not { } path) return;
+        var vhost = ScopeVhost;
+        await ActAsync("Import definitions", async (api, ct) =>
+        {
+            var file = await Task.Run(() => File.ReadAllText(path), ct);
+            var current = await api.ExportDefinitionsAsync(vhost, ct);
+            var changes = await Task.Run(() => RabbitDefinitions.Diff(current, file), ct);
+            (_pendingImport, _pendingScope) = (file, vhost);
+            DefinitionChanges = [.. changes.OrderBy(c => c.Kind).ThenBy(c => c.Category, StringComparer.Ordinal)];
+            HasPendingImport = true;
+            int Count(DefinitionChangeKind k) => changes.Count(c => c.Kind == k);
+            ImportSummary = $"{Path.GetFileName(path)} into {vhost ?? "the whole broker"}: {Count(DefinitionChangeKind.Added)} new, "
+                + $"{Count(DefinitionChangeKind.Changed)} changed, {Count(DefinitionChangeKind.Unchanged)} unchanged. Importing adds and updates; it never deletes.";
+        });
+    }
+
+    [RelayCommand]
+    async Task ApplyImport()
+    {
+        if (_pendingImport is not { } json) return;
+        var vhost = _pendingScope;
+        if (await ActAsync("Import definitions", (api, ct) => api.ImportDefinitionsAsync(vhost, json, ct)))
+        {
+            CancelImport();
+            Notice = "Definitions imported.";
+        }
+    }
+
+    [RelayCommand]
+    void CancelImport()
+    {
+        (_pendingImport, _pendingScope, HasPendingImport, ImportSummary, DefinitionChanges) = (null, null, false, null, []);
+    }
+
+    // ---- Firehose ----
+
+    public BrokerMessagesViewModel Firehose { get; } = new();
+    [ObservableProperty] public partial string? FirehoseVhost { get; set; } = "/";
+
+    [RelayCommand]
+    async Task StartFirehose()
+    {
+        if (!await Ui.ConfirmAsync("Firehose tracer",
+            $"Tracing copies every message published and delivered in {FirehoseVhost} to the tracer, which costs the broker real throughput. "
+            + "Use it on a test broker or briefly. It is turned off when you stop it or close this tab.", "Start tracing")) return;
+        RabbitApi api;
+        try { api = Api(); }
+        catch (InvalidOperationException ex) { _ = Ui.AlertAsync("Firehose", ex.Message); return; }
+        var vhost = FirehoseVhost ?? "/";
+        var target = api.Target;
+        await Firehose.StartAsync((onMessage, ct) => RabbitAmqp.FirehoseAsync(target, vhost, onMessage, ct), $"every publish and delivery in {vhost}");
+    }
+
+    public override void OnClosed()
+    {
+        _ = Firehose.StopAsync(); // turns tracing off again
+        base.OnClosed();
+    }
+}

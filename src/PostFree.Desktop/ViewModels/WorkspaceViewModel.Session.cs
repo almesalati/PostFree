@@ -96,7 +96,7 @@ public sealed partial class WorkspaceViewModel
         var active = -1;
         foreach (var tab in Tabs)
         {
-            if (CaptureTab(tab) is not { } saved) continue;
+            if ((CaptureTab(tab) ?? CaptureBrokerTab(tab)) is not { } saved) continue;
             if (tab == SelectedTab) active = tabs.Count;
             tabs.Add(saved);
         }
@@ -222,6 +222,7 @@ public sealed partial class WorkspaceViewModel
     TabViewModel? RestoreTab(SessionTab saved)
     {
         if (saved.Kind.StartsWith("sql", StringComparison.Ordinal)) return RestoreDbTab(saved);
+        if (saved.Kind.StartsWith("broker", StringComparison.Ordinal)) return RestoreBrokerTab(saved);
         TabViewModel? tab;
         switch (saved.Kind)
         {

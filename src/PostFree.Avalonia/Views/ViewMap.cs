@@ -50,6 +50,8 @@ public sealed class ViewMap : IDataTemplate
         [typeof(DbObjectTabViewModel)] = _ => new DbObjectView(),
         [typeof(DbDashboardTabViewModel)] = _ => new DbDashboardView(),
         [typeof(ErdTabViewModel)] = _ => new ErdView(),
+        [typeof(BrokerTabViewModel)] = _ => new BrokerView(),
+        [typeof(BrokerObjectTabViewModel)] = _ => new BrokerObjectView(),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

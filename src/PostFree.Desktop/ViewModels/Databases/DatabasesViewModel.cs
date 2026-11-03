@@ -101,6 +101,14 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
     /// <summary>A remote change (realtime) to a file under databases/: put it on disk as given, then re-read.</summary>
     internal bool ApplyRemote(string path, string? content, string? movedTo = null)
     {
+        if (!ApplyRemoteFile(path, content, movedTo)) return false;
+        _ = ReloadAsync();
+        return true;
+    }
+
+    /// <summary>Puts a remote change on disk: a move, a delete (<paramref name="content"/> null) or new content; false when the disk refused.</summary>
+    internal static bool ApplyRemoteFile(string path, string? content, string? movedTo = null)
+    {
         try
         {
             if (movedTo is not null)
@@ -124,7 +132,6 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
-        _ = ReloadAsync();
         return true;
     }
 

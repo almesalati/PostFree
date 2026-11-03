@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:brokers="using:PostFree.Core.Brokers"
+             x:Class="PostFree.Desktop.Views.BrokersPaneView"
+             x:DataType="vm:BrokersViewModel">
+    <!-- The sidebar's Message brokers pane: the workspace's brokers (brokers/ files). Double-click or Enter opens one; right click: its
+         actions. DataContext: Workspace.Brokers. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,*">
+        <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,0,0,4">
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New message broker…" AutomationProperties.Name="New message broker" Command="{Binding NewCommand}">
+                <ic:SymbolIcon Symbol="Add" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Open the selected broker" AutomationProperties.Name="Open broker"
+                    Command="{Binding OpenCommand}" CommandParameter="{Binding Selected}">
+                <ic:SymbolIcon Symbol="Open" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Reload the brokers from the workspace" AutomationProperties.Name="Reload" Command="{Binding RefreshCommand}">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </StackPanel>
+        <TextBox Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4" PlaceholderText="Filter brokers"
+                 AutomationProperties.Name="Filter brokers" />
+        <Panel Grid.Row="2">
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Shown}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Message brokers">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="brokers:BrokerModel">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}" ToolTip.Tip="{Binding ApiUrl}" AutomationProperties.Name="{Binding Name}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BranchFork" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" Text="{Binding Summary}" MaxWidth="160" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="BranchFork" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No message brokers yet" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                           Text="Add a RabbitMQ broker (its management plugin's URL). Brokers are workspace files shared through git; passwords stay on this computer." />
+                <Button HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding NewCommand}" AutomationProperties.Name="New message broker">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="New broker" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>
