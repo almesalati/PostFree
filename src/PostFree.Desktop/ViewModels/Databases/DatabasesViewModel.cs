@@ -21,8 +21,8 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
     readonly SemaphoreSlim _gate = new(1, 1);
     Task _tail = Task.CompletedTask;
     /// <summary>Connection name → (model, password) for <c>pm.sql.query</c>, read on script threads: replaced whole, never mutated.</summary>
-    volatile IReadOnlyDictionary<string, (DbConnectionModel Connection, string? Password)> _scriptTargets =
-        new Dictionary<string, (DbConnectionModel, string?)>();
+    volatile IReadOnlyDictionary<string, (DbConnectionModel Connection, string? Password, string? Passphrase)> _scriptTargets =
+        new Dictionary<string, (DbConnectionModel, string?, string?)>();
 
     public DatabasesViewModel(WorkspaceViewModel owner)
     {
@@ -147,9 +147,10 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
     }
 
     /// <summary>Saves a connection (a copy the dialog edited) into <paramref name="group"/>; the password goes to local state only.</summary>
-    public Task SaveConnectionAsync(DbConnectionModel connection, DbGroup? group, string? password, bool passwordChanged)
+    public Task SaveConnectionAsync(DbConnectionModel connection, DbGroup? group, string? password, bool passwordChanged, string? passphrase = null, bool passphraseChanged = false)
     {
         if (passwordChanged) SetPassword(connection.Id, password);
+        if (passphraseChanged) SetSecret(connection.Id, PassphraseKey, passphrase);
         if (connection.Path.Length == 0) connection.Seq = NextSeq(group);
         var dir = DirOf(group);
         return Track(Locked(() => Task.Run(() => Owner.Store.Save(connection, dir)), $"Save connection {connection.Name}"));
@@ -222,7 +223,11 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
         if (path.Length == 0) return;
         var extra = node.Kind == DbNodeKind.Group ? " and every connection and query in it" : "";
         if (!await Ui.ConfirmAsync($"Delete {what}", $"Delete \"{name}\"{extra} from the workspace? The database itself is not touched.", "Delete", danger: true)) return;
-        if (node.Connection is { } conn && node.Kind == DbNodeKind.Connection) SetPassword(conn.Id, null);
+        if (node.Connection is { } conn && node.Kind == DbNodeKind.Connection)
+        {
+            SetPassword(conn.Id, null);
+            SetSecret(conn.Id, PassphraseKey, null);
+        }
         await Track(Locked(() => Task.Run(() => Owner.Store.DeleteDatabaseItem(path)), $"Delete {what} {name}"));
     }
 
@@ -237,14 +242,19 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
 
     // ---- Passwords and targets ----
 
-    const string PasswordKey = "password";
+    const string PasswordKey = "password", PassphraseKey = "sslKeyPassphrase";
 
     public string? Password(DbConnectionModel c) => Owner.State.CurrentValues(c.Id).GetValueOrDefault(PasswordKey);
 
-    public void SetPassword(Guid id, string? password)
+    /// <summary>The SSL client key's passphrase (local state, like the password).</summary>
+    public string? Passphrase(DbConnectionModel c) => Owner.State.CurrentValues(c.Id).GetValueOrDefault(PassphraseKey);
+
+    public void SetPassword(Guid id, string? password) => SetSecret(id, PasswordKey, password);
+
+    void SetSecret(Guid id, string key, string? value)
     {
-        if (string.IsNullOrEmpty(password)) Owner.State.Remove(id, PasswordKey);
-        else Owner.State.Set(id, PasswordKey, password, secret: true);
+        if (string.IsNullOrEmpty(value)) Owner.State.Remove(id, key);
+        else Owner.State.Set(id, key, value, secret: true);
         Owner.SaveState();
         RefreshScriptTargets();
     }
@@ -260,18 +270,18 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
     }
 
     /// <summary>The connection as it opens now (UI thread: reads the active environment and the password).</summary>
-    public SqlTarget Target(DbConnectionModel c) => SqlTarget.From(c, Password(c), Variables().Resolve, Root);
+    public SqlTarget Target(DbConnectionModel c) => SqlTarget.From(c, Password(c), Variables().Resolve, Root, Passphrase(c));
 
     void RefreshScriptTargets()
     {
-        Dictionary<string, (DbConnectionModel, string?)> map = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in Tree.AllConnections()) map.TryAdd(c.Name, (c, Password(c)));
+        Dictionary<string, (DbConnectionModel, string?, string?)> map = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Tree.AllConnections()) map.TryAdd(c.Name, (c, Password(c), Passphrase(c)));
         _scriptTargets = map;
     }
 
     /// <summary><see cref="Core.Http.HttpEngine.SqlConnections"/>: any thread.</summary>
     public SqlTarget? ResolveForScript(string name, Func<string, string> resolve) =>
-        _scriptTargets.TryGetValue(name, out var t) ? SqlTarget.From(t.Connection, t.Password, resolve, Root) : null;
+        _scriptTargets.TryGetValue(name, out var t) ? SqlTarget.From(t.Connection, t.Password, resolve, Root, t.Passphrase) : null;
 
     // ---- Metadata connections (explorer, autocomplete, properties) ----
 

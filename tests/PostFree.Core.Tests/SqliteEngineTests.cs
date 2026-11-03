@@ -62,6 +62,19 @@ public sealed class SqliteEngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Advanced_settings_set_the_pragmas()
+    {
+        var tuned = _target with { Settings = new DbConnectionSettings { ForeignKeys = false, BusyTimeoutMs = 1234, CacheSizeKb = 4096, JournalMode = SqliteJournalMode.Wal } };
+        await using var c = await SqlEngines.Sqlite.OpenAsync(tuned, null, Ct);
+        Assert.Equal(0L, await SqlEngines.ScalarAsync(c, "PRAGMA foreign_keys", Ct));
+        Assert.Equal(1234L, await SqlEngines.ScalarAsync(c, "PRAGMA busy_timeout", Ct));
+        Assert.Equal(-4096L, await SqlEngines.ScalarAsync(c, "PRAGMA cache_size", Ct));
+        Assert.Equal("wal", await SqlEngines.ScalarAsync(c, "PRAGMA journal_mode", Ct));
+        await using var d = await SqlEngines.Sqlite.OpenAsync(_target, null, Ct);
+        Assert.Equal(1L, await SqlEngines.ScalarAsync(d, "PRAGMA foreign_keys", Ct)); // the default: enforced
+    }
+
+    [Fact]
     public async Task Describes_and_scripts_objects()
     {
         var album = new DbObject(DbObjectKind.Table, "album", "main");
@@ -78,12 +91,22 @@ public sealed class SqliteEngineTests : IAsyncLifetime
     public async Task Runs_statements_with_a_row_cap_that_fetch_more_continues()
     {
         List<SqlRunEvent> events = [];
-        await using var run = new SqlRun(_c, SqlEngines.Sqlite, ["select id, title, price, null as empty from album order by id", "update artist set name = name", "select count(*) from artist"]);
+        await using var run = new SqlRun(_c, SqlEngines.Sqlite,
+            ["select * from album", "update artist set name = name", "select count(*) from artist", "select id, title, price, null as empty from album order by id"]);
         await run.ContinueAsync(1000, events.Add, Ct);
         Assert.True(run.IsPaused, string.Join(" | ", events));
-        var started = Assert.IsType<SqlResultStarted>(events[0]);
+        // An earlier statement's big result is cut (counted, not kept) so the script goes on.
+        var cut = events.OfType<SqlRowsRead>().First();
+        Assert.Equal((1000, false), (cut.Rows.Count, cut.HasMore));
+        var messages = events.OfType<SqlMessage>().Select(m => m.Text.Replace("\u00a0", ",").Replace("\u202f", ",")).ToList();
+        Assert.Contains(messages, m => m.Contains("1,500 more not kept"));
+        Assert.Contains(messages, m => m.StartsWith("SELECT: 2,500 rows in", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.StartsWith("UPDATE: 2 rows affected", StringComparison.Ordinal));
+        Assert.Equal(2L, events.OfType<SqlRowsRead>().ElementAt(1).Rows.Single()[0]);
+        // The last statement's result pauses at the cap.
+        var started = events.OfType<SqlResultStarted>().Last();
         Assert.Equal(["id", "title", "price", "empty"], started.Result.Columns.Select(c => c.Name));
-        var first = Assert.IsType<SqlRowsRead>(events[1]);
+        var first = events.OfType<SqlRowsRead>().Last();
         Assert.Equal((1000, true), (first.Rows.Count, first.HasMore));
         Assert.Equal(1L, first.Rows[0][0]);
         Assert.Null(first.Rows[0][3]);
@@ -96,10 +119,7 @@ public sealed class SqliteEngineTests : IAsyncLifetime
         Assert.True(run.IsDone);
         var last = events.OfType<SqlRowsRead>().First();
         Assert.Equal((500, false, 2500L), (last.Rows.Count, last.HasMore, last.Rows[^1][0]));
-        var messages = events.OfType<SqlMessage>().Select(m => m.Text).ToList();
-        Assert.StartsWith("SELECT: 2,500 rows in", messages[0].Replace(" ", ","));
-        Assert.StartsWith("UPDATE: 2 rows affected", messages[1]);
-        Assert.Equal(2L, events.OfType<SqlRowsRead>().Last().Rows.Single()[0]);
+        Assert.StartsWith("SELECT: 2,500 rows in", events.OfType<SqlMessage>().Single().Text.Replace("\u00a0", ",").Replace("\u202f", ","));
     }
 
     [Fact]

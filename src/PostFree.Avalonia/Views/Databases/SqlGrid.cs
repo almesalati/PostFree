@@ -218,7 +218,7 @@ public sealed class SqlGrid : Grid
                 for (var r = 0; r < sample; r++)
                 {
                     var v = s.Value(r, c);
-                    var len = v is null ? 4 : CellText(v, SqlTypes.KindOf(v, col.Kind), 60).Length + (Badge(v, col.Kind) is { } b ? b.Length + 2 : 0);
+                    var len = v is null ? Options.NullText.Length : CellText(v, SqlTypes.KindOf(v, col.Kind), 60).Length + (Badge(v, col.Kind) is { } b ? b.Length + 2 : 0);
                     if (len > chars) chars = len;
                 }
                 _widths[c] = Math.Clamp(chars * _charWidth + Pad * 2 + 4, MinColumn, MaxAutoWidth);
@@ -568,7 +568,16 @@ public sealed class SqlGrid : Grid
             return ft;
         }
 
-        static string CellText(object? v, SqlKind kind, int max) => v is null ? "NULL" : SqlTypes.Display(v, kind, max);
+        /// <summary>Preferences → SQL: the NULL text, the date format, the preview length.</summary>
+        static SqlClientOptions Options => AppSettings.Current?.Preferences.Sql ?? DefaultOptions;
+        static readonly SqlClientOptions DefaultOptions = new();
+
+        static string CellText(object? v, SqlKind kind, int max)
+        {
+            if (v is null) return Options.NullText;
+            if (kind is SqlKind.Timestamp or SqlKind.TimestampTz or SqlKind.Date && Options.FormatDate(SqlTypes.Text(v)) is { } formatted) return formatted;
+            return SqlTypes.Display(v, kind, Math.Min(max, Options.MaxCellPreview));
+        }
 
         static string? Badge(object? v, SqlKind columnKind) => SqlTypes.Badge(v, SqlTypes.KindOf(v, columnKind));
 

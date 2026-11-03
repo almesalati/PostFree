@@ -158,6 +158,13 @@ Copyright (c) Antoine Aubry and contributors
 License: MIT (full text under "License texts" below)
 
 --------------------------------------------------------------------------------
+bodong.Avalonia.PropertyGrid 12.1.1.1  [desktop app]
+bodong.PropertyModels 12.0.0  [desktop app, server]
+https://github.com/bodong1987/Avalonia.PropertyGrid
+Copyright (c) bodong
+License: MIT (full text under "License texts" below)
+
+--------------------------------------------------------------------------------
 Bogus 35.6.5  [desktop app, server]
 https://github.com/bchavez/Bogus
 Copyright (c) Brian Chavez
@@ -1930,7 +1937,7 @@ Copyright 2013-2026 © The AvaloniaUI Project
 // POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-Avalonia.Controls.ColorPicker 12.1.0  [desktop app]
+Avalonia.Controls.ColorPicker 12.1.4  [desktop app]
 Avalonia.Controls.DataGrid 12.1.0  [desktop app]
 Avalonia.Desktop 12.1.4  [desktop app]
 Avalonia.Fonts.Inter 12.1.4  [desktop app]

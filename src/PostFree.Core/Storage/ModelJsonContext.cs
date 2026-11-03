@@ -16,5 +16,6 @@ namespace PostFree.Core.Storage;
 [JsonSerializable(typeof(MonitorModel))]
 [JsonSerializable(typeof(DbGroup))]
 [JsonSerializable(typeof(DbConnectionModel))]
+[JsonSerializable(typeof(DbConnectionSettings))]
 [JsonSerializable(typeof(SavedQuery))]
 internal sealed partial class ModelJsonContext : JsonSerializerContext;

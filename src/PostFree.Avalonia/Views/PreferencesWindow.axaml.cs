@@ -22,6 +22,8 @@ public partial class PreferencesWindow : ToolWindow
     public PreferencesWindow()
     {
         InitializeComponent();
+        // The SQL page's grid listens to the app-wide options object: let go of it, or the closed window stays alive with it.
+        Closed += (_, _) => SqlOptionsGrid.DataContext = null;
         Nav.SelectedItem = Nav.MenuItems[0];
         Nav.SelectionChanged += (_, e) =>
         {

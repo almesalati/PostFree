@@ -5,6 +5,7 @@
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
              xmlns:sql="using:PostFree.Core.Sql"
+             xmlns:pgc="using:Avalonia.PropertyGrid.Controls"
              x:Class="PostFree.Desktop.Views.DbObjectView"
              x:DataType="vm:DbObjectTabViewModel">
     <!-- An object's properties (facts, columns, constraints, indexes) and its CREATE script. DataContext: DbObjectTabViewModel. -->
@@ -29,16 +30,10 @@
             <TabItem views:TabIcon.Symbol="Info" Header="Properties">
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="{StaticResource Spacing16}" Margin="0,4,0,0">
-                        <ItemsControl ItemsSource="{Binding Facts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:DbFact">
-                                    <Grid ColumnDefinitions="160,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,2">
-                                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Label}" />
-                                        <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <!-- The object's facts (owner, size, rows, tablespace, options, comment), read-only, by category. -->
+                        <pgc:PropertyGrid DataContext="{Binding Info}" IsReadOnly="True" IsHeaderVisible="False" IsTitleVisible="False" IsQuickFilterVisible="False"
+                                          AllCategoriesExpanded="True" NameWidth="160" MaxWidth="760" HorizontalAlignment="Left"
+                                          AutomationProperties.Name="Object properties" />
                         <StackPanel IsVisible="{Binding !!ObjectColumns.Count}">
                             <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Columns" />
                             <Grid ColumnDefinitions="200,200,90,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,0,0,4">

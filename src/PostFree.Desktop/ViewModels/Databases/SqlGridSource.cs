@@ -170,6 +170,9 @@ public sealed partial class SqlResultViewModel : ObservableObject, ISqlGridSourc
     }
 
     [RelayCommand] Task FetchMore() => _owner.FetchMoreAsync(this);
+
+    /// <summary>"Read the next 1,000 rows" (the connection's rows per fetch).</summary>
+    public string FetchMoreTip => $"Read the next {_owner.RowsPerFetch.ToString("N0", CultureInfo.CurrentCulture)} rows";
     [RelayCommand] Task ExportCsv() => SqlGridCopy.ExportAsync(this, $"result-{Number}", json: false);
     [RelayCommand] Task ExportJson() => SqlGridCopy.ExportAsync(this, $"result-{Number}", json: true);
 }

@@ -39,7 +39,12 @@ public sealed class SqliteEngine : ISqlEngine
         try
         {
             await c.OpenAsync(ct).ConfigureAwait(false);
-            if (target.ReadOnly) await ExecAsync(c, "PRAGMA query_only = ON", ct).ConfigureAwait(false);
+            var s = target.Effective;
+            var pragmas = $"PRAGMA busy_timeout = {s.BusyTimeoutMs}; PRAGMA foreign_keys = {(s.ForeignKeys ? "ON" : "OFF")};";
+            if (s.CacheSizeKb > 0) pragmas += $" PRAGMA cache_size = -{s.CacheSizeKb};";
+            if (s.JournalMode != SqliteJournalMode.Default && !target.ReadOnly) pragmas += $" PRAGMA journal_mode = {s.JournalMode.ToString().ToUpperInvariant()};";
+            if (target.ReadOnly) pragmas += " PRAGMA query_only = ON;";
+            await ExecAsync(c, pragmas, ct).ConfigureAwait(false);
         }
         catch
         {

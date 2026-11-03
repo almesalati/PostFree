@@ -150,6 +150,58 @@ public sealed class SqlStorageTests : IDisposable
     }
 
     [Fact]
+    public void Advanced_settings_are_stored_only_when_changed_and_never_hold_the_passphrase()
+    {
+        WorkspaceStore.Create(_root, "W");
+        var store = new WorkspaceStore(_root);
+        var plain = new DbConnectionModel { Name = "plain", Settings = new DbConnectionSettings { Engine = DbEngine.Sqlite, ClientKeyPassphrase = "x" }.Stored() };
+        Assert.Null(plain.Settings); // all defaults: no settings block
+        store.Save(plain, store.DatabasesPath);
+        Assert.DoesNotContain("\"settings\"", File.ReadAllText(plain.Path));
+
+        var tuned = new DbConnectionSettings
+        {
+            Engine = DbEngine.Postgres, ConnectTimeoutSeconds = 30, SearchPath = "app, public", ClientKey = "certs/client.key",
+            ClientKeyPassphrase = "s3cret-passphrase", MaxPoolSize = 5, RowsPerFetch = 250, ConfirmDestructive = false,
+        };
+        var conn = new DbConnectionModel { Name = "tuned", Settings = tuned.Stored() };
+        store.Save(conn, store.DatabasesPath);
+        var text = File.ReadAllText(conn.Path);
+        Assert.DoesNotContain("s3cret-passphrase", text);
+        Assert.DoesNotContain("engine\": \"Postgres\",\n    ", text); // the grid's engine switch is not stored inside settings
+        Assert.Contains("""
+              "settings": {
+                "connectTimeoutSeconds": 30,
+                "keepAliveSeconds": 0,
+                "applicationName": "PostFree",
+                "searchPath": "app, public",
+                "rootCertificate": "",
+                "clientCertificate": "",
+                "clientKey": "certs/client.key",
+                "poolingEnabled": true,
+                "minPoolSize": 0,
+                "maxPoolSize": 5,
+                "connectionLifetimeSeconds": 0,
+                "commandTimeoutSeconds": 0,
+                "rowsPerFetch": 250,
+                "confirmDestructive": false,
+                "journalMode": "Default",
+                "foreignKeys": true,
+                "busyTimeoutMs": 5000,
+                "cacheSizeKb": 0
+              }
+            """.ReplaceLineEndings("\n"), text);
+        var loaded = Assert.Single(store.LoadDatabases().AllConnections(), c => c.Name == "tuned");
+        Assert.Equal(tuned with { Engine = default, ClientKeyPassphrase = "" }, loaded.Settings);
+
+        // Paths resolve against the workspace; the passphrase comes from local state.
+        var target = SqlTarget.From(loaded, null, s => s, _root, "s3cret-passphrase");
+        Assert.Equal(Path.GetFullPath(Path.Combine(_root, "certs", "client.key")), target.Effective.ClientKey);
+        var cs = new Npgsql.NpgsqlConnectionStringBuilder(PostgresEngine.ConnectionString(target, null));
+        Assert.Equal((30, "app, public", 5, "s3cret-passphrase"), (cs.Timeout, cs.SearchPath, cs.MaxPoolSize, cs.SslPassword));
+    }
+
+    [Fact]
     public void Targets_resolve_variables_and_relative_files()
     {
         var conn = new DbConnectionModel { Engine = DbEngine.Sqlite, File = "{{dir}}/app.db", Host = "{{h}}" };

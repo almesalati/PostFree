@@ -31,6 +31,8 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Avalonia.HtmlRenderer" />
     <PackageReference Include="PDFtoImage" />
+    <PackageReference Include="bodong.Avalonia.PropertyGrid" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" />
   </ItemGroup>
   <ItemGroup>
     <!-- View-models, shortcut table and settings are shared with the WPF app as linked source. -->

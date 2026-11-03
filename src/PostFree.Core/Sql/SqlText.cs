@@ -201,6 +201,25 @@ public static class SqlText
         return before;
     }
 
+    /// <summary>
+    /// DROP, TRUNCATE, or a DELETE / UPDATE with no WHERE at its top level: what "Confirm destructive statements" asks about.
+    /// </summary>
+    public static bool IsDestructive(string statement)
+    {
+        var tokens = Tokens(statement).Where(t => t.Kind != SqlTokenKind.Comment).ToList();
+        if (tokens.Count == 0) return false;
+        var first = tokens[0];
+        if (Is(statement, first, "DROP") || Is(statement, first, "TRUNCATE")) return true;
+        if (!Is(statement, first, "DELETE") && !Is(statement, first, "UPDATE")) return false;
+        var depth = 0;
+        foreach (var t in tokens)
+        {
+            if (t.Kind == SqlTokenKind.Punct) depth += statement[t.Start] == '(' ? 1 : statement[t.Start] == ')' ? -1 : 0;
+            else if (depth == 0 && Is(statement, t, "WHERE")) return false;
+        }
+        return true;
+    }
+
     // ---- Formatting ----
 
     static readonly string[] BreakBefore =
@@ -215,7 +234,8 @@ public static class SqlText
     /// whitespace collapsed; strings, quoted names and comments untouched; statements separated by a blank line.
     /// </summary>
     // NOTE: no select-list wrapping or nesting-aware indentation; a full pretty-printer would need a parser per dialect.
-    public static string Format(string sql)
+    /// <param name="upper">Keywords upper-case (else lower-case).</param>
+    public static string Format(string sql, bool upper = true)
     {
         var sb = new StringBuilder(sql.Length + 16);
         foreach (var (start, length) in Split(sql))
@@ -229,6 +249,7 @@ public static class SqlText
                 var tok = tokens[t];
                 var s = tok.Text(text);
                 if (tok.Kind == SqlTokenKind.Word && SqlKeywords.IsKeyword(s)) s = s.ToUpperInvariant();
+                var shown = upper || tok.Kind != SqlTokenKind.Word || !SqlKeywords.IsKeyword(s) ? s : s.ToLowerInvariant();
                 var two = t + 1 < tokens.Count && tokens[t + 1].Kind == SqlTokenKind.Word ? s + " " + tokens[t + 1].Text(text).ToUpperInvariant() : null;
                 var three = two is not null && t + 2 < tokens.Count && tokens[t + 2].Kind == SqlTokenKind.Word ? two + " " + tokens[t + 2].Text(text).ToUpperInvariant() : null;
                 var words = tok.Kind != SqlTokenKind.Word || parens > 0 || t <= skip ? 0
@@ -242,7 +263,7 @@ public static class SqlText
                     else if (logic) sb.Append("\n  ");
                     else if (NeedsSpace(text, tokens, t)) sb.Append(' ');
                 }
-                sb.Append(s);
+                sb.Append(shown);
                 if (tok.Kind == SqlTokenKind.Comment && s.StartsWith("--", StringComparison.Ordinal)) sb.Append('\n');
                 if (tok.Kind == SqlTokenKind.Punct) parens += s == "(" ? 1 : s == ")" ? -1 : 0;
             }

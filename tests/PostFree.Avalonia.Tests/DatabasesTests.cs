@@ -147,6 +147,10 @@ public sealed class DatabasesTests
             await Until(() => props.Ddl.Length > 0, "the DDL");
             Assert.StartsWith("CREATE TABLE people", props.Ddl);
             Assert.Contains(props.Facts, f => f.Label == "Rows");
+            Assert.Equal("1,500", props.Info!.Rows.Replace("\u00a0", ",").Replace("\u202f", ",").Replace(".", ","));
+            await Settle(4);
+            var factsGrid = window.GetVisualDescendants().OfType<Avalonia.PropertyGrid.Controls.PropertyGrid>().Single(g => g.IsEffectivelyVisible);
+            Assert.Contains(Texts(factsGrid), t => t == "Rows"); // the read-only property grid shows the facts
         }
         finally { Close(window, root); }
     });
@@ -165,7 +169,7 @@ public sealed class DatabasesTests
             Assert.Contains(SqlCompletions.Complete(tab.Schema!, "select p. from people p", 9).Items, i => i.Label == "photo");
 
             // The last statement's rows page ("fetch more"); an earlier statement's big result is cut so the rest of the script runs.
-            tab.Sql = "select * from people;\nselect count(*) as n from log;\nupdate log set line = line;\nselect id, name, doc, photo, score from people order by id;";
+            tab.Sql = "select * from people;\nselect count(*) as n from log;\nupdate log set line = line where 1 = 1;\nselect id, name, doc, photo, score from people order by id;";
             var t = Stopwatch.StartNew();
             await tab.RunAllCommand.ExecuteAsync(null);
             await Settle(4);
@@ -351,6 +355,72 @@ public sealed class DatabasesTests
             Ui.ContentDialogOverride = null;
             Close(window, root);
         }
+    });
+
+    static List<string> Texts(Visual root) => [.. root.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => string.IsNullOrEmpty(t.Text) ? t.Inlines?.Text ?? "" : t.Text)];
+
+    [Fact]
+    public Task Connection_dialog_shows_the_engines_advanced_settings_and_keeps_the_passphrase_local() => Sta.Run(async () =>
+    {
+        var (root, _) = Generate();
+        var (window, _, ws) = await Open(root);
+        try
+        {
+            var db = ws.Databases;
+            var live = db.Connections.Single();
+            var vm = new ConnectionDialogViewModel(db, live, live.Group);
+            Assert.Equal(DbEngine.Sqlite, vm.Settings.Engine);
+            var dialog = new ConnectionDialog { DataContext = vm };
+            dialog.Show();
+            await Settle(4);
+            dialog.FindControl<Expander>("Advanced")!.IsExpanded = true;
+            await Settle(6);
+            var grid = dialog.GetVisualDescendants().OfType<Avalonia.PropertyGrid.Controls.PropertyGrid>().Single();
+            Assert.Contains("Journal mode", Texts(grid));
+            Assert.DoesNotContain("Application name", Texts(grid)); // PostgreSQL's settings hide for SQLite
+
+            vm.Engine = DbEngine.Postgres;
+            await Settle(6);
+            Assert.Contains("Application name", Texts(grid));
+            Assert.Contains("Client key passphrase", Texts(grid));
+            Assert.DoesNotContain("Journal mode", Texts(grid));
+            vm.Engine = DbEngine.Sqlite;
+            vm.Settings.BusyTimeoutMs = 2500;
+            vm.Settings.ClientKeyPassphrase = "pass-phrase-local";
+            Assert.True(vm.Validate());
+            dialog.Close();
+
+            var (model, password, changed) = vm.Result();
+            var (passphrase, passphraseChanged) = vm.PassphraseResult();
+            await db.SaveConnectionAsync(model, live.Group, password, changed, passphrase, passphraseChanged);
+            var text = File.ReadAllText(db.Connections.Single().Path);
+            Assert.Contains("\"busyTimeoutMs\": 2500", text);
+            Assert.DoesNotContain("pass-phrase-local", text);
+            Assert.Equal("pass-phrase-local", db.Passphrase(db.Connections.Single()));
+            Assert.Equal(2500, db.Target(db.Connections.Single()).Effective.BusyTimeoutMs);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Preferences_have_a_sql_page_with_a_property_grid() => Sta.Run(async () =>
+    {
+        var (root, _) = Generate();
+        var (window, main, _) = await Open(root);
+        try
+        {
+            var prefs = new PreferencesWindow { DataContext = main.Preferences };
+            prefs.Show();
+            await Settle(4);
+            var page = prefs.GetVisualDescendants().OfType<ScrollViewer>().Single(v => Equals(v.Tag, "Sql"));
+            page.IsVisible = true;
+            await Settle(6);
+            Assert.Contains("NULL shows as", Texts(page));
+            main.Preferences.Sql.NullText = "∅";
+            Assert.Equal("∅", AppSettings.Current!.Preferences.Sql.NullText);
+            prefs.Close();
+        }
+        finally { Close(window, root); }
     });
 
     [Fact]

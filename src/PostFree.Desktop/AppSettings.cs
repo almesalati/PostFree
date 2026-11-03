@@ -203,6 +203,9 @@ public sealed class Preferences
     // Scripting
     public Core.Scripting.ScriptOptions Scripting { get; set; } = new();
 
+    // SQL (a property grid page)
+    public Core.Sql.SqlClientOptions Sql { get; set; } = new();
+
     // General → MCP server (Mcp.cs): off by default; the token is generated when it is first turned on.
     public bool McpEnabled { get; set; }
     public int McpPort { get; set; } = 47615;

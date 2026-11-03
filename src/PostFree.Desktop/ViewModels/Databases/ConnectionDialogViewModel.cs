@@ -22,7 +22,7 @@ public sealed partial class ConnectionDialogViewModel : ObservableObject
 {
     readonly DatabasesViewModel _owner;
     readonly DbConnectionModel? _existing;
-    readonly string? _originalPassword;
+    readonly string? _originalPassword, _originalPassphrase;
 
     public ConnectionDialogViewModel(DatabasesViewModel owner, DbConnectionModel? existing, DbGroup? group)
     {
@@ -31,6 +31,7 @@ public sealed partial class ConnectionDialogViewModel : ObservableObject
         Title = existing is null ? "New connection" : $"Edit {existing.Name}";
         GroupChoices = [new(null, "(top level)"), .. owner.Tree.AllGroups().Select(g => new DbGroupChoice(g, PathOf(g)))];
         SelectedGroup = GroupChoices.FirstOrDefault(c => c.Group?.Id == group?.Id) ?? GroupChoices[0];
+        Settings = new DbConnectionSettings { Engine = Engine };
         if (existing is null) return;
         Name = existing.Name;
         Engine = existing.Engine;
@@ -43,7 +44,15 @@ public sealed partial class ConnectionDialogViewModel : ObservableObject
         Options = existing.Options ?? "";
         ReadOnly = existing.ReadOnly;
         Password = _originalPassword = owner.Password(existing) ?? "";
+        _originalPassphrase = owner.Passphrase(existing) ?? "";
+        Settings = (existing.Settings ?? new()) with { Engine = Engine, ClientKeyPassphrase = _originalPassphrase };
     }
+
+    /// <summary>The Advanced property grid's object: a copy, rebuilt for the engine's settings when the engine changes.</summary>
+    [ObservableProperty] public partial DbConnectionSettings Settings { get; private set; }
+
+    /// <summary>The SSL key passphrase typed in the grid, and whether it changed (it goes to local state).</summary>
+    public (string? Passphrase, bool Changed) PassphraseResult() => (Settings.ClientKeyPassphrase, Settings.ClientKeyPassphrase != (_originalPassphrase ?? ""));
 
     static string PathOf(DbGroup g) => g.Parent is { Name.Length: > 0 } p ? PathOf(p) + " / " + g.Name : g.Name;
 
@@ -91,6 +100,7 @@ public sealed partial class ConnectionDialogViewModel : ObservableObject
         m.File = IsSqlite ? Blank(File) : null;
         m.Options = Blank(Options);
         m.ReadOnly = ReadOnly;
+        m.Settings = Settings.Stored();
         return m;
     }
 
@@ -108,7 +118,11 @@ public sealed partial class ConnectionDialogViewModel : ObservableObject
         return Error is null;
     }
 
-    partial void OnEngineChanged(DbEngine value) => TestResult = "";
+    partial void OnEngineChanged(DbEngine value)
+    {
+        TestResult = "";
+        if (Settings is not null) Settings = Settings with { Engine = value }; // the grid shows that engine's settings
+    }
 
     [RelayCommand]
     async Task Test()
@@ -118,7 +132,7 @@ public sealed partial class ConnectionDialogViewModel : ObservableObject
         TestFailed = false;
         TestResult = "Connecting…";
         var model = Model();
-        var target = SqlTarget.From(model, Password, _owner.Variables().Resolve, _owner.Root);
+        var target = SqlTarget.From(model, Password, _owner.Variables().Resolve, _owner.Root, Settings.ClientKeyPassphrase);
         try
         {
             var version = await Task.Run(async () =>

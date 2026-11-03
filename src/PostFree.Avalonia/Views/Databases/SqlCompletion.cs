@@ -39,6 +39,8 @@ public static class SqlCompletion
         editor.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Bubble, handledEventsToo: true);
     });
 
+    static SqlClientOptions? Options => AppSettings.Current?.Preferences.Sql;
+
     static void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.Control || sender is not CodeEditor { IsReadOnly: false } editor) return;
@@ -49,6 +51,7 @@ public static class SqlCompletion
     static void OnTextInput(object? sender, TextInputEventArgs e)
     {
         if (sender is not CodeEditor { IsReadOnly: false } editor || e.Text is not [var c]) return;
+        if (Options is { Autocomplete: false } or { AutocompleteWhileTyping: false } && _window is null) return;
         if (_window is not null)
         {
             if (!(char.IsLetterOrDigit(c) || c is '_' or '$')) _window.Close();

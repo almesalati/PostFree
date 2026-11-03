@@ -41,8 +41,13 @@ public sealed record PlanRow(PlanNode Node, int Depth)
 /// </summary>
 public sealed partial class SqlQueryTabViewModel : DbTabViewModel
 {
-    /// <summary>Rows read per result set before the run pauses ("Fetch more" reads the next page).</summary>
+    /// <summary>Rows read per result set before the run pauses ("Fetch more" reads the next page), unless the connection says otherwise.</summary>
     public const int PageSize = 1000;
+
+    static readonly DbConnectionSettings DefaultSettings = new();
+
+    /// <summary>The connection's rows per fetch (Advanced settings).</summary>
+    public int RowsPerFetch => Connection?.Settings?.RowsPerFetch ?? PageSize;
 
     static int _untitled;
     CancellationTokenSource? _cts;
@@ -166,11 +171,17 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     {
         var pieces = SqlText.Split(text);
         if (pieces.Count == 0) return;
-        if (Connection is null)
+        if (Connection is not { } connection)
         {
             Status = "Pick a connection first.";
             return;
         }
+        var settings = connection.Settings ?? DefaultSettings;
+        if (settings.ConfirmDestructive && pieces.Select(p => text.Substring(p.Start, p.Length)).Where(SqlText.IsDestructive).ToList() is { Count: > 0 } risky
+            && !await Ui.ConfirmAsync("Run destructive statements?",
+                $"On {TargetName}:\n\n{string.Join("\n", risky.Take(5).Select(First))}{(risky.Count > 5 ? $"\n… and {risky.Count - 5} more" : "")}\n\nTurn this off in the connection's Advanced settings.",
+                "Run", danger: true))
+            return;
         Cancel();
         var cts = _cts = new CancellationTokenSource();
         Results.Clear();
@@ -191,8 +202,8 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             await WithSessionAsync(async (engine, c, ct) =>
             {
                 if (_run is { } previous) await previous.DisposeAsync().ConfigureAwait(false);
-                _run = new SqlRun(c, engine, statements);
-                await _run.ContinueAsync(PageSize, batch.Report, ct).ConfigureAwait(false);
+                _run = new SqlRun(c, engine, statements, settings.CommandTimeoutSeconds);
+                await _run.ContinueAsync(settings.RowsPerFetch, batch.Report, ct).ConfigureAwait(false);
                 return true;
             }, cts.Token);
         }
@@ -260,7 +271,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         {
             await WithSessionAsync(async (_, _, ct) =>
             {
-                await run.ContinueAsync(PageSize, batch.Report, ct).ConfigureAwait(false);
+                await run.ContinueAsync(RowsPerFetch, batch.Report, ct).ConfigureAwait(false);
                 return true;
             }, cts.Token);
         }
@@ -331,7 +342,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     [RelayCommand]
     void Format()
     {
-        if (Sql.Trim().Length > 0) Sql = SqlText.Format(Sql);
+        if (Sql.Trim().Length > 0) Sql = SqlText.Format(Sql, AppSettings.Current?.Preferences.Sql.FormatKeywordCase != SqlKeywordCase.Lower);
     }
 
     [RelayCommand]

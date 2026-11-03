@@ -394,9 +394,11 @@ public sealed partial class DatabasesViewModel
         if (await Ui.ShowDialogAsync(vm) != true) return;
         var (model, password, changed) = vm.Result();
         if (existing is not null && !SameTarget(model, existing)) Forget(existing);
-        await SaveConnectionAsync(model, vm.Group, password, changed);
+        var (passphrase, passphraseChanged) = vm.PassphraseResult();
+        await SaveConnectionAsync(model, vm.Group, password, changed, passphrase, passphraseChanged);
     }
 
     static bool SameTarget(DbConnectionModel x, DbConnectionModel y) => x.Engine == y.Engine && x.Host == y.Host && x.Port == y.Port
-        && x.Database == y.Database && x.Username == y.Username && x.File == y.File && x.SslMode == y.SslMode && x.Options == y.Options && x.ReadOnly == y.ReadOnly;
+        && x.Database == y.Database && x.Username == y.Username && x.File == y.File && x.SslMode == y.SslMode && x.Options == y.Options && x.ReadOnly == y.ReadOnly
+        && x.Settings == y.Settings;
 }

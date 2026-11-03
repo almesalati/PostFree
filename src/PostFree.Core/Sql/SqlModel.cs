@@ -49,6 +49,8 @@ public sealed class DbConnectionModel
     /// <summary>Queries run in a read-only transaction (PostgreSQL) or with <c>PRAGMA query_only</c> (SQLite); the data editor is off.</summary>
     public bool ReadOnly { get; set; }
     public int Seq { get; set; }
+    /// <summary>Advanced settings (timeouts, SSL files, pooling, behaviour, SQLite pragmas); null while all are at their defaults.</summary>
+    public DbConnectionSettings? Settings { get; set; }
 
     [JsonIgnore] public string Path { get; set; } = "";
     [JsonIgnore] public DbGroup? Group { get; set; }

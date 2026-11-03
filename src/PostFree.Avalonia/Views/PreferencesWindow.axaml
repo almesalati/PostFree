@@ -4,6 +4,7 @@
                   xmlns:views="using:PostFree.Desktop.Views"
                   xmlns:vm="using:PostFree.Desktop.ViewModels"
                   xmlns:sys="using:System"
+                  xmlns:pgc="using:Avalonia.PropertyGrid.Controls"
                   x:Class="PostFree.Desktop.Views.PreferencesWindow"
                   x:DataType="vm:PreferencesViewModel"
                   Title="Preferences" Width="920" Height="680" MinWidth="680" MinHeight="420">
@@ -83,12 +84,27 @@
             <ui:FANavigationViewItem Content="Scripting" Tag="Scripting">
                 <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Code" /></ui:FANavigationViewItem.IconSource>
             </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="SQL" Tag="Sql">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Library" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
             <ui:FANavigationViewItem Content="Keyboard" Tag="Keyboard">
                 <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Keyboard" /></ui:FANavigationViewItem.IconSource>
             </ui:FANavigationViewItem>
         </ui:FANavigationView.MenuItems>
 
         <Panel x:Name="Pages">
+            <!-- ===== SQL: the SQL client's preferences in a property grid ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Sql">
+                <StackPanel>
+                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="SQL client" />
+                    <Border Theme="{StaticResource SettingsCardTheme}">
+                        <pgc:PropertyGrid x:Name="SqlOptionsGrid" DataContext="{Binding Sql}" IsHeaderVisible="False" IsTitleVisible="False" IsQuickFilterVisible="False" AllCategoriesExpanded="True"
+                                          NameWidth="220" AutomationProperties.Name="SQL client preferences" />
+                    </Border>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Margin="0,8,0,0"
+                               Text="Per-connection settings (timeouts, rows per fetch, SSL files, pooling, SQLite pragmas) are in each connection's Advanced section." />
+                </StackPanel>
+            </ScrollViewer>
             <!-- ===== General ===== -->
             <ScrollViewer Classes="prefsPage" Tag="General">
                 <StackPanel>

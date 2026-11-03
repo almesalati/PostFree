@@ -42,7 +42,7 @@ public sealed partial class TableDataTabViewModel : DbTabViewModel, ISqlGridSour
     public event Action<bool>? Changed;
 
     [ObservableProperty] public partial string Filter { get; set; } = "";
-    [ObservableProperty] public partial int PageSize { get; set; } = PageSizeDefault;
+    [ObservableProperty] public partial int PageSize { get; set; } = AppSettings.Current?.Preferences.Sql.DataEditorPageSize ?? PageSizeDefault;
     [ObservableProperty] public partial long Offset { get; private set; }
     [ObservableProperty] public partial bool HasNext { get; private set; }
     [ObservableProperty] public partial string PageText { get; private set; } = "";

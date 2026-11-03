@@ -126,7 +126,8 @@ public sealed class PostgresEngineTests(PostgresFixture db) : IClassFixture<Post
             await run.ContinueAsync(10, events.Add, Ct);
         Assert.Contains(events.OfType<SqlMessage>(), m => m is { Kind: SqlMessageKind.Notice } && m.Text.Contains("hello 42"));
         var rows = events.OfType<SqlRowsRead>().First();
-        Assert.Equal((10, true), (rows.Rows.Count, rows.HasMore));
+        Assert.Equal((10, false), (rows.Rows.Count, rows.HasMore)); // a statement follows: the rest is counted, not kept
+        Assert.Contains(events.OfType<SqlMessage>(), m => m.Text.Contains("40 more not kept"));
         Assert.Equal("happy", rows.Rows[0][2]); // an enum reads as text
 
         events.Clear();

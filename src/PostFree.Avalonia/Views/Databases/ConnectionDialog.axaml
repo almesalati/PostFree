@@ -4,6 +4,7 @@
                   xmlns:ui="using:FluentAvalonia.UI.Controls"
                   xmlns:views="using:PostFree.Desktop.Views"
                   xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:pgc="using:Avalonia.PropertyGrid.Controls"
                   x:Class="PostFree.Desktop.Views.ConnectionDialog"
                   x:DataType="vm:ConnectionDialogViewModel"
                   Title="{Binding Title}" Width="520" SizeToContent="Height"
@@ -75,6 +76,14 @@
                           ToolTip.Tip="Queries run read-only (PostgreSQL: read-only transactions; SQLite: the file opens read-only); the data editor is off" />
             </Grid>
             <TextBlock Theme="{StaticResource HintTextTheme}" Text="Connection settings are shared through the workspace; any field may use {{variables}} of the active environment." />
+
+            <!-- Everything beyond the essentials: timeouts, SSL files, pooling, behaviour, SQLite pragmas (this engine's only). -->
+            <Expander x:Name="Advanced" Header="Advanced" HorizontalAlignment="Stretch" Margin="0,8,0,0" AutomationProperties.Name="Advanced settings">
+                <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Disabled">
+                    <pgc:PropertyGrid x:Name="SettingsGrid" DataContext="{Binding Settings}" IsHeaderVisible="False" IsTitleVisible="False" IsQuickFilterVisible="False"
+                                      AllCategoriesExpanded="True" NameWidth="190" AutomationProperties.Name="Advanced connection settings" />
+                </ScrollViewer>
+            </Expander>
 
             <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="0,8,0,0">
                 <Button Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}">

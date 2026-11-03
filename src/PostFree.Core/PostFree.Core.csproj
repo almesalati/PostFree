@@ -13,6 +13,7 @@
     <PackageReference Include="System.Formats.Cbor" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="bodong.PropertyModels" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PostFree.Core.Tests" />

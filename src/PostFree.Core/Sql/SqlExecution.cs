@@ -37,7 +37,8 @@ public sealed record SqlMessage(SqlMessageKind Kind, string Text, int? Statement
 /// is another call. Each statement gets its own command (its own timing, row count and error); an error stops the run.
 /// Not thread-safe: one call at a time.
 /// </summary>
-public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnlyList<string> statements) : IAsyncDisposable
+/// <param name="commandTimeoutSeconds">Per statement; 0 runs until cancelled.</param>
+public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnlyList<string> statements, int commandTimeoutSeconds = 0) : IAsyncDisposable
 {
     int _next;
     DbCommand? _command;
@@ -64,7 +65,7 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
                     if (_next >= statements.Count) return;
                     _command = connection.CreateCommand();
                     _command.CommandText = statements[_next++];
-                    _command.CommandTimeout = 0; // cancelled by the user, not a clock
+                    _command.CommandTimeout = commandTimeoutSeconds; // 0: cancelled by the user, not a clock
                     // PostgreSQL values come back as the server's text, as psql shows them: any type reads (enums, ranges, PostGIS,
                     // a type created a moment ago), and the data editor casts them back by column type.
                     if (_command is Npgsql.NpgsqlCommand npgsql) npgsql.AllResultTypesAreUnknown = true;

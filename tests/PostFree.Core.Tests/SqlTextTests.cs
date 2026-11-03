@@ -52,6 +52,18 @@ public sealed class SqlTextTests
     }
 
     [Fact]
+    public void Destructive_statements_are_recognised()
+    {
+        Assert.True(SqlText.IsDestructive("drop table t"));
+        Assert.True(SqlText.IsDestructive("TRUNCATE t"));
+        Assert.True(SqlText.IsDestructive("delete from t"));
+        Assert.True(SqlText.IsDestructive("update t set a = (select 1 from u where x)"));
+        Assert.False(SqlText.IsDestructive("delete from t where id = 1"));
+        Assert.False(SqlText.IsDestructive("-- drop\nselect 1"));
+        Assert.Equal("select a\nfrom t;", SqlText.Format("SELECT a FROM t", upper: false));
+    }
+
+    [Fact]
     public void Quotes_identifiers_per_dialect()
     {
         Assert.Equal("users", SqlText.QuotePostgres("users"));

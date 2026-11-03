@@ -38,6 +38,19 @@ public sealed class PostgresEngine : ISqlEngine
             DbSslMode.VerifyFull => SslMode.VerifyFull,
             _ => SslMode.Prefer,
         };
+        var s = t.Effective;
+        b.Timeout = s.ConnectTimeoutSeconds;
+        if (s.KeepAliveSeconds > 0) b.KeepAlive = s.KeepAliveSeconds;
+        if (s.ApplicationName.Length > 0) b.ApplicationName = s.ApplicationName;
+        if (s.SearchPath.Length > 0) b.SearchPath = s.SearchPath;
+        if (s.RootCertificate.Length > 0) b.RootCertificate = s.RootCertificate;
+        if (s.ClientCertificate.Length > 0) b.SslCertificate = s.ClientCertificate;
+        if (s.ClientKey.Length > 0) b.SslKey = s.ClientKey;
+        if (!string.IsNullOrEmpty(t.SslKeyPassphrase)) b.SslPassword = t.SslKeyPassphrase;
+        b.Pooling = s.PoolingEnabled;
+        b.MinPoolSize = s.MinPoolSize;
+        b.MaxPoolSize = Math.Max(s.MaxPoolSize, Math.Max(1, s.MinPoolSize));
+        if (s.ConnectionLifetimeSeconds > 0) b.ConnectionLifetime = s.ConnectionLifetimeSeconds;
         if (string.IsNullOrEmpty(b.ApplicationName)) b.ApplicationName = "PostFree";
         if (t.ReadOnly) b.Options = ((b.Options ?? "") + " -c default_transaction_read_only=on").Trim();
         return b.ConnectionString;
@@ -151,8 +164,8 @@ public sealed class PostgresEngine : ISqlEngine
             columns = obj.Kind == DbObjectKind.Sequence ? [] : await ColumnsAsync(connection, obj, ct).ConfigureAwait(false);
             var info = (await RowsAsync(connection, """
                 select pg_get_userbyid(c.relowner), c.reltuples::bigint, pg_total_relation_size(c.oid), pg_relation_size(c.oid),
-                       obj_description(c.oid, 'pg_class')
-                from pg_class c where c.oid = to_regclass(@t)
+                       obj_description(c.oid, 'pg_class'), coalesce(t.spcname, 'default'), array_to_string(c.reloptions, ', ')
+                from pg_class c left join pg_tablespace t on t.oid = c.reltablespace where c.oid = to_regclass(@t)
                 """, ct, ("t", name)).ConfigureAwait(false)).FirstOrDefault();
             if (info is not null)
             {
@@ -164,6 +177,8 @@ public sealed class PostgresEngine : ISqlEngine
                     facts.Add(("Table size", Bytes(info[3])));
                 }
                 if (info[4] is string comment) facts.Add(("Comment", comment));
+                facts.Add(("Tablespace", S(info[5])));
+                if (info[6] is string { Length: > 0 } options) facts.Add(("Options", options));
             }
             foreach (var r in await RowsAsync(connection, """
                 select conname, case contype when 'p' then 'Primary key' when 'f' then 'Foreign key' when 'u' then 'Unique' when 'c' then 'Check' when 'x' then 'Exclusion' else contype::text end,

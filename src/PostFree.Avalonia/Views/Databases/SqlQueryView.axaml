@@ -147,7 +147,7 @@
                                      Text="{Binding SelectedResult.QuickFilter, FallbackValue=''}" PlaceholderText="Filter rows" AutomationProperties.Name="Filter rows" />
                             <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" VerticalAlignment="Center" Text="{Binding SelectedResult.Summary, FallbackValue=''}" />
                             <Button Grid.Column="3" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SelectedResult.FetchMoreCommand, FallbackValue={x:Null}}"
-                                    IsVisible="{Binding SelectedResult.HasMore, FallbackValue=False}" ToolTip.Tip="Read the next 1,000 rows">
+                                    IsVisible="{Binding SelectedResult.HasMore, FallbackValue=False}" ToolTip.Tip="{Binding SelectedResult.FetchMoreTip, FallbackValue=''}">
                                 <StackPanel Theme="{StaticResource IconLabelTheme}">
                                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDownload" />
                                     <TextBlock Text="Fetch more" />

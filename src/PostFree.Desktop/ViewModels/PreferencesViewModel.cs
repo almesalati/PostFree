@@ -37,7 +37,11 @@ public sealed partial class PreferencesViewModel : ObservableObject
         (_httpProxy, _httpsProxy, _noProxy) = (P.Http.Proxy.Http, P.Http.Proxy.Https, P.Http.Proxy.NoProxy);
         McpStatus = Mcp.Apply(main, settings);
         main.PropertyChanged += OnMainChanged;
+        P.Sql.PropertyChanged += (_, _) => Changed();
     }
+
+    /// <summary>The SQL page's property grid object.</summary>
+    public Core.Sql.SqlClientOptions Sql => P.Sql;
 
     Preferences P => _settings.Preferences;
 

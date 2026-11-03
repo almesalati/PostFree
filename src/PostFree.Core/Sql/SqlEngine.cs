@@ -4,19 +4,32 @@ namespace PostFree.Core.Sql;
 
 /// <summary>A connection with its <c>{{variables}}</c> resolved and its password attached: what an engine opens.</summary>
 public sealed record SqlTarget(DbEngine Engine, string? Host, int? Port, string? Database, string? Username, string? Password,
-    DbSslMode? SslMode, string? File, string? Options, bool ReadOnly)
+    DbSslMode? SslMode, string? File, string? Options, bool ReadOnly, DbConnectionSettings? Settings = null, string? SslKeyPassphrase = null)
 {
+    /// <summary>The settings in effect (the defaults when the connection has none).</summary>
+    public DbConnectionSettings Effective => Settings ?? DefaultSettings;
+
+    static readonly DbConnectionSettings DefaultSettings = new();
+
     /// <summary>
     /// Resolves <paramref name="connection"/>'s fields with <paramref name="resolve"/> (the active environment's variables); a relative
     /// SQLite file is taken from <paramref name="workspaceRoot"/>.
     /// </summary>
-    public static SqlTarget From(DbConnectionModel connection, string? password, Func<string, string> resolve, string workspaceRoot)
+    public static SqlTarget From(DbConnectionModel connection, string? password, Func<string, string> resolve, string workspaceRoot, string? sslKeyPassphrase = null)
     {
         string? R(string? s) => string.IsNullOrEmpty(s) ? s : resolve(s);
         var file = R(connection.File);
         if (!string.IsNullOrEmpty(file) && !Path.IsPathRooted(file)) file = Path.GetFullPath(Path.Combine(workspaceRoot, file));
+        var settings = connection.Settings is { } s ? s with
+        {
+            RootCertificate = Rooted(R(s.RootCertificate)), ClientCertificate = Rooted(R(s.ClientCertificate)), ClientKey = Rooted(R(s.ClientKey)),
+            SearchPath = R(s.SearchPath) ?? "",
+        } : null;
         return new(connection.Engine, R(connection.Host), connection.Port, R(connection.Database), R(connection.Username), R(password),
-            connection.SslMode, file, R(connection.Options), connection.ReadOnly);
+            connection.SslMode, file, R(connection.Options), connection.ReadOnly, settings, R(sslKeyPassphrase));
+
+        // Certificate paths inside the workspace may be relative to it.
+        string Rooted(string? path) => string.IsNullOrEmpty(path) ? "" : Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(workspaceRoot, path));
     }
 }
 
@@ -51,7 +64,7 @@ public sealed record SqlSchema(DbEngine Engine, IReadOnlyList<string> Schemas, I
 }
 
 /// <summary>
-/// One database engine: connect, metadata, dialect. Queries themselves run through ADO.NET (<see cref="SqlExecution"/>), cancelled
+/// One database engine: connect, metadata, dialect. Queries themselves run through ADO.NET (<see cref="SqlRun"/>), cancelled
 /// with the CancellationToken (Npgsql sends a cancel request, SQLite interrupts).
 /// </summary>
 // NOTE: two engines. MySQL / SQL Server: one more implementation of this interface plus a case in SqlEngines.For.

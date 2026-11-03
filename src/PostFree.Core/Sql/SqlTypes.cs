@@ -22,6 +22,8 @@ public sealed record SqlTruncated(object Preview, long Length);
 public static class SqlTypes
 {
     /// <summary>Characters (bytes for a SQLite blob) of one value kept for the grid; the rest is fetched on demand.</summary>
+    // NOTE: only the data editor can fetch the rest (by primary key); a query result's capped value can't be re-read, as its statement
+    // may not be repeatable. Running the statement for that one value (or the data editor) is the way to the whole of it.
     public const int CellCap = 256 * 1024;
 
     // ---- Kinds ----
