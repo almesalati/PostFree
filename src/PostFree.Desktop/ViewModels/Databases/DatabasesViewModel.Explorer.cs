@@ -51,8 +51,18 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     /// <summary>A level "Open diagram" draws: a connection, a database or a schema.</summary>
     public bool CanDiagram => Connection is not null && Kind is DbNodeKind.Connection or DbNodeKind.Database or DbNodeKind.Schema;
 
-    /// <summary>Stable identity across rebuilds (keeps expansion): the chain of kinds and names.</summary>
-    public string Key => field ??= (Parent is null ? "" : Parent.Key + "/") + Kind + ":" + (Group?.Id.ToString() ?? Diagram?.Id.ToString() ?? Connection?.Id.ToString() ?? Query?.Id.ToString() ?? Name);
+    /// <summary>
+    /// Stable identity across rebuilds (keeps expansion): the chain of kinds and names; groups, connections, queries and diagrams by
+    /// id. Only a connection's own row uses its id: the server levels under it carry the connection too, and are named.
+    /// </summary>
+    public string Key => field ??= (Parent is null ? "" : Parent.Key + "/") + Kind + ":" + (Kind switch
+    {
+        DbNodeKind.Group => Group?.Id.ToString(),
+        DbNodeKind.Connection => Connection?.Id.ToString(),
+        DbNodeKind.Query => Query?.Id.ToString(),
+        DbNodeKind.Diagram => Diagram?.Id.ToString(),
+        _ => null,
+    } ?? Name);
 }
 
 /// <summary>The explorer: a flat, virtualized list of the visible rows (<see cref="Rows"/>), expanded lazily, filtered by name.</summary>
@@ -70,7 +80,8 @@ public sealed partial class DatabasesViewModel
     /// <summary>Rebuilds the file-backed levels (groups, connections, queries), keeping expanded nodes' loaded children.</summary>
     void RebuildRows()
     {
-        var old = _roots.SelectMany(Walk).Where(n => n.Children is not null).ToDictionary(n => n.Key);
+        // Only connections carry their loaded subtree over (names under them may repeat: overloaded functions).
+        var old = _roots.SelectMany(Walk).Where(n => n.Kind is DbNodeKind.Connection && n.Children is not null).ToDictionary(n => n.Key);
         _roots = Children(Tree.Root, null);
         foreach (var n in _roots.SelectMany(Walk).ToList())
         {

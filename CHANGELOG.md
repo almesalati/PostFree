@@ -68,6 +68,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ### Fixed
 
+- Databases: opening a diagram no longer crashes the app when two folders of a connection (such as Tables and Views) are expanded in the explorer.
 - SQLite query results took longer the bigger the table: reading which table each result column comes from scanned the whole table (100,000 rows: about 0.3 s per run, on top of the query). Columns now come from the statement itself, and a 100,000-row result reads in a quarter of the time.
 - Data editor: a read-only table's notice and a load error showed on top of each other.
 - Cancelling a send showed a red **Error** and "The operation was canceled."; it now reads **Cancelled** in a neutral pill, and the sending overlay no longer shows the "Send a request" text through it.

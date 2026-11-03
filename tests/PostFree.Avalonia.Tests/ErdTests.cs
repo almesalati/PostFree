@@ -116,6 +116,12 @@ public sealed class ErdTests
             var db = ws.Databases;
             var conn = db.Rows.Single(r => r.Kind == DbNodeKind.Connection);
             Assert.True(conn.CanDiagram);
+            // Sibling folders loaded: the explorer rebuild after the diagram is saved once crashed on their keys (all the connection's id).
+            await db.ToggleCommand.ExecuteAsync(conn);
+            var folders = db.Rows.Where(r => r.Kind == DbNodeKind.Folder).ToList();
+            Assert.True(folders.Count >= 2, $"{folders.Count} folders");
+            foreach (var f in folders) await db.ToggleCommand.ExecuteAsync(f);
+            Assert.Equal(folders.Count, folders.Select(f => f.Key).Distinct().Count());
             await db.OpenDiagramCommand.ExecuteAsync(conn);
             var tab = Assert.IsType<ErdTabViewModel>(ws.SelectedTab);
             await Until(() => tab.Scene is { Nodes.Count: 4 }, "the diagram");
