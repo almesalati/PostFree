@@ -94,8 +94,11 @@ public static class VariableHighlight
             {
                 old.Unhook();
                 Boxes.Remove(box);
+                VariableCompletion.Detach(box);
             }
-            if (e.NewValue is true) Boxes.Add(box, new Marks(box));
+            if (e.NewValue is not true) return;
+            Boxes.Add(box, new Marks(box));
+            VariableCompletion.Attach(box); // Ctrl+Space / {{ suggest the same names the marks resolve
         });
         _ = Task.Run(() => FakeData.Names.Count); // its first use builds the generators (~200 ms): not on the UI thread
         // Saved folder/collection variables, script-set environment values, remote changes.

@@ -43,30 +43,44 @@ public static class ScriptCompletion
     /// <summary>Bumped per request: a slower earlier result never opens over a newer one.</summary>
     static int _generation;
 
-    static ScriptCompletion() => IsEnabledProperty.Changed.AddClassHandler<CodeEditor>((editor, e) =>
+    /// <summary>
+    /// Hooks every <see cref="CodeEditor"/> (from its constructor). A script editor (<see cref="IsEnabledProperty"/>) completes
+    /// <c>pm.*</c> and the rest; any other editable editor with variable highlighting (request body, messages) completes
+    /// <c>{{variables}}</c> on Ctrl+Space and after <c>{{</c>. gRPC message editors have their own completion.
+    /// </summary>
+    internal static void Attach(CodeEditor editor)
     {
-        editor.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
-        editor.RemoveHandler(InputElement.TextInputEvent, OnTextInput);
-        if (e.NewValue is not true) return;
         editor.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         // After the text area inserted the character (and CodeEditor its auto-closing pair).
         editor.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Bubble, handledEventsToo: true);
-    });
+    }
+
+    /// <summary>Which completion <paramref name="editor"/> gets: true scripts, false variables only, null none (read-only, gRPC, no variables).</summary>
+    static bool? Mode(CodeEditor editor) =>
+        editor.IsReadOnly || GrpcCompletion.GetIsEnabled(editor) ? null
+        : GetIsEnabled(editor) ? true
+        : VariableHighlight.GetIsEnabled(editor) ? false : null;
 
     static void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.Control || sender is not CodeEditor { IsReadOnly: false } editor) return;
+        if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.Control || sender is not CodeEditor editor || Mode(editor) is null) return;
         e.Handled = true;
         Open(editor, fromTyping: false);
     }
 
     static void OnTextInput(object? sender, TextInputEventArgs e)
     {
-        if (sender is not CodeEditor { IsReadOnly: false } editor || e.Text is not [var c]) return;
+        if (sender is not CodeEditor editor || e.Text is not [var c] || Mode(editor) is not { } script) return;
         // Word characters filter the open list; anything else ends the word being completed.
         if (_window is not null && !(char.IsLetterOrDigit(c) || c is '_' or '$' or '-')) _window.Close();
         var caret = editor.CaretOffset;
         var before = caret >= 2 ? editor.Document.GetCharAt(caret - 2) : '\0';
+        if (!script)
+        {
+            // Variables only: after {{, and on a dot inside one (the infra. submenu levels).
+            if (c == '{' && before == '{' || c == '.' && VariableCompletion.InsideBraces(LineBefore(editor.Document, caret))) Open(editor);
+            return;
+        }
         if (c == '.' || c is '"' or '\'' && before == '(') Open(editor);
         else if (c == '{' && before == '{') Open(editor, variablesOnly: true); // {{ in code is a block, not a variable
     }
@@ -82,7 +96,8 @@ public static class ScriptCompletion
         }
         var ctx = Context(editor);
         var (text, caret) = (editor.Text, editor.CaretOffset);
-        var result = await Task.Run(() => ScriptCompletions.Complete(text, caret, ctx));
+        var script = GetIsEnabled(editor);
+        var result = await Task.Run(() => script ? ScriptCompletions.Complete(text, caret, ctx) : ScriptCompletions.CompleteVariable(text, caret, ctx));
 
         var doc = editor.Document;
         var now = editor.CaretOffset;
@@ -105,6 +120,12 @@ public static class ScriptCompletion
         // Not SelectItem(typed): that re-filters with AvaloniaEdit's matcher and would drop Core's fuzzy matches.
         // NOTE: live filtering after this keystroke is AvaloniaEdit's (prefix, substring, camel case), not Core's fuzzy ranking.
         window.CompletionList.SelectedItem = data[0];
+    }
+
+    static string LineBefore(TextDocument doc, int caret)
+    {
+        var line = doc.GetLineByOffset(caret);
+        return doc.GetText(line.Offset, caret - line.Offset);
     }
 
     /// <summary>Snapshot taken on the UI thread when the popup opens: names only (copied), the response body stays lazy.</summary>

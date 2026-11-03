@@ -126,4 +126,6 @@ Ctrl+Click (Cmd+Click on macOS) on a variable opens where it is defined: the col
 
 Right-click in a key-value cell or an editable code editor for **Insert variable**, which lists every variable in scope grouped by scope, plus **Fake data…** (a searchable picker of dynamic variables with sample values) and **Prompt…** (inserts `{{$prompt "Value"}}` with the label selected).
 
+**Autocomplete:** in every text box and editor that takes variables (the URL, params, headers, auth, form fields, bodies and message editors), **Ctrl+Space** suggests the variables in scope and inserts `{{name}}` at the caret, and typing `{{` suggests names as you type, filtered by what follows. Dynamic variables are listed too, and the infrastructure inventory's `infra.*` values are a submenu (`infra.`, then an item, then its fields). Up and Down pick, Enter or Tab accept, Esc closes.
+
 In script editors, typing `{{` suggests variable names. See [Scripts](scripts.md).

@@ -59,6 +59,7 @@ public sealed partial class CodeEditor : TextEditor
         Resource(this, SearchResultsBrushProperty, "EditorSearchMarkerBrush");
         InitEditing(); // CodeEditor.Editing.cs: context menu, auto-closing brackets
         _ = new VariableColorizer(this); // {{variable}} colours, hover and Ctrl+Click (editable editors)
+        ScriptCompletion.Attach(this); // pm.* in script editors, {{variables}} on Ctrl+Space in the others
     }
 
     /// <summary>A DynamicResource binding resolved against this editor (follows its theme variant).</summary>

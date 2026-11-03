@@ -53,6 +53,24 @@ public sealed class ScriptCompletionsTests
     }
 
     [Fact]
+    public void Variable_completion_in_any_field_continues_an_open_brace_or_inserts_a_new_one()
+    {
+        var ctx = Ctx(ScriptStage.PreRequest);
+        var inside = ScriptCompletions.CompleteVariable("https://{{bas/users", "https://{{bas".Length, ctx);
+        Assert.Equal("https://{{".Length, inside.Start);
+        Assert.Equal("baseUrl}}", inside.Items[0].Insert);
+        var closed = ScriptCompletions.CompleteVariable("{{to}}", 4, ctx);
+        Assert.Equal("token", closed.Items[0].Insert); // the closing braces are already there
+
+        var fresh = ScriptCompletions.CompleteVariable("Bearer ", 7, ctx);
+        Assert.Equal(7, fresh.Start);
+        var token = fresh.Items.Single(i => i.Label == "token");
+        Assert.Equal(("{{token}}", "{{token}}".Length), (token.Insert, token.Caret));
+        Assert.Contains(fresh.Items, i => i.Label.StartsWith('$')); // fake data
+        Assert.Equal(5, ScriptCompletions.CompleteVariable("{{a b", 5, ctx).Start); // a space ends the name: a new one at the caret
+    }
+
+    [Fact]
     public void Libraries_and_pm_crypto_are_offered()
     {
         var globals = Labels(At("", ScriptStage.PreRequest));

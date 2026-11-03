@@ -197,7 +197,7 @@
                                         <Button Theme="{StaticResource SubtleButtonTheme}" Content="Paste" Command="{Binding PasteCommand}" />
                                     </StackPanel>
                                     <Border Theme="{StaticResource PaneTheme}">
-                                        <views:CodeEditor Code="{Binding Input}" Syntax="{Binding InputSyntax}" WordWrap="True" AutomationProperties.Name="Input" />
+                                        <views:CodeEditor Code="{Binding Input}" Syntax="{Binding InputSyntax}" WordWrap="True" views:VariableHighlight.IsEnabled="False" AutomationProperties.Name="Input" />
                                     </Border>
                                 </DockPanel>
 
@@ -234,7 +234,7 @@
                                         </ScrollViewer>
                                     </Border>
                                     <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
-                                        <views:CodeEditor Code="{Binding Output, Mode=OneWay}" Syntax="{Binding OutputSyntax}" IsReadOnly="True" WordWrap="True" AutomationProperties.Name="Output" />
+                                        <views:CodeEditor Code="{Binding Output, Mode=OneWay}" Syntax="{Binding OutputSyntax}" IsReadOnly="True" WordWrap="True" views:VariableHighlight.IsEnabled="False" AutomationProperties.Name="Output" />
                                     </Border>
                                 </Grid>
                             </Grid>
@@ -270,7 +270,7 @@
                     </DockPanel>
                     <TextBlock Grid.Row="1" Theme="{StaticResource StrongFieldLabelTheme}" Text="Input" />
                     <Border Grid.Row="2" Theme="{StaticResource PaneTheme}">
-                        <views:CodeEditor Code="{Binding Input}" Syntax="{Binding InputSyntax}" WordWrap="True" AutomationProperties.Name="Recipe input" />
+                        <views:CodeEditor Code="{Binding Input}" Syntax="{Binding InputSyntax}" WordWrap="True" views:VariableHighlight.IsEnabled="False" AutomationProperties.Name="Recipe input" />
                     </Border>
 
                     <ItemsControl Grid.Row="3" ItemsSource="{Binding Steps}" Margin="0,8">
@@ -318,7 +318,7 @@
                     <Grid Grid.Row="5" RowDefinitions="Auto,*">
                         <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" Margin="{StaticResource Gap8B}" />
                         <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
-                            <views:CodeEditor Code="{Binding Output, Mode=OneWay}" Syntax="{Binding OutputSyntax}" IsReadOnly="True" WordWrap="True" AutomationProperties.Name="Recipe output" />
+                            <views:CodeEditor Code="{Binding Output, Mode=OneWay}" Syntax="{Binding OutputSyntax}" IsReadOnly="True" WordWrap="True" views:VariableHighlight.IsEnabled="False" AutomationProperties.Name="Recipe output" />
                         </Border>
                     </Grid>
                 </Grid>

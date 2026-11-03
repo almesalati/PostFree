@@ -553,6 +553,29 @@ public static class ScriptCompletions
         return Rank(start, prefix, globals.Concat(snippets), ctx);
     }
 
+    /// <summary>
+    /// <c>{{variable}}</c> suggestions for any text field (URL, header, body, auth): the name being typed after an open <c>{{</c>,
+    /// else (Ctrl+Space anywhere) a new <c>{{name}}</c> at the caret. Same names, fake data and <c>infra.</c> submenu as scripts.
+    /// </summary>
+    public static CompletionResult CompleteVariable(string text, int caret, CompletionContext ctx)
+    {
+        caret = Math.Clamp(caret, 0, text.Length);
+        var before = text.AsSpan(0, caret);
+        var open = before.LastIndexOf("{{");
+        var typed = open < 0 ? "" : before[(open + 2)..].ToString();
+        var inside = open >= 0 && !typed.Contains("}}", StringComparison.Ordinal) && typed.AsSpan().IndexOfAny(" \t\r\n\"'`") < 0;
+        var close = text.AsSpan(caret).StartsWith("}}") ? "" : "}}";
+        var all = Grouped(AllVariables(ctx), inside ? typed : "", close, CompletionKind.Variable)
+            .Concat(FakeData.All.Select(g => new Candidate(new(g.Name, CompletionKind.Variable, g.Name + close, g.Name.Length,
+                g.Args.Length > 0 ? g.Name + " " + g.Args : null, $"{g.Description} ({g.Category})"), false)));
+        var result = inside ? Rank(open + 2, typed, all, ctx) : Rank(caret, "", all, ctx);
+        // The caret ends after the closing braces (a field goes on after the variable); a fresh one also gets the opening braces.
+        return result with
+        {
+            Items = [.. result.Items.Select(i => inside ? i with { Caret = i.Insert.Length } : i with { Insert = "{{" + i.Insert, Caret = i.Insert.Length + 2 })],
+        };
+    }
+
     static CompletionResult InString(string script, char[] code, int caret, int stringStart, CompletionContext ctx)
     {
         var text = script.AsSpan(stringStart, caret - stringStart);
