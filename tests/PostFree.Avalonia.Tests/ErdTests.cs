@@ -299,6 +299,8 @@ public sealed class ErdTests
         return model;
     }
 
+    static double Median(List<double> values) => values.Order().ElementAt(values.Count / 2);
+
     [Fact]
     public Task Five_hundred_tables_lay_out_off_the_ui_thread_and_pan_and_zoom_within_bounds() => Sta.Run(async () =>
     {
@@ -337,10 +339,12 @@ public sealed class ErdTests
             var fitZoom = canvas.Zoom;
             for (var i = 0; i < 20; i++) await Frame(() => canvas.PanBy(7, 3));
             var overview = (Avg: frames.Average(), Max: frames.Max(), Record: records.Average());
+            List<double> overviewFrames = [.. frames];
             frames.Clear();
             records.Clear();
             for (var i = 0; i < 20; i++) await Frame(() => canvas.ZoomBy(1.12, new Point(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2)));
             var zooming = (Avg: frames.Average(), Max: frames.Max());
+            List<double> zoomFrames = [.. frames];
             output?.WriteLine(string.Join(" ", frames.Select(f => f.ToString("F0"))));
             frames.Clear();
             records.Clear();
@@ -350,9 +354,12 @@ public sealed class ErdTests
             output?.WriteLine(string.Join(" ", frames.Select(f => f.ToString("F0"))));
             output?.WriteLine($"open → tab {openMs:F1} ms; scene (layout + routes, off the UI thread) ready after {sceneMs:F0} ms");
             output?.WriteLine($"overview zoom {fitZoom:F2}: frame avg {overview.Avg:F2} ms, max {overview.Max:F2} ms, draw recording avg {overview.Record:F2} ms");
-            output?.WriteLine($"pan at {detail.Zoom:F2} with columns: frame avg {detail.Avg:F2} ms, max {detail.Max:F2} ms, draw recording avg {detail.Record:F2} ms, max {detail.RecordMax:F2} ms");
+            output?.WriteLine($"pan at {detail.Zoom:F2} with columns: frame median {Median(frames):F2} ms, avg {detail.Avg:F2} ms, max {detail.Max:F2} ms, draw recording avg {detail.Record:F2} ms, max {detail.RecordMax:F2} ms");
             output?.WriteLine($"zooming 0.06 → {detail.Zoom:F2} (rows left out while the wheel moves): frame avg {zooming.Avg:F2} ms, max {zooming.Max:F2} ms");
-            Assert.True(overview.Avg < 40 && zooming.Avg < 40 && detail.Avg < 40, $"frames too slow: {overview} {zooming} {detail}");
+            // The bound is on this canvas's own work (recording the frame on the UI thread) and on the median frame: whole frames
+            // include the headless platform's CPU rasterizing, which other work on the machine slows down.
+            Assert.True(overview.Record < 16 && detail.Record < 16, $"drawing too slow: {overview} {detail}");
+            Assert.True(Median(overviewFrames) < 40 && Median(zoomFrames) < 40 && Median(frames) < 50, $"frames too slow: {overview} {zooming} {detail}");
 
             // Hit testing through the grid: a click in the middle of a table selects it.
             bool InView(ErdNode n)

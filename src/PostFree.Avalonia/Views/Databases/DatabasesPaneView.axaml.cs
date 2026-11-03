@@ -72,7 +72,7 @@ public partial class DatabasesPaneView : UserControl
             });
         void Sep() { if (menu.Items.Count > 0 && menu.Items[^1] is not Separator) menu.Items.Add(new Separator()); }
 
-        if (node?.HasConnection == true && node.Kind is not (DbNodeKind.Message or DbNodeKind.Query))
+        if (node?.HasConnection == true && node.Kind is not (DbNodeKind.Message or DbNodeKind.Query or DbNodeKind.Diagram))
         {
             Add("New query", "DocumentText", vm.NewQueryCommand);
             if (node.IsTableLike)

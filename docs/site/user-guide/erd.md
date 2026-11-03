@@ -129,6 +129,7 @@ The rebindable ones are in Preferences > Keyboard, area **Diagram**.
 
 - Views are drawn but not designed: their definitions are not edited, and the migration never drops or changes them.
 - Moving a table to another schema is not a migration step; create the table in the new schema instead.
+- A type change is an `ALTER COLUMN … TYPE … USING column::type` (PostgreSQL) or a table rebuild (SQLite). A change the database can't convert (an `integer` key to `uuid`) needs a data migration of your own: **Apply** stops with the database's error and changes nothing.
 - On PostgreSQL, partial (`WHERE`) and `INCLUDE` parts of indexes are not read: an index that changes is re-created without them. On SQLite, expression indexes are read with `?` for the expression.
 - The SQLite BLOB uuid default is 16 random bytes without the version bits set.
 

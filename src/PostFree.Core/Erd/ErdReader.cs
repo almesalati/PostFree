@@ -164,12 +164,22 @@ public static class ErdReader
 
         foreach (var r in await RowsAsync(c, """
             select m.name, p.name, p.type, p."notnull", p.dflt_value, p.pk from sqlite_master m join pragma_table_info(m.name) p
-            where m.type in ('table', 'view') and m.name not like 'sqlite\_%' escape '\' order by m.name, p.cid
+            where m.type = 'table' and m.name not like 'sqlite\_%' escape '\' order by m.name, p.cid
             """, ct).ConfigureAwait(false))
         {
             if (!tables.TryGetValue(S(r[0]), out var t)) continue;
             // NOTE: a composite key's columns are flagged in table order; a key declared in another order keeps its columns, not that order.
             t.Columns.Add(new ErdColumn { Name = S(r[1]), Type = S(r[2]), NotNull = r[3] is 1L, Default = r[4] as string, PrimaryKey = r[5] is long pk && pk > 0 });
+        }
+        // Views one by one: a view over a table that no longer exists can't list its columns, and shows without them.
+        foreach (var view in tables.Values.Where(t => t.IsView))
+        {
+            try
+            {
+                foreach (var r in await RowsAsync(c, "select name, type from pragma_table_info(@v) order by cid", ct, ("v", view.Name)).ConfigureAwait(false))
+                    view.Columns.Add(new ErdColumn { Name = S(r[0]), Type = S(r[1]) });
+            }
+            catch (DbException) { view.Comment = "This view can't be read (it refers to a missing table or column)."; }
         }
         foreach (var g in (await RowsAsync(c, """
             select m.name, f.id, f."table", f."from", f."to", f.on_update, f.on_delete

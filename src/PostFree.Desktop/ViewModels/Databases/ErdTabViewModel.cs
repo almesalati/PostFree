@@ -29,7 +29,9 @@ public sealed partial class ErdTabViewModel : DbTabViewModel
     string _savedHash;
     int _buildVersion;
     CancellationTokenSource? _saveDelay;
-    bool _saving;
+    int _saving;
+    /// <summary>Hashes of the versions this tab wrote: a reload that brings one back is ours, not a remote change.</summary>
+    readonly HashSet<string> _written = [];
     readonly List<ErdUndo> _undo = [], _redo = [];
     /// <summary>The last node of every table identity this tab has drawn: positions survive edits, renames and undo.</summary>
     readonly Dictionary<object, ErdNode> _known = new(ReferenceEqualityComparer.Instance);
@@ -308,16 +310,18 @@ public sealed partial class ErdTabViewModel : DbTabViewModel
             // The design's tables are never changed in place (edits clone them): a new list of the same tables is a snapshot.
             Model = _diagram.Model?.Shallow(), Name = _diagram.Name, Path = _diagram.Path, Group = _diagram.Group,
         };
-        _diagram.Tables = copy.Tables;
-        _saving = true;
+        _diagram.Tables = [.. copy.Tables]; // the copy is sorted on the pool: not a list the UI thread reads
+        _saving++;
         try
         {
             if (await Databases.SaveDiagramAsync(copy) is { } saved)
             {
                 (_diagram.Path, _savedHash) = (saved.Path, saved.Hash);
+                if (_written.Count > 64) _written.Clear();
+                _written.Add(saved.Hash);
             }
         }
-        finally { _saving = false; }
+        finally { _saving--; }
     }
 
     // ---- Explorer and remote changes ----
@@ -342,12 +346,12 @@ public sealed partial class ErdTabViewModel : DbTabViewModel
         if (found is null)
         {
             // Deleted (here or by a teammate) while open: the tab goes too, unless it was never saved.
-            if (_diagram.Path.Length > 0 && !_saving) _ = Owner.CloseTabAsync(this);
+            if (_diagram.Path.Length > 0 && _saving == 0) _ = Owner.CloseTabAsync(this);
             return;
         }
         (_diagram.Name, _diagram.Path, _diagram.Group) = (found.Name, found.Path, found.Group);
         Title = found.Name;
-        if (_saving || found.Hash == _savedHash) return;
+        if (_saving > 0 || found.Hash == _savedHash || _written.Contains(found.Hash)) return;
         // Someone else's version (a pull, a teammate): take it; the history no longer applies.
         var targetChanged = found.Database != _diagram.Database || !(found.Schemas ?? []).SequenceEqual(_diagram.Schemas ?? []);
         _diagram = Copy(found);

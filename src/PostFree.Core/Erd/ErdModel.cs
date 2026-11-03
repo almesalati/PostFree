@@ -66,8 +66,8 @@ public sealed class ErdIndex
     /// <summary>PostgreSQL access method when not btree (gin, gist, hash, brin).</summary>
     public string? Method { get; set; }
 
-    /// <summary>Read from the database: a UNIQUE constraint of several columns (dropped as a constraint, not an index).</summary>
-    [JsonIgnore] public bool IsConstraint { get; set; }
+    /// <summary>A UNIQUE constraint of several columns (read from the database: dropped as a constraint, not an index).</summary>
+    [JsonPropertyName("constraint"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsConstraint { get; set; }
 
     public ErdIndex Clone() => new() { Name = Name, Columns = [.. Columns], Unique = Unique, Method = Method, IsConstraint = IsConstraint };
 }

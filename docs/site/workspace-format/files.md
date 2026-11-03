@@ -491,7 +491,7 @@ A [database diagram](../user-guide/erd.md) is a file `<name>.erd.json` in the di
 
 - A column: `name`, `type`, `notNull`, `default`, `primaryKey`, `unique` (a one-column unique constraint), `identity` (PostgreSQL identity, SQLite autoincrement), `comment`, `was`. Flags are omitted when false.
 - A foreign key: `name`, `columns`, `refSchema`, `refTable`, `refColumns`, `onDelete` and `onUpdate` (`NoAction`, `Restrict`, `Cascade`, `SetNull`, `SetDefault`; omitted for `NoAction`).
-- An index: `name`, `columns` (names or expressions), `unique`, `method` (PostgreSQL access method other than btree).
+- An index: `name`, `columns` (names or expressions), `unique`, `method` (PostgreSQL access method other than btree), `constraint` (a UNIQUE constraint of several columns rather than an index; omitted when false).
 - A check: `name`, `expression`.
 
 ```json

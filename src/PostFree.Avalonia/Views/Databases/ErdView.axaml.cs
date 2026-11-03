@@ -13,6 +13,10 @@ public static class ErdConverters
 {
     public static readonly IValueConverter ScriptButton = new FuncValueConverter<bool, string>(modelFirst => modelFirst ? "Generate DDL" : "Review SQL");
     public static readonly IValueConverter ScriptTitle = new FuncValueConverter<bool, string>(modelFirst => modelFirst ? "CREATE script" : "Changes → SQL");
+
+    /// <summary>A foreign key action as SQL writes it ("SET NULL").</summary>
+    public static readonly Avalonia.Controls.Templates.IDataTemplate ActionTemplate =
+        new Avalonia.Controls.Templates.FuncDataTemplate<ErdFkAction>((a, _) => new TextBlock { Text = ErdCanvas.Action(a) });
 }
 
 /// <summary>

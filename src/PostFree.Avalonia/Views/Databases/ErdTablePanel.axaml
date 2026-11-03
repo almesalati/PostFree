@@ -78,11 +78,13 @@
                                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
                                 </Button>
                             </Grid>
-                            <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="{StaticResource Spacing6}">
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" RowSpacing="{StaticResource Spacing4}">
                                 <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="On delete" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ErdTableEditor.Actions}" SelectedItem="{Binding OnDelete}" HorizontalAlignment="Stretch" AutomationProperties.Name="On delete" />
-                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="On update" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ErdTableEditor.Actions}" SelectedItem="{Binding OnUpdate}" HorizontalAlignment="Stretch" AutomationProperties.Name="On update" />
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ErdTableEditor.Actions}" SelectedItem="{Binding OnDelete}" HorizontalAlignment="Stretch"
+                                          ItemTemplate="{x:Static views:ErdConverters.ActionTemplate}" AutomationProperties.Name="On delete" />
+                                <TextBlock Grid.Row="1" Theme="{StaticResource CaptionTextTheme}" Text="On update" VerticalAlignment="Center" />
+                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{x:Static vm:ErdTableEditor.Actions}" SelectedItem="{Binding OnUpdate}" HorizontalAlignment="Stretch"
+                                          ItemTemplate="{x:Static views:ErdConverters.ActionTemplate}" AutomationProperties.Name="On update" />
                             </Grid>
                         </StackPanel>
                     </DataTemplate>

@@ -114,6 +114,8 @@ public sealed partial class ErdTabViewModel
         ScheduleSave();
     }
 
+    string? _lastNudge;
+
     static double Snap(double v) => Math.Round(v / ErdMetrics.Grid) * ErdMetrics.Grid;
 
     void Place(IReadOnlyList<(string Key, double X, double Y)> positions)
@@ -147,7 +149,10 @@ public sealed partial class ErdTabViewModel
         s.RerouteAround(nodes);
         var after = nodes.Select(n => (n.Key, n.X, n.Y)).ToList();
         var itemsAfter = SnapshotItems();
-        if (!TryMergeLast("nudge", last => new ErdUndo("nudge", last.Undo, () => { Place(after); RestoreItems(itemsAfter); })))
+        var selection = string.Join("\u001f", nodes.Select(n => n.Key).Concat(notes.Select(n => n.Id.ToString())).Concat(areas.Select(a => a.Id.ToString())));
+        var same = selection == _lastNudge;
+        _lastNudge = selection;
+        if (!same || !TryMergeLast("nudge", last => new ErdUndo("nudge", last.Undo, () => { Place(after); RestoreItems(itemsAfter); })))
             Push(new("nudge", () => { Place(before); RestoreItems(itemsBefore); }, () => { Place(after); RestoreItems(itemsAfter); }));
         Changed?.Invoke();
         ScheduleSave();
@@ -353,6 +358,9 @@ public sealed partial class ErdTabViewModel
 
     void SetModel(ErdModel? model)
     {
+        // A reviewed script no longer describes the design: review again before applying.
+        _script = null;
+        CanApply = false;
         _diagram.Model = IsModelFirst ? model ?? new ErdModel() : model;
         HasDesign = !IsModelFirst && _diagram.Model is not null;
         OnPropertyChanged(nameof(Model));

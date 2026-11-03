@@ -129,8 +129,15 @@ public static class ErdSql
             var cols = fk.Columns.Select(c => Column(live, c)).ToList();
             var refs = fk.RefColumns.Select(c => Column(refLive, c)).ToList();
             if (cols.Contains(null) || refs.Contains(null)) return null;
+            // A column on either side changes type: the key is dropped first and added again after (PostgreSQL won't alter a
+            // column type under a foreign key whose types would no longer match).
+            if (TypeChanged(live, fk.Columns) || TypeChanged(refLive, fk.RefColumns)) return null;
             return $"{string.Join(",", cols)}>{refDesign.Key}({string.Join(",", refs)}) {fk.OnDelete} {fk.OnUpdate}";
         }
+
+        bool TypeChanged(ErdTable live, List<string> columns) =>
+            _designByLiveKey.TryGetValue(live.Key, out var design) && columns.Exists(c =>
+                live.Column(c) is { } lc && Column(live, c) is { } name && design.Column(name) is { } dc && !ErdTypes.Same(lc.Type, dc.Type, Engine));
 
         public string Index(ErdIndex ix) => $"{string.Join(",", ix.Columns)} {ix.Unique} {ix.Method}";
 
@@ -183,7 +190,8 @@ public static class ErdSql
     static string CreateIndex(DbEngine e, ErdTable t, ErdIndex ix) =>
         $"CREATE {(ix.Unique ? "UNIQUE " : "")}INDEX {Q(e, ix.Name)} ON {Qualified(e, t)}{(e == DbEngine.Postgres && ix.Method is { Length: > 0 } m ? " USING " + m : "")} ({string.Join(", ", ix.Columns.Select(c => IndexColumn(e, c)))})";
 
-    static string IndexName(ErdTable t, ErdIndex ix) => ix.Name.Length > 0 ? ix.Name : ErdOps.IndexName(t.Name, ix.Columns, ix.Unique);
+    static string IndexName(ErdTable t, ErdIndex ix) =>
+        ix.Name.Length > 0 && !ix.Name.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase) ? ix.Name : ErdOps.IndexName(t.Name, ix.Columns, ix.Unique);
 
     static string CheckName(ErdTable t, ErdCheck ck, int i) => ck.Name.Length > 0 ? ck.Name : $"ck_{t.Name}_{i + 1}";
 
@@ -227,6 +235,13 @@ public static class ErdSql
                 steps.Add(new($"ALTER TABLE {Qualified(E, l)} DROP CONSTRAINT {Q(E, pk)}", $"Drop primary key of {l.Key}"));
         }
 
+        // Dropped tables, before anything is created (a new table may reuse the name); keys among them first.
+        foreach (var t in diff.Dropped)
+            foreach (var fk in t.ForeignKeys.Where(f => diff.Dropped.Exists(x => x.Key == f.RefKey) && f.RefKey != t.Key))
+                steps.Add(new($"ALTER TABLE {Qualified(E, t)} DROP CONSTRAINT {Q(E, fk.Name)}", $"Drop foreign key {fk.Name} of {t.Key}"));
+        foreach (var t in diff.Dropped)
+            steps.Add(new($"DROP TABLE {Qualified(E, t)}", $"Drop table {t.Key}", Destructive: true));
+
         // 2. Renames: tables, then columns (PostgreSQL follows them in keys, indexes and views).
         foreach (var (l, d) in diff.Pairs.Where(p => p.Live.Name != p.Design.Name))
             steps.Add(new($"ALTER TABLE {Qualified(E, l)} RENAME TO {Q(E, d.Name)}", $"Rename table {l.Key} to {d.Name}"));
@@ -247,10 +262,12 @@ public static class ErdSql
             steps.Add(new($"CREATE TABLE {Qualified(E, t)} (\n{string.Join(",\n", lines)}\n)", $"Create table {t.Key}"));
         }
 
-        // 4. Columns of existing tables: add, alter, drop.
+        // 4. Columns of existing tables: drop (first: a new column may reuse the name), add, alter.
         foreach (var (l, d) in diff.Pairs)
         {
             var name = Qualified(E, d);
+            foreach (var lc in l.Columns.Where(c => diff.Column(l, c.Name) is null))
+                steps.Add(new($"ALTER TABLE {name} DROP COLUMN {Q(E, lc.Name)}", $"Drop column {d.Key}.{lc.Name}", Destructive: true));
             foreach (var c in d.Columns)
             {
                 if (Diff.LiveOf(l, c) is not { } lc)
@@ -258,20 +275,23 @@ public static class ErdSql
                     steps.Add(new($"ALTER TABLE {name} ADD COLUMN {PgColumn(c)}", $"Add column {d.Key}.{c.Name}"));
                     continue;
                 }
+                // In the order PostgreSQL accepts: drop the identity, the default (an identity can't have one), change the
+                // type, set the default, the nullability, then add the identity (it needs NOT NULL).
                 var col = Q(E, c.Name);
+                if (lc.Identity && !c.Identity)
+                    steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} DROP IDENTITY", $"Stop {d.Key}.{c.Name} being an identity"));
+                var defaultChanged = Collapse(lc.Default) != Collapse(c.Default) || c.Identity && lc.Default is { Length: > 0 };
+                if (defaultChanged && (c.Identity || c.Default is not { Length: > 0 }) && lc.Default is { Length: > 0 })
+                    steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} DROP DEFAULT", $"Drop the default of {d.Key}.{c.Name}"));
                 if (!ErdTypes.Same(lc.Type, c.Type, E))
                     steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} TYPE {ErdOps.ReferencingType(c.Type)} USING {col}::{ErdOps.ReferencingType(c.Type)}", $"Change the type of {d.Key}.{c.Name} to {c.Type}"));
-                if (lc.Identity != c.Identity)
-                    steps.Add(new(c.Identity ? $"ALTER TABLE {name} ALTER COLUMN {col} ADD GENERATED BY DEFAULT AS IDENTITY" : $"ALTER TABLE {name} ALTER COLUMN {col} DROP IDENTITY",
-                        $"{(c.Identity ? "Make" : "Stop")} {d.Key}.{c.Name} {(c.Identity ? "an" : "being an")} identity"));
-                if (Collapse(lc.Default) != Collapse(c.Default) && !c.Identity)
-                    steps.Add(new(c.Default is { Length: > 0 } dflt ? $"ALTER TABLE {name} ALTER COLUMN {col} SET DEFAULT {dflt}" : $"ALTER TABLE {name} ALTER COLUMN {col} DROP DEFAULT",
-                        $"Change the default of {d.Key}.{c.Name}"));
-                if ((lc.NotNull || lc.PrimaryKey) != (c.NotNull || c.PrimaryKey))
-                    steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} {(c.NotNull || c.PrimaryKey ? "SET" : "DROP")} NOT NULL", $"{(c.NotNull ? "Require" : "Allow null in")} {d.Key}.{c.Name}"));
+                if (defaultChanged && !c.Identity && c.Default is { Length: > 0 } dflt)
+                    steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} SET DEFAULT {dflt}", $"Change the default of {d.Key}.{c.Name}"));
+                if ((lc.NotNull || lc.PrimaryKey) != (c.NotNull || c.PrimaryKey || c.Identity))
+                    steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} {(c.NotNull || c.PrimaryKey || c.Identity ? "SET" : "DROP")} NOT NULL", $"{(c.NotNull ? "Require" : "Allow null in")} {d.Key}.{c.Name}"));
+                if (c.Identity && !lc.Identity)
+                    steps.Add(new($"ALTER TABLE {name} ALTER COLUMN {col} ADD GENERATED BY DEFAULT AS IDENTITY", $"Make {d.Key}.{c.Name} an identity"));
             }
-            foreach (var lc in l.Columns.Where(c => diff.Column(l, c.Name) is null))
-                steps.Add(new($"ALTER TABLE {name} DROP COLUMN {Q(E, lc.Name)}", $"Drop column {d.Key}.{lc.Name}", Destructive: true));
         }
 
         // 5. Keys, unique constraints, checks and indexes that are new or changed.
@@ -308,9 +328,7 @@ public static class ErdSql
             }
         }
 
-        // 7. Dropped tables, then comments.
-        foreach (var t in diff.Dropped)
-            steps.Add(new($"DROP TABLE {Qualified(E, t)}", $"Drop table {t.Key}", Destructive: true));
+        // 7. Comments.
         foreach (var (l, d) in diff.Pairs.Select(p => ((ErdTable?)p.Live, p.Design)).Concat(diff.Added.Select(t => ((ErdTable?)null, t))))
         {
             if ((l?.Comment ?? "") != (d.Comment ?? ""))
@@ -361,7 +379,7 @@ public static class ErdSql
 
     /// <summary>ALTER TABLE ADD COLUMN works for a column that is not a key or unique, and is nullable or has a constant default.</summary>
     static bool SimpleAdd(ErdColumn c) => !c.PrimaryKey && !c.Unique && (!c.NotNull || c.Default is { Length: > 0 } d && !d.TrimStart().StartsWith('('))
-        && !(c.Default is { } x && SqliteDefault(x).StartsWith('('));
+        && !(c.Default is { } x && (SqliteDefault(x).StartsWith('(') || x.Trim().StartsWith("CURRENT_", StringComparison.OrdinalIgnoreCase)));
 
     static void Sqlite(Diff diff, ErdScript s)
     {
@@ -383,7 +401,15 @@ public static class ErdSql
             (columnsChanged || fksChanged || checksChanged || uniquesChanged ? rebuild : alter).Add((l, d));
         }
 
-        // 1. Renames first: SQLite follows them into other tables' foreign keys, triggers and views.
+        // Dropped tables first (a new or renamed table may take the name), with foreign keys off: their rows would fail the
+        // implicit delete of tables that reference them.
+        foreach (var t in diff.Dropped)
+        {
+            s.ForeignKeysOff = true;
+            steps.Add(new($"DROP TABLE {Q(E, t.Name)}", $"Drop table {t.Name}", Destructive: true));
+        }
+
+        // 1. Renames: SQLite follows them into other tables' foreign keys, triggers and views.
         foreach (var (l, d) in diff.Pairs.Where(p => p.Live.Name != p.Design.Name))
             steps.Add(new($"ALTER TABLE {Q(E, l.Name)} RENAME TO {Q(E, d.Name)}", $"Rename table {l.Name} to {d.Name}"));
         foreach (var (l, d) in diff.Pairs)
@@ -407,6 +433,8 @@ public static class ErdSql
                 steps.Add(new($"ALTER TABLE {Q(E, d.Name)} ADD COLUMN {SqliteColumn(c, inlineKey: false)}", $"Add column {d.Name}.{c.Name}"));
 
         // 5. Rebuilds: the procedure of SQLite's ALTER TABLE documentation, with foreign keys off around the transaction.
+        // NOTE: the new table is written from the model: WITHOUT ROWID, STRICT, generated columns and collations of the old one are
+        // not carried over (the model doesn't hold them). Upgrade path: read them in ErdReader and write them in SqliteCreate.
         foreach (var (l, d) in rebuild)
         {
             s.ForeignKeysOff = true;
@@ -422,8 +450,14 @@ public static class ErdSql
             steps.Add(new($"ALTER TABLE {Q(E, temp)} RENAME TO {Q(E, d.Name)}", $"Rebuild {d.Name}: put the new table in its place"));
             steps.Add(new("PRAGMA legacy_alter_table = OFF", ""));
             foreach (var ix in d.Indexes.Where(i => !i.IsConstraint))
-                steps.Add(new(CreateIndex(E, d, ix.Name.Length > 0 ? ix : new ErdIndex { Name = IndexName(d, ix), Columns = ix.Columns, Unique = ix.Unique }), $"Rebuild {d.Name}: index {IndexName(d, ix)}"));
-            foreach (var trigger in l.Triggers) steps.Add(new(trigger, $"Rebuild {d.Name}: trigger"));
+                steps.Add(new(CreateIndex(E, d, new ErdIndex { Name = IndexName(d, ix), Columns = ix.Columns, Unique = ix.Unique }), $"Rebuild {d.Name}: index {IndexName(d, ix)}"));
+            // NOTE: a trigger is re-created as read, with the renames applied; one that uses a dropped column fails when it fires.
+            foreach (var trigger in l.Triggers)
+            {
+                var text = l.Name == d.Name ? trigger : ErdOps.RenameIdentifier(trigger, l.Name, d.Name, E);
+                foreach (var c in d.Columns.Where(c => c.Was is { } was && was != c.Name)) text = ErdOps.RenameIdentifier(text, c.Was!, c.Name, E);
+                steps.Add(new(text, $"Rebuild {d.Name}: trigger"));
+            }
         }
 
         // 6. New indexes of new and unchanged tables.
@@ -431,10 +465,7 @@ public static class ErdSql
         {
             var live = l?.Indexes.Select(i => diff.LiveIndex(l, i)).ToHashSet() ?? [];
             foreach (var ix in d.Indexes.Where(i => !i.IsConstraint && !live.Contains(diff.Index(i))))
-                steps.Add(new(CreateIndex(E, d, ix.Name.Length > 0 ? ix : new ErdIndex { Name = IndexName(d, ix), Columns = ix.Columns, Unique = ix.Unique }), $"Create index {IndexName(d, ix)}"));
+                steps.Add(new(CreateIndex(E, d, new ErdIndex { Name = IndexName(d, ix), Columns = ix.Columns, Unique = ix.Unique }), $"Create index {IndexName(d, ix)}"));
         }
-
-        // 7. Dropped tables.
-        foreach (var t in diff.Dropped) steps.Add(new($"DROP TABLE {Q(E, t.Name)}", $"Drop table {t.Name}", Destructive: true));
     }
 }

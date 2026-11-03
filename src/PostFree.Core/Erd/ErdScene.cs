@@ -153,7 +153,8 @@ public sealed class ErdScene
     public static ErdScene Build(ErdModel model, ErdDiagram diagram, IReadOnlyDictionary<object, ErdNode>? known = null)
     {
         var scene = new ErdScene();
-        var placements = diagram.Tables.ToDictionary(p => p.Table, StringComparer.Ordinal);
+        Dictionary<string, ErdPlacement> placements = new(StringComparer.Ordinal);
+        foreach (var p in diagram.Tables) placements.TryAdd(p.Table, p); // a hand-merged file may repeat one
         var hidden = diagram.HiddenSchemas?.ToHashSet(StringComparer.Ordinal) ?? [];
         foreach (var schema in model.Tables.Select(t => t.Schema).Distinct().Order(StringComparer.Ordinal)) scene.Schemas.Add(schema);
         foreach (var t in model.Tables.OrderBy(t => t.Key, StringComparer.Ordinal))
