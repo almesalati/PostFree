@@ -66,6 +66,7 @@ public sealed partial class WorkspaceStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { tree.Notices.Add($"{Rel(file)}: {ex.Message}"); }
         }
+        LoadDiagrams(group, tree, ids);
         group.Groups.Sort((a, b) => BySeq(a.Seq, a.Name, b.Seq, b.Name));
         group.Connections.Sort((a, b) => BySeq(a.Seq, a.Name, b.Seq, b.Name));
         group.Queries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));

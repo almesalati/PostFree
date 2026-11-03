@@ -6,6 +6,7 @@ namespace PostFree.Core.Sql;
 //   <group>/group.json                 a server group (folder); groups nest
 //   [<group>/]<name>.conn.json         a connection (never its password: that lives in .postfree/state.json)
 //   [<group>/]<name>.sql               a saved query: a "-- postfree:query {...}" header line, then the SQL as typed
+//   [<group>/]<name>.erd.json          a diagram: layout, notes and areas, and a model-first or pending design (Erd/ErdModel.cs)
 // Property order is the on-disk key order and is pinned by a test: append new properties, never reorder.
 
 public enum DbEngine { Postgres, Sqlite }
@@ -25,6 +26,7 @@ public sealed class DbGroup
     [JsonIgnore] public List<DbGroup> Groups { get; } = [];
     [JsonIgnore] public List<DbConnectionModel> Connections { get; } = [];
     [JsonIgnore] public List<SavedQuery> Queries { get; } = [];
+    [JsonIgnore] public List<Erd.ErdDiagram> Diagrams { get; } = [];
 }
 
 /// <summary>
@@ -85,6 +87,7 @@ public sealed class DatabaseTree
     public IEnumerable<DbGroup> AllGroups() => Walk(Root).Skip(1);
     public IEnumerable<DbConnectionModel> AllConnections() => Walk(Root).SelectMany(g => g.Connections);
     public IEnumerable<SavedQuery> AllQueries() => Walk(Root).SelectMany(g => g.Queries);
+    public IEnumerable<Erd.ErdDiagram> AllDiagrams() => Walk(Root).SelectMany(g => g.Diagrams);
 
     public DbConnectionModel? FindConnection(Guid id) => AllConnections().FirstOrDefault(c => c.Id == id);
 
