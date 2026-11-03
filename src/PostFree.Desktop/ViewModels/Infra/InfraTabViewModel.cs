@@ -273,12 +273,44 @@ public sealed partial class InfraRackViewModel : InfraTabViewModel
 
     protected override void OnInventoryChanged() => Refresh();
 
+    // NOTE: a rack exists through the hardware in it; one made here and left empty lasts until the tab closes. A rack item in
+    // the inventory (units, power, location) is the upgrade.
+    readonly List<(string Location, string Rack)> _empty = [];
+
     void Refresh()
     {
-        var (racks, unracked) = RackLayout.Build(Infra.Inventory.Hardware);
+        var (racks, unracked) = RackLayout.Build(Infra.Inventory.Hardware, _empty);
         Racks = racks;
         Unracked = [.. unracked.Select(h => InfraRow.From(h, Infra.Health))];
     }
+
+    /// <summary>Rack builder: a new, empty rack to drag hardware into.</summary>
+    [RelayCommand]
+    async Task NewRack()
+    {
+        if (await Ui.InputAsync("New rack", "Rack name, as set on its devices (e.g. R1, Rack A).", "Rack name") is not { } name || name.Trim().Length == 0) return;
+        var location = await Ui.InputAsync("New rack", "Location (site or room); leave empty for none.", "Location", Racks.LastOrDefault()?.Location ?? "", "Create") ?? "";
+        _empty.Add((location.Trim(), name.Trim()));
+        Refresh();
+    }
+
+    /// <summary>Drops <paramref name="item"/> with its bottom at <paramref name="unit"/> of <paramref name="rack"/>; false if it doesn't fit there.</summary>
+    public bool Place(HardwareItem item, RackGroup rack, int unit)
+    {
+        if (!rack.Fits(item, unit)) return false;
+        if (item.Rack == rack.Rack && (item.Location ?? "") == rack.Location && item.RackUnit == unit) return true;
+        _ = Infra.PlaceAsync(item, rack.Location.Length > 0 ? rack.Location : null, rack.Rack, unit);
+        return true;
+    }
+
+    /// <summary>A new device at <paramref name="unit"/>, opened in its editor.</summary>
+    public Task AddAt(RackGroup rack, int unit) => Infra.NewAsync(InfraCategory.Hardware, i =>
+    {
+        var h = (HardwareItem)i;
+        (h.Location, h.Rack, h.RackUnit, h.RackHeight) = (rack.Location.Length > 0 ? rack.Location : null, rack.Rack, unit, 1);
+    });
+
+    public Task Unrack(HardwareItem item) => Infra.PlaceAsync(item, null, null, null);
 }
 
 /// <summary>The relationship map: a layered graph (<see cref="MapLayout"/>) the view draws, pans and zooms.</summary>

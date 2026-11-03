@@ -26,6 +26,16 @@ public sealed record RackGroup(string Location, string Rack, int Units, IReadOnl
     /// <summary>Row of a unit counted from the top (0 = the highest unit).</summary>
     public int RowOf(int unit) => Units - unit;
 
+    /// <summary>The unit drawn at row <paramref name="row"/> (0 = the top), clamped to the rack.</summary>
+    public int UnitAt(int row) => Math.Clamp(Units - row, 1, Units);
+
+    /// <summary>Whether <paramref name="item"/> fits with its bottom at <paramref name="bottom"/>: inside the rack and over no other device.</summary>
+    public bool Fits(HardwareItem item, int bottom)
+    {
+        var top = bottom + Math.Max(1, item.RackHeight ?? 1) - 1;
+        return bottom >= 1 && top <= Units && Devices.All(d => d.Item.Id == item.Id || d.Top < bottom || d.Bottom > top);
+    }
+
     /// <summary>The device's block: from its top unit's row, <see cref="RackDevice.Height"/> rows tall.</summary>
     public LayoutRect RectOf(RackDevice device, double x, double width, double unitHeight) =>
         new(x, RowOf(device.Top) * unitHeight, width, device.Height * unitHeight);
@@ -36,7 +46,9 @@ public static class RackLayout
 {
     public const int DefaultUnits = 42;
 
-    public static (IReadOnlyList<RackGroup> Racks, IReadOnlyList<HardwareItem> Unracked) Build(IEnumerable<HardwareItem> hardware)
+    /// <param name="empty">Racks made in the rack builder that hold nothing yet (location, rack); listed unless a device is in them.</param>
+    public static (IReadOnlyList<RackGroup> Racks, IReadOnlyList<HardwareItem> Unracked) Build(IEnumerable<HardwareItem> hardware,
+        IEnumerable<(string Location, string Rack)>? empty = null)
     {
         List<RackGroup> racks = [];
         List<HardwareItem> unracked = [];
@@ -58,6 +70,9 @@ public static class RackLayout
                     }
             racks.Add(new(g.Key.Location, g.Key.Rack, Math.Max(DefaultUnits, devices.Max(d => d.Top)), devices));
         }
+        foreach (var (location, rack) in empty ?? [])
+            if (!racks.Any(r => r.Location.Equals(location, StringComparison.OrdinalIgnoreCase) && r.Rack.Equals(rack, StringComparison.OrdinalIgnoreCase)))
+                racks.Add(new(location, rack, DefaultUnits, []));
         unracked.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
         return (racks, unracked);
     }

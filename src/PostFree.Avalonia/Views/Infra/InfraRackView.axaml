@@ -8,9 +8,18 @@
     <!-- Racks (one drawn control each; click a device to edit it) and the hardware without a rack position. DataContext: InfraRackViewModel. -->
     <ScrollViewer HorizontalScrollBarVisibility="Auto">
         <StackPanel Theme="{StaticResource PageTheme}" Spacing="2">
-            <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Racks" />
-            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap12B}"
-                       Text="Hardware with a rack and a rack unit, grouped by location and rack; unit 1 is at the bottom. Click a device to edit it." />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NewRackCommand}" VerticalAlignment="Center"
+                        ToolTip.Tip="An empty rack to drag hardware into">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="New rack" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Racks" />
+            </DockPanel>
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap12B}" TextWrapping="Wrap"
+                       Text="Hardware with a rack and a rack unit, grouped by location and rack; unit 1 is at the bottom. Click a device to edit it, drag it to another unit or rack, drag hardware from Not in a rack onto a unit, double-click an empty unit to add a device, right-click for more." />
             <ItemsControl ItemsSource="{Binding Racks}" Margin="{StaticResource Gap16B}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -29,11 +38,12 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Racks.Count}" Text="No racked hardware yet: set a rack and a rack unit on a device." />
+            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Racks.Count}" Text="No racked hardware yet: create a rack with New rack and drag hardware into it, or set a rack and a rack unit on a device." />
 
             <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Margin="{StaticResource Gap4B}" Text="Not in a rack" IsVisible="{Binding !!Unracked.Count}" />
             <ListBox x:Name="Unracked" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Hardware not in a rack"
-                     ItemsSource="{Binding Unracked}" SelectedItem="{Binding Current}" Tapped="Unracked_Tapped" IsVisible="{Binding !!Unracked.Count}">
+                     ItemsSource="{Binding Unracked}" SelectedItem="{Binding Current}" Tapped="Unracked_Tapped"
+                     ToolTip.Tip="Drag onto a rack unit to rack it" IsVisible="{Binding !!Unracked.Count}">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:InfraRow">
                         <Grid ColumnDefinitions="Auto,2*,*,2*" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent">

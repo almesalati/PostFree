@@ -10,6 +10,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 - **Ctrl+PageDown** / **Ctrl+PageUp** go to the next / previous tab in tab order, wrapping around (Ctrl+Tab keeps the most-recently-used order); both can be rebound in Keyboard preferences.
 - Developer tools: the input and output of a tool and of a recipe are code editors with JSON and XML syntax highlighting (picked from the text), line numbers, find (Ctrl+F) and folding-free word wrap.
+- **Rack builder** in the infrastructure rack view: **New rack**, drag a device to another unit or rack, drag hardware from **Not in a rack** onto a unit (a dashed outline shows where it lands and turns red where it doesn't fit), double-click an empty unit to add a device there, and right-click for **Add hardware at U…**, **Edit** and **Remove from rack**; every move is saved to the item's file at once.
 
 ### Fixed
 

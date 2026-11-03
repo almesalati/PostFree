@@ -35,7 +35,8 @@ public static class InfraViews
 
 /// <summary>
 /// One rack drawn by one control: unit numbers in a gutter (unit 1 at the bottom), a block per device spanning its height with its
-/// name and kind; overlapping devices get the critical colours. Click a device to edit it. Geometry comes from <see cref="RackGroup"/>.
+/// name and kind; overlapping devices get the critical colours. Click a device to edit it, drag it to move it (to another rack too),
+/// drop unracked hardware on a unit, double-click an empty unit to add a device there, right-click for the menu. Geometry comes from <see cref="RackGroup"/>.
 /// </summary>
 public sealed class InfraRackControl : Control
 {
@@ -55,6 +56,10 @@ public sealed class InfraRackControl : Control
     {
         Cursor = new Cursor(StandardCursorType.Hand);
         ActualThemeVariantChanged += (_, _) => Clear();
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowGhost(null));
+        AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
     public RackGroup? Rack
@@ -124,20 +129,133 @@ public sealed class InfraRackControl : Control
                 else context.DrawText(t.Kind, new Point(box.X + 12 + t.Name.Width, y + (t.Name.Height - t.Kind.Height) / 2));
             }
         }
+
+        // Where a dragged device would land: accent when it fits, critical over another device or past the top.
+        if (_ghost is { } g)
+        {
+            var top = rack.RowOf(g.Bottom + g.Height - 1) * unit;
+            var at = new Rect(gutter + 2, top + 1, body - 4, g.Height * unit - 2);
+            var pen = new Pen(this.Brush(g.Fits ? "AccentFillColorDefaultBrush" : "SystemFillColorCriticalBrush"), 2, new DashStyle([3, 2], 0));
+            context.DrawRectangle(this.Brush(g.Fits ? "SubtleFillColorSecondaryBrush" : "SystemFillColorCriticalBackgroundBrush"), pen, at, 3, 3);
+        }
     }
+
+    // ---- Rack builder: drag a device to another unit or rack, drop unracked hardware, double-click an empty unit to add ----
+
+    internal static readonly DataFormat<HardwareItem> HardwareFormat = DataFormat.CreateInProcessFormat<HardwareItem>("PostFree.RackHardware");
+
+    /// <summary>Starts dragging <paramref name="item"/> into a rack (from a rack or the unracked list).</summary>
+    internal static async Task DragAsync(PointerPressedEventArgs press, HardwareItem item)
+    {
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(HardwareFormat, item));
+        await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+    }
+
+    InfraRackViewModel? ViewModel => this.FindAncestorOfType<UserControl>()?.DataContext as InfraRackViewModel;
+
+    RackDevice? _pressed;
+    PointerPressedEventArgs? _press;
+    Point _pressAt;
+    (int Bottom, int Height, bool Fits)? _ghost;
+
+    RackDevice? DeviceAt(RackGroup rack, Point p)
+    {
+        for (var i = rack.Devices.Count - 1; i >= 0; i--)
+            if (RectOf(rack, rack.Devices[i]).Contains(p.X, p.Y)) return rack.Devices[i];
+        return null;
+    }
+
+    int UnitAt(RackGroup rack, Point p) => rack.UnitAt((int)Math.Floor(p.Y / UnitHeight));
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (Rack is not { } rack || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        var p = e.GetPosition(this);
-        for (var i = rack.Devices.Count - 1; i >= 0; i--)
+        if (Rack is not { } rack) return;
+        var point = e.GetCurrentPoint(this);
+        var device = DeviceAt(rack, point.Position);
+        if (point.Properties.IsRightButtonPressed)
         {
-            if (!RectOf(rack, rack.Devices[i]).Contains(p.X, p.Y)) continue;
-            InfraViews.Open(this, rack.Devices[i].Item);
+            ShowMenu(rack, device, UnitAt(rack, point.Position));
             e.Handled = true;
             return;
         }
+        if (!point.Properties.IsLeftButtonPressed) return;
+        if (device is null)
+        {
+            if (e.ClickCount == 2 && point.Position.X >= Gutter && ViewModel is { } vm) _ = vm.AddAt(rack, UnitAt(rack, point.Position));
+            return;
+        }
+        (_pressed, _press, _pressAt) = (device, e, point.Position);
+        e.Handled = true;
+    }
+
+    protected override async void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_pressed is not { } device || _press is not { } press) return;
+        var delta = e.GetPosition(this) - _pressAt;
+        if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
+        (_pressed, _press) = (null, null);
+        await DragAsync(press, device.Item);
+        ShowGhost(null);
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_pressed is { } device) InfraViews.Open(this, device.Item); // a click, not a drag
+        (_pressed, _press) = (null, null);
+    }
+
+    void ShowMenu(RackGroup rack, RackDevice? device, int unit)
+    {
+        var menu = new ContextMenu();
+        MenuItem Item(string header, Action run)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => run();
+            return item;
+        }
+        if (device is not null)
+        {
+            menu.Items.Add(Item("Edit…", () => InfraViews.Open(this, device.Item)));
+            menu.Items.Add(Item("Remove from rack", () => _ = ViewModel?.Unrack(device.Item)));
+        }
+        else menu.Items.Add(Item($"Add hardware at U{unit}", () => _ = ViewModel?.AddAt(rack, unit)));
+        ContextMenu = menu;
+        menu.Open(this);
+    }
+
+    /// <summary>Where a dragged item would land: its top at the unit under the pointer, pushed down to fit the rack.</summary>
+    (HardwareItem Item, int Bottom)? DropAt(DragEventArgs e)
+    {
+        if (Rack is not { } rack || e.DataTransfer.TryGetValue(HardwareFormat) is not { } item) return null;
+        var height = Math.Max(1, item.RackHeight ?? 1);
+        return (item, Math.Clamp(UnitAt(rack, e.GetPosition(this)) - height + 1, 1, Math.Max(1, rack.Units - height + 1)));
+    }
+
+    void ShowGhost((int, int, bool)? ghost)
+    {
+        if (_ghost == ghost) return;
+        _ghost = ghost;
+        InvalidateVisual();
+    }
+
+    void OnDragOver(object? sender, DragEventArgs e)
+    {
+        var drop = DropAt(e);
+        var fits = drop is { } d && Rack!.Fits(d.Item, d.Bottom);
+        ShowGhost(drop is { } g ? (g.Bottom, Math.Max(1, g.Item.RackHeight ?? 1), fits) : null);
+        e.DragEffects = fits ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    void OnDrop(object? sender, DragEventArgs e)
+    {
+        ShowGhost(null);
+        if (DropAt(e) is { } d && Rack is { } rack && ViewModel is { } vm) vm.Place(d.Item, rack, d.Bottom);
+        e.Handled = true;
     }
 }
 

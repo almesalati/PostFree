@@ -180,7 +180,8 @@ public sealed partial class InfrastructureViewModel : ObservableObject, IRecipie
     }));
 
     /// <summary>A new item named "New server" (system, service, network), written, then opened in the editor. Null if the write failed.</summary>
-    public async Task<InfraItem?> NewAsync(InfraCategory category)
+    /// <param name="setup">Fills in the new item before it is written (the rack builder sets its rack and unit).</param>
+    public async Task<InfraItem?> NewAsync(InfraCategory category, Action<InfraItem>? setup = null)
     {
         InfraItem item = category switch
         {
@@ -189,6 +190,7 @@ public sealed partial class InfrastructureViewModel : ObservableObject, IRecipie
             InfraCategory.Service => new ServiceItem { Name = "New service" },
             _ => new NetworkItem { Name = "New network" },
         };
+        setup?.Invoke(item);
         var added = false;
         await Track(Locked(async () =>
         {
@@ -206,6 +208,26 @@ public sealed partial class InfrastructureViewModel : ObservableObject, IRecipie
         Owner.OpenInfraItem(item);
         return item;
     }
+
+    /// <summary>
+    /// Rack builder: puts <paramref name="item"/> in <paramref name="rack"/> at <paramref name="unit"/> (its bottom unit) in
+    /// <paramref name="location"/>, or takes it out of its rack when <paramref name="rack"/> is null (the location stays); saved at once.
+    /// </summary>
+    public Task PlaceAsync(HardwareItem item, string? location, string? rack, int? unit) => Track(Locked(async () =>
+    {
+        var copy = InfraStore.Clone(item);
+        (copy.Location, copy.Rack, copy.RackUnit) = (rack is null ? item.Location : location, rack, rack is null ? null : unit);
+        var text = await Task.Run(() =>
+        {
+            Store.Save(copy);
+            return InfraStore.Serialize(copy);
+        });
+        CopyInto(item, copy);
+        item.Path = copy.Path;
+        _texts[item.Id] = text;
+        Owner.PublishInfra(item, ChangeKind.Updated, remote: true); // an open editor shows the new position
+        Owner.Changed(rack is null ? $"Remove {item.Name} from its rack" : $"Rack {item.Name} in {rack} U{unit}");
+    }));
 
     public async Task<bool> DeleteAsync(InfraItem item)
     {

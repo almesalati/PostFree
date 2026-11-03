@@ -110,6 +110,13 @@ A service's editor has **Open as request**, which creates an HTTP request with t
 
 One drawing per location and rack, with unit 1 at the bottom. Each device is drawn at its rack unit, spanning its height. Devices that overlap are flagged. Hardware without a rack position is listed below the racks. Click a device to open it.
 
+The rack view is also a builder; every change is saved to the device's file at once:
+
+- **New rack** asks for a rack name and a location and adds an empty 42U rack. A rack exists through the devices in it: an empty one is kept until you close the tab.
+- Drag a device to another unit, or to another rack. Drag hardware from **Not in a rack** onto a unit to rack it. A dashed outline shows where it will go, its top at the unit under the pointer; it turns red where the device doesn't fit (over another device, or past the top).
+- Double-click an empty unit to add new hardware there; it opens in its editor.
+- Right-click a unit for **Add hardware at U…**, or a device for **Edit** and **Remove from rack** (the location stays).
+
 ### Relationship map
 
 Hardware, systems and services in layers, with lines for *runs on* (solid), *connected to* (dashed) and *depends on* (dotted, with an arrow). Drag to pan, use the mouse wheel to zoom, and choose **Fit** to see everything. Hover a node to highlight its relations; click it to open it.

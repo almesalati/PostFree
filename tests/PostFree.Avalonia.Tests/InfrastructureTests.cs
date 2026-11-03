@@ -238,6 +238,52 @@ public sealed class InfrastructureTests
     }
 
     [Fact]
+    public Task Rack_builder_fits_places_unracks_and_adds_hardware() => Sta.Run(async () =>
+    {
+        var f = Generate();
+        var (window, main, ws) = await Open(f.Root);
+        try
+        {
+            var racks = Shell<InfraRackViewModel>(main, ws, "Workspace/Infrastructure/Rack view");
+            var rack = racks.Racks.Single();
+            var laptop = ws.Infra.Inventory.Hardware.Single(h => h.Id == f.Laptop.Id);
+            var hostA = ws.Infra.Inventory.Hardware.Single(h => h.Id == f.HostA.Id);
+            Assert.False(rack.Fits(laptop, 40));   // the switch is there
+            Assert.True(rack.Fits(laptop, 20));
+            Assert.True(rack.Fits(hostA, 41));     // 2U: units 41–42
+            Assert.False(rack.Fits(hostA, 42));    // past the top
+            Assert.True(rack.Fits(hostA, 9));      // over its own old place (U10), not Host B (U11)
+            Assert.False(rack.Fits(laptop, 0));
+
+            Assert.False(racks.Place(laptop, rack, 40));
+            Assert.True(racks.Place(laptop, rack, 20));
+            await ws.Infra.WhenIdle;
+            await Settle();
+            Assert.Empty(racks.Unracked);
+            Assert.Contains(racks.Racks.Single().Devices, d => d.Item.Id == f.Laptop.Id && d.Bottom == 20);
+            var saved = new InfraStore(f.Root).Load().Inventory.Hardware.Single(h => h.Id == f.Laptop.Id);
+            Assert.Equal(("DC1", "R1", 20), (saved.Location, saved.Rack, saved.RackUnit));
+
+            await racks.Unrack(laptop);
+            await ws.Infra.WhenIdle;
+            Assert.Equal(["Spare laptop"], racks.Unracked.Select(r => r.Name));
+            saved = new InfraStore(f.Root).Load().Inventory.Hardware.Single(h => h.Id == f.Laptop.Id);
+            Assert.Equal(("DC1", null, null), (saved.Location, saved.Rack, saved.RackUnit));
+
+            await racks.AddAt(racks.Racks.Single(), 30);
+            await Settle();
+            var added = Assert.IsType<InfraItemViewModel>(ws.SelectedTab).Live as HardwareItem;
+            Assert.Equal(("DC1", "R1", 30), (added!.Location, added.Rack, added.RackUnit));
+
+            // An empty rack made in the builder is listed until something is in it.
+            var (built, _) = RackLayout.Build([f.Switch], [("DC2", "R2"), ("dc1", "r1")]);
+            Assert.Equal(["DC1 · R1", "DC2 · R2"], built.Select(r => r.Title));
+            Assert.Empty(built[1].Devices);
+        }
+        finally { Close(window, f.Root); }
+    });
+
+    [Fact]
     public Task Rack_map_and_issues_tabs_render_and_open_items() => Sta.Run(async () =>
     {
         var f = Generate();
