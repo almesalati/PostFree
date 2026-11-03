@@ -23,10 +23,11 @@ public sealed class RunResultList : DrawnRowList
     public static readonly StyledProperty<IReadOnlyList<RunRow>?> ItemsProperty =
         AvaloniaProperty.Register<RunResultList, IReadOnlyList<RunRow>?>(nameof(Items));
 
-    // The header's ColumnDefinitions="40,80,2*,*,80,60,60,2*": fixed width or star share, and the side margin of status and error.
+    // The header's ColumnDefinitions="40,80,2*,130,80,60,60,*": fixed width or star share, and the side margin of status and error.
+    // Status is fixed so "404 Not Found" fits at the default width; the error column gives way (its tooltip has the whole text).
     static readonly (double Width, double Star, double Margin)[] Columns =
-        [(40, 0, 0), (80, 0, 0), (0, 2, 0), (0, 1, 12), (80, 0, 0), (60, 0, 0), (60, 0, 0), (0, 2, 12)];
-    const double FixedWidth = 320, Stars = 5;
+        [(40, 0, 0), (80, 0, 0), (0, 2, 0), (130, 0, 12), (80, 0, 0), (60, 0, 0), (60, 0, 0), (0, 1, 12)];
+    const double FixedWidth = 450, Stars = 3;
 
     /// <summary>Shaped cells of the rows painted lately, by row index.</summary>
     readonly Dictionary<int, FormattedText[]> _texts = [];

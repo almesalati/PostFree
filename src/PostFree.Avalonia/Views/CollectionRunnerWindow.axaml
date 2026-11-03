@@ -9,17 +9,17 @@
                   CloseOnEscape="False">
     <!-- Esc doesn't close: closing cancels a running run. Enter = Run. -->
     <Grid RowDefinitions="Auto,*,Auto">
-        <!-- Options -->
+        <!-- Options: each with its gap on the right, so an option that wraps to the next line lines up on the left. -->
         <WrapPanel Margin="{DynamicResource DialogPadding}" IsEnabled="{Binding CanRun}">
-            <StackPanel Margin="{DynamicResource Gap16B}">
+            <StackPanel Margin="0,0,16,16">
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Iterations (0 = one per data row)" />
                 <TextBox x:Name="FirstField" Theme="{StaticResource NumberFieldTheme}" Text="{Binding Iterations}" />
             </StackPanel>
-            <StackPanel Margin="16,0,0,16">
+            <StackPanel Margin="0,0,16,16">
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Delay between requests (ms)" />
                 <TextBox Theme="{StaticResource NumberFieldTheme}" Text="{Binding DelayMs}" />
             </StackPanel>
-            <StackPanel Margin="16,0,0,16">
+            <StackPanel Margin="0,0,16,16">
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Data file (CSV / JSON)" />
                 <StackPanel Theme="{StaticResource ButtonRowTheme}">
                     <Button Command="{Binding BrowseDataCommand}">
@@ -35,11 +35,11 @@
                     </Button>
                 </StackPanel>
             </StackPanel>
-            <StackPanel Margin="16,0,0,16">
+            <StackPanel Margin="0,0,16,16">
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environment" />
                 <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding EnvironmentName}" Margin="0,6,0,0" />
             </StackPanel>
-            <CheckBox Content="Stop on error" IsChecked="{Binding StopOnError}" VerticalAlignment="Bottom" Margin="16,0,0,16" />
+            <CheckBox Content="Stop on error" IsChecked="{Binding StopOnError}" VerticalAlignment="Bottom" Margin="0,0,16,16" />
         </WrapPanel>
 
         <Border Grid.Row="1" Theme="{StaticResource PaneTheme}" Margin="16,0">
@@ -48,7 +48,7 @@
                      350 ms per 500-request run on the UI thread), the list spent ~4 ms on each realized row's container and cells.
                      The header's columns and side padding (6) are the ones the list draws with. -->
                 <Grid RowDefinitions="Auto,*">
-                    <Grid ColumnDefinitions="40,80,2*,*,80,60,60,2*" Margin="6,4">
+                    <Grid ColumnDefinitions="40,80,2*,130,80,60,60,*" Margin="6,4">
                         <TextBlock Text="#" Theme="{StaticResource ColumnHeaderTheme}" />
                         <TextBlock Grid.Column="1" Text="Method" Theme="{StaticResource ColumnHeaderTheme}" />
                         <TextBlock Grid.Column="2" Text="Request" Theme="{StaticResource ColumnHeaderTheme}" />
