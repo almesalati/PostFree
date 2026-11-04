@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-04
+
+A SQL client for PostgreSQL and SQLite with query plans and database diagrams, a RabbitMQ management client with a health panel and an editable topology map, network home, host monitor and traffic tabs, a rack builder for the infrastructure inventory, and variable autocomplete in every input.
+
 ### Added
 
 - **Message brokers (RabbitMQ)**: a management client with the pages of the RabbitMQ management plugin, updating live (sidebar **Message brokers** tab, `Ctrl+Alt+M`; Workspace > **Message brokers**). Brokers are workspace files under `brokers/`; passwords stay in `.postfree/`. Overview with totals, ten-minute charts (queued messages, message rates, deliveries, data rates, disk I/O; one axis per chart with a legend of current values, and the values at any moment on hover), a card per node with usage bars for memory, disk, file descriptors, sockets and Erlang processes (alarms marked), listeners and contexts; a **Topology** map of a virtual host's routing (exchanges, the exchanges they feed, queues, bindings with their routing keys, queue depth; hover to trace a node's bindings, double-click to open it); connections and channels with their pages and **Close** with a reason; exchanges and queues / streams with their pages, add (queue types and x-arguments with help), delete, purge, **Get messages**, **Move messages**, bind and unbind; publishing with publisher confirms; a live tail of an exchange or a stream; the firehose tracer; users, virtual hosts, permissions, topic permissions, policies, operator policies, limits, feature flags, deprecated features and the cluster name; definitions export and import with a preview of what changes; shovel and federation pages when those plugins are on. Only the page on screen refreshes (5 s, 2 s on a queue's or exchange's page, adjustable), its reads go out together, hidden tabs and a minimized window don't refresh, and an unreachable broker is retried less often.
@@ -182,7 +186,8 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/almesalati/PostFree/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/almesalati/PostFree/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/almesalati/PostFree/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/almesalati/PostFree/releases/tag/v0.1.0
