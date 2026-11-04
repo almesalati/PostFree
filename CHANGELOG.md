@@ -6,6 +6,20 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Values asked when a SQL query runs**: `{{$prompt "Label"}}` in a query opens a dialog on Run, Run all and Explain, with typed fields (text, number, whole number, date picker, date and time, yes/no checkbox, a drop-down of `options=`, raw, secret). Each value is written in as a quoted, escaped literal of its type (empty: `NULL`), so it can't change the statement; non-secret values are remembered on this computer. **Prompt** in the query toolbar inserts one of each type. Typed prompts work in requests too.
+- **Script library**: a **Scripts** sidebar pane (`Ctrl+Alt+J`; Workspace > **Scripts**) shows the workspace's `scripts/` folder as a tree of folders, JavaScript modules and SQL scripts, with new module, SQL script and folder, rename (`F2`), drag and drop between folders (or **Move to folder…**), delete and copy `require(…)`. Any request script loads a module with `require('scripts/folder/name')` (CommonJS `module.exports`, relative `require('./x')` inside modules, one load per run), and typing `require('` suggests the library's modules and the bundled libraries; a module opens in an editor tab with script autocomplete, a SQL script in a query tab that saves back to its file. The files are plain `.js` and `.sql`, shared through git, and teammates' changes show up live.
+- SQL query toolbar: **Open** lists the workspace's saved queries (by group) and opens one in its own tab, then the script library's SQL scripts; the Save dialog says where saved queries go and how to open them.
+
+### Changed
+
+- **Query plan diagram as an editor**: drag a node to move it (its arrows follow) and **Reset layout**; zoom buttons with the zoom level, **Fit**, and `+`, `-`, `0` keys. Clearer reading: arrows point into the step they feed and are labelled with their rows, each card has a share bar and no longer cuts its last line, hovering lights a node's arrows and shows its details, and the side panel explains the diagram while nothing is selected (the hint no longer covers the plan).
+
+### Fixed
+
+- Script variables are visible: after a Send or a run, the console says what a script set or unset and where (environment, globals, collection; secrets masked), and the toolbar's environment peek lists keys a script added with `pm.environment.set` and, with no environment selected, the values kept for **No environment**.
+
 ## [0.3.0] - 2026-11-04
 
 A SQL client for PostgreSQL and SQLite with query plans and database diagrams, a RabbitMQ management client with a health panel and an editable topology map, network home, host monitor and traffic tabs, a rack builder for the infrastructure inventory, and variable autocomplete in every input.

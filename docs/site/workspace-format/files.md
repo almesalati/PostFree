@@ -557,6 +557,17 @@ Each RabbitMQ broker is one file under `brokers/`, named after the broker (a ren
 
 The password is never in this file: it is stored per machine, encrypted, in `.postfree/state.json` under the broker's id.
 
+## Script library
+
+The [script library](../user-guide/script-library.md) is the `scripts/` folder: plain files in folders of any depth, no JSON.
+
+| File | Meaning |
+| --- | --- |
+| `scripts/<path>.js` | A JavaScript module; request scripts load it with `require('scripts/<path>')`. |
+| `scripts/<path>.sql` | A SQL script. When saved from a query tab its first line is `-- postfree:query {"id":…,"connectionId":…,"database":…}`, as in a saved query; a file without that line opens without a connection. |
+
+Files are UTF-8 without a BOM, with LF line endings. Other files and names starting with `.` are ignored. Git keeps a folder only once it holds a file, so an empty folder stays on your computer.
+
 ## Monitor files (*.monitor.json)
 
 One file per monitor in `monitors/`. A monitor is a scheduled run of a collection, run by the server and by the desktop app while the workspace is open. Model: `MonitorModel`. See [Monitors](../user-guide/monitors.md).

@@ -213,7 +213,7 @@ Arguments in `[brackets]` are optional.
 
 | Variable | Arguments | Produces |
 |---|---|---|
-| `$prompt` | `"Label" [default=value] [secret] [remember]` | A value you type when the request is sent. See [Prompt](#prompt). |
+| `$prompt` | `"Label" [type] [default=value] [options="a,b"] [secret] [remember]` | A value you type when the request is sent. See [Prompt](#prompt). |
 
 ### Other
 
@@ -266,7 +266,9 @@ Examples:
 | `"Label"` | The field's label in the dialog (double or single quotes). The first argument that isn't an option is the label; without one the label is `Value`. |
 | `default=value` | The field's starting value. Quote the value if it has spaces: `default="two words"`. |
 | `secret` | The field is a password box, the answer is never remembered, and it is masked wherever it would be shown. |
-| `remember` | Offer a **Remember** checkbox (checked by default) that keeps the answer for next time. Ignored for secret prompts. |
+| `remember` | Offer a **Remember** checkbox (checked by default) that keeps the answer for next time. Ignored for secret prompts. In a SQL query every non-secret prompt is remembered. |
+| type | The field's editor and check: `text` (default), `number`, `int`, `date` (a date picker), `datetime` (`yyyy-MM-dd HH:mm`), `bool` (a checkbox, `true`/`false`), `list` with `options=`, `raw`. Written after the label (`"Since" date`) or as `type=date`. In a request the answer is sent as text; in a [SQL query](databases.md#values-asked-when-a-query-runs) it becomes a literal of the type. |
+| `options="a,b,c"` | A drop-down of these choices (makes the prompt a `list`). |
 
 Other arguments are ignored.
 

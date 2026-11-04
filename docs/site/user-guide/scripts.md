@@ -119,7 +119,7 @@ Scripts can use the libraries Postman scripts usually rely on. They are built in
 | uuid | `require('uuid')` | `v4()`, `v7()`, `validate(s)`, `version(s)`; `uuid()` is `v4()`. |
 | atob, btoa | the globals, or `require('atob')` and `require('btoa')` | Base64 for Latin-1 strings. |
 
-Any other name fails with an error that lists these. The cryptography itself runs in the app's .NET code, so hashing and encrypting large values is fast.
+Your own modules load from the workspace's [script library](script-library.md): `require('scripts/auth/login')`. Any other name fails with an error that lists these. The cryptography itself runs in the app's .NET code, so hashing and encrypting large values is fast.
 
 ### CryptoJS
 
@@ -208,7 +208,7 @@ const sealed = pm.crypto.aesGcmEncrypt({ base64: pm.environment.get('aesKey') },
 
 ## Sandbox and limits
 
-Each step runs in its own fresh JavaScript engine. A variable or function declared in one step is not visible in the next; pass values between steps through `pm.variables` or another scope. Scripts have no access to .NET, the file system or npm packages (`require` loads only the [bundled libraries](#libraries)); the only way out is `pm.sendRequest`. A script can't read files, but it can name a file to upload (a form-data file part or a file body). Only files in the workspace folder are allowed, and never its `.postfree` or `.git` folders. See [Files from scripts](pm-api.md#files-from-scripts).
+Each step runs in its own fresh JavaScript engine. A variable or function declared in one step is not visible in the next; pass values between steps through `pm.variables` or another scope. Scripts have no access to .NET, the file system or npm packages (`require` loads only the [bundled libraries](#libraries) and the workspace's [script library](script-library.md)); the only way out is `pm.sendRequest`. A script can't read files, but it can name a file to upload (a form-data file part or a file body). Only files in the workspace folder are allowed, and never its `.postfree` or `.git` folders. See [Files from scripts](pm-api.md#files-from-scripts).
 
 Limits are set in Preferences > Scripting > Sandbox:
 

@@ -93,7 +93,35 @@ Each statement runs on its own, in order, so every statement reports its own row
 
 A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the last statement's result. When a large result is followed by more statements, the rows past the first 1,000 are counted and not kept, so the rest of the script runs. To page through such a result, click **Run alone** under its message in **Messages**: the statement runs by itself and **Fetch more** pages through all of it.
 
-**History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back. **Save** stores the query as a workspace file, so it shows in the explorer and syncs with git. Saving again overwrites the file.
+**History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back.
+
+**Saved queries:** **Save** (`Ctrl+S`) stores the query as a workspace file under `databases/`, so it syncs with git and teammates get it too. Saving again overwrites the file; **Save as new query…** makes a copy. To open a saved query, click **Open** in any query tab's toolbar and pick it (queries in a group show as `Group / Name`), or double-click it in the **Databases** sidebar, where it sits under its group next to the connections. It opens in its own tab on the connection and database it was saved with; a query that is already open is brought to the front.
+
+### Values asked when a query runs
+
+Put `{{$prompt "Label"}}` in a query for a value you type each time it runs, such as a customer id or a date range. **Prompt** in the toolbar inserts one of each type at the caret, its label selected to type over.
+
+```sql
+SELECT * FROM orders
+WHERE status = {{$prompt "Status" options="open,paid,shipped"}}
+  AND created >= {{$prompt "Since" date}}
+LIMIT {{$prompt "Limit" int default=100}}
+```
+
+**Run**, **Run all** and **Explain** first show a **Values for <query>** dialog with one field per prompt (the same label used twice is one field), then run with the values. Each type has its own editor and check, and the value is written into the statement as a literal of that type, quoted and escaped for the database, so a value can never change the statement:
+
+| Type | Editor | Written as (PostgreSQL / SQLite) |
+|---|---|---|
+| `text` (the default) | Text box | `'it''s'` (PostgreSQL uses `E'…'` when the value has a backslash) |
+| `number`, `int` | Text box, checked as a number (`.` for decimals) or a whole number | `12.5` |
+| `date` | Date picker | `DATE '2026-01-31'` / `'2026-01-31'` |
+| `datetime` | Text box, `yyyy-MM-dd HH:mm` | `TIMESTAMP '2026-01-31 09:30:00'` / `'2026-01-31 09:30:00'` |
+| `bool` | Checkbox | `TRUE`/`FALSE` / `1`/`0` |
+| `options="a,b,c"` (or `list`) | Drop-down of the choices | `'b'` |
+| `raw` | Text box | As typed: for a table or column name. Only raw prompts can change the SQL. |
+| `secret` (with any type) | Password box | As its type; never remembered, and masked in messages |
+
+Write the type after the label (`{{$prompt "Since" date}}`) or as `type=date`. An empty value is `NULL`, except text and list ones (an empty string) and raw ones (nothing). Every non-secret value is remembered on this computer (`.postfree/`) and offered next time; untick **Remember** to forget it. The history keeps the query with its prompts, not the values. See [Prompt](dynamic-variables.md#prompt) for the full syntax.
 
 A query tab with unsaved text (a new query with anything typed, or a saved query you changed) shows the unsaved dot, and closing it or the app asks first. **Save** there asks for a name for a new query; cancelling the name keeps the tab open. **Discard** on a new query closes it. Query, table data, properties and dashboard tabs come back when you reopen the workspace, with a query's unsaved text; a tab waits for its connection while the workspace's connections load.
 
@@ -141,7 +169,9 @@ Without a primary key, a view, or a read-only connection, the editor is read-onl
 
 **Explain** shows the plan of the statement at the caret. PostgreSQL runs `EXPLAIN (FORMAT JSON)`; SQLite runs `EXPLAIN QUERY PLAN`.
 
-The plan opens as a **diagram**: data flows from left to right, from the scans that read tables, through joins, sorts and aggregates, into the result at the far right. Each node is a card with its operation, its relation or condition, its own time or cost and its rows. A node's left strip and border warm with its share of the plan, and an edge grows thicker with the rows it carries. The hottest node is selected, and the panel beside the diagram shows the selected node's numbers and every detail. Drag to pan, use the wheel to zoom, double-click to fit the whole plan, click a node to select it, or walk the plan with the arrow keys (left: into a node's inputs, right: to the node it feeds, up and down: among siblings). The list button switches to the indented **tree**.
+The plan opens as a **diagram**: data flows from left to right, from the scans that read tables, through joins, sorts and aggregates, into the result at the far right. Each node is a card with its operation, its relation or condition, its own time or cost, its rows and a bar of its share of the plan. A node's left strip and border warm with that share. Each edge is an arrow into the node it feeds, thicker with the rows it carries and labelled with them. The hottest node is selected, and the panel beside the diagram shows the selected node's numbers and every detail (with nothing selected, it explains how to read the plan). Hover a node for its details and to light its arrows.
+
+The diagram is an editor: drag a node to move it (on an 8 px grid; its arrows follow), and **Reset layout** puts the moved nodes back. Drag the background to pan, use the wheel or the zoom buttons (`+`, `-`) to zoom, double-click the background, press `0` or click **Fit** to see the whole plan, click a node to select it, or walk the plan with the arrow keys (left: into a node's inputs, right: to the node it feeds, up and down: among siblings). The list button switches to the indented **tree**.
 
 Each PostgreSQL node shows its cost, its estimated rows and, with **Explain analyze**, its actual rows, loops and its own time (its children's time subtracted). A bar shows each node's share of the whole plan, so hot spots stand out. When actual and estimated rows differ tenfold or more, the node is marked with ⚠. On SQLite, full table scans are marked.
 

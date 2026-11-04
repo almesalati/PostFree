@@ -210,6 +210,17 @@ In the Message brokers pane and broker tabs ([Message brokers](message-brokers.m
 | `Enter` | Broker lists: open the selected queue, exchange, connection, channel or node, fixed |
 | `F5` | Broker tab: refresh now, fixed |
 
+### Scripts
+
+In the Scripts pane ([Script library](script-library.md)).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+J` | Script library (window level) |
+| `Enter` | Scripts pane: open the selected script, or open or close a folder, fixed |
+| `F2` | Scripts pane: rename, fixed |
+| `Delete` | Scripts pane: delete, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:
