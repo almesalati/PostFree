@@ -12,6 +12,8 @@
   href: erd.md
 - name: Message brokers (RabbitMQ)
   href: message-brokers.md
+- name: Ansible
+  href: ansible.md
 - name: Requests
   items:
   - name: HTTP requests
