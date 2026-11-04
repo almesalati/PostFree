@@ -268,6 +268,11 @@ public sealed partial class SftpTabViewModel : TabViewModel
             if (node.Children!.FirstOrDefault(c => c.Path == p) is not { } next) break;
             node = next;
         }
+        if (node.Path == path)
+        {
+            await LoadChildrenAsync(node); // the current folder shows its subfolders (its listing is cached: no extra round trip)
+            node.IsExpanded = true;
+        }
         RebuildFolders(path);
     }
 
