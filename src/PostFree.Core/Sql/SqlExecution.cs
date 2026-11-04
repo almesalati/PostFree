@@ -38,7 +38,7 @@ public sealed record SqlResultStarted(SqlResultSet Result) : SqlRunEvent;
 /// <summary>Rows read for <see cref="Result"/> (not yet in its Rows list: the receiver appends them).</summary>
 public sealed record SqlRowsRead(SqlResultSet Result, List<object?[]> Rows, bool HasMore) : SqlRunEvent;
 /// <param name="Statement">Index of the statement, or null for a run-level message.</param>
-/// <param name="Position">Offset of an error in the statement's text (PostgreSQL reports it), else null.</param>
+/// <param name="Position">Offset of an error in the statement's text (PostgreSQL reports it; for SQLite, the token its message names), else null.</param>
 /// <param name="Partial">The statement's result was cut to its first page because more statements followed: running it on its own pages through all of it.</param>
 public sealed record SqlMessage(SqlMessageKind Kind, string Text, int? Statement = null, int? Position = null, bool Partial = false) : SqlRunEvent;
 
@@ -147,7 +147,12 @@ public sealed class SqlRun(DbConnection connection, ISqlEngine engine, IReadOnly
             _next = statements.Count; // an error ends the run
             report(ex is OperationCanceledException
                 ? new SqlMessage(SqlMessageKind.Error, "Cancelled.", at)
-                : new SqlMessage(SqlMessageKind.Error, ErrorText(ex), at, (ex as Npgsql.PostgresException)?.Position is > 0 and var p ? p - 1 : null));
+                : new SqlMessage(SqlMessageKind.Error, ErrorText(ex), at, ex switch
+                {
+                    Npgsql.PostgresException { Position: > 0 } pg => pg.Position - 1,
+                    SqliteException sqlite when at >= 0 && at < statements.Count => SqlText.SqlitePosition(sqlite.Message, statements[at]),
+                    _ => null,
+                }));
         }
     }
 

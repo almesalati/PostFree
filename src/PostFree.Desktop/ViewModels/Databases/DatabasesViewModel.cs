@@ -91,10 +91,9 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
         Tree = tree;
         IsLoaded = true;
         Connections = [.. tree.AllConnections()];
-        IsEmpty = Connections.Count == 0 && !tree.AllGroups().Any() && !tree.AllQueries().Any() && !tree.AllDiagrams().Any();
         if (tree.Notices.Count > 0) Owner.Notice = $"Databases: {string.Join(" ", tree.Notices)}";
         RefreshScriptTargets();
-        RebuildRows();
+        RebuildRows(); // and IsEmpty
         TreeChanged?.Invoke();
     }
 

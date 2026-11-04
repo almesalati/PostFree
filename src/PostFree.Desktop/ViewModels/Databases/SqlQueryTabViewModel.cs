@@ -55,6 +55,10 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     CancellationTokenSource? _cts;
     SqlRun? _run;
     IReadOnlyList<int> _offsets = [];
+    /// <summary>Per statement of the run: its prompts' replacements, to map an error's offset back to the text as typed.</summary>
+    IReadOnlyList<List<(int Start, int Length, int Written)>> _edits = [];
+    /// <summary>Per statement of the run: its text as typed (prompts unfilled), where an error is underlined.</summary>
+    IReadOnlyList<string> _typed = [];
     readonly int _number = ++_untitled;
     Guid? _lastConnection;
 
@@ -94,6 +98,14 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     [ObservableProperty] public partial int OutputTab { get; set; }
     /// <summary>Where the last error points in <see cref="Sql"/> (the view moves the caret there), or null.</summary>
     [ObservableProperty] public partial int? ErrorAt { get; private set; }
+    /// <summary>The length of the text the error is about from <see cref="ErrorAt"/> (the view underlines it): the token the server
+    /// pointed at, else the whole statement.</summary>
+    public int ErrorLength { get; private set; }
+    /// <summary>The last error's message, shown when the pointer rests on the underline.</summary>
+    public string? ErrorText { get; private set; }
+
+    /// <summary>The view: the text was edited, so the underline no longer fits it.</summary>
+    public void ClearError() => (ErrorAt, ErrorLength, ErrorText) = (null, 0, null);
 
     public ObservableCollection<PlanRow> Plan { get; } = [];
     [ObservableProperty] public partial string PlanSummary { get; private set; } = "";
@@ -237,8 +249,9 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             return;
         }
         if (await AskPromptsAsync(text) is not { } answers) return;
-        List<string> statements;
-        try { statements = [.. pieces.Select(p => SqlPrompts.Fill(text.Substring(p.Start, p.Length), answers, connection.Engine))]; }
+        List<string> statements, typed = [.. pieces.Select(p => text.Substring(p.Start, p.Length))];
+        List<List<(int, int, int)>> edits = [.. pieces.Select(_ => new List<(int, int, int)>())];
+        try { statements = [.. typed.Select((t, i) => SqlPrompts.Fill(t, answers, connection.Engine, edits[i]))]; }
         catch (FormatException ex)
         {
             Status = ex.Message;
@@ -256,12 +269,13 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         Messages.Clear();
         SelectedResult = null;
         HasErrors = false;
-        ErrorAt = null;
+        ClearError();
         OnPropertyChanged(nameof(HasResults));
         IsRunning = true;
         Status = pieces.Count == 1 ? "Running…" : $"Running {pieces.Count} statements…";
         var begin = implicitTransaction && !settings.AutoCommit && !InTransaction;
         _offsets = [.. pieces.Select(p => baseOffset + p.Start)];
+        (_edits, _typed) = (edits, typed);
         var started = DateTimeOffset.Now;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var batch = new UiBatch<SqlRunEvent>(Apply, cts.Token);
@@ -293,7 +307,6 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     /// Asks for the <c>{{$prompt}}</c> values in <paramref name="text"/> (none: an empty answer set, no dialog). Null when the
     /// dialog was cancelled. The history keeps the query with its prompts, never the answers.
     /// </summary>
-    // NOTE: an error position after a prompt is off by the length difference between the token and its value.
     async Task<IReadOnlyDictionary<string, string>?> AskPromptsAsync(string text)
     {
         var fields = SqlPrompts.Find(text);
@@ -337,7 +350,13 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
                     if (m.Kind == SqlMessageKind.Error)
                     {
                         HasErrors = true;
-                        if (m.Statement is int si && si >= 0 && si < _offsets.Count) ErrorAt = _offsets[si] + (m.Position ?? 0);
+                        if (m.Statement is int si && si >= 0 && si < _offsets.Count && si < _typed.Count)
+                        {
+                            var at = m.Position is int p ? SqlPrompts.OriginalOffset(_edits[si], p) : (int?)null;
+                            var (start, length) = SqlText.ErrorSpan(_typed[si], at);
+                            (ErrorLength, ErrorText) = (length, Owner.MaskSecrets(m.Text));
+                            ErrorAt = _offsets[si] + start; // last: the view reads the length and text as this changes
+                        }
                     }
                     break;
             }
@@ -346,7 +365,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     /// <summary>A statement whose result a longer run cut (<see cref="SqlMessageRow.CanRunAlone"/>), run again by itself so Fetch more pages through it.</summary>
     [RelayCommand]
     Task RunAlone(SqlMessageRow? row) =>
-        row is { Index: int i } && _run is { } run && i < run.Statements.Count && i < _offsets.Count ? RunText(run.Statements[i], _offsets[i]) : Task.CompletedTask;
+        row is { Index: int i } && i < _typed.Count && i < _offsets.Count ? RunText(_typed[i], _offsets[i]) : Task.CompletedTask;
 
     static string First(string sql) => sql.Length <= 80 ? sql.ReplaceLineEndings(" ") : sql[..80].ReplaceLineEndings(" ") + "…";
 
@@ -532,7 +551,10 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             IsDirty = HasUnsavedText; // cancelled: still unsaved
             return;
         }
-        (query.Sql, query.ConnectionId, query.Database) = (Sql, Connection?.Id, Connection?.Engine == DbEngine.Postgres ? Database : null);
+        // A tab still waiting for its connection (opened while the connections load) keeps the one it was saved with.
+        (query.Sql, query.ConnectionId, query.Database) = Connection is { } c
+            ? (Sql, c.Id, c.Engine == DbEngine.Postgres ? Database : null)
+            : (Sql, PendingConnectionId ?? Saved?.ConnectionId, RestoredDatabase ?? Saved?.Database);
         if (await Databases.SaveQueryAsync(query) is not { } saved)
         {
             IsDirty = HasUnsavedText; // the write failed (Save cleared the flag before it ran)

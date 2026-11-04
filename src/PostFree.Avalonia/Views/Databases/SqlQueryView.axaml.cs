@@ -8,15 +8,19 @@ using PostFree.Desktop.ViewModels;
 namespace PostFree.Desktop.Views;
 
 /// <summary>
-/// The SQL query tab. Keeps the view-model's caret and selection current (Run uses them) and puts the caret on an error's position.
+/// The SQL query tab. Keeps the view-model's caret and selection current (Run uses them), puts the caret on an error's position and
+/// underlines it (<see cref="SqlEditorMarks"/>).
 /// </summary>
 public partial class SqlQueryView : UserControl
 {
     SqlQueryTabViewModel? _vm;
+    readonly SqlEditorMarks _marks;
 
     public SqlQueryView()
     {
         InitializeComponent();
+        _marks = new SqlEditorMarks(Editor);
+        _marks.ErrorCleared += () => _vm?.ClearError();
         Editor.TextArea.Caret.PositionChanged += (_, _) => Track();
         Editor.TextArea.SelectionChanged += (_, _) => Track();
     }
@@ -35,11 +39,16 @@ public partial class SqlQueryView : UserControl
         if (_vm is not null) _vm.PropertyChanged -= OnVmChanged;
         _vm = DataContext as SqlQueryTabViewModel;
         if (_vm is not null) _vm.PropertyChanged += OnVmChanged;
+        ShowError();
     }
+
+    void ShowError() => _marks.SetError(_vm?.ErrorAt, _vm?.ErrorLength ?? 0, _vm?.ErrorText);
 
     void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SqlQueryTabViewModel.ErrorAt) && _vm?.ErrorAt is { } at && at <= Editor.Document.TextLength)
+        if (e.PropertyName != nameof(SqlQueryTabViewModel.ErrorAt)) return;
+        ShowError();
+        if (_vm?.ErrorAt is { } at && at <= Editor.Document.TextLength)
         {
             Editor.CaretOffset = at;
             Editor.TextArea.Caret.BringCaretToView();

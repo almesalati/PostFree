@@ -16,7 +16,7 @@ public readonly record struct SqlToken(SqlTokenKind Kind, int Start, int Length)
 /// ("…", `…`, […]), -- and nested /* */ comments and PostgreSQL dollar quoting ($tag$…$tag$); statement splitting on top-level
 /// semicolons (a CREATE TRIGGER body's BEGIN … END stays whole); the statement at the caret; a formatter; identifier quoting.
 /// </summary>
-public static class SqlText
+public static partial class SqlText
 {
     /// <summary>Every token, comments included (whitespace skipped). An unterminated string or comment runs to the end.</summary>
     public static List<SqlToken> Tokens(string sql)
@@ -189,10 +189,13 @@ public static class SqlText
     /// The statement the caret is in; in the blank space between two statements, the one before it (the one just typed). Null when
     /// there is none.
     /// </summary>
-    public static (int Start, int Length)? StatementAt(string sql, int caret)
+    public static (int Start, int Length)? StatementAt(string sql, int caret) => StatementAt(Split(sql), caret);
+
+    /// <summary>The statement at the caret among <paramref name="statements"/> (<see cref="Split"/>'s result).</summary>
+    public static (int Start, int Length)? StatementAt(List<(int Start, int Length)> statements, int caret)
     {
         (int, int)? before = null;
-        foreach (var (start, length) in Split(sql))
+        foreach (var (start, length) in statements)
         {
             if (caret < start) return before ?? (start, length);
             if (caret <= start + length + 1) return (start, length); // +1: right after its semicolon
@@ -200,6 +203,40 @@ public static class SqlText
         }
         return before;
     }
+
+    /// <summary>
+    /// What to underline for an error in <paramref name="statement"/>: the token at <paramref name="position"/> (a <c>{{prompt}}</c>
+    /// whole), or the whole statement when the server didn't say where.
+    /// </summary>
+    public static (int Start, int Length) ErrorSpan(string statement, int? position)
+    {
+        if (position is not int at || at < 0 || at >= statement.Length) return (0, statement.Length);
+        if (statement.AsSpan(at).StartsWith("{{") && statement.IndexOf("}}", at, StringComparison.Ordinal) is var close and > 0) return (at, close + 2 - at);
+        foreach (var t in Tokens(statement))
+            if (t.Start <= at && at < t.End) return (t.Start, t.Length);
+        return (at, 1);
+    }
+
+    /// <summary>
+    /// Where a SQLite error points in <paramref name="statement"/> (SQLite gives no offset): the token its message quotes after
+    /// "near", or the missing table, column or function, found as a whole word; null when the message names nothing.
+    /// </summary>
+    // NOTE: the first whole-word match wins, so a name that also appears earlier (in a comment, a string) points there.
+    public static int? SqlitePosition(string message, string statement)
+    {
+        if (SqliteErrorRegex().Match(message) is not { Success: true } m) return null;
+        var name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+        for (var at = statement.IndexOf(name, StringComparison.OrdinalIgnoreCase); at >= 0; at = statement.IndexOf(name, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            var end = at + name.Length;
+            var wordy = IsWordChar(name[0]);
+            if (!wordy || (at == 0 || !IsWordChar(statement[at - 1])) && (end >= statement.Length || !IsWordChar(statement[end]))) return at;
+        }
+        return null;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("""near "([^"]+)"|no such (?:table|column|function): ([\w.$]+)""")]
+    private static partial System.Text.RegularExpressions.Regex SqliteErrorRegex();
 
     /// <summary>
     /// DROP, TRUNCATE, or a DELETE / UPDATE with no WHERE at its top level: what "Confirm destructive statements" asks about.

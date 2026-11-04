@@ -37,7 +37,7 @@ public sealed class DatabasesTests
         }
     }
 
-    static async Task Until(Func<bool> done, string what, int seconds = 15)
+    internal static async Task Until(Func<bool> done, string what, int seconds = 15)
     {
         var until = DateTime.UtcNow.AddSeconds(seconds);
         while (!done())
@@ -49,7 +49,7 @@ public sealed class DatabasesTests
         await Settle();
     }
 
-    static (string Root, DbConnectionModel Connection) Generate()
+    internal static (string Root, DbConnectionModel Connection) Generate()
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-db-" + Guid.NewGuid().ToString("N"));
         WorkspaceStore.Create(root, "Databases");

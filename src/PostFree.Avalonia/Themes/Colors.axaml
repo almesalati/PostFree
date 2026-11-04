@@ -43,6 +43,8 @@
             <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#10000000" />
             <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#1A000000" />
             <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80F5D90A" />
+            <!-- SQL editor: the statement Ctrl+Enter runs (a light accent wash). -->
+            <SolidColorBrush x:Key="EditorStatementBrush" Color="#122F7FD8" />
             <Color x:Key="SyntaxComment">#008000</Color>
             <Color x:Key="SyntaxString">#A31515</Color>
             <Color x:Key="SyntaxNumber">#087C52</Color>
@@ -118,6 +120,7 @@
             <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#21FFFFFF" />
             <SolidColorBrush x:Key="EditorSearchMarkerBrush" Color="#80B58A00" />
+            <SolidColorBrush x:Key="EditorStatementBrush" Color="#1F2F7FD8" />
             <Color x:Key="SyntaxComment">#78A862</Color>
             <Color x:Key="SyntaxString">#CE9178</Color>
             <Color x:Key="SyntaxNumber">#B5CEA8</Color>

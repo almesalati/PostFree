@@ -6,6 +6,15 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+- SQL errors are underlined in the editor: the token the server points at (for SQLite, the token or the missing table or column its message names), or the whole statement, with the message on hover. A position after a `{{$prompt}}` now points at the text as typed.
+- The SQL editor shows the statement `Ctrl+Enter` runs with a light wash when it holds several.
+- The **Databases** sidebar lists the script library's SQL scripts under **SQL scripts**; double-click one to open it.
+
+### Fixed
+- Saving a SQL script of the library no longer drops its connection when the tab was reopened before the connections loaded (it waits for the connection, and Save keeps it).
+- **Run alone** asks for a statement's `{{$prompt}}` values again instead of reusing the filled-in text, so answers (secrets too) no longer reach the query history.
+
 ## [0.3.1] - 2026-11-04
 
 A script library with folders (JavaScript modules for `require('scripts/…')` and SQL scripts), typed values asked when a SQL query runs, the query plan diagram as an editor, and script variables you can see.

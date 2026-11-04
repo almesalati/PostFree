@@ -13,7 +13,7 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// The Databases pane. Click a chevron (or Right / Left) to expand or collapse a row; double-click or Enter: open (a saved query,
-/// a table's data, an object's properties) or expand; right click: the row's actions; drag a connection onto a group to move it.
+/// a SQL script of the library, a table's data, an object's properties) or expand; right click: the row's actions; drag a connection onto a group to move it.
 /// </summary>
 public partial class DatabasesPaneView : UserControl
 {
@@ -119,7 +119,7 @@ public partial class DatabasesPaneView : UserControl
             if (node.Kind is DbNodeKind.Object or DbNodeKind.Schema) { Sep(); Add("Drop…", "Delete", vm.DropCommand); }
             if (node is { Kind: DbNodeKind.Database, IsPostgres: true }) { Sep(); Add("Drop database…", "Delete", vm.DropDatabaseCommand); }
         }
-        if (node?.Kind == DbNodeKind.Query) Add("Open", "DocumentText", vm.ActivateCommand);
+        if (node?.Kind is DbNodeKind.Query or DbNodeKind.Script) Add("Open", "DocumentText", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Diagram) Add("Open", "Organization", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Connection) { Sep(); Add("Edit connection…", "Edit", vm.EditConnectionCommand); }
         if (node?.IsEditable == true)

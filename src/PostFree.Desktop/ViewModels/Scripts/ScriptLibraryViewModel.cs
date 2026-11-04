@@ -89,6 +89,7 @@ public sealed partial class ScriptLibraryViewModel : ObservableObject, IRecipien
                 return false;
             }
             Build(entries);
+            Owner.Databases.ScriptsChanged(); // the Databases sidebar lists the SQL scripts too
             foreach (var tab in Owner.Tabs.OfType<ScriptFileTabViewModel>()) _ = tab.ReloadIfCleanAsync(); // a pull or a teammate's change
             Perf.Log($"script library load + apply ({entries.Count})", t0);
             if (commit is not null) Owner.Changed(commit);

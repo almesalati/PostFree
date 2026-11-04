@@ -6,7 +6,8 @@ using PostFree.Core.Sql;
 
 namespace PostFree.Desktop.ViewModels;
 
-public enum DbNodeKind { Group, Connection, Database, Schema, Folder, Object, Column, Query, Message, Diagram }
+/// <summary><see cref="Library"/>: the script library's SQL scripts (scripts/), under it as <see cref="Script"/> rows.</summary>
+public enum DbNodeKind { Group, Connection, Database, Schema, Folder, Object, Column, Query, Message, Diagram, Library, Script }
 
 /// <summary>
 /// One row of the database explorer. Groups, connections and saved queries come from the workspace files; databases, schemas,
@@ -37,8 +38,10 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     public DbObject? Object { get; init; }
     public SavedQuery? Query { get; init; }
     public Core.Erd.ErdDiagram? Diagram { get; init; }
+    /// <summary>A SQL script's path under scripts/.</summary>
+    public string? ScriptPath { get; init; }
 
-    public bool CanExpand => Kind is not (DbNodeKind.Column or DbNodeKind.Query or DbNodeKind.Message or DbNodeKind.Diagram)
+    public bool CanExpand => Kind is not (DbNodeKind.Column or DbNodeKind.Query or DbNodeKind.Message or DbNodeKind.Diagram or DbNodeKind.Script)
         && !(Kind == DbNodeKind.Object && Object?.Kind is not (DbObjectKind.Table or DbObjectKind.View or DbObjectKind.MaterializedView));
 
     /// <summary>Kinds the context menu offers actions for.</summary>
@@ -47,6 +50,8 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     public bool HasConnection => Connection is not null;
     public bool IsPostgres => Connection?.Engine == DbEngine.Postgres;
     public bool IsGroupOrRoot => Kind == DbNodeKind.Group;
+    /// <summary>Starts open and remembers being closed: a group or the script library.</summary>
+    public bool IsFolderLike => Kind is DbNodeKind.Group or DbNodeKind.Library;
     public bool IsEditable => Kind is DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query or DbNodeKind.Diagram;
     /// <summary>A level "Open diagram" draws: a connection, a database or a schema.</summary>
     public bool CanDiagram => Connection is not null && Kind is DbNodeKind.Connection or DbNodeKind.Database or DbNodeKind.Schema;
@@ -61,6 +66,7 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
         DbNodeKind.Connection => Connection?.Id.ToString(),
         DbNodeKind.Query => Query?.Id.ToString(),
         DbNodeKind.Diagram => Diagram?.Id.ToString(),
+        DbNodeKind.Script => ScriptPath,
         _ => null,
     } ?? Name);
 }
@@ -83,6 +89,7 @@ public sealed partial class DatabasesViewModel
         // Only connections carry their loaded subtree over (names under them may repeat: overloaded functions).
         var old = _roots.SelectMany(Walk).Where(n => n.Kind is DbNodeKind.Connection && n.Children is not null).ToDictionary(n => n.Key);
         _roots = Children(Tree.Root, null);
+        if (LibraryNode() is { } library) _roots.Add(library);
         foreach (var n in _roots.SelectMany(Walk).ToList())
         {
             if (old.TryGetValue(n.Key, out var was) && n.Kind is DbNodeKind.Connection && was.Children is not null && SameTarget(was, n))
@@ -90,10 +97,27 @@ public sealed partial class DatabasesViewModel
                 n.Children = [.. was.Children.Select(c => Reparent(c, n))];
                 n.IsExpanded = was.IsExpanded;
             }
-            if (n.Kind is DbNodeKind.Group) n.IsExpanded = !_collapsed.Contains(n.Key);
+            if (n.IsFolderLike) n.IsExpanded = !_collapsed.Contains(n.Key);
         }
+        IsEmpty = _roots.Count == 0;
         Flatten();
     }
+
+    /// <summary>The script library's SQL scripts (Scripts pane) as one folder row, each by name with its folder; null when there are none.</summary>
+    DbNode? LibraryNode()
+    {
+        var scripts = Owner.Scripts.All().Where(n => n.IsSql).ToList();
+        if (scripts.Count == 0) return null;
+        var node = new DbNode(DbNodeKind.Library, "SQL scripts", "Code", null) { Detail = scripts.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) };
+        node.Children = [.. scripts.Select(s => new DbNode(DbNodeKind.Script, System.IO.Path.GetFileNameWithoutExtension(s.Name), "DocumentText", node)
+        {
+            ScriptPath = s.Path, Detail = s.Entry.Parent is { Length: > 0 } folder ? folder : null,
+        })];
+        return node;
+    }
+
+    /// <summary>The script library was read again (UI thread): its SQL scripts' rows follow.</summary>
+    internal void ScriptsChanged() => RebuildRows();
 
     static bool SameTarget(DbNode a, DbNode b) => a.Connection is { } x && b.Connection is { } y && x.Engine == y.Engine && x.Host == y.Host
         && x.Port == y.Port && x.Database == y.Database && x.Username == y.Username && x.File == y.File;
@@ -192,7 +216,7 @@ public sealed partial class DatabasesViewModel
         {
             node.IsExpanded = false;
             _expanded.Remove(node.Key);
-            if (node.Kind == DbNodeKind.Group) _collapsed.Add(node.Key);
+            if (node.IsFolderLike) _collapsed.Add(node.Key);
             var at = Rows.IndexOf(node);
             if (at >= 0)
                 while (at + 1 < Rows.Count && Rows[at + 1].Depth > node.Depth) Rows.RemoveAt(at + 1);
@@ -301,6 +325,7 @@ public sealed partial class DatabasesViewModel
         }
         if (node.Connection is { } c) _schemas.TryRemove((c.Id, node.Database ?? ""), out _);
         if (node.Kind is DbNodeKind.Group or DbNodeKind.Query) { await ReloadAsync(); return; }
+        if (node.Kind is DbNodeKind.Library or DbNodeKind.Script) { await Owner.Scripts.ReloadAsync(); return; }
         node.Children = null;
         if (!node.IsExpanded) return;
         await LoadChildrenAsync(node);
@@ -320,6 +345,7 @@ public sealed partial class DatabasesViewModel
         switch (node)
         {
             case { Kind: DbNodeKind.Query }: OpenQueryNode(node); break;
+            case { Kind: DbNodeKind.Script, ScriptPath: { } path }: await Owner.OpenSqlScriptAsync(path); break;
             case { Kind: DbNodeKind.Diagram, Diagram: { } diagram }: Owner.OpenDiagram(diagram); break;
             case { IsTableLike: true }: Owner.OpenTableData(node.Connection!, node.Database, node.Object!); break;
             case { Kind: DbNodeKind.Object }: Owner.OpenDbObject(node.Connection!, node.Database, node.Object!); break;

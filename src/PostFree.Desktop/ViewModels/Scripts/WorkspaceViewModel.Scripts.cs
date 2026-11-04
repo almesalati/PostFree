@@ -53,9 +53,14 @@ public sealed partial class WorkspaceViewModel
             return;
         }
         (query.Name, query.Path) = (Path.GetFileNameWithoutExtension(full), full);
-        var previous = SelectedTab;
-        OpenSqlQuery(query.ConnectionId is { } id ? Databases.Tree.FindConnection(id) : null, query.Database, query);
-        if (!select) SelectedTab = previous;
+        // Its connection may not be read yet (a tab restored at startup): the tab waits for it, so Save keeps it.
+        var connection = query.ConnectionId is { } id ? Databases.Tree.FindConnection(id) : Databases.Connections.FirstOrDefault();
+        var tab = new SqlQueryTabViewModel(this, connection, query.Database, query)
+        {
+            PendingConnectionId = connection is null ? query.ConnectionId : null, RestoredDatabase = query.Database,
+        };
+        Tabs.Add(tab);
+        if (select) SelectedTab = tab;
     }
 
     /// <summary>A remote change, delete (<paramref name="content"/> null) or move of a file under scripts/; false when it isn't one.</summary>

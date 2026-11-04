@@ -17,11 +17,33 @@ public static class SqlPrompts
 
     /// <summary><paramref name="sql"/> with each prompt replaced by its answer's literal. Throws <see cref="FormatException"/> naming the
     /// prompt when an answer doesn't fit its type.</summary>
-    public static string Fill(string sql, IReadOnlyDictionary<string, string> answers, DbEngine engine)
+    /// <param name="edits">When given, gets each replacement (its start and length in <paramref name="sql"/>, the length written),
+    /// in order, for <see cref="OriginalOffset"/>.</param>
+    public static string Fill(string sql, IReadOnlyDictionary<string, string> answers, DbEngine engine, List<(int Start, int Length, int Written)>? edits = null)
     {
         if (!sql.Contains(Prompts.Name, StringComparison.OrdinalIgnoreCase)) return sql;
         return VariableContext.VarPattern().Replace(sql, m =>
-            Prompts.Parse(m.Value[2..^2]) is { } field ? Literal(field, answers.GetValueOrDefault(field.Label) ?? "", engine) : m.Value);
+        {
+            if (Prompts.Parse(m.Value[2..^2]) is not { } field) return m.Value;
+            var literal = Literal(field, answers.GetValueOrDefault(field.Label) ?? "", engine);
+            edits?.Add((m.Index, m.Length, literal.Length));
+            return literal;
+        });
+    }
+
+    /// <summary>An offset in the filled text (where the server says an error is) as an offset in the text as typed: inside a value,
+    /// the start of its prompt.</summary>
+    public static int OriginalOffset(IReadOnlyList<(int Start, int Length, int Written)> edits, int filled)
+    {
+        var shift = 0;
+        foreach (var (start, length, written) in edits)
+        {
+            var at = start + shift; // the value's start in the filled text
+            if (filled < at) break;
+            if (filled < at + written) return start;
+            shift += written - length;
+        }
+        return filled - shift;
     }
 
     /// <summary><paramref name="value"/> as a SQL literal of <paramref name="field"/>'s type.</summary>

@@ -45,7 +45,7 @@ A path that leaves `scripts/` (`require('scripts/../x')`), a missing file and a 
 
 ## SQL scripts
 
-A SQL script opens in a [query tab](databases.md#query-tabs) titled with its name. Pick a connection and run it; `{{$prompt}}` values are asked as in any query ([Values asked when a query runs](databases.md#values-asked-when-a-query-runs)). **Save** (`Ctrl+S`) writes it back to its file, with a first comment line that remembers the connection and database it was saved with, so it reopens on them. A query tab's **Open** menu lists the library's SQL scripts after the saved queries.
+A SQL script opens in a [query tab](databases.md#query-tabs) titled with its name. Pick a connection and run it; `{{$prompt}}` values are asked as in any query ([Values asked when a query runs](databases.md#values-asked-when-a-query-runs)). **Save** (`Ctrl+S`) writes it back to its file, with a first comment line that remembers the connection and database it was saved with, so it reopens on them. A query tab's **Open** menu lists the library's SQL scripts after the saved queries, and the **Databases** sidebar lists them under **SQL scripts**. A script reopened with the workspace waits for its connection while the connections load, so saving it keeps the connection it had.
 
 Saved queries (`databases/`, listed in the Databases sidebar under their connections' groups) stay as they are; the library is for SQL you want to keep in folders of its own, next to the JavaScript that goes with it.
 
