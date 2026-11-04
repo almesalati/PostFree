@@ -34,7 +34,7 @@ body:
     attributes:
       label: Version
       description: Help > About PostFree, or the release you downloaded (`main` if you built it yourself).
-      placeholder: 0.3.1
+      placeholder: 0.4.0
     validations:
       required: true
   - type: input
