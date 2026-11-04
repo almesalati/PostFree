@@ -59,6 +59,8 @@ public sealed class ViewMap : IDataTemplate
         [typeof(InventoryTabViewModel)] = _ => new InventoryView(),
         [typeof(RoleTabViewModel)] = _ => new RoleView(),
         [typeof(AnsibleRunTabViewModel)] = _ => new AnsibleRunView(),
+        [typeof(ServerTabViewModel)] = _ => new ServerView(),
+        [typeof(RemoteLogsTabViewModel)] = _ => new RemoteLogsView(),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

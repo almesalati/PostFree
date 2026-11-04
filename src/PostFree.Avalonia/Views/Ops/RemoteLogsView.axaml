@@ -1,0 +1,180 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:ssh="using:PostFree.Core.Ssh"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.RemoteLogsView"
+             x:Name="Root"
+             x:DataType="vm:RemoteLogsTabViewModel">
+    <!-- A log view: the streams (journal, files, containers, on one or several hosts) and the selected one's settings, then the lines
+         of all of them merged by time in a virtualized list with level chips, search, follow, pause, jump to time, wrap, copy and
+         export. Ctrl+F searches, End follows again. DataContext: RemoteLogsTabViewModel. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+F" Command="{Binding #Root.FocusSearchCommand}" />
+    </UserControl.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,Auto,*">
+        <!-- ===== Streams ===== -->
+        <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
+            <ListBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Log sources"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" /></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LogSourceViewModel">
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding State}">
+                            <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="Live" IsVisible="{Binding IsRunning}" />
+                            <ic:SymbolIcon Theme="{StaticResource TertiaryIconTheme}" Symbol="Pause" IsVisible="{Binding !IsRunning}" />
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center" />
+                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding State}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                            <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).StopSourceCommand}" CommandParameter="{Binding}"
+                                    IsVisible="{Binding IsRunning}" ToolTip.Tip="Stop reading" AutomationProperties.Name="Stop">
+                                <ic:SymbolIcon Symbol="Stop" />
+                            </Button>
+                            <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).RemoveSourceCommand}" CommandParameter="{Binding}"
+                                    ToolTip.Tip="Remove the stream and its lines" AutomationProperties.Name="Remove">
+                                <ic:SymbolIcon Symbol="Dismiss" />
+                            </Button>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddSourceCommand}" VerticalAlignment="Center"
+                    ToolTip.Tip="Another stream (another host, unit, file or container) merged into this view by time" AutomationProperties.Name="Add source">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                    <TextBlock Text="Add source" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- ===== The selected stream's settings ===== -->
+        <Border Grid.Row="1" Theme="{StaticResource PaneHeaderTheme}" IsVisible="{Binding HasSelectedSource}" Padding="0,0,0,6" Margin="{StaticResource Gap4B}">
+            <WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing4}" DataContext="{Binding SelectedSource}" x:DataType="vm:LogSourceViewModel">
+                <ComboBox ItemsSource="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).HostChoices}" SelectedItem="{Binding Host}" MinWidth="140" AutomationProperties.Name="Host">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="ssh:HostModel"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox ItemsSource="{x:Static vm:LogSourceViewModel.Kinds}" SelectedIndex="{Binding KindIndex}" AutomationProperties.Name="Source kind" />
+                <TextBox Text="{Binding Unit}" Width="180" PlaceholderText="Unit (all)" IsVisible="{Binding IsJournal}" AutomationProperties.Name="Unit"
+                         ToolTip.Tip="A systemd unit, e.g. nginx.service; empty for the whole journal" />
+                <ComboBox ItemsSource="{x:Static vm:LogSourceViewModel.Priorities}" SelectedIndex="{Binding PriorityIndex}" IsVisible="{Binding IsJournal}" AutomationProperties.Name="Priority" />
+                <TextBox Text="{Binding Since}" Width="120" PlaceholderText="Since" IsVisible="{Binding IsJournal}" AutomationProperties.Name="Since"
+                         ToolTip.Tip="journalctl time: 2024-05-01 10:00, -1h, today, yesterday" />
+                <TextBox Text="{Binding Until}" Width="120" PlaceholderText="Until" IsVisible="{Binding IsJournal}" AutomationProperties.Name="Until"
+                         ToolTip.Tip="journalctl time; set, the stream doesn't follow" />
+                <CheckBox Content="This boot" IsChecked="{Binding ThisBoot}" IsVisible="{Binding IsJournal}" />
+                <TextBox Text="{Binding Path}" Width="260" PlaceholderText="{Binding PathHint}" IsVisible="{Binding !IsJournal}" AutomationProperties.Name="Path or container" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Content="Browse…" IsVisible="{Binding IsFile}" AutomationProperties.Name="Browse files"
+                        Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).BrowseCommand}" ToolTip.Tip="Pick a file of the host (/var/log first)">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Width="360" Spacing="{StaticResource Spacing4}">
+                                <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding FilesDirectory}" />
+                                <ScrollViewer MaxHeight="360">
+                                    <ItemsControl ItemsSource="{Binding Files}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding}"
+                                                        Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).BrowseCommand}" CommandParameter="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <TextBox Text="{Binding Lines}" Width="80" PlaceholderText="Lines" AutomationProperties.Name="Lines of history" ToolTip.Tip="Lines of history to start with" />
+                <CheckBox Content="Keep reading" IsChecked="{Binding Follow}" ToolTip.Tip="Follow new lines (journalctl -f, tail -F, docker logs -f)" />
+                <CheckBox Content="sudo" IsChecked="{Binding UseSudo}" ToolTip.Tip="Read as root (the host's stored password goes on standard input, or passwordless sudo)" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Classes="accent" Content="Apply" Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).ApplyCommand}"
+                        ToolTip.Tip="Start the stream with these settings (its earlier lines go)" />
+            </WrapPanel>
+        </Border>
+
+        <!-- ===== Filters and actions ===== -->
+        <WrapPanel Grid.Row="2" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
+            <ItemsControl ItemsSource="{Binding Levels}" Focusable="False" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RemoteLevelChip">
+                        <ToggleButton Theme="{StaticResource ChipToggleTheme}" IsChecked="{Binding IsActive, Mode=OneWay}" Content="{Binding Label}"
+                                      Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).SelectLevelCommand}" CommandParameter="{Binding}"
+                                      ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Label}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBox x:Name="SearchBox" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Search}" Width="240" PlaceholderText="Search (Ctrl+F)" AutomationProperties.Name="Search log" />
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsRegex}" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression">
+                <TextBlock Text=".*" Theme="{StaticResource MonoTextTheme}" />
+            </ToggleButton>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsFollowing}" ToolTip.Tip="Follow: scroll to new lines as they arrive (End)" AutomationProperties.Name="Follow">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+            </ToggleButton>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding TogglePauseCommand}" ToolTip.Tip="Pause holds new lines; resume adds them" AutomationProperties.Name="Pause or resume">
+                <TextBlock Text="{Binding PauseText}" />
+            </Button>
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding PendingText}" VerticalAlignment="Center" />
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsWrapped}" ToolTip.Tip="Wrap long lines" AutomationProperties.Name="Wrap">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextWrap" />
+            </ToggleButton>
+            <TextBox Text="{Binding JumpTo}" Width="130" PlaceholderText="Jump to 14:05" AutomationProperties.Name="Jump to time">
+                <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding JumpCommand}" />
+                </TextBox.KeyBindings>
+            </TextBox>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding JumpCommand}" ToolTip.Tip="Go to the first line at or after that time" AutomationProperties.Name="Jump">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Clock" />
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyRowCommand}" ToolTip.Tip="Copy the selected line" AutomationProperties.Name="Copy line">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ExportCommand}" ToolTip.Tip="Export the listed lines to a file…" AutomationProperties.Name="Export">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDownload" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ClearCommand}" ToolTip.Tip="Clear the lines (the streams go on)" AutomationProperties.Name="Clear">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
+            </Button>
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding SearchError}" IsVisible="{Binding SearchError, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+
+        <Grid Grid.Row="3" ColumnDefinitions="110,52,Auto,160,*" ColumnSpacing="{StaticResource Spacing8}" Margin="{DynamicResource ListBoxItemPadding}">
+            <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Time" />
+            <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="Level" />
+            <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Source" Width="150" IsVisible="{Binding ShowSource}" />
+            <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="From" />
+            <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="Message" />
+        </Grid>
+
+        <Border Grid.Row="4" Theme="{StaticResource PaneTheme}">
+            <Panel>
+                <ListBox x:Name="LogList" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutomationProperties.Name="Log lines">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RemoteLogRow">
+                            <Grid ColumnDefinitions="110,52,Auto,160,*" ColumnSpacing="{StaticResource Spacing8}">
+                                <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding TimeText}" VerticalAlignment="Top" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding LevelText}" conv:ThemeBrush.Foreground="{Binding Brush}" VerticalAlignment="Top" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Source}" Width="150" TextTrimming="CharacterEllipsis" VerticalAlignment="Top"
+                                           IsVisible="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).ShowSource}" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource HintTextTheme}" Text="{Binding Origin}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Top" ToolTip.Tip="{Binding Origin}" />
+                                <views:HighlightText Grid.Column="4" Theme="{StaticResource MonoTextTheme}" Value="{Binding Text}" conv:ThemeBrush.Foreground="{Binding TextBrush}"
+                                                     Pattern="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).Highlight}"
+                                                     Wrap="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).IsWrapped}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="No lines yet." IsVisible="{Binding !Rows.Count}" />
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>

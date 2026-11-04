@@ -432,6 +432,8 @@ public sealed partial class DockShell : UserControl
             RdpTabViewModel => new SymbolIcon { Symbol = Symbol.Desktop, Theme = AppThemes.Get("TabIconTheme") },
             AnsibleTabViewModel a => new SymbolIcon { Symbol = ShellMenu.Icon(a.Icon) ?? Symbol.Flowchart, Theme = AppThemes.Get("TabIconTheme") },
             AnsibleRunTabViewModel r => new SymbolIcon { Symbol = ShellMenu.Icon(r.Icon) ?? Symbol.Play, Theme = AppThemes.Get("TabIconTheme") },
+            ServerTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },
+            RemoteLogsTabViewModel => new SymbolIcon { Symbol = Symbol.TextBulletListSquare, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

@@ -1,0 +1,314 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:ops="using:PostFree.Core.ServerOps"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.ServerView"
+             x:DataType="vm:ServerTabViewModel">
+    <!-- A host's server tab: Overview (facts, health, live charts, disks, addresses), Services, Processes, Ports and Docker. Only the
+         section on screen is read again, at the chosen interval, while the tab shows. F5 refreshes. DataContext: ServerTabViewModel. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </UserControl.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ic:SymbolIcon Symbol="Server" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Host.Name}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Host.Summary}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="error" Content="production" IsVisible="{Binding IsProduction}" VerticalAlignment="Center"
+                            ToolTip.Tip="Stop, restart, disable and kill ask first on this host" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <ComboBox ItemsSource="{Binding Intervals}" SelectedItem="{Binding Interval}" AutomationProperties.Name="Refresh interval"
+                      ToolTip.Tip="How often the section on screen is read again (only while this tab shows)" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh now (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding OpenLogsCommand}" AutomationProperties.Name="Logs" ToolTip.Tip="The host's journal in a log view">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletListSquare" />
+                    <TextBlock Text="Logs" />
+                </StackPanel>
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <StackPanel Grid.Row="1" Theme="{StaticResource IconLabelTheme}" IsVisible="{Binding IsUnsupported}" Margin="{StaticResource Gap8B}">
+            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Info" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Unsupported}" />
+        </StackPanel>
+
+        <TabControl Grid.Row="2" SelectedIndex="{Binding SubTab}" IsVisible="{Binding IsLinux}">
+            <!-- ===== Overview ===== -->
+            <TabItem views:TabIcon.Symbol="Home" Header="Overview">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <ItemsControl ItemsSource="{Binding Cards}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="420">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <SelectableTextBlock Theme="{StaticResource SubtitleSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Theme="{StaticResource CardTheme}" AutomationProperties.Name="Health">
+                            <StackPanel Spacing="{StaticResource Spacing4}">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Health" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding HealthSummary}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Health}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:OpsHealthLine">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="0,4"
+                                                  AutomationProperties.Name="{Binding Item.Title}" AutomationProperties.HelpText="{Binding Item.Detail}">
+                                                <Panel VerticalAlignment="Top" Margin="0,2,0,0">
+                                                    <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IsVisible="{Binding IsOk}" />
+                                                    <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding IsWarning}" />
+                                                    <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsCritical}" />
+                                                </Panel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Item.Title}" TextWrapping="Wrap" />
+                                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Item.Detail}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Content="Show" IsVisible="{Binding HasLink}" VerticalAlignment="Top"
+                                                        Command="{Binding $parent[views:ServerView].((vm:ServerTabViewModel)DataContext).ShowHealthCommand}" CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" RowSpacing="{StaticResource Spacing8}">
+                            <Border Theme="{StaticResource CardTheme}">
+                                <StackPanel Spacing="{StaticResource Spacing4}">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="CPU" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding CpuText}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    </Grid>
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding LoadText, StringFormat='Load {0}'}" />
+                                    <views:Sparkline Height="64" Values="{Binding CpuHistory}" Maximum="100" Capacity="60" AutomationProperties.Name="CPU use" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Theme="{StaticResource CardTheme}">
+                                <StackPanel Spacing="{StaticResource Spacing4}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Memory" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding MemText}" TextTrimming="CharacterEllipsis" />
+                                    <views:Sparkline Height="64" Values="{Binding MemHistory}" Maximum="100" Capacity="60" AutomationProperties.Name="Memory use" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="1" Theme="{StaticResource CardTheme}">
+                                <StackPanel Spacing="{StaticResource Spacing4}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Network" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding NetText}" TextTrimming="CharacterEllipsis" />
+                                    <views:Sparkline Height="64" Values="{Binding RxHistory}" Values2="{Binding TxHistory}" Capacity="60" AutomationProperties.Name="Network traffic" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="1" Grid.Column="1" Theme="{StaticResource CardTheme}">
+                                <StackPanel Spacing="{StaticResource Spacing4}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Disk I/O" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding DiskText}" TextTrimming="CharacterEllipsis" />
+                                    <views:Sparkline Height="64" Values="{Binding ReadHistory}" Values2="{Binding WriteHistory}" Capacity="60" AutomationProperties.Name="Disk reads and writes" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Filesystems" />
+                        <ItemsControl ItemsSource="{Binding Disks}" AutomationProperties.Name="Filesystems">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DiskRow">
+                                    <Grid ColumnDefinitions="200,160,60,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,3">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Mount}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Mount}" />
+                                        <ProgressBar Grid.Column="1" Value="{Binding Percent}" Maximum="100" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding IsFull}" Text="{Binding PercentText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Network interfaces" />
+                        <ItemsControl ItemsSource="{Binding Interfaces}" AutomationProperties.Name="Network interfaces">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Grid ColumnDefinitions="200,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,3">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Label}" />
+                                        <SelectableTextBlock Grid.Column="1" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Services ===== -->
+            <TabItem views:TabIcon.Symbol="Apps" Header="Services">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+                        <ComboBox ItemsSource="{Binding UnitTypes}" SelectedItem="{Binding UnitType}" AutomationProperties.Name="Unit type" />
+                        <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding ServiceFilter}" Width="260" PlaceholderText="Filter units" AutomationProperties.Name="Filter units" />
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding ServicesSummary}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*">
+                        <Border Theme="{StaticResource PaneTheme}">
+                            <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" AutomationProperties.Name="Units">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ServiceRow">
+                                        <Grid ColumnDefinitions="Auto,2*,140,80,3*" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                            <TextBlock Text="●" conv:ThemeBrush.Foreground="{Binding Brush}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding State}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding FileState}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="4" Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                        <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" />
+                        <Border Grid.Column="2" Theme="{StaticResource PaneTheme}">
+                            <Grid RowDefinitions="Auto,*">
+                                <WrapPanel Margin="8,4" ItemSpacing="{StaticResource Spacing4}" IsEnabled="{Binding HasSelectedService}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding SelectedService.Name, FallbackValue='Select a unit'}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Start" Command="{Binding ServiceActionCommand}" CommandParameter="start" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Stop" Command="{Binding ServiceActionCommand}" CommandParameter="stop" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Restart" Command="{Binding ServiceActionCommand}" CommandParameter="restart" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Reload" Command="{Binding ServiceActionCommand}" CommandParameter="reload" ToolTip.Tip="Reload the unit's configuration (where it supports it)" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Enable" Command="{Binding ServiceActionCommand}" CommandParameter="enable" ToolTip.Tip="Start it at boot" />
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="Disable" Command="{Binding ServiceActionCommand}" CommandParameter="disable" ToolTip.Tip="Don't start it at boot" />
+                                </WrapPanel>
+                                <views:CodeEditor Grid.Row="1" Code="{Binding ServiceDetails, Mode=OneWay}" IsReadOnly="True" ShowLineNumbers="False" WordWrap="False"
+                                                  AutomationProperties.Name="Unit status and journal" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Processes ===== -->
+            <TabItem views:TabIcon.Symbol="TextBulletListTree" Header="Processes">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="0,4,0,0">
+                    <WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="Sort by" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{Binding ProcessSorts}" SelectedItem="{Binding ProcessSort}" AutomationProperties.Name="Sort processes" />
+                        <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding ProcessFilter}" Width="260" PlaceholderText="Filter (command, user, PID)" AutomationProperties.Name="Filter processes" />
+                        <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ProcessTree}" ToolTip.Tip="Tree: children under their parents" AutomationProperties.Name="Tree">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletListTree" />
+                        </ToggleButton>
+                        <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsProcessesPaused}" ToolTip.Tip="Pause the refresh" AutomationProperties.Name="Pause">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Pause" />
+                        </ToggleButton>
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding KillCommand}" AutomationProperties.Name="End process" ToolTip.Tip="Terminate or kill the selected process (asks first)">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DismissCircle" />
+                                <TextBlock Text="End process…" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding ProcessesSummary}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <Grid Grid.Row="1" ColumnDefinitions="70,110,60,60,80,*" ColumnSpacing="{StaticResource Spacing8}" Margin="{DynamicResource ListBoxItemPadding}">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="PID" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="User" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="CPU %" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Mem %" />
+                        <TextBlock Grid.Column="4" Theme="{StaticResource ColumnHeaderTheme}" Text="RSS" />
+                        <TextBlock Grid.Column="5" Theme="{StaticResource ColumnHeaderTheme}" Text="Command" />
+                    </Grid>
+                    <Border Grid.Row="2" Theme="{StaticResource PaneTheme}">
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding ProcessRows}" SelectedItem="{Binding SelectedProcess}" AutomationProperties.Name="Processes">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ProcessRow">
+                                    <Grid ColumnDefinitions="70,110,60,60,80,*" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding PidText}">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding PidText}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding User}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding Cpu}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Mem}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="4" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Rss}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="5" Theme="{StaticResource MonoTextTheme}" Text="{Binding Command}" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Command}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Ports ===== -->
+            <TabItem views:TabIcon.Symbol="PlugConnected" Header="Ports">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="0,4,0,0">
+                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding PortsSummary}" Margin="{StaticResource Gap8B}" />
+                    <Grid Grid.Row="1" ColumnDefinitions="60,90,220,*,140" ColumnSpacing="{StaticResource Spacing8}" Margin="{DynamicResource ListBoxItemPadding}">
+                        <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Protocol" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource ColumnHeaderTheme}" Text="State" />
+                        <TextBlock Grid.Column="2" Theme="{StaticResource ColumnHeaderTheme}" Text="Listening on" />
+                        <TextBlock Grid.Column="3" Theme="{StaticResource ColumnHeaderTheme}" Text="Process" />
+                    </Grid>
+                    <Border Grid.Row="2" Theme="{StaticResource PaneTheme}">
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Sockets}" AutomationProperties.Name="Listening sockets">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="ops:ListeningSocket">
+                                    <Grid ColumnDefinitions="60,90,220,*,140" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Local}">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Protocol}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding State}" VerticalAlignment="Center" />
+                                        <SelectableTextBlock Grid.Column="2" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Local}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Process}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <Button Grid.Column="4" Theme="{StaticResource SubtleButtonTheme}" Content="Open tunnel" HorizontalAlignment="Right" IsVisible="{Binding IsTcp}"
+                                                Command="{Binding $parent[views:ServerView].((vm:ServerTabViewModel)DataContext).OpenTunnelCommand}" CommandParameter="{Binding}"
+                                                ToolTip.Tip="Forward a port on this computer to it (listed under Tunnels in Remote hosts)" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Docker ===== -->
+            <TabItem views:TabIcon.Symbol="BoxMultiple" Header="Docker" IsVisible="{Binding HasDocker}">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel ItemSpacing="{StaticResource Spacing4}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding ContainersSummary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Start" Command="{Binding ContainerActionCommand}" CommandParameter="start" IsEnabled="{Binding HasSelectedContainer}" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Stop" Command="{Binding ContainerActionCommand}" CommandParameter="stop" IsEnabled="{Binding HasSelectedContainer}" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Restart" Command="{Binding ContainerActionCommand}" CommandParameter="restart" IsEnabled="{Binding HasSelectedContainer}" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ContainerLogsCommand}" IsEnabled="{Binding HasSelectedContainer}" AutomationProperties.Name="Container logs">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextBulletListSquare" />
+                                <TextBlock Text="Logs" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Containers}" SelectedItem="{Binding SelectedContainer}" AutomationProperties.Name="Containers">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ContainerRow">
+                                    <Grid ColumnDefinitions="Auto,2*,2*,2*,3*" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Text="●" conv:ThemeBrush.Foreground="{Binding Brush}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource MonoTextTheme}" Text="{Binding Image}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Status}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="4" Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Ports}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

@@ -274,6 +274,17 @@ In the Ansible pane and its editors ([Ansible](ansible.md)).
 | `Alt+Up` / `Alt+Down` | Task list: move the selected task up or down, fixed |
 | `Ctrl+D` | Task list: duplicate the selected task, fixed |
 
+## Server management
+
+In server tabs and log views ([Server management and logs](server-management.md)).
+
+| Keys | Action |
+| --- | --- |
+| `F5` | Server tab: read the host and the section on screen again, fixed |
+| `Ctrl+F` | Log view: search the lines, fixed |
+| `End` | Log view: follow new lines again (in the list), fixed |
+| `Enter` | Log view: jump to the time typed in **Jump to**, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

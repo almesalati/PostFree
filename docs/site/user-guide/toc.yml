@@ -16,6 +16,8 @@
   href: remote-hosts.md
 - name: Ansible
   href: ansible.md
+- name: Server management and logs
+  href: server-management.md
 - name: Requests
   items:
   - name: HTTP requests
