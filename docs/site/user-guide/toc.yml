@@ -18,6 +18,8 @@
   href: ansible.md
 - name: Server management and logs
   href: server-management.md
+- name: SSH terminal, files and commands
+  href: ssh-sessions.md
 - name: Requests
   items:
   - name: HTTP requests

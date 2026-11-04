@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:ssh="using:PostFree.Core.Ssh"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.BroadcastView"
+             x:DataType="vm:BroadcastTabViewModel">
+    <!-- One command on many hosts: the command (or a snippet), how many at once, then a row per host (click it for its output).
+         DataContext: BroadcastTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
+            <TextBox x:Name="CommandBox" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Command}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120"
+                     PlaceholderText="uptime &amp;&amp; df -h /   ({{variables}} resolve from the active environment)" AutomationProperties.Name="Command" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Snippets}" SelectedItem="{Binding Snippet}" PlaceholderText="Snippet…" MinWidth="160"
+                      AutomationProperties.Name="Snippet" VerticalAlignment="Top">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="ssh:HostSnippet">
+                        <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Command}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </Grid>
+        <WrapPanel Grid.Row="1" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Classes="accent" Command="{Binding RunCommand}" AutomationProperties.Name="Run" ToolTip.Tip="Run on every host (Ctrl+Enter)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                    <TextBlock Text="Run" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CancelCommand}" Content="Cancel" AutomationProperties.Name="Cancel" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RerunFailedCommand}" Content="Rerun failed" AutomationProperties.Name="Rerun failed" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="At once" VerticalAlignment="Center" />
+            <ui:FANumberBox Value="{Binding Concurrency}" Minimum="1" Maximum="64" SpinButtonPlacementMode="Compact" AutomationProperties.Name="Hosts at once"
+                            ToolTip.Tip="How many hosts run at the same time" />
+            <CheckBox IsChecked="{Binding OnlyProblems}" Content="Failed only" AutomationProperties.Name="Show failed only" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyResultsCommand}" ToolTip.Tip="Copy the results" AutomationProperties.Name="Copy results">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ExportCommand}" ToolTip.Tip="Export the results (CSV or text)…" AutomationProperties.Name="Export results">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowExportUp" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding SaveAsSnippetCommand}" ToolTip.Tip="Save the command as a snippet…" AutomationProperties.Name="Save as snippet">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Bookmark" />
+            </Button>
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <ProgressBar Grid.Row="2" IsIndeterminate="True" IsVisible="{Binding IsRunning}" Margin="{StaticResource Gap4B}" />
+        <Border Grid.Row="3" Theme="{StaticResource PaneTheme}">
+            <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Visible}" AutomationProperties.Name="Results">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BroadcastRow">
+                        <StackPanel Background="Transparent">
+                            <Grid ColumnDefinitions="Auto,*,100,80" ColumnSpacing="{StaticResource Spacing6}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronRight" IsVisible="{Binding HasOutput}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <ContentControl Grid.Column="2" Theme="{StaticResource StatusPillTheme}" Content="{Binding StateText}" conv:ThemeBrush.Foreground="{Binding StateBrush}"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding DurationText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <StackPanel IsVisible="{Binding IsExpanded}" Margin="22,4,0,6" Spacing="4">
+                                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Output}" TextWrapping="Wrap"
+                                                     IsVisible="{Binding Output, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Error}" TextWrapping="Wrap"
+                                                     Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                     IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+</UserControl>

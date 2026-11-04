@@ -1,0 +1,32 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.SnippetDialog"
+                  x:DataType="vm:SnippetDialogViewModel"
+                  Title="{Binding Title}" Width="560" SizeToContent="Height"
+                  CanResize="False" CanMinimize="False" CanMaximize="False">
+    <!-- New / edit command snippet (hosts/snippets/, shared through git). Esc = Cancel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" Click="Save_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+        <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+            <TextBox x:Name="FirstField" Margin="{StaticResource Gap8B}" Text="{Binding Name}" PlaceholderText="Disk usage" AutomationProperties.Name="Name" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Command" />
+            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Margin="{StaticResource Gap8B}" Text="{Binding Command}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80"
+                     PlaceholderText="df -h {{mount}}" AutomationProperties.Name="Command" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}"
+                       Text="{}{{variables}} come from the active environment; missing ones and {{$prompt &quot;Label&quot;}} are asked for when it runs." />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
+            <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Description}" PlaceholderText="Optional" AutomationProperties.Name="Description" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Labels" />
+            <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Labels}" PlaceholderText="ops, nginx (comma-separated)" AutomationProperties.Name="Labels" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
+    </DockPanel>
+</views:ToolWindow>

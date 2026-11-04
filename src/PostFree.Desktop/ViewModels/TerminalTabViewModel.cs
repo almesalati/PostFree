@@ -58,7 +58,9 @@ public sealed partial class TerminalTabViewModel : TabViewModel
             session.Emulator.TitleChanged = title => Ui.Post(() => Title = title.Length > 0 ? title : Name);
             session.Exited += code => Ui.Post(() =>
             {
-                if (Session == session) ExitMessage = code is { } c ? $"The process exited with code {c}." : "The connection closed.";
+                if (Session == session)
+                    ExitMessage = code is { } c ? $"The process exited with code {c}."
+                        : connection is Core.Ssh.SshShellConnection { EndMessage: { } why } ? why : "The connection closed.";
             });
             Session = session;
             session.Start();

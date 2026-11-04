@@ -47,7 +47,7 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 - The **dot** on each row is the last TCP check of the host's SSH port (or remote desktop port): green answers, red doesn't, grey not checked or behind a jump host. The pane checks when it is shown (results are reused for two minutes); the refresh button checks again now.
 - **Ctrl+click** and **Shift+click** select several rows; right-click for **Add labels…**, **Remove label**, **Environment** and **Move to** on all of them (a selected folder counts its hosts), and **Run playbook on these hosts…**: an [Ansible run](ansible.md#running-a-playbook) on the saved hosts, limited to the selection.
 - Drag hosts or folders onto a folder to move them; onto empty space for the top level.
-- Right-click a host for **Test connection**, favourites, **Copy address**, **Copy ssh command** (the equivalent `ssh -J … -p … user@host`), **Forget host key**, **Edit…**, **Duplicate**, **Rename…** (`F2`) and **Delete…** (`Delete`). Features that open a session on a host (a terminal, a file browser, **Remote desktop**) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor. A Windows host without remote desktop offers **Enable remote desktop…**.
+- Right-click a host for **Test connection**, favourites, **Copy address**, **Copy ssh command** (the equivalent `ssh -J … -p … user@host`), **Forget host key**, **Edit…**, **Duplicate**, **Rename…** (`F2`) and **Delete…** (`Delete`). Features that open a session on a host (a terminal, a file browser, **Remote desktop**) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor. A Windows host without remote desktop offers **Enable remote desktop…**. **Open terminal**, **Files (SFTP)**, command snippets and **Run a command…** on many hosts are described in [SSH terminal, files and commands](ssh-sessions.md).
 
 ## Host keys
 
@@ -89,6 +89,8 @@ hosts/
     group.json                 a folder
     web1.host.json             a host
   bastion.host.json
+  snippets/
+    Disk usage.snippet.json    a command snippet
 ```
 
 A host file holds no secrets (SSH and remote desktop passwords, key passphrases); a teammate who pulls it enters their own.

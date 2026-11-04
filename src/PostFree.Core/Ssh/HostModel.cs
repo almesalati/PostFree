@@ -6,6 +6,7 @@ namespace PostFree.Core.Ssh;
 //   <folder>/group.json            a folder of hosts; folders nest
 //   [<folder>/]<name>.host.json    a host (never its password or key passphrase: those live in .postfree/state.json)
 //   labels.json                    label colours (optional; a label without one gets a colour from its name)
+//   snippets/<name>.snippet.json   a saved command (HostSnippets.cs); the folder has no group.json, so it is no host folder
 // Property order is the on-disk key order and is pinned by a test: append new properties, never reorder.
 
 /// <summary>How the SSH login authenticates. Passwords and passphrases are local state, never in the host file.</summary>
@@ -135,6 +136,8 @@ public sealed class HostTree
 {
     public HostGroup Root { get; } = new() { Name = "" };
     public HostLabels Labels { get; set; } = new();
+    /// <summary>hosts/snippets/, by name.</summary>
+    public List<HostSnippet> Snippets { get; } = [];
     /// <summary>Files that could not be read (skipped, not fatal).</summary>
     public List<string> Notices { get; } = [];
 

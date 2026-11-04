@@ -21,4 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PostFree.Avalonia\PostFree.Avalonia.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The in-memory host of the SFTP tests, shared with the Core tests. -->
+    <Compile Include="..\PostFree.Core.Tests\MemoryRemoteFiles.cs" Link="MemoryRemoteFiles.cs" />
+  </ItemGroup>
 </Project>
