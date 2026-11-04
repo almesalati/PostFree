@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Terminal**: terminal tabs running your shell in the workspace folder (Tools > **New terminal**, `` Ctrl+Shift+` ``; **New terminal with** picks PowerShell, Windows PowerShell, Command Prompt, Git Bash or a WSL distribution on Windows, your login shell, bash, zsh or fish on macOS and Linux, and remembers it). xterm-compatible, so vim, htop, less and tmux work: 256 and 24-bit colour, the alternate screen, mouse reporting, bracketed paste. Select with the mouse (double-click a word, triple-click a line), copy and paste, find in the history (`Ctrl+Shift+F`), Ctrl+Click links (also OSC 8 links), Ctrl+wheel text size, a scroll bar over 10,000 lines of history, the title the program sets, and the exit code with **Restart** when the shell ends. Colours follow the light and dark themes. Output is parsed off the UI thread and drawn once per frame, so `cat` of a large file doesn't stall the window.
+
 ## [0.3.0] - 2026-11-04
 
 A SQL client for PostgreSQL and SQLite with query plans and database diagrams, a RabbitMQ management client with a health panel and an editable topology map, network home, host monitor and traffic tabs, a rack builder for the infrastructure inventory, and variable autocomplete in every input.

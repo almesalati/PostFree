@@ -210,6 +210,21 @@ In the Message brokers pane and broker tabs ([Message brokers](message-brokers.m
 | `Enter` | Broker lists: open the selected queue, exchange, connection, channel or node, fixed |
 | `F5` | Broker tab: refresh now, fixed |
 
+## Terminal
+
+In terminal tabs ([Terminal](terminal.md)). Other Ctrl+letter keys go to the shell; on macOS the terminal's keys use Cmd.
+
+| Keys | Action |
+| --- | --- |
+| `` Ctrl+Shift+` `` | New terminal (window level) |
+| `Ctrl+Shift+C`, `Ctrl+Insert` | Copy the selection (`Ctrl+C` too, while text is selected), fixed |
+| `Ctrl+Shift+V`, `Shift+Insert` | Paste (`Ctrl+V` too on Windows), fixed |
+| `Ctrl+Shift+F` | Find in the output and history, fixed |
+| `Ctrl+Shift+A` | Select all, fixed |
+| `Shift+PageUp`, `Shift+PageDown` | Scroll the history a page, fixed |
+| `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Text size (also `Ctrl`+wheel), fixed |
+| `Ctrl`+click | Open the link under the pointer, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:
