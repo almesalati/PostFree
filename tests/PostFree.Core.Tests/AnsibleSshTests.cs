@@ -240,6 +240,65 @@ public sealed class AnsibleSshTests : IDisposable
         Assert.NotEqual(0, (await host.RunAsync($"test -e {made}", ct)).ExitCode);
     }
 
+    /// <summary>
+    /// A real Ansible run on a control host that has it: <c>PF_ANSIBLE_HOST=host:port PF_SSH_USER=u PF_SSH_PASSWORD=p dotnet test --project
+    /// tests/PostFree.Core.Tests --filter-class "*AnsibleSshTests" -- --explicit only</c> (the user's password doubles as the become
+    /// password). The playbook is built through the model as the builder does, runs against the control host itself, and its output parses
+    /// into results and a recap.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task Live_real_playbook_built_in_the_model_runs_on_the_control_host()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hostPort = Environment.GetEnvironmentVariable("PF_ANSIBLE_HOST") ?? "127.0.0.1:2224";
+        var (address, port) = (hostPort.Split(':')[0], int.Parse(hostPort.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture));
+        var password = Environment.GetEnvironmentVariable("PF_SSH_PASSWORD") ?? "test";
+        var target = new SshTarget(Guid.NewGuid(), "live", address, port, Environment.GetEnvironmentVariable("PF_SSH_USER") ?? "test",
+            SshAuthKind.Password, null, password, null, null);
+        using var pool = new SshConnections(KnownHosts.ForWorkspace(_root)) { ConfirmHostKey = _ => Task.FromResult(true) };
+        var host = new Recording(new SshControlHost(pool, target));
+        var runner = new SshAnsibleRunner { Host = host };
+        Assert.True((await runner.ProbeAsync(ct)).Available);
+
+        var marker = $"/tmp/pf-ansible-{Guid.NewGuid():N}.txt";
+        var play = new AnsiblePlay { Name = "Live check", Hosts = "all" };
+        play.SetPlain("gather_facts", "false");
+        var hello = AnsibleTask.New("ansible.builtin.debug", "Say hello");
+        hello.SetArg("msg", new YamlDotNet.RepresentationModel.YamlScalarNode("hello {{ app_version }}"));
+        var who = AnsibleTask.New("ansible.builtin.command", "Who am I as root");
+        who.SetArg("cmd", new YamlDotNet.RepresentationModel.YamlScalarNode("id -u"));
+        who.SetPlain("become", "true");
+        who.SetString("register", "who");
+        who.SetPlain("changed_when", "false");
+        var check = AnsibleTask.New("ansible.builtin.assert", "Root it is");
+        check.SetArg("that", new YamlDotNet.RepresentationModel.YamlSequenceNode(new YamlDotNet.RepresentationModel.YamlScalarNode("who.stdout == '0'")));
+        var write = AnsibleTask.New("ansible.builtin.copy", "Write the marker");
+        write.SetArg("dest", new YamlDotNet.RepresentationModel.YamlScalarNode(marker));
+        write.SetArg("content", new YamlDotNet.RepresentationModel.YamlScalarNode("built in the model\n"));
+        play.Tasks.AddRange([hello, who, check, write]);
+        var book = new AnsiblePlaybook();
+        book.Plays.Add(play);
+        var dir = Path.Combine(_root, "ansible");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "live.yml"), book.ToYaml());
+
+        List<string> lines = [];
+        var code = await runner.RunAsync(new AnsibleRunRequest
+        {
+            ProjectDir = dir, Playbook = "live.yml", ExtraVars = "app_version=1.4", BecomePassword = password,
+            InventoryJson = """{"all":{"hosts":{"localhost":{"ansible_connection":"local","ansible_python_interpreter":"/usr/bin/python3"}}}}""",
+        }, lines.Add, ct);
+        var result = AnsibleRunResult.Parse(lines);
+        Assert.True(code == 0, string.Join('\n', lines));
+        Assert.Contains(lines, l => l.Contains("hello 1.4", StringComparison.Ordinal));
+        var recap = Assert.Single(result.Recap);
+        Assert.Equal(("localhost", 4, 1, 0), (recap.Host, recap.Ok, recap.Changed, recap.Failed));
+        Assert.Equal(["Say hello", "Who am I as root", "Root it is", "Write the marker"], result.Tasks.Select(t => t.Task));
+        Assert.Equal(AnsibleHostStatus.Changed, result.Tasks[^1].Hosts["localhost"]);
+        Assert.Equal("built in the model", (await host.RunAsync($"cat {marker}; rm -f {marker}", ct)).Output.Trim());
+        Assert.NotEqual(0, (await host.RunAsync($"test -e {host.Made}", ct)).ExitCode); // the temp folder is gone
+    }
+
     /// <summary>A control host that remembers the temp folder the runner made.</summary>
     sealed class Recording(IAnsibleControlHost inner) : IAnsibleControlHost
     {
