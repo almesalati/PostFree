@@ -110,6 +110,7 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 - Each binding is a curve into its destination, labelled with its routing keys (several bindings between the same two nodes share one curve). The default exchange's implicit bindings are left out.
 - A node's colour stripe is its type (direct, fanout, topic, headers; classic, quorum, stream: the legend is above the map). An exchange shows its publish rates in and out. A queue shows its messages, publish rate and consumers, and a bar of its depth against the deepest queue on the map.
 - Hold the pointer over a node to light its bindings and dim the rest; its tooltip has the full name and every binding. Double-click a node to open its page, right-click it for its actions (publish, bind, purge, delete, copy name).
+- Drag a node to move it (it snaps to an 8-pixel grid); its bindings follow, whichever side of its source it ends up on. Moved nodes keep their place across refreshes and restarts, per broker and virtual host, on this computer (in `.postfree/`, not in the workspace files). **Reset layout** puts them back in the automatic layout.
 - Exchanges no binding touches (most built-in `amq.*` ones) are hidden; **Unbound exchanges** shows them. The map draws at most 400 nodes and says how many it left out.
 
 ### Publishing

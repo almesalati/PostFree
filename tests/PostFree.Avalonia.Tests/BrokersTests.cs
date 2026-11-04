@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
@@ -304,6 +305,26 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
             Assert.Contains(tab.Topology.Edges, e => tab.Topology.Nodes[e.From].Name == "amq.topic" && e.Keys == "load.#");
             Assert.Single(window.GetVisualDescendants().OfType<BrokerTopologyMap>(), m => m.IsEffectivelyVisible && m.Bounds.Height > 1000);
             lock (stalls) Assert.True(before == stalls.Count, $"UI stalls while the topology showed: {string.Join(", ", stalls.Skip(before).Select(ms => $"{ms:0} ms"))}");
+
+            // The map as an editor: drag a node, its place is kept (local state) across refreshes; Reset layout undoes it.
+            var map = window.GetVisualDescendants().OfType<BrokerTopologyMap>().Single(m => m.IsEffectivelyVisible);
+            var topic = tab.Topology.Nodes.First(n => n.Name == "amq.topic");
+            var grab = map.TranslatePoint(new Avalonia.Point(16 + topic.Column * 390 + 100, 16 + topic.Y * 64 + 25), window)!.Value;
+            window.MouseMove(grab);
+            window.MouseDown(grab, Avalonia.Input.MouseButton.Left);
+            window.MouseMove(grab + new Avalonia.Vector(20, 40));
+            window.MouseMove(grab + new Avalonia.Vector(203, 81));
+            window.MouseUp(grab + new Avalonia.Vector(203, 81), Avalonia.Input.MouseButton.Left);
+            await Settle();
+            Assert.True(tab.TopologyPositions.TryGetValue(topic.Key, out var moved), "the moved node's place");
+            Assert.Equal((16 + topic.Column * 390 + 200d, 16 + topic.Y * 64 + 80d), moved); // snapped to the 8 px grid
+            Assert.True(tab.HasTopologyLayout);
+            Assert.Contains("amq.topic", ws.State.CurrentValues(broker.Id).GetValueOrDefault("topology-layout /") ?? "");
+            await tab.Refresh();
+            Assert.True(tab.TopologyPositions.ContainsKey(topic.Key)); // a refresh keeps it
+            tab.ResetTopologyLayoutCommand.Execute(null);
+            Assert.Empty(tab.TopologyPositions);
+            Assert.Null(ws.State.CurrentValues(broker.Id).GetValueOrDefault("topology-layout /"));
 
             // Admin: the users list; the firehose turns tracing on, shows traffic, and off again when the tab closes.
             ws.SelectedTab = tab;

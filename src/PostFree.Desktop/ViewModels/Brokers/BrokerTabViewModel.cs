@@ -259,9 +259,59 @@ public sealed partial class BrokerTabViewModel : BrokerTabBase
         if (IsLive) _ = Refresh();
     }
 
+    /// <summary>The nodes moved on this virtual host's map (top-left by node key), kept in local state per broker and virtual host.</summary>
+    // NOTE: the layout is this computer's (.postfree/state.json), not the workspace's: moving boxes doesn't change a shared file.
+    // Teammates sharing a layout would move it into the broker's workspace file.
+    [ObservableProperty] public partial IReadOnlyDictionary<string, (double X, double Y)> TopologyPositions { get; private set; } = NoPositions;
+    [ObservableProperty] public partial bool HasTopologyLayout { get; private set; }
+    static readonly Dictionary<string, (double X, double Y)> NoPositions = [];
+    string? _positionsVhost;
+
+    static string LayoutKey(string vhost) => "topology-layout " + vhost;
+
+    void LoadTopologyLayout(string vhost)
+    {
+        _positionsVhost = vhost;
+        Dictionary<string, (double X, double Y)> positions = new(StringComparer.Ordinal);
+        if (Broker is { } b && Owner.State.CurrentValues(b.Id).GetValueOrDefault(LayoutKey(vhost)) is { Length: > 0 } json)
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(json) is System.Text.Json.Nodes.JsonObject o)
+                    foreach (var (key, value) in o)
+                        if (value is System.Text.Json.Nodes.JsonArray { Count: 2 } xy && xy[0] is { } x && xy[1] is { } y) positions[key] = (x.GetValue<double>(), y.GetValue<double>());
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException) { } // unreadable: the automatic layout
+        TopologyPositions = positions;
+        HasTopologyLayout = positions.Count > 0;
+    }
+
+    /// <summary>A drag on the map ended: keeps every moved node's place for this virtual host.</summary>
+    public void SaveTopologyLayout(IReadOnlyDictionary<string, (double X, double Y)> positions)
+    {
+        if (Broker is not { } b || _positionsVhost is not { } vhost) return;
+        var o = new System.Text.Json.Nodes.JsonObject();
+        foreach (var (key, (x, y)) in positions) o[key] = new System.Text.Json.Nodes.JsonArray(x, y);
+        Owner.State.Set(b.Id, LayoutKey(vhost), o.ToJsonString());
+        Owner.SaveState();
+        TopologyPositions = positions;
+        HasTopologyLayout = positions.Count > 0;
+    }
+
+    /// <summary>Back to the automatic layout for this virtual host.</summary>
+    [RelayCommand]
+    void ResetTopologyLayout()
+    {
+        if (Broker is not { } b || _positionsVhost is not { } vhost) return;
+        Owner.State.Remove(b.Id, LayoutKey(vhost));
+        Owner.SaveState();
+        TopologyPositions = NoPositions;
+        HasTopologyLayout = false;
+    }
+
     async Task ReadTopologyAsync(RabbitApi api, CancellationToken ct)
     {
         var vhost = TopologyVhost;
+        if (vhost != _positionsVhost) LoadTopologyLayout(vhost);
         var map = await api.TopologyAsync(vhost, TopologyAll, ct);
         if (!map.Nodes.SequenceEqual(Topology.Nodes) || !map.Edges.SequenceEqual(Topology.Edges)) Topology = map; // unchanged: no redraw
         var (exchanges, queues) = (map.Nodes.Count(n => !n.IsQueue), map.Nodes.Count(n => n.IsQueue));

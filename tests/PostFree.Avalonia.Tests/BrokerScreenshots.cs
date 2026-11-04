@@ -198,6 +198,25 @@ public sealed class BrokerScreenshots(BrokersRabbit mq) : IClassFixture<BrokersR
                 await Settle();
                 Save(window, $"topology-menu-{t}.png");
                 CloseMenus(window);
+                // The map as an editor: payments dragged down, the refund queue dragged left of its exchange.
+                async Task Drag(string name, Vector by)
+                {
+                    var n = tab.Topology.Nodes.First(x => x.Name == name);
+                    var from = map.TranslatePoint(tab.TopologyPositions.TryGetValue(n.Key, out var p) ? new Point(p.X + 100, p.Y + 25) : new Point(16 + n.Column * 390 + 100, 16 + n.Y * 64 + 25), window)!.Value;
+                    window.MouseMove(from);
+                    await Settle(1);
+                    window.MouseDown(from, MouseButton.Left);
+                    window.MouseMove(from + by / 2);
+                    window.MouseMove(from + by);
+                    window.MouseUp(from + by, MouseButton.Left);
+                    await Settle();
+                }
+                await Drag("payments", new Vector(0, 330));
+                await Drag("payments.refund", new Vector(-1100, 60));
+                window.MouseMove(new Point(5, 5));
+                await Settle();
+                Save(window, $"topology-edited-{t}.png");
+                tab.ResetTopologyLayoutCommand.Execute(null);
                 var nodeTab = ws.OpenBrokerObject(broker, BrokerObjectKind.Node, null, tab.Nodes.Rows.Single().Key);
                 await nodeTab.Refresh();
                 await Until(() => nodeTab.Memory.Parts.Count > 0 && nodeTab.Charts.Count > 0);

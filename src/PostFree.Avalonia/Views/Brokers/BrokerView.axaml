@@ -198,6 +198,13 @@
                     <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
                         <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding TopologySummary}" VerticalAlignment="Center" />
                         <CheckBox IsChecked="{Binding TopologyAll}" Content="Unbound exchanges" ToolTip.Tip="Also draw exchanges no binding touches (most built-in amq.* ones)" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ResetTopologyLayoutCommand}" IsVisible="{Binding HasTopologyLayout}"
+                                AutomationProperties.Name="Reset layout" ToolTip.Tip="Put the nodes you moved back in the automatic layout">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
+                                <TextBlock Text="Reset layout" />
+                            </StackPanel>
+                        </Button>
                         <ItemsControl ItemsSource="{x:Static views:BrokerView.TopologyLegend}" VerticalAlignment="Center" AutomationProperties.Name="Colours by type">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
@@ -214,8 +221,8 @@
                     </WrapPanel>
                     <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
                         <ScrollViewer HorizontalScrollBarVisibility="Auto">
-                            <views:BrokerTopologyMap x:Name="TopologyMap" Topology="{Binding Topology}" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                     AutomationProperties.Name="Topology map: exchanges, queues and their bindings" />
+                            <views:BrokerTopologyMap x:Name="TopologyMap" Topology="{Binding Topology}" Positions="{Binding TopologyPositions}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                     AutomationProperties.Name="Topology map: exchanges, queues and their bindings; drag a node to move it" />
                         </ScrollViewer>
                     </Border>
                 </Grid>

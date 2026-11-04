@@ -14,13 +14,19 @@ namespace PostFree.Desktop.Views;
 /// A virtual host's routing drawn as a map (<see cref="RabbitTopology"/>): exchanges on the left, the exchanges they feed next,
 /// queues on the right, each binding a curve labelled with its routing keys. A node's colour stripe is its type, a queue's bar
 /// its depth against the deepest queue. Hovering a node lights its bindings and dims the rest; double-click opens its tab,
-/// right-click its actions (<see cref="NodeMenu"/>).
+/// right-click its actions (<see cref="NodeMenu"/>). Drag a node to move it (on an 8 px grid): <see cref="Positions"/> holds the
+/// moved ones, the others keep the layered layout, and <see cref="LayoutChanged"/> reports a move when it ends. Bindings follow
+/// whichever way the nodes now face.
 /// One control, sized to the map (it scrolls in a ScrollViewer): only the nodes and bindings in view are drawn, and a node's
 /// text is shaped the first time it comes into view, kept until the map or the theme changes.
 /// </summary>
 public sealed class BrokerTopologyMap : Control
 {
     public static readonly StyledProperty<RabbitTopology?> TopologyProperty = AvaloniaProperty.Register<BrokerTopologyMap, RabbitTopology?>(nameof(Topology));
+
+    /// <summary>Moved nodes' top-left corners by <see cref="TopologyNode.Key"/> (the rest keep the automatic layout).</summary>
+    public static readonly StyledProperty<IReadOnlyDictionary<string, (double X, double Y)>?> PositionsProperty =
+        AvaloniaProperty.Register<BrokerTopologyMap, IReadOnlyDictionary<string, (double X, double Y)>?>(nameof(Positions));
 
     const double NodeW = 250, NodeH = 50, Gap = 140, RowH = 64, Pad = 16;
 
@@ -35,9 +41,13 @@ public sealed class BrokerTopologyMap : Control
     ScrollViewer? _scroller;
     int _hover = -1;
     double _maxLoad;
-    Cursor? _hand;
+    Cursor? _hand, _move;
+    readonly Dictionary<string, Point> _moved = new(StringComparer.Ordinal);
+    /// <summary>The node being dragged (-1: none), where the pointer holds it, and whether it has moved yet.</summary>
+    (int Node, Vector Grip, Point Start, bool Moved) _drag = (-1, default, default, false);
+    const double Snap = 8, DragStart = 4;
 
-    static BrokerTopologyMap() => AffectsMeasure<BrokerTopologyMap>(TopologyProperty);
+    static BrokerTopologyMap() => AffectsMeasure<BrokerTopologyMap>(TopologyProperty, PositionsProperty);
 
     public BrokerTopologyMap()
     {
@@ -55,6 +65,10 @@ public sealed class BrokerTopologyMap : Control
     }
 
     public RabbitTopology? Topology { get => GetValue(TopologyProperty); set => SetValue(TopologyProperty, value); }
+    public IReadOnlyDictionary<string, (double X, double Y)>? Positions { get => GetValue(PositionsProperty); set => SetValue(PositionsProperty, value); }
+
+    /// <summary>A drag ended: every moved node's position, to keep.</summary>
+    public event Action<IReadOnlyDictionary<string, (double X, double Y)>>? LayoutChanged;
 
     /// <summary>A node was double-clicked.</summary>
     public event Action<TopologyNode>? NodeOpened;
@@ -65,17 +79,62 @@ public sealed class BrokerTopologyMap : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed || _hover < 0 || Topology is not { } map || _hover >= map.Nodes.Count) return;
-        NodeMenu?.Invoke(map.Nodes[_hover]);
+        if (_hover < 0 || Topology is not { } map || _hover >= map.Nodes.Count) return;
+        var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsRightButtonPressed) NodeMenu?.Invoke(map.Nodes[_hover]);
+        else if (point.Properties.IsLeftButtonPressed && e.ClickCount == 1)
+        {
+            _drag = (_hover, point.Position - Box(map.Nodes[_hover]).TopLeft, point.Position, false);
+            e.Pointer.Capture(this);
+        }
+        else return;
         e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_drag.Node < 0) return;
+        var moved = _drag.Moved;
+        _drag = (-1, default, default, false);
+        e.Pointer.Capture(null);
+        Cursor = _hover < 0 ? null : _hand;
+        if (moved) LayoutChanged?.Invoke(_moved.ToDictionary(kv => kv.Key, kv => (kv.Value.X, kv.Value.Y), StringComparer.Ordinal));
+    }
+
+    /// <summary>Drags the held node: snapped to the grid, kept on the map; the map grows to hold it.</summary>
+    void DragTo(Point p)
+    {
+        if (Topology is not { } map || _drag.Node >= map.Nodes.Count) return;
+        if (!_drag.Moved && Math.Abs(p.X - _drag.Start.X) < DragStart && Math.Abs(p.Y - _drag.Start.Y) < DragStart) return; // a click, not a drag yet
+        _drag.Moved = true;
+        Cursor = _move ??= new Cursor(StandardCursorType.SizeAll);
+        ToolTip.SetTip(this, null);
+        var at = p - _drag.Grip;
+        _moved[map.Nodes[_drag.Node].Key] = new(Math.Max(0, Math.Round(at.X / Snap) * Snap), Math.Max(0, Math.Round(at.Y / Snap) * Snap));
+        InvalidateMeasure();
+        InvalidateVisual();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == PositionsProperty)
+        {
+            _moved.Clear();
+            foreach (var (key, (x, y)) in Positions ?? new Dictionary<string, (double X, double Y)>()) _moved[key] = new(x, y);
+            InvalidateVisual();
+            return;
+        }
         if (change.Property != TopologyProperty) return;
         Forget();
-        _hover = -1;
+        if (_drag.Node >= 0 && change.GetOldValue<RabbitTopology?>() is { } was && _drag.Node < was.Nodes.Count)
+        {
+            // A refresh while dragging: the node stays in hand wherever it now is in the list (gone: the drag ends).
+            var key = was.Nodes[_drag.Node].Key;
+            _drag.Node = _hover = Topology?.Nodes.ToList().FindIndex(n => n.Key == key) ?? -1;
+        }
+        else _hover = -1;
         _maxLoad = Topology?.Nodes.Where(n => n.IsQueue).Select(n => n.Load).DefaultIfEmpty().Max() ?? 0;
         InvalidateVisual();
     }
@@ -106,11 +165,19 @@ public sealed class BrokerTopologyMap : Control
     /// <summary>The part of the map in view (the map sits at the scroll content's origin), with a margin for labels.</summary>
     Rect View() => (_scroller is { } s ? new Rect(new Point(s.Offset.X, s.Offset.Y), s.Viewport) : new Rect(Bounds.Size)).Inflate(24);
 
-    protected override Size MeasureOverride(Size availableSize) => Topology is { Columns: > 0 } map
-        ? new Size(Pad * 2 + map.Columns * NodeW + (map.Columns - 1) * Gap, Pad * 2 + map.Rows * RowH - (RowH - NodeH))
-        : default;
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (Topology is not { Columns: > 0 } map) return default;
+        var size = new Size(Pad * 2 + map.Columns * NodeW + (map.Columns - 1) * Gap, Pad * 2 + map.Rows * RowH - (RowH - NodeH));
+        if (_moved.Count == 0) return size;
+        foreach (var n in map.Nodes)
+            if (_moved.TryGetValue(n.Key, out var p)) size = new(Math.Max(size.Width, p.X + NodeW + Pad), Math.Max(size.Height, p.Y + NodeH + Pad));
+        return size;
+    }
 
-    static Rect Box(TopologyNode n) => new(Pad + n.Column * (NodeW + Gap), Pad + n.Y * RowH, NodeW, NodeH);
+    /// <summary>A node's box: where it was moved to, else its place in the layered layout.</summary>
+    Rect Box(TopologyNode n) => _moved.Count > 0 && _moved.TryGetValue(n.Key, out var p)
+        ? new(p, new Size(NodeW, NodeH)) : new(Pad + n.Column * (NodeW + Gap), Pad + n.Y * RowH, NodeW, NodeH);
 
     sealed record Look(IBrush Text, IBrush Secondary, IBrush Fill, IPen Border, IPen HoverBorder, IPen Edge, IPen EdgeLit, IPen EdgeDim,
         IBrush Arrow, IBrush ArrowLit, IBrush Pill, IBrush Accent, IBrush Track, Typeface Face, Typeface Strong, Typeface Mono, double Size);
@@ -153,12 +220,17 @@ public sealed class BrokerTopologyMap : Control
             var e = map.Edges[i];
             var (from, to) = (Box(map.Nodes[e.From]), Box(map.Nodes[e.To]));
             var step = e.Keys.Length > 0 ? into[e.To]++ : 0; // counted for every binding, so a label keeps its place as the view moves
-            if (!new Rect(from.TopRight, to.BottomLeft).Normalize().Inflate(new Thickness(0, 12)).Intersects(view)) continue;
+            if (!from.Union(to).Inflate(new Thickness(60, 12)).Intersects(view)) continue;
             var lit = _hover >= 0 && (e.From == _hover || e.To == _hover);
             var (pen, arrow) = _hover < 0 ? (t.Edge, t.Arrow) : lit ? (t.EdgeLit, t.ArrowLit) : (t.EdgeDim, (IBrush)Brushes.Transparent);
-            var (a, b) = (new Point(from.Right, from.Center.Y), new Point(to.Left - 6, to.Center.Y));
-            var bend = Math.Max(40, (b.X - a.X) / 2);
-            var (c1, c2) = (new Point(a.X + bend, a.Y), new Point(b.X - Math.Min(bend, Gap / 2), b.Y));
+            // Out of the side facing the target, into its near side (dir +1: from the left); stacked boxes loop out to the right.
+            var forward = to.Left >= from.Right;
+            var dir = forward ? 1 : -1;
+            var outward = forward || to.Right > from.Left ? 1 : -1;
+            var tip = new Point(forward ? to.Left : to.Right, to.Center.Y);
+            var (a, b) = (new Point(outward > 0 ? from.Right : from.Left, from.Center.Y), new Point(tip.X - 6 * dir, tip.Y));
+            var bend = Math.Max(40, Math.Abs(b.X - a.X) / 2);
+            var (c1, c2) = (new Point(a.X + outward * bend, a.Y), new Point(b.X - dir * Math.Min(bend, Gap / 2), b.Y));
             var curve = new StreamGeometry();
             using (var g = curve.Open())
             {
@@ -170,9 +242,9 @@ public sealed class BrokerTopologyMap : Control
             var head = new StreamGeometry();
             using (var g = head.Open())
             {
-                g.BeginFigure(new Point(to.Left, to.Center.Y), true);
-                g.LineTo(new Point(to.Left - 7, to.Center.Y - 4));
-                g.LineTo(new Point(to.Left - 7, to.Center.Y + 4));
+                g.BeginFigure(tip, true);
+                g.LineTo(new Point(tip.X - 7 * dir, tip.Y - 4));
+                g.LineTo(new Point(tip.X - 7 * dir, tip.Y + 4));
                 g.EndFigure(true);
             }
             context.DrawGeometry(arrow, null, head);
@@ -181,22 +253,29 @@ public sealed class BrokerTopologyMap : Control
             if (_keys[i] is { } key && (_hover < 0 || lit))
             {
                 // The label sits in the gap before the target, on the curve: the point of the curve closest to the gap's middle
-                var gx = Math.Max(from.Right + Gap / 2, to.Left - Gap / 2 - step * Gap * 0.6);
+                // (a binding drawn backwards or looping: halfway along, stepped back the same way).
                 var at = b;
-                for (var s = 0; s <= 24; s++)
+                if (forward)
                 {
-                    var p = Bezier(a, c1, c2, b, s / 24.0);
-                    if (Math.Abs(p.X - gx) < Math.Abs(at.X - gx)) at = p;
+                    var gx = Math.Max(from.Right + Gap / 2, to.Left - Gap / 2 - step * Gap * 0.6);
+                    for (var s = 0; s <= 24; s++)
+                    {
+                        var p = Bezier(a, c1, c2, b, s / 24.0);
+                        if (Math.Abs(p.X - gx) < Math.Abs(at.X - gx)) at = p;
+                    }
                 }
+                else at = Bezier(a, c1, c2, b, Math.Max(0.2, 0.6 - step * 0.12));
                 var r = new Rect(at.X - key.Width / 2 - 4, at.Y - key.Height / 2 - 1, key.Width + 8, key.Height + 2);
                 context.DrawRectangle(t.Pill, null, r, 3, 3);
                 context.DrawText(key, new Point(r.X + 4, r.Y + 1));
             }
         }
 
-        // Nodes
-        for (var i = 0; i < map.Nodes.Count; i++)
+        // Nodes; the hovered (or dragged) one last, over any it was moved onto.
+        for (var k = 0; k <= map.Nodes.Count; k++)
         {
+            var i = k == map.Nodes.Count ? _hover : k == _hover ? -1 : k;
+            if (i < 0 || i >= map.Nodes.Count) continue;
             var n = map.Nodes[i];
             var box = Box(n);
             if (!box.Intersects(view)) continue;
@@ -226,10 +305,16 @@ public sealed class BrokerTopologyMap : Control
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
+        if (_drag.Node >= 0)
+        {
+            DragTo(p);
+            return;
+        }
         var hover = -1;
         if (Topology is { } map)
-            for (var i = 0; i < map.Nodes.Count && hover < 0; i++)
+            for (var i = map.Nodes.Count - 1; i >= 0 && hover < 0; i--) // the topmost (drawn last) first
                 if (Box(map.Nodes[i]).Contains(p)) hover = i;
+        if (_hover >= 0 && Topology is { } m2 && _hover < m2.Nodes.Count && Box(m2.Nodes[_hover]).Contains(p)) hover = _hover; // drawn on top
         if (hover == _hover) return;
         _hover = hover;
         Cursor = hover < 0 ? null : _hand ??= new Cursor(StandardCursorType.Hand);
@@ -244,14 +329,14 @@ public sealed class BrokerTopologyMap : Control
         var lines = new List<string> { $"{(n.IsQueue ? "Queue" : "Exchange")} {n.Name} ({n.Type})", n.Detail };
         lines.AddRange(map.Edges.Where(e => e.From == i).Select(e => $"→ {map.Nodes[e.To].Name}{(e.Keys.Length > 0 ? $"  [{e.Keys}]" : "")}"));
         lines.AddRange(map.Edges.Where(e => e.To == i).Select(e => $"← {map.Nodes[e.From].Name}{(e.Keys.Length > 0 ? $"  [{e.Keys}]" : "")}"));
-        lines.Add("Double-click to open, right-click for its actions");
+        lines.Add("Drag to move, double-click to open, right-click for its actions");
         return string.Join('\n', lines);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (_hover < 0) return;
+        if (_hover < 0 || _drag.Node >= 0) return;
         _hover = -1;
         Cursor = null;
         InvalidateVisual();

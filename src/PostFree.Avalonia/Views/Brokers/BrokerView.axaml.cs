@@ -36,6 +36,7 @@ public partial class BrokerView : UserControl
     {
         InitializeComponent();
         TopologyMap.NodeOpened += node => (DataContext as BrokerTabViewModel)?.OpenTopologyNode(node);
+        TopologyMap.LayoutChanged += positions => (DataContext as BrokerTabViewModel)?.SaveTopologyLayout(positions);
         TopologyMap.NodeMenu += node =>
         {
             if (DataContext is not BrokerTabViewModel vm) return;
