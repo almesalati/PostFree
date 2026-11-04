@@ -3,11 +3,12 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.AspNetCore.SignalR;
 using PostFree.Core.Server;
 
 namespace PostFree.Desktop.ViewModels;
 
-public enum AdminSection { Overview, Users, Workspaces, Settings }
+public enum AdminSection { Overview, Users, Workspaces, Logs, Files, Settings }
 
 /// <summary>The in-window sub-dialog of <see cref="ServerAdminViewModel"/>.</summary>
 public enum AdminSheet { None, CreateUser, ResetPassword, DeleteWorkspace }
@@ -84,17 +85,20 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
     // ---- Navigation ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOverview), nameof(IsUsers), nameof(IsWorkspaces), nameof(IsSettings))]
+    [NotifyPropertyChangedFor(nameof(IsOverview), nameof(IsUsers), nameof(IsWorkspaces), nameof(IsLogs), nameof(IsFiles), nameof(IsSettings))]
     public partial AdminSection Section { get; set; }
 
     public bool IsOverview => Section == AdminSection.Overview;
     public bool IsUsers => Section == AdminSection.Users;
     public bool IsWorkspaces => Section == AdminSection.Workspaces;
+    public bool IsLogs => Section == AdminSection.Logs;
+    public bool IsFiles => Section == AdminSection.Files;
     public bool IsSettings => Section == AdminSection.Settings;
 
     partial void OnSectionChanged(AdminSection value)
     {
         if (!_loaded.Contains(value)) _ = LoadSectionAsync(value);
+        UpdatePolling();
     }
 
     /// <summary>Reloads the current section.</summary>
@@ -104,12 +108,15 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
     Task LoadSectionAsync(AdminSection section)
     {
         _loaded.Add(section);
+        UpdatePolling();
         return section switch
         {
             AdminSection.Users => LoadUsersAsync(UsersSkip),
             AdminSection.Workspaces => LoadWorkspacesAsync(),
             AdminSection.Settings => LoadSettingsAsync(),
-            _ => LoadOverviewAsync(),
+            AdminSection.Logs => LoadLogsAsync(),
+            AdminSection.Files => LoadFolderAsync(FilesPath),
+            _ => Task.WhenAll(LoadOverviewAsync(), LoadHealthAsync()),
         };
     }
 
@@ -131,8 +138,7 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
                  })
             Stats.Add(card);
         ServerVersion = s.Version;
-        var up = DateTimeOffset.UtcNow - s.StartedAt;
-        Uptime = up.TotalDays >= 1 ? $"{(int)up.TotalDays} d {up.Hours} h" : up.TotalHours >= 1 ? $"{(int)up.TotalHours} h {up.Minutes} min" : $"{Math.Max(0, up.Minutes)} min";
+        Uptime = FormatUptime(DateTimeOffset.UtcNow - s.StartedAt);
     });
 
     // ---- Users ----
@@ -288,7 +294,7 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedWorkspace))]
-    [NotifyCanExecuteChangedFor(nameof(AddMemberCommand), nameof(DeleteWorkspaceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddMemberCommand), nameof(DeleteWorkspaceCommand), nameof(RunGcCommand))]
     public partial AdminWorkspaceRow? SelectedWorkspace { get; set; }
 
     public bool HasSelectedWorkspace => SelectedWorkspace is not null;
@@ -312,8 +318,9 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
     {
         Members.Clear();
         MembersState.Error = "";
+        Repo = null;
         if (value is null) return;
-        await LoadMembersAsync(value);
+        await Task.WhenAll(LoadMembersAsync(value), LoadRepoAsync(value));
     }
 
     Task LoadMembersAsync(AdminWorkspaceRow workspace) => RunAsync(MembersState, async () =>
@@ -552,6 +559,14 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
     [RelayCommand]
     static Task Copy(string? text) => string.IsNullOrEmpty(text) ? Task.CompletedTask : Ui.CopyTextAsync(text);
 
+    /// <summary>The window closed: stops polling and the live log.</summary>
+    public void OnClosed()
+    {
+        _closed = true;
+        UpdatePolling();
+        _ = StopLiveLogAsync();
+    }
+
     /// <summary>Esc: closes the open sheet, else the window.</summary>
     [RelayCommand]
     void Close()
@@ -580,7 +595,9 @@ public sealed partial class ServerAdminViewModel(ServerSession session) : Observ
         _ => $"{bytes / (1024.0 * 1024 * 1024):0.##} GB",
     };
 
-    static bool IsServerError(Exception ex) => ex is HttpRequestException or TaskCanceledException or InvalidOperationException;
+    static bool IsServerError(Exception ex) => ex is HubException || IsHttpError(ex);
+
+    static bool IsHttpError(Exception ex) => ex is HttpRequestException or TaskCanceledException or InvalidOperationException;
 
     static async Task RunAsync(AdminSectionState state, Func<Task> action)
     {

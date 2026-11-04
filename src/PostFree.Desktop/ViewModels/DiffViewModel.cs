@@ -90,7 +90,44 @@ public sealed class RowList<T> : ObservableCollection<T>
 {
     public RowList(List<T> items) : base(items) { }
 
+    public RowList() : base(new List<T>()) { }
+
     List<T> List => (List<T>)Items;
+
+    public void AddRange(List<T> items) => InsertRange(List.Count, items);
+
+    public void InsertRange(int index, List<T> items)
+    {
+        if (items.Count == 0) return;
+        CheckReentrancy();
+        List.InsertRange(index, items);
+        Changed(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, (IList)items, index));
+    }
+
+    public void RemoveFirst(int count)
+    {
+        count = Math.Min(count, List.Count);
+        if (count <= 0) return;
+        CheckReentrancy();
+        var removed = List.GetRange(0, count);
+        List.RemoveRange(0, count);
+        Changed(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, (IList)removed, 0));
+    }
+
+    public void ReplaceAll(IEnumerable<T> items)
+    {
+        CheckReentrancy();
+        List.Clear();
+        List.AddRange(items);
+        Changed(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
+
+    void Changed(NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(e);
+    }
 
     public void ReplaceAt(int index, List<T> items)
     {

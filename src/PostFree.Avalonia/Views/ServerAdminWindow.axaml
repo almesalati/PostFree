@@ -3,6 +3,7 @@
         xmlns:ic="using:FluentIcons.Avalonia"
         xmlns:ui="using:FluentAvalonia.UI.Controls"
         xmlns:vm="using:PostFree.Desktop.ViewModels"
+        xmlns:views="using:PostFree.Desktop.Views"
         x:Class="PostFree.Desktop.Views.ServerAdminWindow"
         x:DataType="vm:ServerAdminViewModel"
         x:Name="Root"
@@ -14,7 +15,7 @@
         ExtendClientAreaTitleBarHeightHint="34"
         TransparencyLevelHint="{OnPlatform Windows='Mica, None', macOS='AcrylicBlur, None', Default='None'}"
         Background="Transparent">
-    <!-- Server administration (admins only): Overview / Users / Workspaces / Settings in a left rail. Create user, reset
+    <!-- Server administration (admins only): Overview / Users / Workspaces / Logs / Files / Settings in a left rail. Create user, reset
          password and delete workspace open an in-window sheet: Enter submits, Esc cancels (Esc without a sheet closes the window). -->
     <Window.WindowDecorationsTheme>
         <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">
@@ -54,6 +55,12 @@
                 </ui:FANavigationViewItem>
                 <ui:FANavigationViewItem Content="Workspaces" Tag="Workspaces" ToolTip.Tip="Every workspace on the server and its members">
                     <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Folder" /></ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Logs" Tag="Logs" ToolTip.Tip="The server's recent log, live">
+                    <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="List" /></ui:FANavigationViewItem.IconSource>
+                </ui:FANavigationViewItem>
+                <ui:FANavigationViewItem Content="Files" Tag="Files" ToolTip.Tip="Browse the server's data: workspace repos and mirrors (read-only)">
+                    <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Document" /></ui:FANavigationViewItem.IconSource>
                 </ui:FANavigationViewItem>
                 <ui:FANavigationViewItem Content="Settings" Tag="Settings" ToolTip.Tip="Registration mode">
                     <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Settings" /></ui:FANavigationViewItem.IconSource>
@@ -105,6 +112,49 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Health and resources" Theme="{StaticResource SubtitleTextTheme}" />
+                            <TextBlock Grid.Column="1" Text="Updates every 5 seconds while shown" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding HealthState.Error}" IsVisible="{Binding HealthState.HasError}" />
+                        <Border Theme="{StaticResource CardTheme}">
+                            <ItemsControl ItemsSource="{Binding HealthMetrics}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AdminMetric">
+                                        <Grid ColumnDefinitions="180,*" Margin="{StaticResource Gap4B}">
+                                            <TextBlock Text="{Binding Label}" Theme="{StaticResource HintTextTheme}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding IsBad}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <TextBlock Text="Realtime connections" Theme="{StaticResource SubtitleTextTheme}" />
+                        <Border Theme="{StaticResource CardTheme}">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="2*,3*,130,120" Margin="{StaticResource Gap4B}" IsVisible="{Binding !!Connections.Count}">
+                                    <TextBlock Text="User" Theme="{StaticResource ColumnHeaderTheme}" />
+                                    <TextBlock Grid.Column="1" Text="Workspaces joined" Theme="{StaticResource ColumnHeaderTheme}" />
+                                    <TextBlock Grid.Column="2" Text="Connected" Theme="{StaticResource ColumnHeaderTheme}" />
+                                    <TextBlock Grid.Column="3" Text="Address" Theme="{StaticResource ColumnHeaderTheme}" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Connections}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AdminConnectionRow">
+                                            <Grid ColumnDefinitions="2*,3*,130,120" Margin="{StaticResource Gap4B}">
+                                                <TextBlock Text="{Binding User}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding User}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding WorkspacesText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding WorkspacesText}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding SinceText}" Theme="{StaticResource HintTextTheme}" TextWrapping="NoWrap" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Address}" Theme="{StaticResource MonoHintTextTheme}" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Nobody is connected to the realtime hub." Theme="{StaticResource HintTextTheme}" IsVisible="{Binding !Connections.Count}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -245,19 +295,46 @@
 
                         <Border Grid.Column="2" Theme="{StaticResource CardTheme}" IsVisible="{Binding HasSelectedWorkspace}">
                             <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
-                                <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap8B}">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding SelectedWorkspace.Name}" Theme="{StaticResource SubtitleTextTheme}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding SelectedWorkspace.CreatedText, StringFormat='Created {0}'}" Theme="{StaticResource HintTextTheme}" />
-                                    </StackPanel>
-                                    <Button Theme="{StaticResource DangerButtonTheme}" Grid.Column="1" VerticalAlignment="Top" Command="{Binding DeleteWorkspaceCommand}"
-                                            ToolTip.Tip="Delete the workspace from the server" AutomationProperties.Name="Delete workspace">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <ic:SymbolIcon Symbol="Delete" />
-                                            <TextBlock Text="Delete…" />
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap8B}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding SelectedWorkspace.Name}" Theme="{StaticResource SubtitleTextTheme}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding SelectedWorkspace.CreatedText, StringFormat='Created {0}'}" Theme="{StaticResource HintTextTheme}" />
                                         </StackPanel>
-                                    </Button>
-                                </Grid>
+                                        <Button Theme="{StaticResource DangerButtonTheme}" Grid.Column="1" VerticalAlignment="Top" Command="{Binding DeleteWorkspaceCommand}"
+                                                ToolTip.Tip="Delete the workspace from the server" AutomationProperties.Name="Delete workspace">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <ic:SymbolIcon Symbol="Delete" />
+                                                <TextBlock Text="Delete…" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                    <!-- Repository on disk, and git gc -->
+                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" IsVisible="{Binding HasRepo}" Margin="{StaticResource Gap8B}">
+                                        <TextBlock Text="Repository" Theme="{StaticResource HintTextTheme}" Margin="0,0,16,4" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Repo.SizeText}" />
+                                        <TextBlock Grid.Row="1" Text="Mirror" Theme="{StaticResource HintTextTheme}" Margin="0,0,16,4" ToolTip.Tip="The server's working copy, read by hosted mocks and monitors" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Repo.MirrorText}" />
+                                        <TextBlock Grid.Row="2" Text="Last commit" Theme="{StaticResource HintTextTheme}" Margin="0,0,16,4" />
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Repo.LastCommitText}" />
+                                        <TextBlock Grid.Row="3" Text="Branches" Theme="{StaticResource HintTextTheme}" Margin="0,0,16,4" />
+                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Repo.BranchesText}" />
+                                        <TextBlock Grid.Row="4" Text="Objects" Theme="{StaticResource HintTextTheme}" Margin="0,0,16,0" />
+                                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Repo.ObjectsText}" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="Auto,*" Margin="{StaticResource Gap8B}">
+                                        <Button Command="{Binding RunGcCommand}" ToolTip.Tip="Run git gc on the server: packs loose objects and prunes old unreachable ones. Pushes to this workspace wait until it finishes.">
+                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                <ic:SymbolIcon Symbol="Broom" />
+                                                <TextBlock Text="Run git gc" />
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock Grid.Column="1" Text="{Binding GcResult}" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                    </Grid>
+                                    <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsVisible="{Binding RepoState.IsBusy}" />
+                                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding RepoState.Error}" IsVisible="{Binding RepoState.HasError}" Margin="{StaticResource Gap8B}" />
+                                </StackPanel>
 
                                 <TextBlock Grid.Row="1" Text="Add member" Theme="{StaticResource FieldLabelTheme}" />
                                 <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource Gap8B}">
@@ -300,6 +377,192 @@
                                     </ListBox>
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Margin="12" Text="No members." IsVisible="{Binding !Members.Count}" />
                                 </Panel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- ===== Logs: newest page for the filters, then live through the hub ===== -->
+                <Grid Theme="{StaticResource PageTheme}" IsVisible="{Binding IsLogs}" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,200">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap12B}">
+                        <TextBlock Text="Server log" Theme="{StaticResource TitleTextTheme}" />
+                        <ToggleButton Grid.Column="1" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsFollowing}"
+                                      ToolTip.Tip="Follow: scroll to new entries as they arrive" AutomationProperties.Name="Follow">
+                            <ic:SymbolIcon Symbol="ArrowDown" />
+                        </ToggleButton>
+                        <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding TogglePauseCommand}"
+                                ToolTip.Tip="Pause holds new entries; resume adds them" AutomationProperties.Name="Pause or resume">
+                            <TextBlock Text="{Binding PauseText}" />
+                        </Button>
+                        <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding ExportLogsCommand}" ToolTip.Tip="Export the listed entries to a file…" AutomationProperties.Name="Export">
+                            <ic:SymbolIcon Symbol="ArrowDownload" />
+                        </Button>
+                        <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload" AutomationProperties.Name="Refresh">
+                            <ic:SymbolIcon Symbol="ArrowClockwise" />
+                        </Button>
+                    </Grid>
+
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,200,*" Margin="{StaticResource Gap8B}">
+                        <ItemsControl ItemsSource="{Binding LogLevels}" Focusable="False" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LogLevelChip">
+                                    <ToggleButton Theme="{StaticResource ChipToggleTheme}" IsChecked="{Binding IsActive, Mode=OneWay}" Content="{Binding Label}"
+                                                  Command="{Binding #Root.((vm:ServerAdminViewModel)DataContext).SelectLevelCommand}" CommandParameter="{Binding}"
+                                                  ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Label}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBox Grid.Column="1" Margin="12,0,0,0" Text="{Binding LogCategory}" PlaceholderText="Category" AutomationProperties.Name="Category filter"
+                                 ToolTip.Tip="Part of the logger category, e.g. Git or EntityFrameworkCore" />
+                        <TextBox x:Name="LogSearchBox" Grid.Column="2" Margin="8,0,0,0" Theme="{StaticResource SearchBoxTheme}" Text="{Binding LogSearch}"
+                                 PlaceholderText="Search messages and exceptions" AutomationProperties.Name="Search log" />
+                    </Grid>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap4B}">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding LoadOlderLogsCommand}" Content="Load older"
+                                ToolTip.Tip="The previous page of matching entries" IsVisible="{Binding HasOlderLogs}" />
+                        <TextBlock Grid.Column="1" Margin="8,0" Text="{Binding LogsSummary}" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="{Binding PendingText}" Theme="{StaticResource BodyStrongTextTheme}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding LiveText}" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Grid.Row="3">
+                        <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsVisible="{Binding LogsState.IsBusy}" />
+                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding LogsState.Error}" IsVisible="{Binding LogsState.HasError}" Margin="{StaticResource Gap8B}" />
+                        <Grid ColumnDefinitions="96,56,170,*" Margin="{DynamicResource ListBoxItemPadding}">
+                            <TextBlock Text="Time" Theme="{StaticResource ColumnHeaderTheme}" />
+                            <TextBlock Grid.Column="1" Text="Level" Theme="{StaticResource ColumnHeaderTheme}" />
+                            <TextBlock Grid.Column="2" Text="Category" Theme="{StaticResource ColumnHeaderTheme}" />
+                            <TextBlock Grid.Column="3" Text="Message" Theme="{StaticResource ColumnHeaderTheme}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <Panel Grid.Row="4">
+                        <ListBox x:Name="LogList" ItemsSource="{Binding LogEntries}" SelectedItem="{Binding SelectedLog}" AutomationProperties.Name="Log entries">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ServerLogRow">
+                                    <Grid ColumnDefinitions="96,56,170,*">
+                                        <TextBlock Text="{Binding TimeText}" Theme="{StaticResource MonoCaptionTextTheme}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding LevelText}" Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding IsProblem}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding ShortCategory}" Theme="{StaticResource HintTextTheme}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Category}" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Margin="12" Text="No log entries match." IsVisible="{Binding !LogEntries.Count}" />
+                    </Panel>
+
+                    <GridSplitter Grid.Row="5" Theme="{StaticResource PaneSplitterTheme}" Classes="rows" />
+
+                    <Border Grid.Row="6" Theme="{StaticResource PaneTheme}">
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,Auto" Margin="8,4">
+                                <TextBlock Text="{Binding SelectedLog.Category, FallbackValue='Select an entry to see its details'}" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding CopyLogCommand}" ToolTip.Tip="Copy the entry" AutomationProperties.Name="Copy entry">
+                                    <ic:SymbolIcon Symbol="Copy" />
+                                </Button>
+                            </Grid>
+                            <views:CodeEditor Grid.Row="1" Code="{Binding LogDetail, Mode=OneWay}" IsReadOnly="True" ShowLineNumbers="False" WordWrap="True"
+                                              AutomationProperties.Name="Entry details" />
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ===== Files: read-only browse of the data root ===== -->
+                <Grid Theme="{StaticResource PageTheme}" IsVisible="{Binding IsFiles}" RowDefinitions="Auto,Auto,Auto,*">
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="{StaticResource Gap12B}">
+                        <TextBlock Text="Server files" Theme="{StaticResource TitleTextTheme}" />
+                        <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding FolderUpCommand}" ToolTip.Tip="Up one folder" AutomationProperties.Name="Up">
+                            <ic:SymbolIcon Symbol="ArrowUp" />
+                        </Button>
+                        <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh">
+                            <ic:SymbolIcon Symbol="ArrowClockwise" />
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Grid.Row="1" Margin="{StaticResource Gap8B}">
+                        <ItemsControl ItemsSource="{Binding Crumbs}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AdminCrumb">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Theme="{StaticResource CrumbLinkTheme}" Content="{Binding Name}" ToolTip.Tip="{Binding Path}"
+                                                Command="{Binding #Root.((vm:ServerAdminViewModel)DataContext).OpenFolderCommand}" CommandParameter="{Binding Path}" />
+                                        <TextBlock Text="/" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="4,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding FilesNote}" Theme="{StaticResource HintTextTheme}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2">
+                        <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsVisible="{Binding FilesState.IsBusy}" />
+                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding FilesState.Error}" IsVisible="{Binding FilesState.HasError}" Margin="{StaticResource Gap8B}" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="3" ColumnDefinitions="3*,Auto,2*">
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,120,80,130" Margin="{DynamicResource ListBoxItemPadding}">
+                                <TextBlock Text="Name" Theme="{StaticResource ColumnHeaderTheme}" />
+                                <TextBlock Grid.Column="1" Text="Workspace" Theme="{StaticResource ColumnHeaderTheme}" />
+                                <TextBlock Grid.Column="2" Text="Size" Theme="{StaticResource ColumnHeaderTheme}" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="3" Text="Modified" Theme="{StaticResource ColumnHeaderTheme}" Margin="12,0,0,0" />
+                            </Grid>
+                            <Panel Grid.Row="1">
+                                <ListBox x:Name="FileList" ItemsSource="{Binding FileEntries}" SelectedItem="{Binding SelectedFile}" AutomationProperties.Name="Files">
+                                    <ListBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding OpenEntryCommand}" CommandParameter="{Binding SelectedFile}" />
+                                        <KeyBinding Gesture="Back" Command="{Binding FolderUpCommand}" />
+                                    </ListBox.KeyBindings>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AdminFileRow">
+                                            <Grid ColumnDefinitions="Auto,*,120,80,130">
+                                                <Panel Margin="0,0,8,0">
+                                                    <ic:SymbolIcon Symbol="Folder" Theme="{StaticResource InlineIconTheme}" IsVisible="{Binding IsDirectory}" />
+                                                    <ic:SymbolIcon Symbol="Document" Theme="{StaticResource TertiaryIconTheme}" IsVisible="{Binding IsFile}" />
+                                                    <ic:SymbolIcon Symbol="Link" Theme="{StaticResource CautionIconTheme}" IsVisible="{Binding IsLink}" ToolTip.Tip="A link; not followed" />
+                                                </Panel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Workspace}" Theme="{StaticResource HintTextTheme}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Workspace}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding SizeText}" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Column="4" Text="{Binding ModifiedText}" Theme="{StaticResource HintTextTheme}" TextWrapping="NoWrap" Margin="12,0,0,0" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Margin="12" Text="This folder is empty." IsVisible="{Binding !FileEntries.Count}" />
+                            </Panel>
+                        </Grid>
+
+                        <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" />
+
+                        <Border Grid.Column="2" Theme="{StaticResource PaneTheme}">
+                            <Grid RowDefinitions="Auto,Auto,*">
+                                <Grid ColumnDefinitions="*,Auto" Margin="8,4">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedFile.Name, FallbackValue='Select a file to preview it'}" Theme="{StaticResource BodyStrongTextTheme}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding PreviewInfo}" Theme="{StaticResource HintTextTheme}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding DownloadFileCommand}" ToolTip.Tip="Download…" AutomationProperties.Name="Download">
+                                        <ic:SymbolIcon Symbol="ArrowDownload" />
+                                    </Button>
+                                </Grid>
+                                <StackPanel Grid.Row="1" Margin="8,0">
+                                    <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsVisible="{Binding PreviewState.IsBusy}" />
+                                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding PreviewState.Error}" IsVisible="{Binding PreviewState.HasError}" />
+                                    <TextBlock Text="{Binding PreviewNote}" Theme="{StaticResource HintTextTheme}" IsVisible="{Binding PreviewNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+                                <views:CodeEditor Grid.Row="2" Document="{Binding PreviewDocument}" Syntax="{Binding PreviewSyntax}" IsReadOnly="True"
+                                                  IsVisible="{Binding PreviewDocument, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="File preview" />
                             </Grid>
                         </Border>
                     </Grid>

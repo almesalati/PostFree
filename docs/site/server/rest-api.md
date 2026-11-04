@@ -89,6 +89,12 @@ Status codes that apply everywhere and aren't repeated per endpoint:
 | DELETE | `/admin/workspaces/{id}/members/{userId}` | Admin |
 | GET | `/admin/settings` | Admin |
 | PUT | `/admin/settings` | Admin |
+| GET | `/admin/logs` | Admin |
+| GET | `/admin/files`, `/admin/files/content`, `/admin/files/download` | Admin |
+| GET | `/admin/health` | Admin |
+| GET | `/admin/connections` | Admin |
+| GET | `/admin/workspaces/{id}/repo` | Admin |
+| POST | `/admin/workspaces/{id}/gc` | Admin |
 | GET, POST | `/git/{workspaceId}.git/{**path}` | Member, HTTP Basic (push: Editor) |
 | SignalR | `/hubs/workspace` | Authenticated |
 | GET | `/health` | Anonymous |
@@ -480,6 +486,53 @@ Adds an existing account by email.
 ### PUT /admin/settings
 
 Body and 200 response: `ServerSettingsDto`. 400: unknown registration mode.
+
+### GET /admin/logs
+
+The server's recent log entries from its in-memory buffer (`Logs:Capacity` entries, default 5,000; lost on restart). Query, all optional: `level` (minimum: `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`), `category` and `search` (case-insensitive substrings; `search` looks at the message, exception and category), `since` (DateTimeOffset), `afterId` / `beforeId` (ids are exclusive bounds), `take` (default 200, 1 to 1000).
+
+- 200: `ServerLogPage` `{ "items": ServerLogEntryDto[], "total": int, "hasMore": bool }`: the newest `take` matches, oldest first; `total` counts every match within the bounds, `hasMore` says older matches exist (page back with `beforeId` = the first item's id).
+- 400: `take` out of range.
+
+`ServerLogEntryDto`: `{ "id": long, "time": DateTimeOffset, "level": ServerLogLevel, "category": string, "eventId": int, "eventName": string?, "message": string, "exception": string?, "traceId": string?, "scope": string? }`. Entries are masked as they are logged: `Bearer` / `Basic` values, `password`, `pwd`, `secret`, `token`, `api_key`, `authorization` and `cookie` key-value pairs (query strings, connection strings, JSON, headers) and passwords in URLs become `***`. New entries are also pushed to admins through the realtime hub; see [Realtime](realtime.md#server-log-admins).
+
+### GET /admin/files
+
+Read-only listing of the server's data, relative to a virtual root with `/` separators: `repos` (the bare workspace repos) and `mirrors` (their server-side working copies). Query: `path` (default the root).
+
+- 200: `AdminDirectoryDto` `{ "path": string, "entries": AdminFileEntryDto[], "truncated": bool, "workspace": string? }`, folders first, at most 5,000 entries. `AdminFileEntryDto`: `{ "name": string, "path": string, "kind": "Directory" | "File" | "Link", "size": long, "modified": DateTimeOffset, "workspace": string? }`; `workspace` names the workspace a `repos/{id}.git` or `mirrors/{id}` folder belongs to.
+- 400: an absolute path, a backslash, a colon, wildcards, or an empty, `.` or `..` segment.
+- 404: not a folder under a root, or the path passes through a symbolic link or junction (listed with kind `Link`, never followed), the key ring folder, or an excluded file.
+
+Excluded everywhere (never listed or served): `appsettings*`, `.env*`, DataProtection key files (`key-*.xml`), `*.key`, `*.pem`, `*.pfx`, `*.p12`, `*.jks`, `*.keystore`, `*.kdbx`, SSH keys (`id_rsa*`, `id_ecdsa*`, `id_ed25519*`), `.git-credentials`, `.netrc`, `credentials*`, `secrets.json*`.
+
+### GET /admin/files/content
+
+Query: `path` of a file. 200: `AdminFileContentDto` `{ "path": string, "size": long, "modified": DateTimeOffset, "isBinary": bool, "truncated": bool, "text": string?, "note": string? }`. `text` is the file as UTF-8, at most its first 512 KB (`truncated` then true); null for binary files (a NUL byte in the first 8,000 bytes) and for files in a git object store, whose `note` gives the object's type and size, or says it is a pack file. 400 and 404 as for `/admin/files`.
+
+### GET /admin/files/download
+
+Query: `path` of a file. 200: the file as `application/octet-stream` with a `Content-Disposition` file name (range requests supported). 400 and 404 as for `/admin/files`.
+
+### GET /admin/health
+
+200: `ServerHealthDto` `{ "databaseOk": bool, "databaseLatencyMs": double, "databaseError": string?, "diskFreeBytes": long, "diskTotalBytes": long, "workingSetBytes": long, "gcHeapBytes": long, "gen0Collections": int, "gen1Collections": int, "gen2Collections": int, "threads": int, "threadPoolThreads": int, "cpuSeconds": double, "uptime": TimeSpan, "requestsLastMinute": long, "errorsLastMinute": long, "totalRequests": long, "totalErrors": long, "realtimeConnections": int }`. The database is checked by opening a connection; the disk is the volume of `Storage:ReposPath`; errors are responses with status 500 and up, and requests that threw.
+
+### GET /admin/connections
+
+200: `AdminConnectionDto[]` `{ "connectionId": string, "userId": string, "email": string, "displayName": string?, "connectedAt": DateTimeOffset, "remoteAddress": string?, "workspaces": string[] }`: every open realtime hub connection and the names of the workspaces it joined, ordered by email.
+
+### GET /admin/workspaces/{id}/repo
+
+200: `AdminRepoInfoDto` `{ "workspaceId": Guid, "sizeBytes": long, "mirrorSizeBytes": long, "lastCommitAt": DateTimeOffset?, "branchCount": int, "looseObjects": int, "packs": int }`; `lastCommitAt` is the newest committer time among the branch tips. 404: no such workspace.
+
+### POST /admin/workspaces/{id}/gc
+
+Runs `git gc --quiet` on the workspace's bare repo while holding its write lock (pushes and merges wait). Once started it isn't tied to the request; `Git:GcTimeoutSeconds` (default 300) bounds it.
+
+- 200: `AdminRepoInfoDto` after the gc.
+- 404: no such workspace or repo.
+- 500: git failed (`detail` has its error output). 504: timed out; git was stopped.
 
 ## Git
 

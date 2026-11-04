@@ -10,6 +10,9 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SQL errors are underlined in the editor: the token the server points at (for SQLite, the token or the missing table or column its message names), or the whole statement, with the message on hover. A position after a `{{$prompt}}` now points at the text as typed.
 - The SQL editor shows the statement `Ctrl+Enter` runs with a light wash when it holds several.
 - The **Databases** sidebar lists the script library's SQL scripts under **SQL scripts**; double-click one to open it.
+- **Server administration: Logs**: the collaboration server's recent log (kept in memory, `Logs:Capacity` entries), with minimum-level chips, category and text filters, older pages on demand, new entries live through the realtime hub (follow, pause and resume), a details pane with the exception and stack trace, copy and export to a file. Tokens, passwords, connection-string secrets and authorization values are masked before an entry is stored.
+- **Server administration: Files**: read-only browsing of the server's data (workspace repositories and their mirrors, named by workspace) with a breadcrumb, a text preview in the code editor, git objects shown as metadata only, and download. Paths can't leave the data folders or follow links; config and key files are never shown.
+- **Server administration: health and maintenance**: the Overview shows database connectivity and latency, free disk space, server memory, GC, threads, CPU time, requests and errors per minute and the realtime connections (who is connected, to which workspaces), refreshed every 5 seconds while it is shown; Workspaces shows each repository's size, mirror size, last commit, branches and objects, with **Run git gc**.
 
 ### Fixed
 - Saving a SQL script of the library no longer drops its connection when the tab was reopened before the connections loaded (it waits for the connection, and Save keeps it).

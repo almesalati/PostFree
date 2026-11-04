@@ -82,6 +82,17 @@ Property names are camelCase; GUIDs are strings; enums are strings.
 
 Presence is per connection: one user with two apps open appears twice, with different `connectionId` values.
 
+## Server log (admins)
+
+Server admins can watch the server log on the same hub:
+
+| Method | Effect |
+| --- | --- |
+| `WatchServerLog` | Admins only (else the hub error `Admins only.`): adds the connection to the `admin:logs` group. |
+| `UnwatchServerLog` | Leaves the group. Disconnecting does too. |
+
+The group receives `ServerLog` events whose payload is a `ServerLogEntryDto[]` batch, oldest first, at most about four batches a second (see [GET /admin/logs](rest-api.md#get-adminlogs) for the entry and how secrets are masked). Entries logged while the connection was down aren't replayed: fetch them with `GET /admin/logs?afterId=` (`RealtimeClient` re-watches after a reconnect and raises `Reconnected`). Losing the admin role closes the user's hub connections, which ends the watch.
+
 ## Example
 
 ```csharp

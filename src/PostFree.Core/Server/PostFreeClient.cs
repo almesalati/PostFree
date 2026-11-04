@@ -162,6 +162,48 @@ public sealed partial class PostFreeClient(HttpClient http)
     public Task<ServerSettingsDto> AdminSetSettingsAsync(ServerSettingsDto settings, CancellationToken ct = default) =>
         CallAsync<ServerSettingsDto>(HttpMethod.Put, "admin/settings", settings, ct);
 
+    /// <summary>Server log, newest <paramref name="take"/> matches (oldest first); <paramref name="level"/> is the minimum level.</summary>
+    public Task<ServerLogPage> AdminLogsAsync(
+        ServerLogLevel? level = null, string? category = null, string? search = null, DateTimeOffset? since = null,
+        long? afterId = null, long? beforeId = null, int take = 200, CancellationToken ct = default)
+    {
+        var q = new List<string> { $"take={take}" };
+        if (level is { } l) q.Add($"level={l}");
+        if (!string.IsNullOrWhiteSpace(category)) q.Add($"category={Uri.EscapeDataString(category)}");
+        if (!string.IsNullOrWhiteSpace(search)) q.Add($"search={Uri.EscapeDataString(search)}");
+        if (since is { } s) q.Add($"since={Uri.EscapeDataString(s.ToString("O"))}");
+        if (afterId is { } a) q.Add($"afterId={a}");
+        if (beforeId is { } b) q.Add($"beforeId={b}");
+        return GetAsync<ServerLogPage>($"admin/logs?{string.Join('&', q)}", ct);
+    }
+
+    /// <summary>A folder of the server's data root (<c>""</c>: the roots, <c>repos/{id}.git</c>, ...).</summary>
+    public Task<AdminDirectoryDto> AdminListFilesAsync(string path, CancellationToken ct = default) =>
+        GetAsync<AdminDirectoryDto>($"admin/files?path={Uri.EscapeDataString(path)}", ct);
+
+    public Task<AdminFileContentDto> AdminFileContentAsync(string path, CancellationToken ct = default) =>
+        GetAsync<AdminFileContentDto>($"admin/files/content?path={Uri.EscapeDataString(path)}", ct);
+
+    /// <summary>Streams a data file into <paramref name="destination"/>.</summary>
+    public async Task AdminDownloadFileAsync(string path, Stream destination, CancellationToken ct = default)
+    {
+        using var res = await SendAsync(HttpMethod.Get, $"admin/files/download?path={Uri.EscapeDataString(path)}", null, ct,
+            completion: HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        await res.Content.CopyToAsync(destination, ct).ConfigureAwait(false);
+    }
+
+    public Task<ServerHealthDto> AdminHealthAsync(CancellationToken ct = default) => GetAsync<ServerHealthDto>("admin/health", ct);
+
+    public Task<List<AdminConnectionDto>> AdminConnectionsAsync(CancellationToken ct = default) =>
+        GetAsync<List<AdminConnectionDto>>("admin/connections", ct);
+
+    public Task<AdminRepoInfoDto> AdminRepoInfoAsync(Guid workspaceId, CancellationToken ct = default) =>
+        GetAsync<AdminRepoInfoDto>($"admin/workspaces/{workspaceId}/repo", ct);
+
+    /// <summary>Runs <c>git gc</c> on the workspace repo and returns its repo info afterwards.</summary>
+    public Task<AdminRepoInfoDto> AdminGcAsync(Guid workspaceId, CancellationToken ct = default) =>
+        CallAsync<AdminRepoInfoDto>(HttpMethod.Post, $"admin/workspaces/{workspaceId}/gc", null, ct);
+
     // Plumbing
 
     AuthTokens Store(AuthTokens t)
@@ -183,15 +225,16 @@ public sealed partial class PostFreeClient(HttpClient http)
         using (res) return (await res.Content.ReadFromJsonAsync<T>(Json, ct).ConfigureAwait(false))!;
     }
 
-    async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body, CancellationToken ct, bool auth = true)
+    async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body, CancellationToken ct, bool auth = true,
+        HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
     {
         if (auth) await GetAccessTokenAsync(ct).ConfigureAwait(false);
-        var res = await http.SendAsync(Build(), ct).ConfigureAwait(false);
+        var res = await http.SendAsync(Build(), completion, ct).ConfigureAwait(false);
         if (auth && res.StatusCode == HttpStatusCode.Unauthorized && _refreshToken is not null)
         {
             res.Dispose();
             await RefreshAsync(ct).ConfigureAwait(false);
-            res = await http.SendAsync(Build(), ct).ConfigureAwait(false);
+            res = await http.SendAsync(Build(), completion, ct).ConfigureAwait(false);
         }
         if (res.IsSuccessStatusCode) return res;
 

@@ -50,7 +50,7 @@ Non-admins get 403 from every `/admin` endpoint; anonymous callers get 401.
 
 ## The Server administration window
 
-Admins open it from **Workspace** > **Server administration…** in the app. The command is shown only when the signed-in account is an admin; the window closes if the account signs out or loses the role. It has four sections, each with a **Refresh** button and its own inline error line.
+Admins open it from **Workspace** > **Server administration…** in the app. The command is shown only when the signed-in account is an admin; the window closes if the account signs out or loses the role. It has six sections, each with a **Refresh** button and its own inline error line.
 
 ### Overview
 
@@ -66,6 +66,19 @@ Shows the **Server** URL (with a copy button), **Signed in as**, the server **Ve
 | Public mocks | Hosted mocks that are both enabled and public. |
 
 The version is the server assembly's informational version; uptime counts from the server process start.
+
+**Health and resources** updates every 5 seconds while the Overview is shown (and not while another section or no window is):
+
+| Row | Shows |
+| --- | --- |
+| Database | `OK` and the time to open a connection, or the error (in red). |
+| Disk free (data) | Free and total space of the volume holding the repositories; red under 10 % free. |
+| Memory, GC heap | The server process's working set; the managed heap and the gen 0 / 1 / 2 collection counts. |
+| Threads, CPU time | Process threads (and those in the thread pool); CPU time used since the process started. |
+| Requests, Server errors | Requests and 5xx answers in the last minute and since start. Errors are red when there were any in the last minute. |
+| Realtime connections | Open realtime hub connections. |
+
+**Realtime connections** lists each open hub connection: the user, the workspaces it joined, when it connected and its address. One user with two apps open is listed twice.
 
 ### Users
 
@@ -101,8 +114,32 @@ For the selected workspace:
 - Each member row has a role selector (**Change role**) and **Remove member**. The last owner can't be demoted or removed.
 - **Delete…** deletes the workspace from the server: its git history, members, invites, mocks and monitors. You confirm by typing the workspace name. Local copies in the apps stay on disk.
 
+The selected workspace also shows its repository: **Repository** (bare repo size), **Mirror** (the server's working copy for hosted mocks and monitors), **Last commit** (newest commit on any branch), **Branches** and **Objects** (loose objects and pack files). **Run git gc** runs `git gc` on the server: it packs loose objects and prunes old unreachable ones, and says the size before and after. Pushes and merges to that workspace wait while it runs; it stops after `Git:GcTimeoutSeconds` (default 300).
+
 > [!NOTE]
 > The size column walks every bare repository each time the list loads.
+
+### Logs
+
+The server's recent log: the newest 500 entries that match the filters, then new ones live as the server logs them. The server keeps the last `Logs:Capacity` entries (default 5,000) in memory, so the log starts again when it restarts; the levels it records follow `Logging:LogLevel` ([Deploy](deploy.md#configuration)).
+
+- Columns: **Time** (local, to the millisecond), **Level** (warnings and errors in red), **Category** (the last part; hover for the full logger name) and **Message** (first line; an exception's first line in brackets).
+- The level chips **All**, **Info**, **Warning** and **Error** set the minimum level. **Category** and **Search messages and exceptions** filter as you type (case-insensitive substrings).
+- **Load older** fetches the previous 500 matches. The list keeps at most 10,000 entries; the oldest drop off.
+- **Follow** (the down-arrow toggle, on by default) scrolls to new entries. **Pause** holds new entries, counting them ("12 new"); **Resume** adds them.
+- The line above the list says how many entries match and whether live updates work (**Live**). After a dropped connection the list catches up with what was logged meanwhile.
+- Selecting an entry shows its details below: time, level, category and event, trace id, scope, the full message and the exception with its stack trace. **Copy the entry** copies them.
+- **Export** writes the listed entries to a text file.
+
+Secrets are masked by the server before an entry is stored: authorization header values, tokens, passwords and API keys in query strings, connection strings, headers and JSON, and passwords in URLs show as `***`.
+
+### Files
+
+A read-only view of the server's data: **repos** (the bare repository of each workspace, `{id}.git`) and **mirrors** (their working copies, `{id}`), with the workspace name next to each folder. Click the breadcrumb to go back, double-click or Enter to open a folder, Backspace or **Up** for the parent.
+
+Selecting a file shows its size and date and, for text files, a read-only preview of the first 512 KB (JSON and XML highlighted). Binary files and git objects aren't shown: a git object's type and size, or "Git pack file", are given instead. **Download** saves the file where you choose.
+
+The server only serves paths inside those two folders: absolute paths, `..` and symbolic links are refused (a link is listed but not opened), and config and key files (`appsettings*`, `.env`, key ring files, `*.pem`, `*.key`, `*.pfx` and the like) are never listed. The Data Protection key ring isn't reachable.
 
 ### Settings
 
@@ -128,6 +165,16 @@ All under `/admin`, all requiring the `Admin` policy. Request and response shape
 | DELETE | `/admin/workspaces/{id}/members/{userId}` | Remove a member. |
 | GET | `/admin/settings` | Current registration mode. |
 | PUT | `/admin/settings` | Set the registration mode. |
+| GET | `/admin/logs?level=&category=&search=&since=&afterId=&beforeId=&take=200` | Recent server log entries (`take` 1 to 1000). |
+| GET | `/admin/files?path=` | List a folder of the data root. |
+| GET | `/admin/files/content?path=` | A file's metadata and text preview. |
+| GET | `/admin/files/download?path=` | Download a file. |
+| GET | `/admin/health` | Database, disk, process, request and realtime figures. |
+| GET | `/admin/connections` | Open realtime connections. |
+| GET | `/admin/workspaces/{id}/repo` | Repository size, last commit, branches, objects. |
+| POST | `/admin/workspaces/{id}/gc` | Run `git gc` on the repository. |
+
+The live log uses the realtime hub's `WatchServerLog` method; see [Realtime](realtime.md#server-log-admins).
 
 ## Lockout recovery
 
