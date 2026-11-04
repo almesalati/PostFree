@@ -414,6 +414,102 @@ public sealed class AnsibleTests : IDisposable
         Assert.DoesNotContain('\'', wsl[5]);
     }
 
+    /// <summary>
+    /// The local runner end to end with a stand-in ansible-playbook (a shell script first on PATH): the secrets arrive in the files
+    /// the arguments name, the output streams, and a cancel stops it. Skipped where no POSIX sh is on PATH (Windows without Git).
+    /// </summary>
+    [Fact]
+    public async Task The_local_runner_hands_secrets_over_stdin_streams_output_and_cancels()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() && AnsibleShellRunner.OnPath("sh") is null, "No POSIX sh on PATH");
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
+        var project = Directory.CreateDirectory(Path.Combine(_root, "project")).FullName;
+        var fake = Path.Combine(bin, "ansible-playbook");
+        File.WriteAllText(fake, Lf("""
+            #!/bin/sh
+            if [ "$1" = "--version" ]; then echo "ansible-playbook [core 2.17.0]"; exit 0; fi
+            echo "args: $*"
+            echo "roles: $ANSIBLE_ROLES_PATH nocolor: $ANSIBLE_NOCOLOR"
+            prev=
+            for a in "$@"; do
+              case "$a" in @*) echo "extra: $(cat "${a#@}")";; esac
+              if [ "$prev" = "--vault-password-file" ]; then echo "vault: $(cat "$a")"; fi
+              prev=$a
+            done
+            if [ "$1" = "slow.yml" ]; then sleep 30; fi
+            echo "PLAY [web] ****"
+            echo "TASK [ping] ****"
+            echo "ok: [web1]"
+            echo "PLAY RECAP ****"
+            echo "web1 : ok=1 changed=0 unreachable=0 failed=0 skipped=0 rescued=0 ignored=0"
+            """));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var path = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", bin + Path.PathSeparator + path);
+        try
+        {
+            var runner = new LocalAnsibleRunner();
+            var probe = await runner.ProbeAsync(TestContext.Current.CancellationToken);
+            Assert.True(probe.Available, probe.Summary);
+            Assert.Equal("ansible-playbook [core 2.17.0]", probe.Summary);
+
+            List<string> lines = [];
+            var request = new AnsibleRunRequest { ProjectDir = project, Playbook = "site.yml", Limit = "web1", BecomePassword = "p@ss 'word'", VaultPassword = "v4ult", ExtraVars = "x: 1" };
+            var code = await runner.RunAsync(request, l => { lock (lines) lines.Add(l); }, TestContext.Current.CancellationToken);
+            Assert.Equal(0, code);
+            Assert.Contains("args: site.yml --limit web1 -e @", lines.First(l => l.StartsWith("args:", StringComparison.Ordinal)));
+            Assert.Contains("extra: {\"x\":1}", lines);
+            Assert.Contains("extra: {\"ansible_become_password\":\"p@ss \\u0027word\\u0027\"}", lines);
+            Assert.Contains("vault: v4ult", lines);
+            Assert.Contains(lines, l => l.StartsWith("roles: ", StringComparison.Ordinal) && l.EndsWith("roles nocolor: 1", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.StartsWith("@@postfree", StringComparison.Ordinal));
+            var result = AnsibleRunResult.Parse(lines);
+            Assert.Equal(AnsibleHostStatus.Ok, result.Tasks.Single().Hosts["web1"]);
+
+            using var cts = new CancellationTokenSource();
+            var slow = runner.RunAsync(request with { Playbook = "slow.yml" }, _ => cts.CancelAfter(500), cts.Token);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"cancel took {watch.Elapsed}");
+        }
+        finally { Environment.SetEnvironmentVariable("PATH", path); }
+    }
+
+    /// <summary>What the builder does per edit (render the YAML, validate) and per open (parse), on a 1,000-task playbook.</summary>
+    [Fact(Explicit = true)]
+    public void Large_playbook_timings()
+    {
+        var book = new AnsiblePlaybook();
+        var play = AnsiblePlay.New("Big", "all");
+        for (var i = 0; i < 1000; i++)
+        {
+            var t = AnsibleTask.New("ansible.builtin.copy", $"Copy {i}");
+            t.SetArg("src", AnsibleYaml.Str($"files/f{i}.conf"));
+            t.SetArg("dest", AnsibleYaml.Str($"/etc/app/{{{{ app_dir }}}}/f{i}.conf"));
+            t.SetArg("mode", AnsibleYaml.Str("0644"));
+            t.SetList("notify", ["restart app"]);
+            t.SetString("when", "ansible_os_family == \"Debian\"");
+            play.Tasks.Add(t);
+        }
+        play.Handlers.Add(AnsibleTask.New("ansible.builtin.service", "restart app"));
+        book.Plays.Add(play);
+        var text = book.ToYaml();
+        _ = AnsiblePlaybook.Parse(text);
+        _ = AnsibleValidator.Validate(book, AnsibleContext.Empty);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        const int n = 10;
+        for (var i = 0; i < n; i++) _ = book.ToYaml();
+        var emit = watch.Elapsed.TotalMilliseconds / n;
+        watch.Restart();
+        for (var i = 0; i < n; i++) _ = AnsibleValidator.Validate(book, AnsibleContext.Empty);
+        var validate = watch.Elapsed.TotalMilliseconds / n;
+        watch.Restart();
+        for (var i = 0; i < n; i++) _ = AnsiblePlaybook.Parse(text);
+        var parse = watch.Elapsed.TotalMilliseconds / n;
+        Console.WriteLine($"PERF 1,000 tasks, {text.Length / 1024} KB: emit {emit:0.0} ms, validate {validate:0.0} ms, parse {parse:0.0} ms");
+        Assert.True(emit + validate < 500);
+    }
+
     [Fact]
     public async Task The_ssh_runner_is_a_visible_stub()
     {

@@ -30,7 +30,15 @@ public sealed class InfraInventorySource(InfraInventory inventory) : IAnsibleInv
             var (ip, kind) = item switch
             {
                 SystemItem s => (s.Ips.FirstOrDefault(), s.Kind switch { SystemKind.Vm => "vms", SystemKind.Container => "containers", SystemKind.Hypervisor => "hypervisors", _ => "linux_hosts" }),
-                HardwareItem h => (h.Nics.Select(n => n.Ip).FirstOrDefault(i => !string.IsNullOrWhiteSpace(i)), GroupName(h.Kind.ToString()) + "s"),
+                HardwareItem h => (h.Nics.Select(n => n.Ip).FirstOrDefault(i => !string.IsNullOrWhiteSpace(i)), h.Kind switch
+                {
+                    HardwareKind.Switch => "switches",
+                    HardwareKind.AccessPoint => "access_points",
+                    HardwareKind.Nas => "nas",
+                    HardwareKind.Ups => "ups",
+                    HardwareKind.Other => "hardware",
+                    _ => GroupName(h.Kind.ToString()) + "s",
+                }),
                 _ => (null, null),
             };
             if (string.IsNullOrWhiteSpace(ip) || kind is null) continue;

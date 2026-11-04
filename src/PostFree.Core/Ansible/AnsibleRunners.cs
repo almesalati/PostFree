@@ -110,7 +110,7 @@ public abstract class AnsibleShellRunner : IAnsibleRunner
             {
                 await CaptureAsync(Shell($"pkill -TERM -P {p.ToString(CultureInfo.InvariantCulture)} 2>/dev/null; kill -TERM {p.ToString(CultureInfo.InvariantCulture)} 2>/dev/null; true"),
                     TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
-                using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                 await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException) { }

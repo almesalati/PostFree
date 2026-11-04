@@ -141,6 +141,8 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(BrokersPanel) == true },
             new("View/Panels/Scripts", TogglePanelCommand, AppShortcuts.Scripts, ScriptsPanel, "Code24")
                 { IsChecked = () => IsPanelVisible?.Invoke(ScriptsPanel) == true },
+            new("View/Panels/Ansible", TogglePanelCommand, AppShortcuts.Ansible, AnsiblePanel, "Flowchart24")
+                { IsChecked = () => IsPanelVisible?.Invoke(AnsiblePanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
@@ -199,6 +201,12 @@ public sealed partial class MainViewModel
             new("Workspace/Scripts/New SQL script…", NewLibrarySqlScriptCommand, null, null, "DocumentText24"),
             new("Workspace/Scripts/New folder…", NewLibraryFolderCommand, null, null, "FolderAdd24"),
             new("Workspace/Scripts/Scripts pane", TogglePanelCommand, null, ScriptsPanel, "Code24"),
+            new("Workspace/Ansible/New playbook…", NewAnsiblePlaybookCommand, null, null, "DocumentBulletList24"),
+            new("Workspace/Ansible/New inventory…", NewAnsibleInventoryCommand, null, null, "ServerMultiple24"),
+            new("Workspace/Ansible/New role…", NewAnsibleRoleCommand, null, null, "PuzzlePiece24"),
+            new("Workspace/Ansible/Import playbook or inventory…", ImportAnsibleCommand, null, null, "ArrowImport24"),
+            new("Workspace/Ansible/Run playbook", RunAnsiblePlaybookCommand, AppShortcuts.RunAnsible, null, "Play24"),
+            new("Workspace/Ansible/Ansible pane", TogglePanelCommand, null, AnsiblePanel, "Flowchart24"),
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),

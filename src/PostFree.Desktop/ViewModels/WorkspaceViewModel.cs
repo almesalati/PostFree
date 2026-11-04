@@ -39,6 +39,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         StartDatabases();
         StartBrokers();
         StartScripts();
+        StartAnsible();
         if (loaded.Notices.Count > 0) Notice = string.Join(" ", loaded.Notices);
         RestoreSession(loaded.Session);
     }

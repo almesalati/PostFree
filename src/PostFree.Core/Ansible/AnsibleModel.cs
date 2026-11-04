@@ -111,11 +111,8 @@ public abstract class AnsibleMap
         if (list.Count > 0 && !Has(key)) Insert(new YamlEntry(key, null));
     }
 
-    static readonly YamlDotNet.Core.ScalarStyle[] Quoted = [YamlDotNet.Core.ScalarStyle.SingleQuoted, YamlDotNet.Core.ScalarStyle.DoubleQuoted];
-
-    internal static string KeyOf(YamlNode key) => AnsibleYaml.Scalar(key) ?? AnsibleYaml.EmitFragment(key);
-
-    internal static bool IsQuoted(YamlNode node) => node is YamlScalarNode s && Quoted.Contains(s.Style);
+    /// <summary>A mapping key as text (a non-scalar key as its YAML).</summary>
+    public static string KeyOf(YamlNode key) => AnsibleYaml.Scalar(key) ?? AnsibleYaml.EmitFragment(key);
 }
 
 /// <summary>

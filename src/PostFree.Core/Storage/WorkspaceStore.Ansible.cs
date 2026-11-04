@@ -38,6 +38,8 @@ public sealed partial class WorkspaceStore
         name.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The playbooks, inventories and roles, each kind by name.</summary>
+    // NOTE: playbooks are the top level of ansible/ only (where Ansible finds roles/ beside them); playbooks in subfolders would
+    // need a roles path per folder.
     public IReadOnlyList<AnsibleFile> LoadAnsible()
     {
         List<AnsibleFile> files = [];
