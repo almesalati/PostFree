@@ -148,8 +148,8 @@ public sealed class AnsibleBuilderTests
             Assert.Contains("app_port", tab.Completions.Variables); // from the inventory
             Assert.DoesNotContain(tab.Issues, i => i.IsError);
             Assert.True(tab.IsDirty);
-            tab.Save();
-            await Until(() => File.ReadAllText(store.AnsibleFullPath("site.yml")).Contains("restart nginx", StringComparison.Ordinal), "the save");
+            Assert.True(await tab.SaveForCloseAsync()); // Ctrl+S runs the same write; this one is awaited
+            Assert.False(tab.IsDirty);
             Assert.Equal("""
                 ---
                 - name: Web servers
