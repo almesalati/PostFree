@@ -124,7 +124,7 @@ public sealed partial class WorkspaceViewModel
     public bool ApplyRemoteChange(string relativePath, string json)
     {
         if (FullPath(relativePath) is not { } path) return false;
-        if (ApplyRemoteDatabases(path, json) || ApplyRemoteBrokers(path, json)) return true;
+        if (ApplyRemoteDatabases(path, json) || ApplyRemoteBrokers(path, json) || ApplyRemoteScripts(path, json)) return true;
         try
         {
             if (!ApplyFileContent(path, json, write: true)) return false;
@@ -141,7 +141,7 @@ public sealed partial class WorkspaceViewModel
     public bool ApplyRemoteDelete(string relativePath)
     {
         if (FullPath(relativePath) is not { } path) return false;
-        if (ApplyRemoteDatabases(path, null) || ApplyRemoteBrokers(path, null)) return true;
+        if (ApplyRemoteDatabases(path, null) || ApplyRemoteBrokers(path, null) || ApplyRemoteScripts(path, null)) return true;
         try
         {
             if (TreeItemAt(path) is { } item)
@@ -187,7 +187,7 @@ public sealed partial class WorkspaceViewModel
     public bool ApplyRemoteMove(string oldPath, string newPath)
     {
         if (FullPath(oldPath) is not { } from || FullPath(newPath) is not { } to) return false;
-        if (ApplyRemoteDatabases(from, null, to) || ApplyRemoteBrokers(from, null, to)) return true;
+        if (ApplyRemoteDatabases(from, null, to) || ApplyRemoteBrokers(from, null, to) || ApplyRemoteScripts(from, null, to)) return true;
         if (Path.GetFileName(from) == WorkspaceStore.FolderFile) from = Path.GetDirectoryName(from)!;
         if (Path.GetFileName(to) == WorkspaceStore.FolderFile) to = Path.GetDirectoryName(to)!;
         if (TreeItemAt(from) is not { } item) return false;

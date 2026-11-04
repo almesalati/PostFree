@@ -44,7 +44,7 @@ public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
         ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DatabasesPaneId = MainViewModel.DatabasesPanel,
-        BrokersPaneId = MainViewModel.BrokersPanel, DocumentsId = "documents";
+        BrokersPaneId = MainViewModel.BrokersPanel, ScriptsPaneId = MainViewModel.ScriptsPanel, DocumentsId = "documents";
 
     /// <summary>The panes that share the sidebar's tab strip, in order: id, title and icon (the strip shows the icon, and the title of
     /// the selected one; the others have it as a tooltip).</summary>
@@ -52,7 +52,7 @@ public sealed partial class DockShell : UserControl
     [
         (SidebarId, "Collections", Symbol.Box), (SourceControlId, "Source Control", Symbol.BranchFork),
         (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck), (DatabasesPaneId, "Databases", Symbol.Database),
-        (BrokersPaneId, "Message brokers", Symbol.BranchFork),
+        (BrokersPaneId, "Message brokers", Symbol.BranchFork), (ScriptsPaneId, "Scripts", Symbol.Code),
     ];
 
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
@@ -276,6 +276,7 @@ public sealed partial class DockShell : UserControl
             NetworkPaneId => Host(nameof(MainViewModel.NetworkPane), NetworkPaneTemplate),
             DatabasesPaneId => Host("Workspace.Databases", DatabasesPaneTemplate),
             BrokersPaneId => Host("Workspace.Brokers", BrokersPaneTemplate),
+            ScriptsPaneId => Host("Workspace.Scripts", ScriptsPaneTemplate),
             _ => null,
         }));
         // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
@@ -346,6 +347,9 @@ public sealed partial class DockShell : UserControl
     /// <summary>The workspace's Message brokers pane.</summary>
     static readonly IDataTemplate BrokersPaneTemplate = new FuncDataTemplate<BrokersViewModel?>((_, _) => new BrokersPaneView(), supportsRecycling: true);
 
+    /// <summary>The workspace's Scripts pane (the script library).</summary>
+    static readonly IDataTemplate ScriptsPaneTemplate = new FuncDataTemplate<ScriptLibraryViewModel?>((_, _) => new ScriptsPaneView(), supportsRecycling: true);
+
     /// <summary>A tool pane's tab header: its icon, with the title beside it only while the tab is selected; always as the tooltip.</summary>
     static Control ToolHeader(IDockable? tool)
     {
@@ -414,6 +418,7 @@ public sealed partial class DockShell : UserControl
             NetworkTabViewModel n => new SymbolIcon { Symbol = ShellMenu.Icon(n.Icon) ?? Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
             DbTabViewModel d => new SymbolIcon { Symbol = ShellMenu.Icon(d.Icon) ?? Symbol.Database, Theme = AppThemes.Get("TabIconTheme") },
             BrokerTabBase b => new SymbolIcon { Symbol = ShellMenu.Icon(b.Icon) ?? Symbol.BranchFork, Theme = AppThemes.Get("TabIconTheme") },
+            ScriptFileTabViewModel => new SymbolIcon { Symbol = Symbol.Code, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

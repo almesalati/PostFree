@@ -45,6 +45,49 @@ public partial class SqlQueryView : UserControl
             Editor.TextArea.Caret.BringCaretToView();
         }
     }
+
+    /// <summary>Lists the saved queries as the Open menu opens (they change as files are saved, synced or renamed).</summary>
+    void SavedMenu_Opening(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout menu || _vm is not { } vm) return;
+        var queries = vm.SavedQueries();
+        List<object> items = queries.Count == 0
+            ? [new MenuItem { Header = "No saved queries yet: save this one with Ctrl+S", IsEnabled = false }]
+            : [.. queries.Select(q => new MenuItem
+            {
+                Header = q.Group is { Name.Length: > 0 } g ? $"{g.Name} / {q.Name}" : q.Name,
+                Command = vm.OpenSavedCommand,
+                CommandParameter = q,
+            })];
+        // The script library's SQL scripts (Scripts pane), by their folder path.
+        var library = vm.Owner.Scripts;
+        var scripts = library.Roots.SelectMany(Flatten).Where(n => n.IsSql).ToList();
+        if (scripts.Count > 0)
+        {
+            items.Add(new Separator());
+            items.Add(new MenuItem { Header = "Script library (scripts/)", IsEnabled = false });
+            items.AddRange(scripts.Select(n => new MenuItem { Header = n.Path, Command = library.OpenCommand, CommandParameter = n }));
+        }
+        menu.ItemsSource = items;
+
+        static IEnumerable<ScriptNode> Flatten(ScriptNode n) => n.Children.SelectMany(Flatten).Prepend(n);
+    }
+
+    /// <summary>Inserts a prompt snippet (the menu item's Tag) at the caret, its label selected to type over.</summary>
+    void InsertPrompt_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.Tag is not string snippet) return;
+        var at = Editor.CaretOffset;
+        Editor.Document.Insert(at, snippet);
+        var label = snippet.IndexOf('"', StringComparison.Ordinal) + 1;
+        Editor.Select(at + label, snippet.IndexOf('"', label) - label);
+        Editor.Focus();
+    }
+
+    void PlanReset_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => PlanDiagram.ResetLayout();
+    void PlanZoomIn_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => PlanDiagram.ZoomBy(1.15);
+    void PlanZoomOut_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => PlanDiagram.ZoomBy(1 / 1.15);
+    void PlanFit_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => PlanDiagram.Fit();
 }
 
 /// <summary>Small converters of the SQL views.</summary>

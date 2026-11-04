@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -5,11 +6,18 @@ using PostFree.Core.Model;
 
 namespace PostFree.Core.Http;
 
+/// <summary>What a <c>{{$prompt}}</c> asks for: the dialog's editor, its check, and (in SQL) how the answer is written.</summary>
+public enum PromptType { Text, Number, Integer, Date, DateTime, Boolean, List, Raw }
+
 /// <summary>
-/// One <c>{{$prompt "Label" [default=value] [secret] [remember]}}</c> in a request: asked when the request is sent.
-/// The same label in several places is one field.
+/// One <c>{{$prompt "Label" [type] [default=value] [options="a,b"] [secret] [remember]}}</c> in a request or a SQL query: asked when
+/// it is sent or run. The same label in several places is one field. <paramref name="Options"/>: a list's choices, comma separated.
 /// </summary>
-public sealed record PromptField(string Label, string? Default, bool Secret, bool Remember);
+public sealed record PromptField(string Label, string? Default, bool Secret, bool Remember, PromptType Type = PromptType.Text, string? Options = null)
+{
+    /// <summary>A list's choices.</summary>
+    public IReadOnlyList<string> Choices => Options is { Length: > 0 } o ? o.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+}
 
 /// <summary>Asks the user for <paramref name="fields"/> before <paramref name="requestName"/> is sent.
 /// Returns the values by label, or null when the user cancelled (the send is aborted).</summary>
@@ -166,30 +174,80 @@ public static partial class Prompts
 
     /// <summary>
     /// The prompt in a token's inner text (<c>$prompt "One-time code" default=123 secret</c>), or null when it isn't one.
-    /// Quotes (double or single) keep spaces, as in <see cref="FakeData.Split"/>; <c>default=</c> takes a quoted or bare value;
-    /// <c>secret</c> and <c>remember</c> are bare flags. The first other argument is the label; anything else is ignored.
+    /// Quotes (double or single) keep spaces, as in <see cref="FakeData.Split"/>; <c>default=</c>, <c>type=</c> and <c>options=</c> take
+    /// a quoted or bare value; <c>secret</c> and <c>remember</c> are bare flags, and so is a type name after the label
+    /// (<c>$prompt "Since" date</c>). The first other argument is the label; anything else is ignored.
     /// </summary>
     public static PromptField? Parse(string inner)
     {
         inner = inner.Trim();
         if (!inner.StartsWith(Name, StringComparison.OrdinalIgnoreCase) || inner.Length > Name.Length && !char.IsWhiteSpace(inner[Name.Length]))
             return null;
-        string? label = null, value = null;
+        string? label = null, value = null, options = null;
         bool secret = false, remember = false;
+        var type = PromptType.Text;
         foreach (Match a in ArgPattern().Matches(inner, Name.Length))
         {
             var quoted = a.Groups["q"].Success;
             var text = quoted ? a.Groups["q"].Value : a.Groups["w"].Value;
             if (a.Groups["key"].Success)
             {
-                if (a.Groups["key"].Value.Equals("default", StringComparison.OrdinalIgnoreCase)) value ??= text;
+                var key = a.Groups["key"].Value;
+                if (key.Equals("default", StringComparison.OrdinalIgnoreCase)) value ??= text;
+                else if (key.Equals("options", StringComparison.OrdinalIgnoreCase)) options ??= text;
+                else if (key.Equals("type", StringComparison.OrdinalIgnoreCase) && TypeOf(text) is { } t) type = t;
             }
             else if (!quoted && text.Equals("secret", StringComparison.OrdinalIgnoreCase)) secret = true;
             else if (!quoted && text.Equals("remember", StringComparison.OrdinalIgnoreCase)) remember = true;
+            else if (!quoted && label is not null && TypeOf(text) is { } t) type = t;
             else label ??= text;
         }
-        return new(string.IsNullOrWhiteSpace(label) ? DefaultLabel : label, value, secret, remember);
+        if (options is not null && type == PromptType.Text) type = PromptType.List; // options= alone makes a list
+        return new(string.IsNullOrWhiteSpace(label) ? DefaultLabel : label, value, secret, remember, type, options);
     }
+
+    /// <summary>A type by name (<c>number</c>, <c>int</c>, <c>date</c>, <c>datetime</c>, <c>bool</c>, <c>list</c>, <c>raw</c>, <c>text</c>).</summary>
+    static PromptType? TypeOf(string name) => name.ToLowerInvariant() switch
+    {
+        "text" or "string" => PromptType.Text,
+        "number" or "decimal" => PromptType.Number,
+        "int" or "integer" => PromptType.Integer,
+        "date" => PromptType.Date,
+        "datetime" or "timestamp" => PromptType.DateTime,
+        "bool" or "boolean" => PromptType.Boolean,
+        "list" or "choice" => PromptType.List,
+        "raw" or "sql" => PromptType.Raw,
+        _ => null,
+    };
+
+    /// <summary>Why <paramref name="value"/> doesn't fit <paramref name="field"/>'s type, or null when it does. Empty is always allowed
+    /// (in SQL it is NULL). Numbers use '.' for decimals; dates are <c>yyyy-MM-dd</c>, date-times <c>yyyy-MM-dd HH:mm[:ss]</c>.</summary>
+    public static string? Validate(PromptField field, string value)
+    {
+        if (value.Length == 0) return null;
+        var ok = field.Type switch
+        {
+            PromptType.Number => decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _),
+            PromptType.Integer => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            PromptType.Date => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            PromptType.DateTime => DateTime.TryParseExact(value, DateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            PromptType.Boolean => value is "true" or "false",
+            PromptType.List => field.Choices.Count == 0 || field.Choices.Contains(value),
+            _ => true,
+        };
+        return ok ? null : field.Type switch
+        {
+            PromptType.Number => "Enter a number, such as 12.5",
+            PromptType.Integer => "Enter a whole number",
+            PromptType.Date => "Enter a date as yyyy-MM-dd",
+            PromptType.DateTime => "Enter a date and time as yyyy-MM-dd HH:mm",
+            PromptType.List => "Pick one of the choices",
+            _ => "Enter true or false",
+        };
+    }
+
+    /// <summary>The date-time forms <see cref="Validate"/> takes.</summary>
+    public static readonly string[] DateTimeFormats = ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd"];
 
     /// <summary><paramref name="text"/> with every non-empty secret (and its URL-escaped form) replaced by <see cref="Mask"/>.</summary>
     // NOTE: plain substring replacement, so a very short secret also masks unrelated matches. Fine for codes and passwords.

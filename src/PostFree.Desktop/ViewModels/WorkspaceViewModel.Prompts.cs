@@ -15,18 +15,22 @@ public sealed partial class WorkspaceViewModel
 
     /// <summary>Shows "Values for &lt;request&gt;" on the UI thread (callable from any thread). Null = cancelled.
     /// Remembers the non-secret <c>remember</c> answers in .postfree/state.json.</summary>
-    public async Task<IReadOnlyDictionary<string, string>?> AskPromptsAsync(string requestName, IReadOnlyList<PromptField> fields, CancellationToken ct)
+    public Task<IReadOnlyDictionary<string, string>?> AskPromptsAsync(string requestName, IReadOnlyList<PromptField> fields, CancellationToken ct) =>
+        AskPromptsAsync(requestName, fields, ct, "Send");
+
+    /// <summary>As the <see cref="PromptHandler"/> overload, with the confirm button's label (Run for a SQL query).</summary>
+    public async Task<IReadOnlyDictionary<string, string>?> AskPromptsAsync(string requestName, IReadOnlyList<PromptField> fields, CancellationToken ct, string action)
     {
         ct.ThrowIfCancellationRequested();
         if (fields.Count == 0) return new Dictionary<string, string>();
         Task<IReadOnlyDictionary<string, string>?>? asked = null;
-        await Ui.InvokeAsync(() => asked = AskOnUiAsync(requestName, fields));
+        await Ui.InvokeAsync(() => asked = AskOnUiAsync(requestName, fields, action));
         return await asked!;
     }
 
-    async Task<IReadOnlyDictionary<string, string>?> AskOnUiAsync(string requestName, IReadOnlyList<PromptField> fields)
+    async Task<IReadOnlyDictionary<string, string>?> AskOnUiAsync(string requestName, IReadOnlyList<PromptField> fields, string action)
     {
-        var vm = new PromptDialogViewModel(requestName, fields, State.PromptValues);
+        var vm = new PromptDialogViewModel(requestName, fields, State.PromptValues, action);
         if (await Ui.ShowDialogAsync(vm) != true) return null;
         ApplyAnswers(vm);
         return vm.Answers;

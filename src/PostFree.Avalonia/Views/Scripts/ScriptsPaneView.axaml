@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.ScriptsPaneView"
+             x:DataType="vm:ScriptLibraryViewModel">
+    <!-- The sidebar's Scripts pane: the workspace's script library (scripts/) as a folder tree of JavaScript modules and SQL scripts.
+         Double-click or Enter opens one; F2 renames, Delete deletes; drag onto a folder moves; right click: its actions. DataContext: Workspace.Scripts. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,*">
+        <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,0,0,4">
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New JavaScript module (in the selected folder)" AutomationProperties.Name="New script"
+                    Command="{Binding NewScriptCommand}">
+                <ic:SymbolIcon Symbol="Code" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New SQL script (in the selected folder)" AutomationProperties.Name="New SQL script"
+                    Command="{Binding NewSqlScriptCommand}">
+                <ic:SymbolIcon Symbol="DocumentText" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New folder (in the selected folder)" AutomationProperties.Name="New folder"
+                    Command="{Binding NewFolderCommand}">
+                <ic:SymbolIcon Symbol="FolderAdd" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Reload the library from the workspace" AutomationProperties.Name="Reload" Command="{Binding ReloadCommand}">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </StackPanel>
+        <Panel Grid.Row="1">
+            <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Script library" DragDrop.AllowDrop="True">
+                <TreeView.Styles>
+                    <Style Selector="TreeViewItem" x:DataType="vm:ScriptNode">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                    </Style>
+                </TreeView.Styles>
+                <TreeView.ItemTemplate>
+                    <TreeDataTemplate x:DataType="vm:ScriptNode" ItemsSource="{Binding Children}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}" Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
+                                    AutomationProperties.HelpText="{Binding Kind}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding IsFolder}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" IsVisible="{Binding IsJs}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentText" IsVisible="{Binding IsSql}" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Code" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No scripts yet" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                           Text="Keep shared code here, in folders: JavaScript modules any request script loads with require('scripts/folder/name'), and SQL scripts that open in a query tab. They are workspace files under scripts/, shared through git." />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource Spacing6}" Margin="0,8,0,0">
+                    <Button Command="{Binding NewScriptCommand}" AutomationProperties.Name="New script">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" />
+                            <TextBlock Text="New script" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding NewSqlScriptCommand}" AutomationProperties.Name="New SQL script">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentText" />
+                            <TextBlock Text="New SQL" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>

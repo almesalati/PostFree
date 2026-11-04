@@ -236,6 +236,14 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             Status = "Pick a connection first.";
             return;
         }
+        if (await AskPromptsAsync(text) is not { } answers) return;
+        List<string> statements;
+        try { statements = [.. pieces.Select(p => SqlPrompts.Fill(text.Substring(p.Start, p.Length), answers, connection.Engine))]; }
+        catch (FormatException ex)
+        {
+            Status = ex.Message;
+            return;
+        }
         var settings = connection.Settings ?? DefaultSettings;
         if (settings.ConfirmDestructive && pieces.Select(p => text.Substring(p.Start, p.Length)).Where(SqlText.IsDestructive).ToList() is { Count: > 0 } risky
             && !await Ui.ConfirmAsync("Run destructive statements?",
@@ -252,7 +260,6 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         OnPropertyChanged(nameof(HasResults));
         IsRunning = true;
         Status = pieces.Count == 1 ? "Running…" : $"Running {pieces.Count} statements…";
-        var statements = pieces.Select(p => text.Substring(p.Start, p.Length)).ToList();
         var begin = implicitTransaction && !settings.AutoCommit && !InTransaction;
         _offsets = [.. pieces.Select(p => baseOffset + p.Start)];
         var started = DateTimeOffset.Now;
@@ -282,6 +289,22 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         _ = Task.Run(() => HistoryFile(Owner).Append(entry));
     }
 
+    /// <summary>
+    /// Asks for the <c>{{$prompt}}</c> values in <paramref name="text"/> (none: an empty answer set, no dialog). Null when the
+    /// dialog was cancelled. The history keeps the query with its prompts, never the answers.
+    /// </summary>
+    // NOTE: an error position after a prompt is off by the length difference between the token and its value.
+    async Task<IReadOnlyDictionary<string, string>?> AskPromptsAsync(string text)
+    {
+        var fields = SqlPrompts.Find(text);
+        if (fields.Count == 0) return NoAnswers;
+        var answers = await Owner.AskPromptsAsync(Title, fields, CancellationToken.None, "Run");
+        if (answers is null) Status = "Cancelled: the query's values weren't given.";
+        return answers;
+    }
+
+    static readonly IReadOnlyDictionary<string, string> NoAnswers = new Dictionary<string, string>();
+
     static SqlHistory HistoryFile(WorkspaceViewModel owner) => new(owner.Workspace.Root);
 
     void Finish(TimeSpan elapsed, CancellationTokenSource cts)
@@ -310,7 +333,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
                     break;
                 case SqlMessage m:
                     var statement = m.Statement is int i && i >= 0 && _run is { } run && i < run.Statements.Count ? First(run.Statements[i]) : null;
-                    Messages.Add(new(m.Kind, m.Text, statement, m.Statement, m.Partial && statement is not null));
+                    Messages.Add(new(m.Kind, Owner.MaskSecrets(m.Text), statement is null ? null : Owner.MaskSecrets(statement), m.Statement, m.Partial && statement is not null));
                     if (m.Kind == SqlMessageKind.Error)
                     {
                         HasErrors = true;
@@ -410,6 +433,13 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             : SqlText.StatementAt(Sql, Caret) is { } s ? Sql.Substring(s.Start, s.Length) : "";
         if (SqlText.Split(text) is not [var only]) { Status = "Put the caret in one statement to explain it."; return; }
         text = text.Substring(only.Start, only.Length);
+        if (await AskPromptsAsync(text) is not { } answers) return;
+        try { text = SqlPrompts.Fill(text, answers, Connection?.Engine ?? DbEngine.Postgres); }
+        catch (FormatException ex)
+        {
+            Status = ex.Message;
+            return;
+        }
         Cancel();
         var cts = _cts = new CancellationTokenSource();
         IsRunning = true;
@@ -495,7 +525,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     {
         var query = Saved is { } s && !asNew
             ? new SavedQuery { Id = s.Id, Name = s.Name, Path = s.Path, Group = s.Group }
-            : await Ui.InputAsync("Save query", "Saved queries are workspace files (databases/), shared through git.", "Query name", Saved?.Name ?? "", "Save") is { Length: > 0 } name
+            : await Ui.InputAsync("Save query", "Saved queries are workspace files (databases/), shared through git. Open them later with Open in a query tab's toolbar, or double-click them in the Databases sidebar.", "Query name", Saved?.Name ?? "", "Save") is { Length: > 0 } name
                 ? new SavedQuery { Name = name.Trim() } : null;
         if (query is null)
         {
@@ -511,6 +541,26 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         Saved = Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == saved.Id) ?? saved;
         IsDirty = false;
         UpdateTitle();
+    }
+
+    /// <summary>A SQL script of the library was renamed or moved (Scripts pane): the tab saves to its new file.</summary>
+    internal void Relocate(string fullPath)
+    {
+        if (Saved is null) return;
+        (Saved.Path, Saved.Name) = (fullPath, System.IO.Path.GetFileNameWithoutExtension(fullPath));
+        UpdateTitle();
+        Owner.SessionChanged();
+    }
+
+    /// <summary>The workspace's saved queries for the Open menu, by group then name.</summary>
+    public IReadOnlyList<SavedQuery> SavedQueries() =>
+        [.. Databases.Tree.AllQueries().OrderBy(q => q.Group?.Path ?? "", StringComparer.CurrentCultureIgnoreCase).ThenBy(q => q.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>Opens a saved query in its own tab (its tab if it's already open), on its connection and database.</summary>
+    [RelayCommand]
+    void OpenSaved(SavedQuery? query)
+    {
+        if (query is not null) Owner.OpenSqlQuery(query.ConnectionId is { } id ? Databases.Tree.FindConnection(id) : null, query.Database, query);
     }
 
     public override void OnClosed()

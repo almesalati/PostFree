@@ -71,8 +71,8 @@ public static class ScriptCompletion
     static void OnTextInput(object? sender, TextInputEventArgs e)
     {
         if (sender is not CodeEditor editor || e.Text is not [var c] || Mode(editor) is not { } script) return;
-        // Word characters filter the open list; anything else ends the word being completed.
-        if (_window is not null && !(char.IsLetterOrDigit(c) || c is '_' or '$' or '-')) _window.Close();
+        // Word characters filter the open list (and '/', for require('scripts/auth/…')); anything else ends the word being completed.
+        if (_window is not null && !(char.IsLetterOrDigit(c) || c is '_' or '$' or '-' or '/')) _window.Close();
         var caret = editor.CaretOffset;
         var before = caret >= 2 ? editor.Document.GetCharAt(caret - 2) : '\0';
         if (!script)
@@ -134,7 +134,7 @@ public static class ScriptCompletion
         var tab = VariableMenu.FindTab(editor);
         var stage = GetStage(editor);
         var response = stage == ScriptStage.PostResponse ? (tab as RequestTabViewModel)?.Response?.Data : null;
-        return CompletionContext.For(stage, tab is null ? null : VariableMenu.Context(tab), response, [.. Recent]);
+        return CompletionContext.For(stage, tab is null ? null : VariableMenu.Context(tab), response, [.. Recent], tab?.Owner.Scripts.ModuleNames());
     }
 
     static void Remember(string label)

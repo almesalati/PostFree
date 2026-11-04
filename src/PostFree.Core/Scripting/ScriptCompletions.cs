@@ -40,12 +40,16 @@ public sealed class CompletionContext
     public Lazy<IReadOnlyList<string>>? ResponseJsonPaths { get; init; }
     /// <summary>Labels accepted recently, most recent first: ranks ties.</summary>
     public IReadOnlyList<string> Recent { get; init; } = [];
+    /// <summary>The workspace's library modules as <c>require</c> takes them (<c>scripts/auth/login</c>).</summary>
+    public IReadOnlyCollection<string> Modules { get; init; } = [];
 
     static readonly ConditionalWeakTable<ResponseData, Lazy<IReadOnlyList<string>>> PathCache = new();
 
     /// <summary>Copies the names out of <paramref name="vars"/>; the response's JSON paths are parsed lazily, once per response.</summary>
-    public static CompletionContext For(ScriptStage stage, VariableContext? vars, ResponseData? response = null, IReadOnlyList<string>? recent = null) => new()
+    public static CompletionContext For(ScriptStage stage, VariableContext? vars, ResponseData? response = null, IReadOnlyList<string>? recent = null,
+        IReadOnlyCollection<string>? modules = null) => new()
     {
+        Modules = modules ?? [],
         Stage = stage,
         Environment = vars is null ? [] : [.. vars.Environment.Keys],
         Collection = vars is null ? [] : [.. vars.Collection.Keys],
@@ -608,6 +612,14 @@ public static class ScriptCompletions
         // The first argument of a call: name("…
         var paren = SkipSpaceBack(code, stringStart - 1);
         if (paren == 0 || code[paren - 1] != '(') return CompletionResult.Empty;
+        if (IsRequireCall(code, paren - 1))
+        {
+            // Flat (no '.' groups): a module path may hold dots. Library modules first, then the bundled libraries.
+            var modules = ctx.Modules.Order(StringComparer.OrdinalIgnoreCase).Select(m => (Name: m, Doc: "Script library module (scripts/)"))
+                .Concat(BundledModules.Select(b => (b.Name, Doc: b.Scope)))
+                .Select(m => new Candidate(new(m.Name, CompletionKind.Variable, m.Name, m.Name.Length, null, m.Doc), false));
+            return Rank(stringStart, text.ToString(), modules, ctx);
+        }
         if (Chain(script, code, paren - 1, out var chainStart) is not { Count: >= 2 } chain || chain[^1] is not { Call: false, Index: false } method)
             return CompletionResult.Empty;
         if (Resolve(script, code, CollectionsMarshal.AsSpan(chain)[..^1], chainStart, ctx, 0) is not { } type) return CompletionResult.Empty;
@@ -933,6 +945,22 @@ public static class ScriptCompletions
     // ---- Helpers ----
 
     static bool IsIdent(char c) => char.IsLetterOrDigit(c) || c is '_' or '$';
+
+    /// <summary>What <c>require</c> loads besides the library (<see cref="ScriptLibraries"/>).</summary>
+    static readonly (string Name, string Scope)[] BundledModules =
+        [("crypto-js", "Bundled library: CryptoJS"), ("lodash", "Bundled library: lodash (_)"), ("moment", "Bundled library: dates"),
+         ("uuid", "Bundled library: UUIDs"), ("atob", "Bundled: Base64 decode"), ("btoa", "Bundled: Base64 encode")];
+
+    /// <summary>Whether the call whose '(' is at <paramref name="paren"/> is a bare <c>require(</c> (not <c>x.require(</c>).</summary>
+    static bool IsRequireCall(char[] code, int paren)
+    {
+        var end = SkipSpaceBack(code, paren);
+        const string name = "require";
+        var start = end - name.Length;
+        if (start < 0 || !code.AsSpan(start, name.Length).SequenceEqual(name)) return false;
+        var before = SkipSpaceBack(code, start);
+        return start == 0 || !IsIdent(code[start - 1]) && (before == 0 || code[before - 1] != '.');
+    }
 
     static bool IsIdentifier(string s) => s.Length > 0 && !char.IsDigit(s[0]) && s.All(IsIdent);
 

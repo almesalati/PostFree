@@ -139,6 +139,8 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(DatabasesPanel) == true },
             new("View/Panels/Message brokers", TogglePanelCommand, AppShortcuts.Brokers, BrokersPanel, "BranchFork24")
                 { IsChecked = () => IsPanelVisible?.Invoke(BrokersPanel) == true },
+            new("View/Panels/Scripts", TogglePanelCommand, AppShortcuts.Scripts, ScriptsPanel, "Code24")
+                { IsChecked = () => IsPanelVisible?.Invoke(ScriptsPanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
@@ -193,6 +195,10 @@ public sealed partial class MainViewModel
             new("Workspace/Message brokers/New broker…", NewBrokerCommand, null, null, "Add24"),
             new("Workspace/Message brokers/Open broker", OpenBrokerCommand, null, null, "BranchFork24"),
             new("Workspace/Message brokers/Brokers pane", TogglePanelCommand, null, BrokersPanel, "BranchFork24"),
+            new("Workspace/Scripts/New script…", NewLibraryScriptCommand, null, null, "Code24"),
+            new("Workspace/Scripts/New SQL script…", NewLibrarySqlScriptCommand, null, null, "DocumentText24"),
+            new("Workspace/Scripts/New folder…", NewLibraryFolderCommand, null, null, "FolderAdd24"),
+            new("Workspace/Scripts/Scripts pane", TogglePanelCommand, null, ScriptsPanel, "Code24"),
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),

@@ -112,7 +112,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         try
         {
             engine.Execute(Prelude.Value);
-            if (ScriptLibraries.Mentioned(script)) ScriptLibraries.Install(engine);
+            if (ScriptLibraries.Mentioned(script)) ScriptLibraries.Install(engine, http.WorkspaceRoot);
             engine.Execute(Prepare(script, so.StrictMode));
             // Null unless the script touched pm.request or changed pm.response: no cost otherwise.
             if (engine.Invoke("__pf_export") is var exported && exported.IsString()) Apply(ctx, exported.AsString(), Files(vars, "pm.request.body"));

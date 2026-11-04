@@ -51,6 +51,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(DbDashboardTabViewModel)] = _ => new DbDashboardView(),
         [typeof(ErdTabViewModel)] = _ => new ErdView(),
         [typeof(BrokerTabViewModel)] = _ => new BrokerView(),
+        [typeof(ScriptFileTabViewModel)] = _ => new ScriptFileView(),
         [typeof(BrokerObjectTabViewModel)] = _ => new BrokerObjectView(),
     };
 

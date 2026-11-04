@@ -19,5 +19,10 @@ public partial class PromptDialog : ToolWindow
         Dispatcher.UIThread.Post(() => this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault()?.Focus(), DispatcherPriority.Loaded);
     }
 
-    void Send_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close(true);
+    /// <summary>Closes only when every answer fits its type (each field shows why not).</summary>
+    void Send_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is ViewModels.PromptDialogViewModel { IsValid: false }) return;
+        Close(true);
+    }
 }

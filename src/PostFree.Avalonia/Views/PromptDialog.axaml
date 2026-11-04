@@ -6,22 +6,32 @@
                   x:DataType="vm:PromptDialogViewModel"
                   Title="{Binding Title}" Width="420" SizeToContent="Height"
                   CanResize="False" CanMinimize="False" CanMaximize="False">
-    <!-- {{$prompt}} values asked at send time: Enter = Send, Esc = Cancel. -->
+    <!-- {{$prompt}} values asked at send / run time, one editor per type: Enter = Send or Run, Esc = Cancel. -->
     <StackPanel>
         <ItemsControl ItemsSource="{Binding Fields}" Margin="{DynamicResource DialogPadding}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PromptFieldViewModel">
-                    <StackPanel Spacing="2">
+                    <StackPanel Spacing="2" Margin="{StaticResource Gap8B}">
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="{Binding Label}" />
-                        <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Value}" Classes.password="{Binding IsSecret}" Classes.revealPasswordButton="{Binding IsSecret}" />
-                        <CheckBox Margin="{StaticResource Gap8B}" Content="Remember" IsChecked="{Binding Remember}" IsVisible="{Binding CanRemember}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Hint}" IsVisible="{Binding !!Hint.Length}" />
+                        <TextBox Text="{Binding Value}" Classes.password="{Binding IsSecret}" Classes.revealPasswordButton="{Binding IsSecret}"
+                                 IsVisible="{Binding IsTextBox}" AutomationProperties.Name="{Binding Label}" />
+                        <CalendarDatePicker SelectedDate="{Binding DateValue}" IsVisible="{Binding IsDate}" HorizontalAlignment="Stretch"
+                                            SelectedDateFormat="Custom" CustomDateFormatString="yyyy-MM-dd" Watermark="yyyy-MM-dd" AutomationProperties.Name="{Binding Label}" />
+                        <CheckBox IsChecked="{Binding BoolValue}" Content="{Binding Label}" IsVisible="{Binding IsBoolean}" />
+                        <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding IsList}" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="{Binding Label}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" Text="{Binding Error}"
+                                   IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <CheckBox Content="Remember" IsChecked="{Binding Remember}" IsVisible="{Binding CanRemember}"
+                                  ToolTip.Tip="Offer this value next time (kept on this computer, in .postfree/)" />
                     </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Border Theme="{StaticResource DialogFooterTheme}">
             <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
-                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Send" IsDefault="True" Click="Send_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="{Binding Action}" IsDefault="True" Click="Send_Click" />
                 <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
             </StackPanel>
         </Border>

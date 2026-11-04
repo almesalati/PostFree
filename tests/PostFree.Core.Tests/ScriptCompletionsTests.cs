@@ -33,6 +33,22 @@ public sealed class ScriptCompletionsTests
     static string[] Labels(CompletionResult r) => [.. r.Items.Select(i => i.Label)];
 
     [Fact]
+    public void Require_offers_library_modules_and_bundled_libraries()
+    {
+        var ctx = new CompletionContext { Modules = ["scripts/auth/login", "scripts/auth/my.tokens", "scripts/util"] };
+        CompletionResult Require(string script) => ScriptCompletions.Complete(script, script.Length, ctx);
+
+        var all = Labels(Require("const a = require('"));
+        Assert.Equal(["scripts/auth/login", "scripts/auth/my.tokens", "scripts/util"], all[..3]); // the library first, dots kept
+        Assert.Contains("lodash", all);
+        Assert.Equal("scripts/auth/my.tokens", Require("require(\"scripts/auth/my").Items[0].Label);
+        var item = Require("require('scripts/ut").Items[0];
+        Assert.Equal(("scripts/util", "scripts/util"), (item.Label, item.Insert));
+        Assert.Empty(Require("x.require('").Items); // only the global require
+        Assert.Empty(Require("required('").Items);
+    }
+
+    [Fact]
     public void Inventory_values_are_a_submenu_one_level_per_dot()
     {
         var vars = new VariableContext();

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.ScriptFileView"
+             x:DataType="vm:ScriptFileTabViewModel">
+    <!-- A JavaScript module of the script library: where it lives, how request scripts load it, and the editor. DataContext: ScriptFileTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save to the workspace (shared through git)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Location}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="· load it in a request script with" />
+            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" VerticalAlignment="Center" Text="{Binding RequireLine}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyRequireCommand}" ToolTip.Tip="Copy the require(…) line" AutomationProperties.Name="Copy require">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+            </Button>
+        </WrapPanel>
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+            <views:CodeEditor Code="{Binding Code, Mode=TwoWay}" Syntax="JavaScript" views:ScriptCompletion.IsEnabled="True" AutomationProperties.Name="Script" />
+        </Border>
+    </Grid>
+</UserControl>

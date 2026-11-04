@@ -10,7 +10,7 @@ using PostFree.Core.Tools;
 namespace PostFree.Core.Scripting;
 
 /// <summary>
-/// The script libraries: <c>require('crypto-js' | 'lodash' | 'moment' | 'uuid')</c>, the <c>CryptoJS</c> and <c>_</c> globals and
+/// The script libraries: <c>require('crypto-js' | 'lodash' | 'moment' | 'uuid')</c>, the workspace's library scripts (<c>require('scripts/…')</c>), the <c>CryptoJS</c> and <c>_</c> globals and
 /// <c>pm.crypto</c>. The prelude is untouched: these names are defined (<see cref="Install"/>) only when the script text mentions them
 /// (<see cref="Mentioned"/>), and each library is parsed once per process and run in an engine only when the script first reaches it.
 /// Cryptography runs in .NET (<see cref="PostFree.Core.Tools"/>) through one dispatcher, <c>__pf_tool(op, ...args)</c>; binary arguments
@@ -35,20 +35,66 @@ static class ScriptLibraries
 
     static bool IsIdent(char c) => char.IsLetterOrDigit(c) || c is '_' or '$';
 
-    /// <summary>Defines <c>require</c>, the lazy <c>CryptoJS</c> and <c>_</c> globals and <c>__pf_lib</c> in <paramref name="engine"/>.</summary>
-    public static void Install(Engine engine)
+    /// <summary>Defines <c>require</c>, the lazy <c>CryptoJS</c> and <c>_</c> globals and <c>__pf_lib</c> in <paramref name="engine"/>.
+    /// <paramref name="workspaceRoot"/>: where <c>require('scripts/…')</c> finds the workspace's script library (none: not available).</summary>
+    public static void Install(Engine engine, string? workspaceRoot = null)
     {
         engine.SetValue("__pf_lib", new ClrFunction(engine, "__pf_lib", (_, a) => Load(engine, a.Length > 0 ? a[0].ToString() : "")));
+        engine.SetValue("__pf_script", new ClrFunction(engine, "__pf_script", (_, a) =>
+            new JsString(LibraryScript(workspaceRoot, a.Length > 0 ? a[0].ToString() : "", a.Length > 1 ? a[1].ToString() : ""))));
         engine.Execute(Globals.Value);
+    }
+
+    /// <summary>
+    /// <c>__pf_script(spec, fromDir)</c>: a module of the workspace's script library as "path\ncode". <paramref name="spec"/> is
+    /// <c>scripts/auth/login</c> (from the library's root) or, inside a library module, <c>./x</c> / <c>../x</c> (from its folder,
+    /// <paramref name="from"/>); <c>.js</c> may be left out. The file must be inside scripts/ (links included, as for uploads).
+    /// </summary>
+    static string LibraryScript(string? workspaceRoot, string spec, string from)
+    {
+        if (workspaceRoot is null) throw new InvalidOperationException($"require: '{spec}': library scripts load only in a workspace open in the app");
+        var relative = spec.StartsWith(Storage.WorkspaceStore.ScriptsDir + "/", StringComparison.Ordinal) ? spec[(Storage.WorkspaceStore.ScriptsDir.Length + 1)..]
+            : from.Length > 0 ? from + "/" + spec : spec;
+        List<string> parts = [];
+        foreach (var part in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".") continue;
+            if (part != "..") parts.Add(part);
+            else if (parts.Count > 0) parts.RemoveAt(parts.Count - 1);
+            else throw new InvalidOperationException($"require: '{spec}' leaves the script library (scripts/)");
+        }
+        var path = string.Join('/', parts);
+        if (path.EndsWith(Storage.WorkspaceStore.SqlScriptExt, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"require: '{spec}' is a SQL script; require loads JavaScript (.js) modules");
+        if (!path.EndsWith(Storage.WorkspaceStore.JsScriptExt, StringComparison.OrdinalIgnoreCase)) path += Storage.WorkspaceStore.JsScriptExt;
+        var full = Path.GetFullPath(Path.Combine(workspaceRoot, Storage.WorkspaceStore.ScriptsDir, path));
+        if (!File.Exists(full)) throw new InvalidOperationException($"require: '{spec}' not found: there is no scripts/{path}");
+        var real = ScriptFiles.Resolve(full, workspaceRoot, allowOutside: false, "require");
+        var library = Path.GetFullPath(Path.Combine(workspaceRoot, Storage.WorkspaceStore.ScriptsDir)) + Path.DirectorySeparatorChar;
+        if (!real.StartsWith(library, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"require: '{spec}' leads outside the script library (scripts/)");
+        return path + "\n" + File.ReadAllText(real);
     }
 
     const string GlobalsJs = """
         (() => {
-          const modules = {}, available = ['atob', 'btoa', 'crypto-js', 'lodash', 'moment', 'uuid'];
+          const modules = {}, scripts = {}, available = ['atob', 'btoa', 'crypto-js', 'lodash', 'moment', 'uuid'];
+          const isPath = n => n.startsWith('scripts/') || n.startsWith('./') || n.startsWith('../');
+          // A library module runs once per script run, CommonJS style: module.exports, exports and a require relative to its folder.
+          const load = (spec, from) => {
+            const found = __pf_script(spec, from), cut = found.indexOf('\n'), path = found.slice(0, cut);
+            if (scripts[path]) return scripts[path].exports;
+            const module = { exports: {} }, slash = path.lastIndexOf('/'), dir = slash > 0 ? path.slice(0, slash) : '';
+            scripts[path] = module;
+            const local = n => { n = String(n); return isPath(n) ? load(n, n.startsWith('scripts/') ? '' : dir) : req(n); };
+            new Function('module', 'exports', 'require', found.slice(cut + 1))(module, module.exports, local);
+            return module.exports;
+          };
           const req = name => {
             name = String(name);
             if (name === 'atob' || name === 'btoa') return globalThis[name];
-            if (!available.includes(name)) throw new Error("require: '" + name + "' isn't available; available: " + available.join(', '));
+            if (isPath(name)) return load(name, '');
+            if (!available.includes(name)) throw new Error("require: '" + name + "' isn't available; available: " + available.join(', ') + ", or a library script as 'scripts/<path>'");
             return modules[name] ??= __pf_lib(name);
           };
           globalThis.require = req;

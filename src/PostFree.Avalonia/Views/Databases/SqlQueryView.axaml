@@ -72,6 +72,38 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
+            <!-- Saved queries (workspace files under databases/), listed as the menu opens; each opens in its own tab. -->
+            <Button Theme="{StaticResource SubtleButtonTheme}" AutomationProperties.Name="Open saved query"
+                    ToolTip.Tip="Open a saved query: the workspace's queries under databases/, also in the Databases sidebar">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderOpen" />
+                    <TextBlock Text="Open" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SavedMenu_Opening" />
+                </Button.Flyout>
+            </Button>
+            <!-- {{$prompt}} snippets: asked when the query runs, written in as a value of the type. -->
+            <Button Theme="{StaticResource SubtleButtonTheme}" AutomationProperties.Name="Insert prompt"
+                    ToolTip.Tip="Insert a value asked when the query runs ({{$prompt}}): typed, quoted for you, remembered">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FormNew" />
+                    <TextBlock Text="Prompt" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="Text" Tag="{}{{$prompt &quot;Name&quot;}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Number" Tag="{}{{$prompt &quot;Amount&quot; number}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Whole number" Tag="{}{{$prompt &quot;Limit&quot; int default=100}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Date" Tag="{}{{$prompt &quot;Since&quot; date}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Date and time" Tag="{}{{$prompt &quot;At&quot; datetime}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Yes / no" Tag="{}{{$prompt &quot;Active&quot; bool}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="List of choices" Tag="{}{{$prompt &quot;Status&quot; options=&quot;active,pending,closed&quot;}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Secret (not remembered)" Tag="{}{{$prompt &quot;Token&quot; secret}}" Click="InsertPrompt_Click" />
+                        <MenuItem Header="Raw SQL (a table or column name)" Tag="{}{{$prompt &quot;Table&quot; raw}}" Click="InsertPrompt_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
             <!-- An open transaction (a BEGIN, or auto-commit off): ended here; closing the tab rolls it back. -->
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding InTransaction}">
                 <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="Transaction open" VerticalAlignment="Center"
@@ -246,6 +278,28 @@
                         <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}" IsVisible="{Binding HasPlan}">
                             <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding PlanSummary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                                <!-- Diagram view controls: reset what was moved, zoom, fit. -->
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding PlanAsDiagram}">
+                                    <Button Theme="{StaticResource SubtleButtonTheme}" Click="PlanReset_Click" IsVisible="{Binding #PlanDiagram.HasMovedNodes}"
+                                            AutomationProperties.Name="Reset layout" ToolTip.Tip="Put the nodes you moved back in the automatic layout">
+                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
+                                            <TextBlock Text="Reset layout" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Theme="{StaticResource IconButtonTheme}" Click="PlanZoomOut_Click" ToolTip.Tip="Zoom out (-)" AutomationProperties.Name="Zoom out">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
+                                    </Button>
+                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" VerticalAlignment="Center" MinWidth="36" TextAlignment="Center"
+                                               Text="{Binding #PlanDiagram.Zoom, StringFormat='{}{0:P0}'}" />
+                                    <Button Theme="{StaticResource IconButtonTheme}" Click="PlanZoomIn_Click" ToolTip.Tip="Zoom in (+)" AutomationProperties.Name="Zoom in">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
+                                    </Button>
+                                    <Button Theme="{StaticResource IconButtonTheme}" Click="PlanFit_Click" ToolTip.Tip="Fit the whole plan (0, or double-click the background)" AutomationProperties.Name="Fit">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomFit" />
+                                    </Button>
+                                    <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                                </StackPanel>
                                 <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding PlanAsDiagram}" ToolTip.Tip="Diagram: data flows left to right into the result"
                                               AutomationProperties.Name="Plan as a diagram">
                                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Flowchart" />
@@ -259,10 +313,21 @@
                         <!-- The diagram, with the selected node's numbers and details beside it. -->
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding HasPlan}">
                             <Border Theme="{StaticResource PaneTheme}" IsVisible="{Binding PlanAsDiagram}">
-                                <views:ExplainDiagram Root="{Binding PlanRoot}" SelectedNode="{Binding SelectedPlanNode}" AutomationProperties.Name="Query plan diagram"
-                                                      ToolTip.Tip="Drag to pan, wheel to zoom, double-click to fit, click a node for its details, arrows to walk the plan" />
+                                <views:ExplainDiagram x:Name="PlanDiagram" Root="{Binding PlanRoot}" SelectedNode="{Binding SelectedPlanNode}"
+                                                      AutomationProperties.Name="Query plan diagram: drag a node to move it, the background to pan" />
                             </Border>
                             <ScrollViewer Grid.Column="1" Width="300" Margin="8,0,0,0" IsVisible="{Binding PlanAsDiagram}">
+                                <Panel>
+                                <!-- Nothing selected: how to read and edit the diagram. -->
+                                <StackPanel Spacing="{StaticResource Spacing8}" IsVisible="{Binding SelectedPlanRow, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Reading the plan" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                               Text="Data flows left to right: each arrow carries rows from a step into the step that uses them, ending at the result on the right. Thicker arrows carry more rows." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                               Text="Red marks the hot spots: the left strip, border and bottom bar show a step's own share of the plan's time (or cost). ⚠ means the row estimate was off tenfold or more." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
+                                               Text="Click a step for its details here, hover for a summary, arrow keys walk the plan. Drag a step to move it, drag the background to pan, the wheel or + and - zoom, 0 or double-click fits." />
+                                </StackPanel>
                                 <StackPanel Spacing="{StaticResource Spacing4}" DataContext="{Binding SelectedPlanRow}" x:DataType="vm:PlanRow" IsVisible="{Binding $self.DataContext, Converter={StaticResource NullToBool}}">
                                     <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" TextWrapping="Wrap" />
                                     <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Time}" IsVisible="{Binding !!Time.Length}" />
@@ -271,6 +336,7 @@
                                     <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding HeatText, StringFormat='{}{0} of the plan'}" IsVisible="{Binding !!HeatText.Length}" />
                                     <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
+                                </Panel>
                             </ScrollViewer>
                         </Grid>
                         <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Plan}" AutomationProperties.Name="Query plan" IsVisible="{Binding !PlanAsDiagram}">
