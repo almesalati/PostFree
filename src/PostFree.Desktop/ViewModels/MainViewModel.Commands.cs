@@ -214,6 +214,7 @@ public sealed partial class MainViewModel
             new("Tools/Assistant", OpenAssistantCommand, null, null, "Sparkle24"),
             new("Tools/Explain the response with the assistant", ExplainWithAssistantCommand, null, null, "Lightbulb24"),
             .. NetworkCommands(),
+            new("Tools/Remote desktop…", RemoteDesktopCommand, AppShortcuts.RemoteDesktop, null, "Desktop24"),
 
             // Every tool in the palette, listed when it opens: the catalog (and its tables) never loads at startup.
             new("Tools/Developer tools/All", null) { InMenu = false, Items = () => Core.Tools.ToolCatalog.All
