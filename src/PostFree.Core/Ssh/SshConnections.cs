@@ -89,7 +89,7 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
         get
         {
             lock (_gate)
-                return [.. _pool.Values.Where(p => !p.Dropped && p.Open.IsCompletedSuccessfully && p.Open.Result.Client.IsConnected).Select(p => p.Target.Id)];
+                return [.. _pool.Values.Where(p => !p.Dropped && p.Open.IsCompletedSuccessfully && Alive(p.Open.Result.Client)).Select(p => p.Target.Id)];
         }
     }
 
@@ -125,7 +125,14 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
         }
     }
 
-    static bool IsDead(Pooled p) => p.Dropped || p.Open.IsFaulted || p.Open.IsCanceled || p.Open.IsCompletedSuccessfully && !p.Open.Result.Client.IsConnected;
+    static bool IsDead(Pooled p) => p.Dropped || p.Open.IsFaulted || p.Open.IsCanceled || p.Open.IsCompletedSuccessfully && !Alive(p.Open.Result.Client);
+
+    /// <summary>Connected (false once disposed: IsConnected throws then).</summary>
+    internal static bool Alive(BaseClient client)
+    {
+        try { return client.IsConnected; }
+        catch (ObjectDisposedException) { return false; }
+    }
 
     async Task<Chain<SshClient>> OpenPooledAsync(Pooled entry)
     {
@@ -452,7 +459,7 @@ public sealed class SshTunnel : IDisposable
 
     public HostTunnel Spec { get; }
     public SshTarget Target => _lease.Target;
-    public bool IsRunning => _disposed == 0 && _port.IsStarted && _lease.Client.IsConnected;
+    public bool IsRunning => _disposed == 0 && _port.IsStarted && SshConnections.Alive(_lease.Client);
 
     /// <summary>The port actually listened on (the bound one, when 0 asked for any).</summary>
     public int BoundPort => _port switch

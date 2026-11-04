@@ -110,10 +110,12 @@ internal static class Ui
             _ => null,
         };
 
-    /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.</summary>
-    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK")
+    /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.
+    /// <paramref name="secret"/> masks it as a password box does.</summary>
+    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK", bool secret = false)
     {
         var box = new TextBox { Text = initial, PlaceholderText = placeholder, AcceptsReturn = false };
+        if (secret) box.Classes.Add("password");
         AutomationProperties.SetName(box, placeholder);
         var dialog = new FAContentDialog
         {
@@ -213,6 +215,8 @@ internal static class Ui
         [typeof(ConnectionDialogViewModel)] = _ => new ConnectionDialog(),
         // Message brokers' forms: true = the primary button (once the fields are valid); Esc / Cancel give null.
         [typeof(BrokerFormViewModel)] = _ => new BrokerFormDialog(),
+        // Closes with true = Save (once the fields are valid); Esc / Cancel give null.
+        [typeof(HostDialogViewModel)] = _ => new HostDialog(),
     };
 
     /// <summary>

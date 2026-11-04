@@ -44,7 +44,7 @@ public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
         ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DatabasesPaneId = MainViewModel.DatabasesPanel,
-        BrokersPaneId = MainViewModel.BrokersPanel, DocumentsId = "documents";
+        BrokersPaneId = MainViewModel.BrokersPanel, HostsPaneId = MainViewModel.HostsPanel, DocumentsId = "documents";
 
     /// <summary>The panes that share the sidebar's tab strip, in order: id, title and icon (the strip shows the icon, and the title of
     /// the selected one; the others have it as a tooltip).</summary>
@@ -53,6 +53,7 @@ public sealed partial class DockShell : UserControl
         (SidebarId, "Collections", Symbol.Box), (SourceControlId, "Source Control", Symbol.BranchFork),
         (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck), (DatabasesPaneId, "Databases", Symbol.Database),
         (BrokersPaneId, "Message brokers", Symbol.BranchFork),
+        (HostsPaneId, "Remote hosts", Symbol.ServerMultiple),
     ];
 
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
@@ -276,6 +277,7 @@ public sealed partial class DockShell : UserControl
             NetworkPaneId => Host(nameof(MainViewModel.NetworkPane), NetworkPaneTemplate),
             DatabasesPaneId => Host("Workspace.Databases", DatabasesPaneTemplate),
             BrokersPaneId => Host("Workspace.Brokers", BrokersPaneTemplate),
+            HostsPaneId => Host("Workspace.Hosts", HostsPaneTemplate),
             _ => null,
         }));
         // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
@@ -345,6 +347,9 @@ public sealed partial class DockShell : UserControl
 
     /// <summary>The workspace's Message brokers pane.</summary>
     static readonly IDataTemplate BrokersPaneTemplate = new FuncDataTemplate<BrokersViewModel?>((_, _) => new BrokersPaneView(), supportsRecycling: true);
+
+    /// <summary>The workspace's Remote hosts pane.</summary>
+    static readonly IDataTemplate HostsPaneTemplate = new FuncDataTemplate<HostsViewModel?>((_, _) => new HostsPaneView(), supportsRecycling: true);
 
     /// <summary>A tool pane's tab header: its icon, with the title beside it only while the tab is selected; always as the tooltip.</summary>
     static Control ToolHeader(IDockable? tool)
