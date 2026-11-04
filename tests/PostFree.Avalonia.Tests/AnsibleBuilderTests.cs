@@ -215,7 +215,7 @@ public sealed class AnsibleBuilderTests
             run.SelectedRunner = run.Runners.Single(r => r.Runner is SshAnsibleRunner);
             await Until(() => run.Probe is not null, "the SSH runner's state");
             Assert.False(run.CanRun);
-            Assert.StartsWith("Requires SSH hosts", run.Probe!.Summary);
+            Assert.StartsWith("Pick a control host", run.Probe!.Summary);
 
             // Output as a run prints it: the log, and the results grid (task × host) with the recap.
             run.Show(["PLAY [Web servers] ****", "TASK [Gathering Facts] ****", "ok: [web1]", "fatal: [app-vm]: UNREACHABLE! => {\"msg\": \"no route\"}",

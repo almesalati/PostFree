@@ -25,6 +25,8 @@ public sealed record AnsibleRunRequest
     public int Verbosity { get; init; }
     public string? BecomePassword { get; init; }
     public string? VaultPassword { get; init; }
+    /// <summary>A generated inventory (one line of JSON, e.g. from the saved hosts), passed like the secrets: on stdin into the temp directory.</summary>
+    public string? InventoryJson { get; init; }
 }
 
 /// <summary>
@@ -60,6 +62,11 @@ public static class AnsibleCommandLine
             if (r.VaultPassword.IndexOfAny(['\n', '\r']) >= 0) throw new FormatException("A vault password can't contain a line break.");
             secrets.Add(("vault", r.VaultPassword));
         }
+        if (!string.IsNullOrWhiteSpace(r.InventoryJson))
+        {
+            if (r.InventoryJson.IndexOfAny(['\n', '\r']) >= 0) throw new FormatException("A generated inventory is one line of JSON.");
+            secrets.Add(("inventory.json", r.InventoryJson));
+        }
 
         var sb = new StringBuilder();
         sb.Append("cd ").Append(Quote(mapPath(r.ProjectDir))).Append(" || exit 2\n");
@@ -80,7 +87,12 @@ public static class AnsibleCommandLine
         sb.Append("ansible-playbook");
         foreach (var a in Arguments(r)) sb.Append(' ').Append(Quote(a));
         foreach (var (file, _) in secrets)
-            sb.Append(file == "vault" ? " --vault-password-file \"$pf_d/vault\"" : $" -e \"@$pf_d/{file}\"");
+            sb.Append(file switch
+            {
+                "vault" => " --vault-password-file \"$pf_d/vault\"",
+                "inventory.json" => " -i \"$pf_d/inventory.json\"",
+                _ => $" -e \"@$pf_d/{file}\"",
+            });
         sb.Append('\n');
         return (sb.ToString(), string.Concat(secrets.Select(s => s.Line + "\n")));
     }

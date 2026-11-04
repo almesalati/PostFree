@@ -207,15 +207,24 @@ public sealed partial class InventoryTabViewModel : AnsibleTabViewModel
         Edited();
     }
 
-    /// <summary>Hosts from a source (the infrastructure inventory): into the selected group, or into their own groups when "all" is selected.</summary>
+    /// <summary>Hosts from a source (the infrastructure inventory or the saved SSH hosts): into the selected group, or into their own groups when "all" is selected.</summary>
     [RelayCommand]
     async Task ImportHosts()
     {
-        if (Ansible.InventorySources().FirstOrDefault() is not { } source) return;
+        var sources = Ansible.InventorySources();
+        if (sources.Count == 0) return;
+        var source = sources[0];
+        if (sources.Count > 1)
+        {
+            var pick = await Ui.ChooseAsync("Import hosts", "Import hosts from where?", sources[0].Name, sources[1].Name);
+            if (pick is null) return;
+            source = pick.Value ? sources[0] : sources[1];
+        }
         var hosts = source.Hosts();
         if (hosts.Count == 0)
         {
-            await Ui.AlertAsync("Import hosts", $"The {source.Name.ToLowerInvariant()} has no systems or hardware with an IP address yet.");
+            await Ui.AlertAsync("Import hosts", source is SavedHostsInventorySource ? "There are no saved SSH hosts yet (Remote hosts pane)."
+                : $"The {source.Name.ToLowerInvariant()} has no systems or hardware with an IP address yet.");
             return;
         }
         var into = SelectedGroup is { IsAll: false } g ? g.Group : null;

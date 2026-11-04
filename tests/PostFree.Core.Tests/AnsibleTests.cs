@@ -511,15 +511,6 @@ public sealed class AnsibleTests : IDisposable
     }
 
     [Fact]
-    public async Task The_ssh_runner_is_a_visible_stub()
-    {
-        var ssh = new SshAnsibleRunner();
-        var probe = await ssh.ProbeAsync(TestContext.Current.CancellationToken);
-        Assert.False(probe.Available);
-        Assert.StartsWith("Requires SSH hosts", probe.Summary);
-    }
-
-    [Fact]
     public void Results_are_parsed_from_captured_default_output()
     {
         var output = Lf("""

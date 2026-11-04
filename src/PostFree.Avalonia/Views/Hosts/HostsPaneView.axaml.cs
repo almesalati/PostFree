@@ -146,6 +146,7 @@ public partial class HostsPaneView : UserControl
         move.Items.Add(new MenuItem { Header = "(top level)", Command = vm.MoveToCommand, CommandParameter = null });
         foreach (var g in vm.Tree.AllGroups()) move.Items.Add(new MenuItem { Header = PathOf(g), Command = vm.MoveToCommand, CommandParameter = g });
         menu.Items.Add(move);
+        if (hosts.Any(h => h.Protocols.Ssh)) menu.Items.Add(Item("Run playbook on these hosts…", "Play", vm.RunPlaybookCommand, null));
     }
 
     static string PathOf(HostGroup g) => g.Parent is { Name.Length: > 0 } p ? PathOf(p) + " / " + g.Name : g.Name;
