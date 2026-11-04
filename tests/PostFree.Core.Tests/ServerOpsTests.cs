@@ -336,6 +336,13 @@ public sealed class ServerOpsTests
         Assert.InRange(LinuxStats.Rates(a, b).CpuPercent, 0, 100);
         Assert.NotEmpty(Processes.Parse((await exec.RunAsync(Processes.ListCommand, null, ct)).Output).Processes);
         _ = Processes.ParseSockets((await exec.RunAsync(Processes.SocketsCommand, null, ct)).Output);
+        var (sudo, input) = Sudo.Build("id -u", target.Password, isRoot: false);
+        Assert.DoesNotContain(target.Password!, sudo, StringComparison.Ordinal);
+        var asRoot = await exec.RunAsync(sudo, input, ct);
+        Assert.True(asRoot.ExitCode == 0, asRoot.Error);
+        Assert.Equal("0", asRoot.Output.Trim());
+        var (wrong, wrongInput) = Sudo.Build("id -u", "not-the-password", isRoot: false);
+        Assert.Equal("sudo refused the host's stored password.", Sudo.Explain((await exec.RunAsync(wrong, wrongInput, ct)).Error));
         if (facts.HasSystemd)
         {
             Assert.NotEmpty(Services.ParseUnits((await exec.RunAsync(Services.ListCommand, null, ct)).Output));
