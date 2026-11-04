@@ -44,14 +44,14 @@ public sealed partial class WorkspaceStore
         {
             var file = System.IO.Path.Combine(dir, GroupFile);
             if (!File.Exists(file)) continue;
-            if (TryRead(file, tree, ids, (DbGroup g) => g.Id) is not { } sub) continue;
+            if (TryRead(file, tree.Notices, ids, (DbGroup g) => g.Id) is not { } sub) continue;
             (sub.Path, sub.Parent) = (dir, group);
             group.Groups.Add(sub);
             LoadGroup(sub, tree, ids);
         }
         foreach (var file in Directory.EnumerateFiles(group.Path, "*" + ConnectionExt).Order(StringComparer.Ordinal))
         {
-            if (TryRead(file, tree, ids, (DbConnectionModel c) => c.Id) is not { } conn) continue;
+            if (TryRead(file, tree.Notices, ids, (DbConnectionModel c) => c.Id) is not { } conn) continue;
             (conn.Path, conn.Group) = (file, group);
             group.Connections.Add(conn);
         }
@@ -72,17 +72,17 @@ public sealed partial class WorkspaceStore
         group.Queries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
     }
 
-    T? TryRead<T>(string file, DatabaseTree tree, HashSet<Guid> ids, Func<T, Guid> id) where T : class
+    T? TryRead<T>(string file, List<string> notices, HashSet<Guid> ids, Func<T, Guid> id) where T : class
     {
         try
         {
             var item = Read<T>(file);
             if (ids.Add(id(item))) return item;
-            tree.Notices.Add($"{Rel(file)}: duplicate id {id(item)}, skipped.");
+            notices.Add($"{Rel(file)}: duplicate id {id(item)}, skipped.");
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            tree.Notices.Add($"{Rel(file)}: {ex.Message}");
+            notices.Add($"{Rel(file)}: {ex.Message}");
         }
         return null;
     }

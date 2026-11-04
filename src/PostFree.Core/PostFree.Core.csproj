@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="bodong.PropertyModels" />
     <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="SSH.NET" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PostFree.Core.Tests" />

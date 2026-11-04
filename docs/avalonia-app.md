@@ -218,6 +218,10 @@ The Avalonia app is "at parity" when every row passes on Windows, macOS and Linu
   - Moving: drag and drop in `ScriptsPaneView` (in-process `DataFormat`, as the Databases pane) or **Move to folder…**, both through `ScriptLibraryViewModel.MoveAsync`; `require('` completes `CompletionContext.Modules` (the pane's module names, snapshotted when the popup opens).
   - Open: the grid keeps its selection by row index, so a refresh that reorders a page (a sort on a changing rate) moves the selection.
 
+- **Remote hosts (SSH), foundation done.** SSH.NET behind `SshConnections` in `PostFree.Core/Ssh` (one per workspace, `WorkspaceViewModel.Hosts.Connections`): one pooled `SshClient` per host (`ConnectAsync` → `SshLease`, kept 5 min idle, reopened when the `SshTarget` changes or the connection drops), jump hosts as pooled hosts with a local forward over the hop (direct-tcpip), `OpenSftpAsync`, `RunAsync` / `SshExec.StreamAsync`, `StartTunnelAsync` (local, remote, dynamic), `TestAsync`, `ProbeAsync`. Host keys: `KnownHosts` (`.postfree/known_hosts`, OpenSSH format), unknown or changed keys go to `ConfirmHostKey` (a dialog through `Ui`). Hosts are workspace files under `hosts/` (`WorkspaceStore.Hosts.cs`, pinned by the Core `HostsTests`); secrets, favourites and recents in local state. View-models in `ViewModels/Hosts`, views in `Views/Hosts`. Other features plug in with `HostActions.Register` (menu entries and double-click on a host; ids `terminal`, `files`, `rdp`). Shortcuts in `Shortcuts.Hosts.cs`; pane test in the Avalonia `HostsTests`.
+  - Open: no ssh-agent (SSH.NET has no agent client); `~/.ssh/known_hosts` isn't read; ssh_config `Include` / `Match` are skipped.
+  - Open: the live-server test (`HostsTests.Live_server_trust_exec_pool_and_tunnel`) is explicit and needs a server from the environment.
+
 ## Rough sizing (one developer)
 
 | Phase | Weeks |

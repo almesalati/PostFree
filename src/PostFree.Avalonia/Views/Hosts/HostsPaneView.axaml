@@ -1,0 +1,146 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.HostsPaneView"
+             x:DataType="vm:HostsViewModel">
+    <!-- The sidebar's Remote hosts pane: Favourites and Recent, then folders and hosts from hosts/; one virtualized list of rows.
+         Search is fuzzy over name, address, user and labels; chips filter by environment and label. Ctrl/Shift+click selects several
+         for a bulk edit (right click). Drag hosts or folders onto a folder to move them. Running tunnels are listed below.
+         DataContext: Workspace.Hosts. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,0,0,4">
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New host…" AutomationProperties.Name="New host"
+                    Command="{Binding NewHostCommand}" CommandParameter="{Binding Selected}">
+                <ic:SymbolIcon Symbol="Add" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New folder…" AutomationProperties.Name="New folder"
+                    Command="{Binding NewGroupCommand}" CommandParameter="{x:Null}">
+                <ic:SymbolIcon Symbol="FolderAdd" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button x:Name="ImportButton" Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Import hosts (~/.ssh/config, the inventory)" AutomationProperties.Name="Import hosts">
+                <ic:SymbolIcon Symbol="ArrowImport" FontSize="{StaticResource IconSizeSmall}" />
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuItem Header="From ~/.ssh/config" Command="{Binding ImportSshConfigCommand}" />
+                        <MenuItem Header="From the infrastructure inventory" Command="{Binding ImportInfraCommand}" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Check which hosts answer (a TCP connect to their port)" AutomationProperties.Name="Check reachability"
+                    Command="{Binding RefreshCommand}">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </StackPanel>
+        <TextBox Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4"
+                 PlaceholderText="Search hosts" AutomationProperties.Name="Search hosts"
+                 ToolTip.Tip="Fuzzy search over name, address, user, labels and description" />
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Chips}" IsVisible="{Binding HasChips}" Margin="0,0,0,4">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing6}" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FilterChip">
+                    <ToggleButton Theme="{StaticResource ChipToggleTheme}" IsChecked="{Binding IsActive, Mode=OneWay}"
+                                  Command="{Binding $parent[UserControl].((vm:HostsViewModel)DataContext).ToggleChipCommand}" CommandParameter="{Binding}"
+                                  ToolTip.Tip="{Binding Name, StringFormat='Show only hosts with {0} (right click: colour)'}" AutomationProperties.Name="{Binding Name}"
+                                  ContextRequested="Chip_ContextRequested">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <TextBlock Text="●" conv:ThemeBrush.Foreground="{Binding Brush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Count}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Panel Grid.Row="3">
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Multiple"
+                     AutomationProperties.Name="Remote hosts" AutoScrollToSelectedItem="False" DragDrop.AllowDrop="True">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HostNode">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}"
+                              Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" ToolTip.Tip="{Binding Detail}">
+                            <Panel Width="{StaticResource IconSizeSmall}" Background="Transparent" Tapped="Chevron_Tapped">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <ic:SymbolIcon.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="CanExpand" />
+                                            <Binding Path="IsExpanded" />
+                                        </MultiBinding>
+                                    </ic:SymbolIcon.IsVisible>
+                                </ic:SymbolIcon>
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                                    <ic:SymbolIcon.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="CanExpand" />
+                                            <Binding Path="!IsExpanded" />
+                                        </MultiBinding>
+                                    </ic:SymbolIcon.IsVisible>
+                                </ic:SymbolIcon>
+                            </Panel>
+                            <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" VerticalAlignment="Center"
+                                           Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <ItemsControl Grid.Column="3" ItemsSource="{Binding Labels}" IsVisible="{Binding HasLabels}" VerticalAlignment="Center" MaxWidth="150" ClipToBounds="True">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:LabelPill">
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding Name}" conv:ThemeBrush.Foreground="{Binding Brush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ContentControl Grid.Column="4" Theme="{StaticResource StatusPillTheme}" VerticalAlignment="Center"
+                                            Content="{Binding Environment.Name, FallbackValue=''}" conv:ThemeBrush.Foreground="{Binding Environment.Brush, FallbackValue=''}"
+                                            IsVisible="{Binding Environment, Converter={StaticResource NullToBool}}" />
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="{StaticResource Spacing4}" VerticalAlignment="Center">
+                                <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Detail}" IsVisible="{Binding !IsHost}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Star" IconVariant="Filled" IsVisible="{Binding IsFavorite}"
+                                               conv:ThemeBrush.Foreground="SystemFillColorCautionBrush" ToolTip.Tip="Favourite" />
+                                <!-- Reachability (cached TCP check of the port). -->
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="●" VerticalAlignment="Center" conv:ThemeBrush.Foreground="{Binding ReachBrush}"
+                                           IsVisible="{Binding IsHost}" ToolTip.Tip="{Binding ReachText}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="ServerMultiple" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No hosts yet" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                           Text="Add the machines you reach over SSH or remote desktop, or import them from ~/.ssh/config or the inventory. Hosts are workspace files shared through git; passwords and trusted host keys stay on this computer." />
+                <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Center" Margin="0,8,0,0">
+                    <Button Command="{Binding NewHostCommand}" CommandParameter="{x:Null}" Content="New host" />
+                    <Button Command="{Binding ImportSshConfigCommand}" Content="Import ~/.ssh/config" />
+                </StackPanel>
+            </StackPanel>
+        </Panel>
+        <!-- Tunnels that run (or failed): stop or dismiss each. -->
+        <StackPanel Grid.Row="4" IsVisible="{Binding HasTunnels}" Margin="0,6,0,0" Spacing="2">
+            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Tunnels" />
+            <ItemsControl ItemsSource="{Binding Tunnels}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ActiveTunnel">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="0,1">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSwap" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding IsFailed}" FontSize="{DynamicResource CaptionTextBlockFontSize}"
+                                           Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop tunnel" VerticalAlignment="Center"
+                                    Command="{Binding $parent[UserControl].((vm:HostsViewModel)DataContext).StopCommand}" CommandParameter="{Binding}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Grid>
+</UserControl>

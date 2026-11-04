@@ -141,6 +141,8 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(BrokersPanel) == true },
             new("View/Panels/Scripts", TogglePanelCommand, AppShortcuts.Scripts, ScriptsPanel, "Code24")
                 { IsChecked = () => IsPanelVisible?.Invoke(ScriptsPanel) == true },
+            new("View/Panels/Remote hosts", TogglePanelCommand, AppShortcuts.Hosts, HostsPanel, "ServerMultiple24")
+                { IsChecked = () => IsPanelVisible?.Invoke(HostsPanel) == true },
             new("View/Theme/System", SetThemeCommand, null, "System") { IsChecked = () => settings.Theme == "System" },
             new("View/Theme/Light", SetThemeCommand, null, "Light") { IsChecked = () => settings.Theme == "Light" },
             new("View/Theme/Dark", SetThemeCommand, null, "Dark") { IsChecked = () => settings.Theme == "Dark" },
@@ -199,6 +201,11 @@ public sealed partial class MainViewModel
             new("Workspace/Scripts/New SQL script…", NewLibrarySqlScriptCommand, null, null, "DocumentText24"),
             new("Workspace/Scripts/New folder…", NewLibraryFolderCommand, null, null, "FolderAdd24"),
             new("Workspace/Scripts/Scripts pane", TogglePanelCommand, null, ScriptsPanel, "Code24"),
+            new("Workspace/Remote hosts/New host…", NewHostCommand, null, null, "Add24"),
+            new("Workspace/Remote hosts/New folder…", NewHostFolderCommand, null, null, "FolderAdd24"),
+            new("Workspace/Remote hosts/Import from ~/.ssh/config", ImportSshConfigCommand, null, null, "ArrowImport24"),
+            new("Workspace/Remote hosts/Import from the inventory", ImportInfraHostsCommand, null, null, "ArrowImport24"),
+            new("Workspace/Remote hosts/Hosts pane", TogglePanelCommand, null, HostsPanel, "ServerMultiple24"),
             Sep("Workspace"),
             new("Workspace/Sync", SyncNowCommand, AppShortcuts.Sync, null, "ArrowSync24"),
             new("Workspace/History…", ShowWorkspaceHistoryCommand, null, null, "History24"),
