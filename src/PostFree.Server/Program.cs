@@ -42,6 +42,11 @@ builder.Services.AddSingleton<WorkspaceMirrors>();
 builder.Services.AddSingleton<RepoLocks>();
 builder.Services.AddSingleton<MonitorScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MonitorScheduler>());
+// Admin server log: a ring buffer fed like any logging provider, streamed to watching admins through the hub.
+builder.Services.AddSingleton<ServerLog>();
+builder.Services.AddSingleton<ILoggerProvider>(sp => sp.GetRequiredService<ServerLog>());
+builder.Services.AddHostedService<ServerLogStream>();
+builder.Services.AddSingleton<RequestCounter>();
 
 // Bearer tokens are DataProtection-encrypted: the key ring must survive container restarts.
 builder.Services.AddDataProtection()
@@ -71,6 +76,7 @@ using (var scope = app.Services.CreateScope())
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
+app.Use(app.Services.GetRequiredService<RequestCounter>().Middleware); // request and error rates for the admin overview
 app.UseStatusCodePages();
 // SignalR closes its hub connections as soon as the app starts stopping, but Kestrel keeps listening a moment longer, and clients
 // reconnect at once: a connection opened then is never closed and holds shutdown open until the shutdown timeout. Refuse them;

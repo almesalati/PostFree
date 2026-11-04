@@ -6,6 +6,11 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Server administration: Logs**: the collaboration server's recent log (kept in memory, `Logs:Capacity` entries), with minimum-level chips, category and text filters, older pages on demand, new entries live through the realtime hub (follow, pause and resume), a details pane with the exception and stack trace, copy and export to a file. Tokens, passwords, connection-string secrets and authorization values are masked before an entry is stored.
+- **Server administration: Files**: read-only browsing of the server's data (workspace repositories and their mirrors, named by workspace) with a breadcrumb, a text preview in the code editor, git objects shown as metadata only, and download. Paths can't leave the data folders or follow links; config and key files are never shown.
+- **Server administration: health and maintenance**: the Overview shows database connectivity and latency, free disk space, server memory, GC, threads, CPU time, requests and errors per minute and the realtime connections (who is connected, to which workspaces), refreshed every 5 seconds while it is shown; Workspaces shows each repository's size, mirror size, last commit, branches and objects, with **Run git gc**.
 ## [0.3.0] - 2026-11-04
 
 A SQL client for PostgreSQL and SQLite with query plans and database diagrams, a RabbitMQ management client with a health panel and an editable topology map, network home, host monitor and traffic tabs, a rack builder for the infrastructure inventory, and variable autocomplete in every input.

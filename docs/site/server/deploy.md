@@ -56,10 +56,12 @@ The server reads standard ASP.NET Core configuration: `appsettings.json`, then e
 | `Storage:KeysPath` | `Storage__KeysPath` | `/data/keys` | Data Protection key ring. Required; the server refuses to start without it. |
 | `Storage:MirrorsPath` | `Storage__MirrorsPath` | `/data/mirrors` | Working copies used by hosted mocks and monitors (`{MirrorsPath}/{workspaceId}`). |
 | `Git:Executable` | `Git__Executable` | `git` (`/opt/git/bin/git` in the image) | The git binary that runs `http-backend`. |
+| `Git:GcTimeoutSeconds` | `Git__GcTimeoutSeconds` | `300` | Longest an admin's **Run git gc** may take (5 to 3600). |
 | `Admin:Email` | `Admin__Email` | not set | Email of the root admin, provisioned at startup. |
 | `Admin:Password` | `Admin__Password` | not set | Password used to create the root admin account (required when that account doesn't exist yet). |
 | `Admin:ResetPassword` | `Admin__ResetPassword` | not set (off) | `true` resets the admin's password to `Admin:Password` and unlocks the account on every start. For lockout recovery only. |
 | `Logging:LogLevel:*` | `Logging__LogLevel__*` | `Default` Information; `Microsoft.AspNetCore` and `Microsoft.EntityFrameworkCore.Database.Command` Warning | Log levels. |
+| `Logs:Capacity` | `Logs__Capacity` | `5000` | Log entries kept in memory for the admin **Logs** section (100 to 1,000,000). |
 | `AllowedHosts` | `AllowedHosts` | `*` | Host filtering. |
 
 How the `Admin:*` settings behave is described in [Administration](administration.md#the-first-admin).

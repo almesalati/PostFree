@@ -46,6 +46,10 @@ public sealed class AdminEndpoints : IEndpointGroup
 
         g.MapGet("/settings", GetSettings).WithName("AdminGetSettings");
         g.MapPut("/settings", SetSettings).WithName("AdminSetSettings");
+
+        ServerLogEndpoints.Map(g);
+        AdminFiles.Map(g);
+        AdminMaintenance.Map(g);
     }
 
     /// <summary>Endpoint filter for the <c>/auth</c> group: <c>POST /auth/register</c> is refused when sign-up is admin-only.</summary>
@@ -150,7 +154,8 @@ public sealed class AdminEndpoints : IEndpointGroup
                 return bad;
         }
 
-        Evict(cache, presence, userId, disconnect: req.IsDisabled == true);
+        // Losing the admin role also drops the hub connections: they may be watching the server log.
+        Evict(cache, presence, userId, disconnect: req.IsDisabled == true || (isAdmin && req.IsAdmin == false));
         return TypedResults.Ok(await Project(db, db.Users.Where(u => u.Id == userId)).FirstAsync(ct));
     }
 
@@ -312,7 +317,7 @@ public sealed class AdminEndpoints : IEndpointGroup
             ? null
             : TypedResults.ValidationProblem(result.Errors.GroupBy(e => e.Code).ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray()));
 
-    static long RepoSize(string path) =>
+    internal static long RepoSize(string path) =>
         Directory.Exists(path)
             ? new DirectoryInfo(path).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Sum(f => f.Length)
             : 0;

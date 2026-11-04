@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using PostFree.Core.Server;
 using PostFree.Server.Common;
 using PostFree.Server.Data;
-using H = PostFree.Core.Server.WorkspaceHubContract;
+using PostFree.Server.Features.Admin;
+using H =PostFree.Core.Server.WorkspaceHubContract;
 
 namespace PostFree.Server.Features.Realtime;
 
@@ -24,18 +25,32 @@ public sealed class RealtimeEndpoints : IEndpointGroup
 /// </summary>
 public sealed class PresenceTracker
 {
-    readonly ConcurrentDictionary<(Guid WorkspaceId, string ConnectionId), PresenceDto> _presence = new();
-    readonly ConcurrentDictionary<string, HubCallerContext> _connections = new();
+    /// <summary>An open hub connection, for the admin connections list.</summary>
+    public sealed record Connection(HubCallerContext Context, DateTimeOffset ConnectedAt, string? RemoteAddress);
 
-    public void Connected(HubCallerContext connection) => _connections[connection.ConnectionId] = connection;
+    readonly ConcurrentDictionary<(Guid WorkspaceId, string ConnectionId), PresenceDto> _presence = new();
+    readonly ConcurrentDictionary<string, Connection> _connections = new();
+
+    public void Connected(HubCallerContext connection) =>
+        _connections[connection.ConnectionId] = new(connection, DateTimeOffset.UtcNow, connection.GetHttpContext()?.Connection.RemoteIpAddress?.ToString());
 
     public void Disconnected(string connectionId) => _connections.TryRemove(connectionId, out _);
 
-    /// <summary>Closes every hub connection of the user (disabled or deleted account); reconnects then fail authorization.</summary>
+    public int ConnectionCount => _connections.Count;
+
+    /// <summary>Every open connection with the workspaces it joined.</summary>
+    public List<(Connection Connection, List<Guid> Workspaces)> Connections()
+    {
+        var joined = _presence.Keys.ToLookup(k => k.ConnectionId, k => k.WorkspaceId);
+        return [.. _connections.Values.Select(c => (c, joined[c.Context.ConnectionId].ToList()))];
+    }
+
+    /// <summary>Closes every hub connection of the user (disabled or deleted account, lost admin role); reconnects then fail
+    /// authorization or have to join again.</summary>
     public void Abort(string userId)
     {
         foreach (var c in _connections.Values)
-            if (c.UserIdentifier == userId) c.Abort();
+            if (c.Context.UserIdentifier == userId) c.Context.Abort();
     }
 
     public PresenceDto Set(PresenceDto p) => _presence[(p.WorkspaceId, p.ConnectionId)] = p;
@@ -56,7 +71,7 @@ public sealed class PresenceTracker
 /// Live collaboration relay. Nothing here is persisted: clients auto-commit and sync through git, which stays the
 /// source of truth; these messages only make other open clients update before the next sync (last writer wins).
 /// </summary>
-public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hub
+public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence, ServerLog log) : Hub
 {
     static readonly string[] ItemRoots = ["collections/", "environments/", "monitors/"];
 
@@ -107,6 +122,20 @@ public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hu
             new ItemMovedDto(workspaceId, oldPath, newPath, Context.User!.Id()), Context.ConnectionAborted);
     }
 
+    /// <summary>Admins only: the connection receives <see cref="H.ServerLog"/> batches. Losing the admin role closes the connection.</summary>
+    public async Task WatchServerLog()
+    {
+        if (!await db.AdminIds.ContainsAsync(Context.User!.Id(), Context.ConnectionAborted)) throw new HubException("Admins only.");
+        await Groups.AddToGroupAsync(Context.ConnectionId, ServerLog.Group, Context.ConnectionAborted);
+        log.Watch(Context.ConnectionId);
+    }
+
+    public async Task UnwatchServerLog()
+    {
+        log.Unwatch(Context.ConnectionId);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, ServerLog.Group, Context.ConnectionAborted);
+    }
+
     public override Task OnConnectedAsync()
     {
         presence.Connected(Context);
@@ -116,6 +145,7 @@ public sealed class WorkspaceHub(AppDbContext db, PresenceTracker presence) : Hu
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         presence.Disconnected(Context.ConnectionId);
+        log.Unwatch(Context.ConnectionId);
         foreach (var p in presence.RemoveConnection(Context.ConnectionId))
             await Clients.Group(Group(p.WorkspaceId)).SendAsync(H.PresenceChanged, p with { Online = false });
         await base.OnDisconnectedAsync(exception);

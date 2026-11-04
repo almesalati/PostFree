@@ -13,6 +13,7 @@ public sealed class RealtimeClient : IAsyncDisposable
     readonly HubConnection _hub;
     Guid? _workspaceId;
     Guid? _itemId;
+    bool _watchingLog;
 
     public event Action<PresenceDto>? PresenceChanged;
     public event Action<ItemChangedDto>? ItemChanged;
@@ -22,6 +23,8 @@ public sealed class RealtimeClient : IAsyncDisposable
     public event Action<PushedDto>? Pushed;
     public event Action<PullRequestDto>? PullRequestChanged;
     public event Action<BranchesChangedDto>? BranchesChanged;
+    /// <summary>Admins after <see cref="WatchServerLogAsync"/>: a batch of new server log entries, oldest first.</summary>
+    public event Action<IReadOnlyList<ServerLogEntryDto>>? ServerLog;
 
     /// <param name="serverBase">Server root, e.g. <c>https://host/</c>.</param>
     /// <param name="accessToken">Identity bearer token (e.g. <see cref="PostFreeClient.GetAccessTokenAsync"/>); called on every (re)connect.</param>
@@ -38,12 +41,17 @@ public sealed class RealtimeClient : IAsyncDisposable
         _hub.On<PushedDto>(H.Pushed, e => Pushed?.Invoke(e));
         _hub.On<PullRequestDto>(H.PullRequestChanged, e => PullRequestChanged?.Invoke(e));
         _hub.On<BranchesChangedDto>(H.BranchesChanged, e => BranchesChanged?.Invoke(e));
+        _hub.On<ServerLogEntryDto[]>(H.ServerLog, e => ServerLog?.Invoke(e));
         _hub.Reconnected += async _ =>
         {
             // A new connection has no group membership or presence on the server.
-            if (_workspaceId is not { } id) return;
-            await _hub.InvokeAsync<List<PresenceDto>>(H.JoinWorkspace, id).ConfigureAwait(false);
-            if (_itemId is not null) await _hub.InvokeAsync(H.SetPresence, id, _itemId).ConfigureAwait(false);
+            if (_watchingLog) await _hub.InvokeAsync(H.WatchServerLog).ConfigureAwait(false);
+            if (_workspaceId is { } id)
+            {
+                await _hub.InvokeAsync<List<PresenceDto>>(H.JoinWorkspace, id).ConfigureAwait(false);
+                if (_itemId is not null) await _hub.InvokeAsync(H.SetPresence, id, _itemId).ConfigureAwait(false);
+            }
+            Reconnected?.Invoke();
         };
     }
 
@@ -85,6 +93,22 @@ public sealed class RealtimeClient : IAsyncDisposable
 
     public Task SendItemMovedAsync(string oldPath, string newPath, CancellationToken ct = default) =>
         _hub.InvokeAsync(H.ItemMoved, Current, oldPath, newPath, ct);
+
+    /// <summary>Admins only (throws <c>HubException</c> otherwise): <see cref="ServerLog"/> fires for new server log entries.</summary>
+    public async Task WatchServerLogAsync(CancellationToken ct = default)
+    {
+        await _hub.InvokeAsync(H.WatchServerLog, ct).ConfigureAwait(false);
+        _watchingLog = true;
+    }
+
+    public async Task UnwatchServerLogAsync(CancellationToken ct = default)
+    {
+        _watchingLog = false;
+        if (_hub.State == HubConnectionState.Connected) await _hub.InvokeAsync(H.UnwatchServerLog, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Raised after an automatic reconnect (the server log watch is renewed first).</summary>
+    public event Action? Reconnected;
 
     Guid Current => _workspaceId ?? throw new InvalidOperationException("Join a workspace first.");
 

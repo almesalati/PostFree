@@ -462,6 +462,63 @@ public sealed class CollaborationTests
 
     });
 
+    // ---- Administration ----
+
+    [Fact]
+    public Task Admin_window_health_live_log_files_and_git_gc() => Sta.Run(async () =>
+    {
+        await RequireServer();
+        using var temp = new TempDir();
+        await using var cleanup = new Cleanup();
+        using var stalls = StallMeter.Start();
+        var owner = await SignedUp("owner");
+        var ws = await Publish(owner, temp.Create("a", out _));
+        var admin = await SignedIn(AdminEmail, AdminPassword);
+        var vm = new ServerAdminViewModel(admin.Session);
+        try
+        {
+            stalls.Phase("overview");
+            await vm.RefreshCommand.ExecuteAsync(null);
+            await Until(() => vm.HealthMetrics[0].Value != "…", "health");
+            Assert.Equal("", vm.HealthState.Error);
+            Assert.StartsWith("OK", vm.HealthMetrics[0].Value);
+
+            stalls.Phase("logs");
+            vm.Section = AdminSection.Logs;
+            await Until(() => !vm.LogsState.IsBusy && vm.LiveText == "Live", "live log");
+            vm.LogSearch = "git gc";
+            await Until(() => !vm.LogsState.IsBusy && vm.LogEntries.All(e => e.Summary.Contains("git gc", StringComparison.OrdinalIgnoreCase)), "filtered log");
+
+            stalls.Phase("gc");
+            vm.Section = AdminSection.Workspaces;
+            await Until(() => vm.Workspaces.Any(w => w.Name == ws.Workspace.Info.Name), "workspaces");
+            vm.SelectedWorkspace = vm.Workspaces.First(w => w.Name == ws.Workspace.Info.Name);
+            await Until(() => vm.HasRepo && !vm.RepoState.IsBusy, "repo info");
+            Assert.Equal(1, vm.Repo!.Dto.BranchCount);
+            await vm.RunGcCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.RepoState.Error);
+            Assert.StartsWith("git gc done", vm.GcResult);
+            Assert.Equal(0, vm.Repo!.Dto.LooseObjects);
+            var id = vm.SelectedWorkspace!.Id.ToString();
+            await Until(() => vm.LogEntries.Any(e => e.Summary.Contains(id)), "gc entry streamed live");
+
+            stalls.Phase("files");
+            vm.Section = AdminSection.Files;
+            await Until(() => vm.FileEntries.Any(f => f.Name == "repos"), "data root");
+            await vm.OpenEntryCommand.ExecuteAsync(vm.FileEntries.First(f => f.Name == "repos"));
+            var repo = vm.FileEntries.First(f => f.Workspace == ws.Workspace.Info.Name);
+            await vm.OpenEntryCommand.ExecuteAsync(repo);
+            Assert.Equal(["Data", "repos", repo.Name], vm.Crumbs.Select(c => c.Name));
+            vm.SelectedFile = vm.FileEntries.First(f => f.Name == "HEAD");
+            await Until(() => vm.PreviewDocument is not null, "HEAD preview");
+            Assert.Equal("ref: refs/heads/main\n", vm.PreviewDocument!.Text);
+        }
+        finally
+        {
+            vm.OnClosed();
+        }
+    });
+
 
 
     // ---- Users ----

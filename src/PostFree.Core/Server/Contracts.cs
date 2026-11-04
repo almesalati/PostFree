@@ -57,6 +57,9 @@ public static class WorkspaceHubContract
     public const string PullRequestChanged = nameof(PullRequestChanged);
     /// <summary>Payload <see cref="BranchesChangedDto"/>: a branch was created, moved, deleted or merged into on the server.</summary>
     public const string BranchesChanged = nameof(BranchesChanged);
+
+    // Admins only: WatchServerLog subscribes the connection to ServerLog batches (ServerLogEntryDto[]) until UnwatchServerLog or disconnect.
+    public const string WatchServerLog = nameof(WatchServerLog), UnwatchServerLog = nameof(UnwatchServerLog), ServerLog = nameof(ServerLog);
 }
 
 /// <summary>Who is in a workspace and what they're looking at. <c>Online</c> false: that connection left.</summary>
@@ -126,3 +129,44 @@ public sealed record ServerSettingsDto(RegistrationMode Registration);
 
 public sealed record ServerStatsDto(
     int Users, int Admins, int DisabledUsers, int Workspaces, int Monitors, int PublicMocks, string Version, DateTimeOffset StartedAt);
+
+/// <summary>Same order and values as Microsoft.Extensions.Logging's LogLevel.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ServerLogLevel>))]
+public enum ServerLogLevel { Trace, Debug, Information, Warning, Error, Critical }
+
+/// <summary>One server log entry; secrets (tokens, passwords, Authorization values) are already masked by the server.</summary>
+/// <param name="Id">Increasing per server process; page with <c>beforeId</c> / <c>afterId</c>.</param>
+public sealed record ServerLogEntryDto(
+    long Id, DateTimeOffset Time, ServerLogLevel Level, string Category, int EventId, string? EventName,
+    string Message, string? Exception, string? TraceId, string? Scope);
+
+/// <summary>Up to <c>take</c> matches in id order (oldest first); <paramref name="HasMore"/>: older matches exist before the first.</summary>
+public sealed record ServerLogPage(IReadOnlyList<ServerLogEntryDto> Items, int Total, bool HasMore);
+
+[JsonConverter(typeof(JsonStringEnumConverter<AdminFileKind>))]
+public enum AdminFileKind { Directory, File, Link }
+
+/// <param name="Path">Relative to the data root, forward slashes (<c>repos/{id}.git/HEAD</c>).</param>
+/// <param name="Workspace">Name of the workspace a repo or mirror folder belongs to.</param>
+public sealed record AdminFileEntryDto(string Name, string Path, AdminFileKind Kind, long Size, DateTimeOffset Modified, string? Workspace = null);
+
+public sealed record AdminDirectoryDto(string Path, IReadOnlyList<AdminFileEntryDto> Entries, bool Truncated, string? Workspace = null);
+
+/// <summary>A file's metadata and, for text files, its start. <paramref name="Text"/> is null for binary files and git objects.</summary>
+public sealed record AdminFileContentDto(
+    string Path, long Size, DateTimeOffset Modified, bool IsBinary, bool Truncated, string? Text, string? Note);
+
+public sealed record ServerHealthDto(
+    bool DatabaseOk, double DatabaseLatencyMs, string? DatabaseError,
+    long DiskFreeBytes, long DiskTotalBytes,
+    long WorkingSetBytes, long GcHeapBytes, int Gen0Collections, int Gen1Collections, int Gen2Collections,
+    int Threads, int ThreadPoolThreads, double CpuSeconds, TimeSpan Uptime,
+    long RequestsLastMinute, long ErrorsLastMinute, long TotalRequests, long TotalErrors, int RealtimeConnections);
+
+/// <summary>A realtime hub connection and the workspaces it joined.</summary>
+public sealed record AdminConnectionDto(
+    string ConnectionId, string UserId, string Email, string? DisplayName, DateTimeOffset ConnectedAt, string? RemoteAddress,
+    IReadOnlyList<string> Workspaces);
+
+public sealed record AdminRepoInfoDto(
+    Guid WorkspaceId, long SizeBytes, long MirrorSizeBytes, DateTimeOffset? LastCommitAt, int BranchCount, int LooseObjects, int Packs);

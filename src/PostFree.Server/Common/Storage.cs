@@ -18,7 +18,8 @@ public sealed class StorageOptions
 
     public string ReposRoot => Path.GetFullPath(ReposPath);
     public string RepoPath(Guid workspaceId) => Path.Combine(ReposRoot, $"{workspaceId}.git");
-    public string MirrorPath(Guid workspaceId) => Path.Combine(Path.GetFullPath(MirrorsPath), workspaceId.ToString());
+    public string MirrorsRoot => Path.GetFullPath(MirrorsPath);
+    public string MirrorPath(Guid workspaceId) => Path.Combine(MirrorsRoot, workspaceId.ToString());
 }
 
 public static class Repos
