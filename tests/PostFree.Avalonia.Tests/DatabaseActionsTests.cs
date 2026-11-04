@@ -146,6 +146,22 @@ public sealed class DatabaseActionsTests
         window.MouseUp(card.Center, MouseButton.Left);
         await Settle(2);
         Assert.Same(customers, diagram.SelectedNode);
+
+        // Drag the root card down: it moves (its arrows follow), gets selected, and Reset layout puts it back.
+        var rootCard = diagram.ScreenRectOf(plan.Root)!.Value;
+        window.MouseDown(rootCard.Center, MouseButton.Left);
+        window.MouseMove(rootCard.Center + new Point(0, 40), RawInputModifiers.LeftMouseButton);
+        window.MouseMove(rootCard.Center + new Point(0, 80), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(rootCard.Center + new Point(0, 80), MouseButton.Left);
+        await Settle(2);
+        Assert.True(diagram.HasMovedNodes);
+        Assert.Same(plan.Root, diagram.SelectedNode);
+        Assert.InRange(diagram.ScreenRectOf(plan.Root)!.Value.Y - rootCard.Y, 70, 90);
+        Assert.Equal(card, diagram.ScreenRectOf(customers)); // the others stay
+        using (var frame = window.CaptureRenderedFrame()) Assert.NotNull(frame);
+        diagram.ResetLayout();
+        Assert.False(diagram.HasMovedNodes);
+        Assert.Equal(rootCard, diagram.ScreenRectOf(plan.Root));
         window.Close();
     });
 }
