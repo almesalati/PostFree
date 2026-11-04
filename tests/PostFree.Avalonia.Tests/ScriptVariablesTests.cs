@@ -41,12 +41,18 @@ public sealed class ScriptVariablesTests
             Assert.Equal("abc", next.Get("token"));
             Assert.Equal("1", next.Get("g"));
             Assert.Equal("2", next.Get("c"));
+            // Visible: the peek lists the script-only key, and the console says what was set where.
+            Assert.Contains(vm.PeekEnvironment(), r => r is { Key: "token", Value: "abc" });
+            var line = ws.Console.Visible.Last().Text;
+            Assert.Contains("Environment \"Dev\": token = abc", line);
+            Assert.Contains("Globals: g = 1", line);
 
             // No environment selected: pm.environment.set still lands somewhere a later request can read.
             ws.SelectedEnvironment = ws.EnvironmentOptions[0];
             await tab.SendCoreAsync(null);
             next = ws.CreateVariableContext(ws.Workspace.AllItems().OfType<RequestItem>().Single());
             Assert.Equal("abc", next.Get("token"));
+            Assert.Contains(vm.PeekEnvironment(), r => r is { Key: "token", Value: "abc" });
             await ws.FlushOnExit();
         }
         finally

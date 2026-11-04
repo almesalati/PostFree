@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using PostFree.Core.Http;
 using PostFree.Core.Model;
 
 namespace PostFree.Desktop.ViewModels;
@@ -159,12 +160,16 @@ public sealed partial class MainViewModel
 
     // ---- Environment peek ----
 
-    /// <summary>The active environment's enabled variables with current values; secrets masked.</summary>
+    /// <summary>The active environment's enabled variables with current values, plus keys only a script set (pm.environment.set);
+    /// with no environment selected, the values scripts kept for "No environment". Secrets masked.</summary>
     public IReadOnlyList<EnvPeekRow> PeekEnvironment()
     {
-        if (Workspace is not { ActiveEnvironment: { } env } ws) return [];
-        var current = ws.State.CurrentValues(env.Id);
-        return [.. env.Variables.Where(v => v.Enabled && v.Key.Length > 0).Select(v =>
-            new EnvPeekRow(v.Key, v.Secret ? "••••••" : current.GetValueOrDefault(v.Key) ?? v.Value, v.Secret))];
+        if (Workspace is not { } ws) return [];
+        var env = ws.ActiveEnvironment;
+        var current = ws.State.CurrentValues(env?.Id ?? LocalState.NoEnvironmentScope);
+        var defined = env?.Variables ?? [];
+        return [.. defined.Where(v => v.Enabled && v.Key.Length > 0).Select(v =>
+                new EnvPeekRow(v.Key, v.Secret ? "••••••" : current.GetValueOrDefault(v.Key) ?? v.Value, v.Secret)),
+            .. current.Where(kv => defined.All(v => v.Key != kv.Key)).Select(kv => new EnvPeekRow(kv.Key, kv.Value, false))];
     }
 }

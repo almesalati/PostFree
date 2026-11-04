@@ -87,30 +87,39 @@ public sealed partial class WorkspaceViewModel
     // a current-value column in the globals and collection variable editors is the upgrade.
     public void PersistScriptChanges(VariableContext vars, ScopeSnapshot before, TreeItem item, EnvironmentModel? env)
     {
-        var envChanged = Persist(vars.Environment, before.Environment, env?.Id ?? LocalState.NoEnvironmentScope, key => env?.Variables.Any(v => v.Key == key && v.Secret) == true);
-        var changed = Persist(vars.Globals, before.Globals, LocalState.GlobalsScope, _ => false)
-            | Persist(vars.Collection, before.Collection, item.Collection.Id, _ => false)
+        var log = new List<string>();
+        var envChanged = Persist(vars.Environment, before.Environment, env?.Id ?? LocalState.NoEnvironmentScope,
+            key => env?.Variables.Any(v => v.Key == key && v.Secret) == true, env is null ? "No environment (none selected)" : $"Environment \"{env.Name}\"", log);
+        var changed = Persist(vars.Globals, before.Globals, LocalState.GlobalsScope, _ => false, "Globals", log)
+            | Persist(vars.Collection, before.Collection, item.Collection.Id, _ => false, $"Collection \"{item.Collection.Name}\"", log)
             | envChanged;
         if (!changed) return;
         SaveState();
         if (envChanged && env is not null) Publish(env, ChangeKind.Updated, remote: false);
+        // Says what the script changed and where, so a pm.environment.set is never a silent mystery.
+        Console.Add([new ConsoleEntry(ConsoleLevel.Info, "Script variables (current values, this machine only): " + string.Join("; ", log), item.Name, DateTime.Now)]);
     }
 
-    bool Persist(Dictionary<string, string> now, IReadOnlyDictionary<string, string> before, Guid scope, Func<string, bool> secret)
+    bool Persist(Dictionary<string, string> now, IReadOnlyDictionary<string, string> before, Guid scope, Func<string, bool> secret, string scopeName, List<string> log)
     {
-        var changed = false;
+        List<string>? lines = null;
         foreach (var (key, value) in now)
         {
             if (before.TryGetValue(key, out var old) && old == value) continue;
-            State.Set(scope, key, value, secret(key), fromScript: true);
-            changed = true;
+            var isSecret = secret(key);
+            State.Set(scope, key, value, isSecret, fromScript: true);
+            (lines ??= []).Add($"{key} = {(isSecret ? "••••••" : Shorten(MaskSecrets(value)))}");
         }
         foreach (var key in before.Keys.Where(k => !now.ContainsKey(k)))
         {
             State.Remove(scope, key);
-            changed = true;
+            (lines ??= []).Add($"{key} unset");
         }
-        return changed;
+        if (lines is null) return false;
+        log.Add($"{scopeName}: {string.Join(", ", lines)}");
+        return true;
+
+        static string Shorten(string v) => v.Length <= 80 ? v : v[..80] + "…";
     }
 
     /// <summary>Sets <paramref name="key"/>'s current value in the active environment, as a script would (local, never committed).</summary>
