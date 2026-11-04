@@ -33,6 +33,29 @@
             <SolidColorBrush x:Key="ChartSeries7Brush" Color="#6250D6" />
             <SolidColorBrush x:Key="ChartSeries8Brush" Color="#E34948" />
 
+            <!-- Terminal: the 16 ANSI colours (0-7 normal, 8-15 bright), text, background, cursor, selection and find match.
+                 Programs pick colours by number, so the hues stay the usual ones, darkened for contrast on white. -->
+            <Color x:Key="TerminalColor0">#000000</Color>
+            <Color x:Key="TerminalColor1">#CD3131</Color>
+            <Color x:Key="TerminalColor2">#00A000</Color>
+            <Color x:Key="TerminalColor3">#8F7A00</Color>
+            <Color x:Key="TerminalColor4">#0451A5</Color>
+            <Color x:Key="TerminalColor5">#BC05BC</Color>
+            <Color x:Key="TerminalColor6">#0598BC</Color>
+            <Color x:Key="TerminalColor7">#555555</Color>
+            <Color x:Key="TerminalColor8">#666666</Color>
+            <Color x:Key="TerminalColor9">#E12E2E</Color>
+            <Color x:Key="TerminalColor10">#14A814</Color>
+            <Color x:Key="TerminalColor11">#A09A00</Color>
+            <Color x:Key="TerminalColor12">#1A6FD0</Color>
+            <Color x:Key="TerminalColor13">#D02ED0</Color>
+            <Color x:Key="TerminalColor14">#0AAAC8</Color>
+            <Color x:Key="TerminalColor15">#A5A5A5</Color>
+            <Color x:Key="TerminalForeground">#1F1F1F</Color>
+            <Color x:Key="TerminalBackground">#FFFFFF</Color>
+            <Color x:Key="TerminalCursor">#1F1F1F</Color>
+            <Color x:Key="TerminalSelection">#4D2F7FD8</Color>
+            <Color x:Key="TerminalFindMatch">#80F5D90A</Color>
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="EditorSelectionBrush" Color="#4D2F7FD8" />
@@ -110,6 +133,28 @@
             <SolidColorBrush x:Key="ChartSeries7Brush" Color="#9085E9" />
             <SolidColorBrush x:Key="ChartSeries8Brush" Color="#E66767" />
 
+            <!-- Terminal: the 16 ANSI colours (0-7 normal, 8-15 bright), text, background, cursor, selection and find match. -->
+            <Color x:Key="TerminalColor0">#000000</Color>
+            <Color x:Key="TerminalColor1">#CD3131</Color>
+            <Color x:Key="TerminalColor2">#0DBC79</Color>
+            <Color x:Key="TerminalColor3">#E5E510</Color>
+            <Color x:Key="TerminalColor4">#2472C8</Color>
+            <Color x:Key="TerminalColor5">#BC3FBC</Color>
+            <Color x:Key="TerminalColor6">#11A8CD</Color>
+            <Color x:Key="TerminalColor7">#E5E5E5</Color>
+            <Color x:Key="TerminalColor8">#767676</Color>
+            <Color x:Key="TerminalColor9">#F14C4C</Color>
+            <Color x:Key="TerminalColor10">#23D18B</Color>
+            <Color x:Key="TerminalColor11">#F5F543</Color>
+            <Color x:Key="TerminalColor12">#3B8EEA</Color>
+            <Color x:Key="TerminalColor13">#D670D6</Color>
+            <Color x:Key="TerminalColor14">#29B8DB</Color>
+            <Color x:Key="TerminalColor15">#FFFFFF</Color>
+            <Color x:Key="TerminalForeground">#CCCCCC</Color>
+            <Color x:Key="TerminalBackground">#1E1E1E</Color>
+            <Color x:Key="TerminalCursor">#E5E5E5</Color>
+            <Color x:Key="TerminalSelection">#5A2F7FD8</Color>
+            <Color x:Key="TerminalFindMatch">#80B58A00</Color>
             <!-- Code editor -->
             <SolidColorBrush x:Key="EditorCurrentLineBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="EditorSelectionBrush" Color="#5A2F7FD8" />
