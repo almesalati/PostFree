@@ -12,5 +12,13 @@ public static partial class AppShortcuts
         new("F2", "Hosts: rename the selected host or folder", "Remote hosts") { Fixed = true },
         new("Delete", "Hosts: delete the selected hosts and folders (asks first)", "Remote hosts") { Fixed = true },
         new("Ctrl+D", "Hosts: duplicate the selected host", "Remote hosts") { Fixed = true },
+        // The SFTP file explorer's keys (SftpView) and the broadcast tab's (BroadcastView).
+        new("Enter", "Files: open the selected folder, or edit the selected file", "Remote hosts") { Fixed = true },
+        new("Backspace", "Files: up a folder", "Remote hosts") { Fixed = true },
+        new("Ctrl+L", "Files: type a path to go to", "Remote hosts") { Fixed = true },
+        new("F5", "Files: refresh the folder (and forget the cached listings)", "Remote hosts") { Fixed = true },
+        new("F2", "Files: rename the selected file or folder", "Remote hosts") { Fixed = true },
+        new("Delete", "Files: delete the selection (asks first)", "Remote hosts") { Fixed = true },
+        new("Ctrl+Enter", "Run on hosts: run the command on every host", "Remote hosts") { Fixed = true },
     ];
 }

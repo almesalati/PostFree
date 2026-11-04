@@ -72,6 +72,12 @@ public static class Broadcast
                 finished(t, new BroadcastOutcome(BroadcastState.Cancelled, null, "", "", TimeSpan.Zero));
                 return;
             }
+            if (ct.IsCancellationRequested) // a slot freed by the cancel itself, before this waiter heard of it
+            {
+                slots.Release();
+                finished(t, new BroadcastOutcome(BroadcastState.Cancelled, null, "", "", TimeSpan.Zero));
+                return;
+            }
             var clock = Stopwatch.StartNew();
             try
             {

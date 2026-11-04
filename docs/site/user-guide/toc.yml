@@ -14,6 +14,8 @@
   href: message-brokers.md
 - name: Remote hosts (SSH)
   href: remote-hosts.md
+- name: SSH terminal, files and commands
+  href: ssh-sessions.md
 - name: Requests
   items:
   - name: HTTP requests

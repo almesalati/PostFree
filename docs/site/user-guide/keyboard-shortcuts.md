@@ -233,6 +233,18 @@ In the Remote hosts pane ([Remote hosts](remote-hosts.md)).
 | `Delete` | Hosts: delete the selected hosts and folders (asks first), fixed |
 | `Ctrl+D` | Hosts: duplicate the selected host, fixed |
 
+In the SFTP file explorer and the run-on-hosts tab ([SSH terminal, files and commands](ssh-sessions.md)).
+
+| Keys | Action |
+| --- | --- |
+| `Enter` | Files: open the selected folder, or edit the selected file, fixed |
+| `Backspace` | Files: up a folder, fixed |
+| `Ctrl+L` | Files: type a path to go to, fixed |
+| `F5` | Files: refresh the folder (and forget the cached listings), fixed |
+| `F2` | Files: rename the selected file or folder, fixed |
+| `Delete` | Files: delete the selection (asks first), fixed |
+| `Ctrl+Enter` | Run on hosts: run the command on every host, fixed |
+
 ## Terminal
 
 In terminal tabs ([Terminal](terminal.md)). Other Ctrl+letter keys go to the shell; on macOS the terminal's keys use Cmd.
