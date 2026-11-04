@@ -6,6 +6,11 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Remote hosts (SSH)**: a sidebar pane to organize the machines you reach over SSH and remote desktop (`Ctrl+Alt+H`; Workspace > **Remote hosts**). Hosts and folders are workspace files under `hosts/`; passwords, key passphrases and trusted host keys stay in `.postfree/`. Folders with drag and drop, fuzzy search, environment and label chips, coloured label pills, favourites and recents, a reachability dot (a cached TCP check), bulk labels, environment and folder for a multi-selection, duplicate, and import from `~/.ssh/config` (with `ProxyJump`) and from the infrastructure inventory. The host dialog covers password, key file, keyboard-interactive and default-key sign-in, jump hosts, labels, environment, OS, a link to an inventory item, remote desktop settings and saved tunnels, with **Test connection**. New host keys are shown by their SHA256 fingerprint and trusted on first use; a changed key stops the connection with a warning.
+- **SSH tunnels**: local, remote and dynamic (SOCKS) port forwards saved per host, started and stopped from the host's menu, listed in the Remote hosts pane while they run (a failed one says why), and closed with the workspace.
+
 ## [0.3.0] - 2026-11-04
 
 A SQL client for PostgreSQL and SQLite with query plans and database diagrams, a RabbitMQ management client with a health panel and an editable topology map, network home, host monitor and traffic tabs, a rack builder for the infrastructure inventory, and variable autocomplete in every input.

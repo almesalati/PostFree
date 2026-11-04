@@ -1,0 +1,95 @@
+# Remote hosts (SSH)
+
+The **Remote hosts** pane organizes the machines you reach over SSH (and remote desktop): folders, labels, environments, favourites and recents, a reachability dot per host, jump hosts, and saved port forwards (tunnels) you start and stop from the pane.
+
+Hosts and folders are workspace files, so they are versioned and synced with git and shared with teammates like requests. Passwords, key passphrases and the host keys you trust are not: they stay on your computer.
+
+## Opening it
+
+| From | Opens |
+| --- | --- |
+| The **Remote hosts** tab of the sidebar (View > **Panels > Remote hosts**, `Ctrl+Alt+H`) | The pane. |
+| Workspace > **Remote hosts > New host…** | The host dialog. |
+| Workspace > **Remote hosts > New folder…** | A new top-level folder. |
+| Workspace > **Remote hosts > Import from ~/.ssh/config** | Adds the hosts of your OpenSSH config. |
+| Workspace > **Remote hosts > Import from the inventory** | Adds a host per inventory system or server with an address. |
+
+Every entry is also in the [command palette](command-palette.md): type `hosts`.
+
+## Hosts
+
+**New host** asks for:
+
+| Field | |
+| --- | --- |
+| Name | How the pane lists it; unique in the workspace. |
+| Folder | Where it goes (folders nest). |
+| Address, SSH port | Host name or IP; the port defaults to 22. Both may hold `{{variables}}` of the active environment. |
+| User | The SSH user; empty is your local user name. |
+| Sign in with | **Password**, **PrivateKey** (a key file, `~/` for your home folder, with its passphrase if it is encrypted), **KeyboardInteractive** (the server asks; one-time codes are asked in a dialog) or **DefaultKeys** (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then a password prompt if the server offers one). |
+| Password, key passphrase | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files. |
+| Jump hosts | Other hosts to go through, first one first (OpenSSH's `ProxyJump`). The first hop uses its own jump hosts too. |
+| Labels | Comma-separated; each gets a colour. |
+| Environment | Free text; `prod`, `staging` and `dev` are suggested and coloured red, amber and green. |
+| Operating system | A hint for icons and for the features that open sessions. |
+| Inventory item | Links the host to an item of the [infrastructure inventory](infrastructure.md). |
+| Description | Notes; also searched. |
+| Protocols | SSH, and remote desktop with its port, user and domain. |
+| Tunnels | Saved port forwards (see below). |
+
+**Test connection** connects once and shows the server's version, or why it failed. **Duplicate** (`Ctrl+D`) opens a copy in the dialog, secrets included.
+
+## The pane
+
+- **Favourites** and **Recent** (the last five hosts you connected to, tunnelled through or opened) come first, then your folders. Both are kept on this computer only.
+- **Search** is fuzzy over name, address, user, labels and description: `wfr` finds `web-frontend`.
+- The **chips** under the search filter by environment and label; several chips of one kind show hosts with any of them. Right-click a label chip to pick its colour (saved in `hosts/labels.json`, so teammates see it too).
+- The **dot** on each row is the last TCP check of the host's SSH port (or remote desktop port): green answers, red doesn't, grey not checked or behind a jump host. The pane checks when it is shown (results are reused for two minutes); the refresh button checks again now.
+- **Ctrl+click** and **Shift+click** select several rows; right-click for **Add labels…**, **Remove label**, **Environment** and **Move to** on all of them (a selected folder counts its hosts).
+- Drag hosts or folders onto a folder to move them; onto empty space for the top level.
+- Right-click a host for **Test connection**, favourites, **Copy address**, **Copy ssh command** (the equivalent `ssh -J … -p … user@host`), **Forget host key**, **Edit…**, **Duplicate**, **Rename…** (`F2`) and **Delete…** (`Delete`). Features that open a session on a host (a terminal, a file browser, remote desktop) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor.
+
+## Host keys
+
+The first time PostFree connects to a host it shows the key's SHA256 fingerprint and asks whether to trust it (trust on first use). Trusted keys are kept in `.postfree/known_hosts`, in OpenSSH's format. If a host later presents a different key of the same type, the connection stops with a warning: it may be intercepted, or the server was reinstalled. Trust the new key only if you know why it changed. **Forget host key** removes a host's keys, so the next connection asks again.
+
+## Tunnels
+
+Each host can keep port forwards:
+
+| Kind | Listens | Forwards to |
+| --- | --- | --- |
+| Local (`-L`) | Here, on the listen address and port (127.0.0.1 by default). | The target host and port, as seen from the server. |
+| Remote (`-R`) | On the server, on the listen address and port. | The target host and port, as seen from this computer. |
+| Dynamic (`-D`) | Here: a SOCKS proxy. | Wherever each client asks, through the server. |
+
+Start or stop them from the host's right-click menu (**Tunnels**). Running tunnels are listed at the bottom of the pane with where they listen; a tunnel that can't start, or whose connection drops, stays there with the reason until you dismiss it. Tunnels end when the workspace closes or the app exits.
+
+## Connections
+
+All features share one SSH connection per host: a tunnel, a terminal and a file browser on the same host use the same login. A connection stays open while something uses it and for five minutes after, sends a keepalive every 30 seconds, and gives up connecting after 15 seconds. Connections through jump hosts reuse the jump host's connection.
+
+## Import
+
+- **~/.ssh/config**: every concrete `Host` alias (no wildcards) with what applies to it, as ssh reads it: `HostName` (with `%h`), `User`, `Port`, `IdentityFile` and `ProxyJump` from every matching block, the first value winning, so `Host *` defaults apply. A `ProxyJump` names another alias or is `user@host:port`, which becomes a host of its own. Aliases that are already hosts are skipped. `Include` and `Match` blocks are not read.
+- **Inventory**: a host for each system (OS host, hypervisor, VM, container) with an IP, and each server, NAS, desktop, laptop or network device with a NIC address, linked to its item, with its tags as labels and notes as description. Windows systems get remote desktop instead of SSH. Items already linked to a host are skipped.
+
+Imported hosts go into an **SSH config** or **Inventory** folder.
+
+## Files
+
+```text
+hosts/
+  labels.json                  label colours
+  Production/
+    group.json                 a folder
+    web1.host.json             a host
+  bastion.host.json
+```
+
+A host file holds no secrets; a teammate who pulls it enters their own password or key passphrase.
+
+## Limits
+
+- No ssh-agent: use a key file, or **DefaultKeys** for unencrypted keys in `~/.ssh`.
+- `~/.ssh/known_hosts` is not read: a host you already trust in OpenSSH is asked about once more here.

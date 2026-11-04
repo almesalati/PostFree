@@ -210,6 +210,18 @@ In the Message brokers pane and broker tabs ([Message brokers](message-brokers.m
 | `Enter` | Broker lists: open the selected queue, exchange, connection, channel or node, fixed |
 | `F5` | Broker tab: refresh now, fixed |
 
+## Remote hosts
+
+In the Remote hosts pane ([Remote hosts](remote-hosts.md)).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+H` | Remote hosts (window level) |
+| `Enter` | Hosts: open the selected host (its first action, else the editor) or folder, fixed |
+| `F2` | Hosts: rename the selected host or folder, fixed |
+| `Delete` | Hosts: delete the selected hosts and folders (asks first), fixed |
+| `Ctrl+D` | Hosts: duplicate the selected host, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:
