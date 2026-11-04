@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-04
+
+A script library with folders (JavaScript modules for `require('scripts/…')` and SQL scripts), typed values asked when a SQL query runs, the query plan diagram as an editor, and script variables you can see.
+
 ### Added
 
 - **Values asked when a SQL query runs**: `{{$prompt "Label"}}` in a query opens a dialog on Run, Run all and Explain, with typed fields (text, number, whole number, date picker, date and time, yes/no checkbox, a drop-down of `options=`, raw, secret). Each value is written in as a quoted, escaped literal of its type (empty: `NULL`), so it can't change the statement; non-secret values are remembered on this computer. **Prompt** in the query toolbar inserts one of each type. Typed prompts work in requests too.
@@ -200,7 +204,8 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/almesalati/PostFree/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/almesalati/PostFree/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/almesalati/PostFree/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/almesalati/PostFree/compare/v0.1.0...v0.2.0
