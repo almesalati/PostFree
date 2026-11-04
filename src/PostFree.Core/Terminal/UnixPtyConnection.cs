@@ -27,6 +27,7 @@ sealed partial class UnixPtyConnection : ITerminalConnection
     readonly int _master, _pid;
     readonly TaskCompletionSource<int?> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     int _disposed;
+    long _exitedAt; // Environment.TickCount64 when the shell was reaped, 0 before
 
     UnixPtyConnection(int master, int pid)
     {
@@ -130,9 +131,11 @@ sealed partial class UnixPtyConnection : ITerminalConnection
         while (waitpid(_pid, &status, 0) == -1)
         {
             if (Marshal.GetLastPInvokeError() == EINTR) continue;
+            Volatile.Write(ref _exitedAt, Environment.TickCount64);
             _exit.TrySetResult(null); // reaped elsewhere
             return;
         }
+        Volatile.Write(ref _exitedAt, Environment.TickCount64);
         // WIFEXITED: the exit status; killed by a signal: 128 + the signal, as shells report it.
         _exit.TrySetResult((status & 0x7F) == 0 ? (status >> 8) & 0xFF : 128 + (status & 0x7F));
     }
@@ -143,6 +146,18 @@ sealed partial class UnixPtyConnection : ITerminalConnection
         {
             while (true)
             {
+                // A background job can keep the slave open after the shell exits, so a plain read would never end: wait in short
+                // polls and end the stream a second after the shell was reaped.
+                var exitedAt = Volatile.Read(ref _exitedAt);
+                if (exitedAt != 0 && Environment.TickCount64 - exitedAt > 1000) return 0;
+                var poll = new PollFd { Fd = _master, Events = PollIn };
+                var ready = Poll(&poll, 1, 250);
+                if (ready == 0) continue;
+                if (ready < 0)
+                {
+                    if (Marshal.GetLastPInvokeError() == EINTR) continue;
+                    return 0;
+                }
                 var n = read(_master, p, buffer.Length);
                 if (n >= 0) return (int)n;
                 var errno = Marshal.GetLastPInvokeError();
@@ -180,14 +195,32 @@ sealed partial class UnixPtyConnection : ITerminalConnection
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        if (_exit.Task.IsCompleted) // reaped already: its pid may belong to someone else by now, so no signals
+        {
+            // After the reader's grace period, so its descriptor can't be reused under a pending read.
+            _ = Task.Delay(1500).ContinueWith(_ => close(_master), TaskScheduler.Default);
+            return;
+        }
         _ = kill(-_pid, SIGHUP);
         _ = Task.Run(async () =>
         {
-            if (await Task.WhenAny(_exit.Task, Task.Delay(3000)).ConfigureAwait(false) != _exit.Task) _ = kill(-_pid, SIGKILL);
+            if (await Task.WhenAny(_exit.Task, Task.Delay(3000)).ConfigureAwait(false) != _exit.Task && !_exit.Task.IsCompleted) _ = kill(-_pid, SIGKILL);
             await Task.WhenAny(_exit.Task, Task.Delay(1000)).ConfigureAwait(false);
             _ = close(_master); // after the shell is gone, so a blocked read has returned
         });
     }
+
+    const short PollIn = 1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PollFd
+    {
+        public int Fd;
+        public short Events, Revents;
+    }
+
+    // nfds_t is unsigned long on Linux and unsigned int on macOS; a register-wide argument suits both.
+    static unsafe int Poll(PollFd* fds, int count, int timeout) => poll(fds, (nuint)count, timeout);
 
     [StructLayout(LayoutKind.Sequential)]
     struct WinSize
@@ -202,6 +235,7 @@ sealed partial class UnixPtyConnection : ITerminalConnection
     [LibraryImport("libc", SetLastError = true)] private static unsafe partial nint read(int fd, byte* buffer, nint count);
     [LibraryImport("libc", SetLastError = true)] private static unsafe partial nint write(int fd, byte* buffer, nint count);
     [LibraryImport("libc", SetLastError = true)] private static partial int close(int fd);
+    [LibraryImport("libc", SetLastError = true)] private static unsafe partial int poll(PollFd* fds, nuint count, int timeout);
     [LibraryImport("libc", SetLastError = true)] private static partial int kill(int pid, int signal);
     [LibraryImport("libc", SetLastError = true)] private static unsafe partial int waitpid(int pid, int* status, int options);
     [LibraryImport("libc", SetLastError = true)] private static unsafe partial int ioctl(int fd, nuint request, WinSize* size);

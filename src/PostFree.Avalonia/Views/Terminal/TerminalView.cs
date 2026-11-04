@@ -1,12 +1,9 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
-using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using PostFree.Core.Terminal;
 
@@ -22,6 +19,10 @@ namespace PostFree.Desktop.Views;
 public sealed partial class TerminalView : Control
 {
     public static readonly StyledProperty<TerminalSession?> SessionProperty = AvaloniaProperty.Register<TerminalView, TerminalSession?>(nameof(Session));
+
+    // The code font and size as resources (Preferences sets them app-wide): a change restyles the terminal.
+    static readonly StyledProperty<object?> CodeFontProperty = AvaloniaProperty.Register<TerminalView, object?>("CodeFont");
+    static readonly StyledProperty<object?> CodeFontSizeProperty = AvaloniaProperty.Register<TerminalView, object?>("CodeFontSize");
 
     const double Padding = 4, ScrollBarWidth = 12;
 
@@ -48,6 +49,8 @@ public sealed partial class TerminalView : Control
         _blink.Tick += (_, _) => _cursor.Opacity = _cursor.Opacity > 0 ? 0 : 1;
         ActualThemeVariantChanged += (_, _) => Restyle();
         AddHandler(ContextRequestedEvent, OnContextRequested, RoutingStrategies.Tunnel);
+        Bind(CodeFontProperty, this.GetResourceObservable("MonoFont"));
+        Bind(CodeFontSizeProperty, this.GetResourceObservable("EditorFontSize"));
     }
 
     public TerminalSession? Session { get => GetValue(SessionProperty); set => SetValue(SessionProperty, value); }
@@ -71,6 +74,7 @@ public sealed partial class TerminalView : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == SessionProperty) Attach(change.GetNewValue<TerminalSession?>());
+        else if ((change.Property == CodeFontProperty || change.Property == CodeFontSizeProperty) && TopLevel.GetTopLevel(this) is not null) Restyle();
     }
 
     void Attach(TerminalSession? session)

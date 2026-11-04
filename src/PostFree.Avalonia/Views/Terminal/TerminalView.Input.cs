@@ -155,6 +155,8 @@ public sealed partial class TerminalView
         }
     }
 
+    // NOTE: no TextInputMethodClient, so an IME commits text here but has no composition window over the cursor; add a client
+    // (Avalonia's TextInputMethodClientRequested) when CJK input matters.
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
@@ -410,7 +412,7 @@ public sealed partial class TerminalView
     public void ClearHistory()
     {
         if (_session is not { } session) return;
-        lock (session.Sync) session.Emulator.Feed("\e[3J");
+        lock (session.Sync) session.Emulator.ClearScrollback();
         (_scrollOffset, _selection, _match) = (0, null, null);
         RequestFrame();
     }
@@ -427,11 +429,11 @@ public sealed partial class TerminalView
             if (p.Y >= Padding && p.Y < Padding + _visibleRows * _cellHeight && Row(emu.Buffer, line) is { } row)
             {
                 var cells = row.Cells;
-                if (cells[column].Link is var id and > 0 && emu.LinkUri(id) is { } uri)
+                if (column < cells.Length && cells[column].Link is var id and > 0 && emu.LinkUri(id) is { } uri)
                 {
                     var (from, to) = (column, column);
                     while (from > 0 && cells[from - 1].Link == id) from--;
-                    while (to < emu.Columns - 1 && cells[to + 1].Link == id) to++;
+                    while (to < Math.Min(emu.Columns, cells.Length) - 1 && cells[to + 1].Link == id) to++;
                     hover = (line, from, to, uri);
                 }
                 else

@@ -281,6 +281,15 @@ public sealed class TerminalTests
         t.Resize(6, 4);
         Assert.Equal("xyz", Row(t, 0).TrimEnd()); // nothing stale comes back
         Assert.Equal("w", Row(t, 1));
+
+        // History rows keep their width (a resize costs the screen only); reading them past it gives blanks.
+        var h = Term(4, 2);
+        h.Feed("abcd\r\nefgh\r\nij");
+        h.Resize(8, 2);
+        Assert.Equal(4, h.Buffer.Line(0).Cells.Length);
+        Assert.Equal("abcd\nefgh\nij", h.GetText(h.Buffer.Dropped, 0, h.Buffer.Dropped + 2, 7));
+        Assert.Equal((0, 3), h.WordAt(h.Buffer.Line(0), 6));
+        Assert.Null(h.Find("zz", 0, 0, backwards: false));
     }
 
     [Fact]

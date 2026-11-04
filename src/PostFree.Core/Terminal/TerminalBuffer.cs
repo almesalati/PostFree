@@ -111,42 +111,45 @@ public sealed class TerminalBuffer
     }
 
     /// <summary>
-    /// New size, no reflow: rows are cut or padded to the width; fewer rows drop the lines below the cursor first, then move the top
-    /// ones into the history; more rows bring history lines back (or add blank ones). Returns the cursor's new row.
+    /// New size, no reflow: screen rows are cut or padded to the width; fewer rows drop the lines below the cursor first, then move
+    /// the top ones into the history; more rows bring history lines back (or add blank ones). Returns the cursor's new row. History
+    /// rows keep their cells (readers stop at <see cref="TerminalRow.Cells"/>' length), so a resize costs the screen, not the history.
     /// </summary>
     internal int Resize(int columns, int rows, int cursorY, in TerminalCell blank)
     {
-        List<TerminalRow> lines = new(_count + Math.Max(0, rows - Rows));
-        for (var i = 0; i < _count; i++) lines.Add(Line(i));
-        if (columns != Columns)
-            foreach (var row in lines) Fit(row, columns, blank);
-        if (rows < Rows)
+        if (rows != Rows)
         {
-            var d = Rows - rows;
-            var trim = Math.Min(d, Math.Max(0, Rows - 1 - cursorY));
-            lines.RemoveRange(lines.Count - trim, trim);
-            cursorY -= d - trim;
-        }
-        else if (rows > Rows)
-        {
-            var d = rows - Rows;
-            var pull = Math.Min(d, ScrollbackCount);
-            cursorY += pull;
-            for (var i = 0; i < d - pull; i++) lines.Add(new TerminalRow(columns, blank));
+            List<TerminalRow> lines = new(_count + Math.Max(0, rows - Rows));
+            for (var i = 0; i < _count; i++) lines.Add(Line(i));
+            if (rows < Rows)
+            {
+                var d = Rows - rows;
+                var trim = Math.Min(d, Math.Max(0, Rows - 1 - cursorY));
+                lines.RemoveRange(lines.Count - trim, trim);
+                cursorY -= d - trim;
+            }
+            else
+            {
+                var d = rows - Rows;
+                var pull = Math.Min(d, ScrollbackCount);
+                cursorY += pull;
+                for (var i = 0; i < d - pull; i++) lines.Add(new TerminalRow(columns, blank));
+            }
+            _ring = new TerminalRow?[rows + ScrollbackCapacity];
+            var keep = Math.Min(lines.Count, _ring.Length);
+            Dropped += lines.Count - keep;
+            for (var i = 0; i < keep; i++) _ring[i] = lines[lines.Count - keep + i];
+            (_start, _count) = (0, keep);
         }
         (Columns, Rows) = (columns, rows);
-        _ring = new TerminalRow?[rows + ScrollbackCapacity];
-        var keep = Math.Min(lines.Count, _ring.Length);
-        Dropped += lines.Count - keep;
-        for (var i = 0; i < keep; i++)
+        for (var y = 0; y < rows; y++)
         {
-            _ring[i] = lines[lines.Count - keep + i];
-            _ring[i]!.Version++;
+            var row = this[y];
+            Fit(row, columns, blank);
+            row.Version++;
         }
-        (_start, _count) = (0, keep);
         return Math.Clamp(cursorY, 0, rows - 1);
     }
-
     static void Fit(TerminalRow row, int columns, in TerminalCell blank)
     {
         var cells = row.Cells;

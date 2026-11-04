@@ -87,8 +87,9 @@ public sealed partial class TerminalView
 
     IBrush Brush(Color c)
     {
-        if (!_brushes.TryGetValue(c, out var brush)) _brushes[c] = brush = new ImmutableSolidColorBrush(c);
-        return brush;
+        if (_brushes.TryGetValue(c, out var brush)) return brush;
+        if (_brushes.Count >= 4096) _brushes.Clear(); // true-colour gradients would otherwise keep a brush per shade ever drawn
+        return _brushes[c] = new ImmutableSolidColorBrush(c);
     }
 
     Color ColourOf(uint value, bool foreground)
@@ -138,6 +139,7 @@ public sealed partial class TerminalView
         visual.Clear();
         (visual.Row, visual.Version, visual.Reverse) = (row, row.Version, emu.ReverseVideo);
         var cells = row.Cells;
+        columns = Math.Min(columns, cells.Length); // a history row may be narrower than the screen
         var reverse = emu.ReverseVideo;
         var run = _run ??= new RunBuilder(this);
         run.Begin(visual);
@@ -228,7 +230,7 @@ public sealed partial class TerminalView
             _ = face.CharacterToGlyphMap.TryGetGlyph(code, out var glyph);
             var cell = width * view._cellWidth;
             _glyphs.Add(new GlyphInfo(glyph, _chars.Length, cell));
-            if (cluster is null) _chars.Append(char.ConvertFromUtf32(code));
+            if (cluster is null) _chars.Append(new System.Text.Rune(code));
             else
             {
                 // Combining marks: their own glyphs at no advance, over the base character.

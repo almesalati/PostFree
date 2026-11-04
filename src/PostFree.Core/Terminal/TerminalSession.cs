@@ -49,10 +49,11 @@ public sealed class TerminalSession : IDisposable
         var buffer = new byte[64 * 1024];
         try
         {
-            while (!_disposed)
+            while (true)
             {
                 var n = _connection.Read(buffer);
                 if (n <= 0) break;
+                if (_disposed) continue; // keep draining: a pseudo console only closes once its output is read
                 lock (Sync)
                 {
                     Emulator.Feed(buffer.AsSpan(0, n));

@@ -584,6 +584,9 @@ public sealed partial class TerminalEmulator
         for (var y = 0; y < Rows; y++) Buffer[y].Clear(Blank);
     }
 
+    /// <summary>Drops the history above the screen (the view's Clear history): directly, not as ED 3, so output mid-sequence isn't cut.</summary>
+    public void ClearScrollback() => _main.ClearScrollback();
+
     // ---- Resize ----
 
     /// <summary>A new grid size. No reflow: lines are cut or padded (see <see cref="TerminalBuffer.Resize"/>); the scroll region resets.</summary>
@@ -629,7 +632,7 @@ public sealed partial class TerminalEmulator
         var sb = new StringBuilder(Columns);
         columns?.Clear();
         var cells = row.Cells;
-        for (var x = 0; x < Columns; x++)
+        for (int x = 0, n = Math.Min(Columns, cells.Length); x < n; x++)
         {
             ref readonly var c = ref cells[x];
             if ((c.Flags & CellFlags.WideTail) != 0) continue;
@@ -658,7 +661,7 @@ public sealed partial class TerminalEmulator
             if (index >= buffer.LineCount) break;
             var row = buffer.Line(index);
             var from = abs == fromLine ? fromColumn : 0;
-            var to = abs == toLine ? Math.Min(toColumn, Columns - 1) : Columns - 1;
+            var to = Math.Min(abs == toLine ? Math.Min(toColumn, Columns - 1) : Columns - 1, row.Cells.Length - 1); // a history row may be narrower
             var lineStart = sb.Length;
             for (var x = Math.Max(0, from); x <= to; x++)
             {
@@ -666,7 +669,7 @@ public sealed partial class TerminalEmulator
                 if ((c.Flags & CellFlags.WideTail) != 0) continue;
                 sb.Append(c.Code == 0 ? " " : c.Code < 0x10000 ? ((char)c.Code).ToString() : TextOf(c.Code));
             }
-            var wrapped = row.Wrapped && to == Columns - 1;
+            var wrapped = row.Wrapped && (to == Columns - 1 || to == row.Cells.Length - 1);
             if (!wrapped)
             {
                 var end = sb.Length;
@@ -681,12 +684,13 @@ public sealed partial class TerminalEmulator
     /// <summary>The word around a column (letters, digits and the characters of paths and URLs), as start and end columns.</summary>
     public (int Start, int End) WordAt(TerminalRow row, int column)
     {
-        column = Math.Clamp(column, 0, Columns - 1);
         var cells = row.Cells;
+        var width = Math.Min(Columns, cells.Length);
+        column = Math.Clamp(column, 0, width - 1);
         if (!IsWordCell(cells[column])) return (column, column);
         var (start, end) = (column, column);
         while (start > 0 && IsWordCell(cells[start - 1])) start--;
-        while (end < Columns - 1 && IsWordCell(cells[end + 1])) end++;
+        while (end < width - 1 && IsWordCell(cells[end + 1])) end++;
         return (start, end);
 
         bool IsWordCell(in TerminalCell c) =>

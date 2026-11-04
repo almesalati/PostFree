@@ -19,8 +19,9 @@ sealed unsafe partial class ConPtyConnection : ITerminalConnection
     readonly FileStream _input, _output;
     readonly TaskCompletionSource<int?> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly RegisteredWaitHandle _wait;
+    readonly Lock _consoleGate = new(); // Resize (UI thread) vs closing the console (pool)
     nint _console;
-    int _closed, _disposed;
+    int _disposed;
 
     ConPtyConnection(nint console, nint process, SafeFileHandle input, SafeFileHandle output)
     {
@@ -51,12 +52,14 @@ sealed unsafe partial class ConPtyConnection : ITerminalConnection
             throw new IOException($"Couldn't create a pseudo console (0x{hr:X8}).");
         }
         nint attributes = 0;
+        var initialized = false;
         try
         {
             nint bytes = 0;
             InitializeProcThreadAttributeList(0, 1, 0, ref bytes);
             attributes = Marshal.AllocHGlobal(bytes);
             if (!InitializeProcThreadAttributeList(attributes, 1, 0, ref bytes)) throw Failed("InitializeProcThreadAttributeList");
+            initialized = true;
             if (!UpdateProcThreadAttribute(attributes, 0, PseudoConsoleAttribute, console, IntPtr.Size, 0, 0)) throw Failed("UpdateProcThreadAttribute");
             // No standard handles of ours: without USESTDHANDLES a child of a process with redirected output would write there.
             var startup = new StartupInfoEx { Cb = sizeof(StartupInfoEx), Flags = StartfUseStdHandles, AttributeList = attributes };
@@ -82,7 +85,7 @@ sealed unsafe partial class ConPtyConnection : ITerminalConnection
         {
             if (attributes != 0)
             {
-                DeleteProcThreadAttributeList(attributes);
+                if (initialized) DeleteProcThreadAttributeList(attributes);
                 Marshal.FreeHGlobal(attributes);
             }
         }
@@ -107,7 +110,8 @@ sealed unsafe partial class ConPtyConnection : ITerminalConnection
 
     public void Resize(int columns, int rows)
     {
-        if (Volatile.Read(ref _closed) == 0) _ = ResizePseudoConsole(_console, Coord.Of(new TerminalSize(columns, rows)));
+        lock (_consoleGate)
+            if (_console != 0) _ = ResizePseudoConsole(_console, Coord.Of(new TerminalSize(columns, rows)));
     }
 
     void OnExited()
@@ -119,18 +123,22 @@ sealed unsafe partial class ConPtyConnection : ITerminalConnection
 
     void CloseConsole()
     {
-        if (Interlocked.Exchange(ref _closed, 1) != 0) return;
-        ClosePseudoConsole(_console);
-        _console = 0;
+        nint console;
+        lock (_consoleGate) (console, _console) = (_console, 0);
+        if (console != 0) ClosePseudoConsole(console); // outside the lock: it can wait for the output to drain
     }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _wait.Unregister(null);
-        // Off the caller's (UI) thread: closing a console can wait for its output to drain.
+        // Off the caller's (UI) thread: closing a console can wait for its output to drain (the session keeps reading it).
         _ = Task.Run(() =>
         {
+            using (var unregistered = new ManualResetEvent(false))
+            {
+                // A running exit callback may still use the process handle: wait for it before closing.
+                if (_wait.Unregister(unregistered)) unregistered.WaitOne();
+            }
             CloseConsole();
             if (!_exit.Task.IsCompleted) _ = TerminateProcess(_process, 1);
             _exit.TrySetResult(null);
