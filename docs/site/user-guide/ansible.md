@@ -71,7 +71,11 @@ Click a problem to go to its task.
 
 An inventory tab shows the **groups** as a tree under `all`; select one to edit its name, **variables** and **hosts**, and select a host to edit its variables (`ansible_host`, `ansible_user`, `ansible_port`…). The add buttons add a child group to the selected one, or a host to it.
 
-**Import hosts** adds the systems and hardware of the workspace's [infrastructure inventory](infrastructure.md) that have an IP address, each with `ansible_host`: into the selected group, or, when `all` is selected, into groups by kind (`vms`, `linux_hosts`, `servers`, `switches`…) and by tag. Hosts already there are kept.
+**Import hosts** asks where from. **Infrastructure inventory** adds the systems and hardware of the workspace's [infrastructure inventory](infrastructure.md) that have an IP address, each with `ansible_host`: into the selected group, or, when `all` is selected, into groups by kind (`vms`, `linux_hosts`, `servers`, `switches`…) and by tag. **Remote hosts** adds the saved SSH hosts (see below). Hosts already there are kept.
+
+### The saved hosts as an inventory
+
+Each host of the [Remote hosts](remote-hosts.md) pane with SSH becomes an inventory host (its name lower-cased, spaces as `-`) in a group per folder (every level), per label and for its environment (`Production/Web Servers` → `production` and `web_servers`). It gets `ansible_host` (the address, `{{variables}}` resolved), `ansible_port` (when not 22), `ansible_user`, `ansible_ssh_private_key_file` (a key file; `~/` stays as written, so it is the control node's home folder), and behind jump hosts `ansible_ssh_common_args: -o ProxyJump=user@bastion:port,…`. Passwords are never written: hosts that sign in with a password need a key for Ansible. Hosts with remote desktop only aren't included.
 
 ## Roles
 
@@ -83,8 +87,8 @@ A role tab has **Tasks** and **Handlers** (the same builder as a play's), **Defa
 
 | Option | Meaning |
 | --- | --- |
-| Run on | **This computer** (macOS, Linux; on Windows only an Ansible on `PATH` with a POSIX `sh`), a **WSL** distro (on Windows), or a **control host over SSH** (listed but not available yet: it comes with saved SSH hosts). The tab checks that `ansible-playbook` is there and shows its version, or how to install it. |
-| Playbook, inventory | Any of the workspace's. |
+| Run on | **This computer** (macOS, Linux; on Windows only an Ansible on `PATH` with a POSIX `sh`), a **WSL** distro (on Windows), or a **Control host over SSH**: any saved SSH host with Ansible installed, picked under **Control host** (remembered per workspace). The tab checks that `ansible-playbook` is there and shows its version, or how to install it. |
+| Playbook, inventory | Any of the workspace's, or **Saved hosts (Remote hosts)**: an inventory generated from the saved hosts for this run (no file is written). |
 | Limit, only tags, skip tags | `--limit`, `--tags`, `--skip-tags`. |
 | Extra vars | A YAML or JSON mapping, or `name=value` lines. |
 | Check mode | `--check --diff`: shows what would change without changing it. |
@@ -92,6 +96,10 @@ A role tab has **Tasks** and **Handlers** (the same builder as a play's), **Defa
 | Become and vault passwords | Asked for only if set. **Remember the passwords on this computer** keeps them in the workspace's local state (`.postfree/`, protected by the OS keyring), never in its files. |
 
 The passwords and extra vars never appear on a command line: the run receives them on its standard input and writes them to files in a private temporary folder (readable only by you, removed when the run ends) that `ansible-playbook` reads with `-e @file` and `--vault-password-file`. The command shown under the button is what runs, with placeholders for those files.
+
+On a control host over SSH, each run makes a private temporary folder there (mode 0700), copies the workspace's `ansible/` folder into it over SFTP, runs the same script over the SSH connection (passwords, extra vars and the generated inventory on its standard input, as above), and removes the folder afterwards, also when the run fails or is cancelled. **Cancel** stops the run's process group there. `~/.local/bin` is added to `PATH`, so a `pipx` install is found. The hosts in the inventory are reached from the control host, so its own SSH keys and `known_hosts` apply.
+
+**Run playbook on these hosts…** in the Remote hosts pane (a multi-selection) opens a run tab on **Saved hosts** with `--limit` set to the selected hosts.
 
 On WSL the workspace is reached through `/mnt/<drive>/…` (a workspace inside the distro, `\\wsl$\<distro>\…`, works too). Ansible ignores an `ansible.cfg` in a folder every user can write to, which is what Windows drives look like from WSL; PostFree sets the roles path itself, so roles are found anyway.
 
