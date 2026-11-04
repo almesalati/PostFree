@@ -17,7 +17,7 @@
                         <TextBox Text="{Binding Value}" Classes.password="{Binding IsSecret}" Classes.revealPasswordButton="{Binding IsSecret}"
                                  IsVisible="{Binding IsTextBox}" AutomationProperties.Name="{Binding Label}" />
                         <CalendarDatePicker SelectedDate="{Binding DateValue}" IsVisible="{Binding IsDate}" HorizontalAlignment="Stretch"
-                                            SelectedDateFormat="Custom" CustomDateFormatString="yyyy-MM-dd" Watermark="yyyy-MM-dd" AutomationProperties.Name="{Binding Label}" />
+                                            SelectedDateFormat="Custom" CustomDateFormatString="yyyy-MM-dd" PlaceholderText="yyyy-MM-dd" AutomationProperties.Name="{Binding Label}" />
                         <CheckBox IsChecked="{Binding BoolValue}" Content="{Binding Label}" IsVisible="{Binding IsBoolean}" />
                         <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" IsVisible="{Binding IsList}" HorizontalAlignment="Stretch"
                                   AutomationProperties.Name="{Binding Label}" />
