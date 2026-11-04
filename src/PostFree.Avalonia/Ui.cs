@@ -217,6 +217,9 @@ internal static class Ui
         [typeof(BrokerFormViewModel)] = _ => new BrokerFormDialog(),
         // Closes with true = Save (once the fields are valid); Esc / Cancel give null.
         [typeof(HostDialogViewModel)] = _ => new HostDialog(),
+        // Remote hosts: file permissions and command snippets; true = Apply / Save, Esc / Cancel give null.
+        [typeof(ChmodDialogViewModel)] = _ => new ChmodDialog(),
+        [typeof(SnippetDialogViewModel)] = _ => new SnippetDialog(),
     };
 
     /// <summary>

@@ -25,7 +25,11 @@ public partial class TerminalTabView : UserControl
         SelectAllItem.Click += (_, _) => Terminal.SelectAll();
         FindItem.Click += (_, _) => OpenFind();
         ClearItem.Click += (_, _) => Terminal.ClearHistory();
-        Terminal.ContextMenu!.Opening += (_, _) => CopyItem.IsEnabled = Terminal.HasSelection;
+        Terminal.ContextMenu!.Opening += (_, _) =>
+        {
+            CopyItem.IsEnabled = Terminal.HasSelection;
+            FillSnippets();
+        };
 
         FindBox.AddHandler(KeyDownEvent, OnFindKey, RoutingStrategies.Tunnel);
         FindBox.TextChanged += (_, _) =>
@@ -36,6 +40,25 @@ public partial class TerminalTabView : UserControl
         FindNext.Click += (_, _) => _ = FindAsync(backwards: false);
         FindPrevious.Click += (_, _) => _ = FindAsync(backwards: true);
         FindClose.Click += (_, _) => CloseFind();
+    }
+
+    /// <summary>The workspace's command snippets, typed into this terminal (variables resolved first).</summary>
+    void FillSnippets()
+    {
+        SnippetsItem.Items.Clear();
+        if (DataContext is not TerminalTabViewModel tab) return;
+        var hosts = tab.Owner.Hosts;
+        foreach (var snippet in hosts.Snippets)
+        {
+            var item = new MenuItem { Header = snippet.Name };
+            ToolTip.SetTip(item, snippet.Command);
+            item.Click += (_, _) => _ = hosts.RunSnippetAsync(snippet, tab);
+            SnippetsItem.Items.Add(item);
+        }
+        if (SnippetsItem.Items.Count > 0) SnippetsItem.Items.Add(new Separator());
+        var add = new MenuItem { Header = "New snippet…" };
+        add.Click += (_, _) => _ = hosts.EditSnippetAsync(null);
+        SnippetsItem.Items.Add(add);
     }
 
     void OpenFind()

@@ -1,0 +1,41 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.ChmodDialog"
+                  x:DataType="vm:ChmodDialogViewModel"
+                  Title="Permissions" Width="380" SizeToContent="Height"
+                  CanResize="False" CanMinimize="False" CanMaximize="False">
+    <!-- chmod: read / write / execute per owner, group and others, or the octal value; the two stay in step. Enter = Apply, Esc = Cancel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Apply" IsDefault="True" IsEnabled="{Binding IsValid}" Click="Apply_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+        <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding What}" Margin="{StaticResource Gap8B}" />
+            <Grid ColumnDefinitions="Auto,*,*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="{StaticResource Gap8B}">
+                <TextBlock Grid.Column="1" Theme="{StaticResource FieldLabelTheme}" Text="Read" />
+                <TextBlock Grid.Column="2" Theme="{StaticResource FieldLabelTheme}" Text="Write" />
+                <TextBlock Grid.Column="3" Theme="{StaticResource FieldLabelTheme}" Text="Execute" />
+                <TextBlock Grid.Row="1" Text="Owner" VerticalAlignment="Center" />
+                <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding OwnerRead}" AutomationProperties.Name="Owner read" />
+                <CheckBox Grid.Row="1" Grid.Column="2" IsChecked="{Binding OwnerWrite}" AutomationProperties.Name="Owner write" />
+                <CheckBox Grid.Row="1" Grid.Column="3" IsChecked="{Binding OwnerExecute}" AutomationProperties.Name="Owner execute" />
+                <TextBlock Grid.Row="2" Text="Group" VerticalAlignment="Center" />
+                <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding GroupRead}" AutomationProperties.Name="Group read" />
+                <CheckBox Grid.Row="2" Grid.Column="2" IsChecked="{Binding GroupWrite}" AutomationProperties.Name="Group write" />
+                <CheckBox Grid.Row="2" Grid.Column="3" IsChecked="{Binding GroupExecute}" AutomationProperties.Name="Group execute" />
+                <TextBlock Grid.Row="3" Text="Others" VerticalAlignment="Center" />
+                <CheckBox Grid.Row="3" Grid.Column="1" IsChecked="{Binding OthersRead}" AutomationProperties.Name="Others read" />
+                <CheckBox Grid.Row="3" Grid.Column="2" IsChecked="{Binding OthersWrite}" AutomationProperties.Name="Others write" />
+                <CheckBox Grid.Row="3" Grid.Column="3" IsChecked="{Binding OthersExecute}" AutomationProperties.Name="Others execute" />
+            </Grid>
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Octal" />
+            <TextBox x:Name="FirstField" Theme="{StaticResource NumberFieldTheme}" HorizontalAlignment="Left" Text="{Binding Octal}" AutomationProperties.Name="Octal permissions" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="Up to four octal digits (0-7), such as 755 or 0640." IsVisible="{Binding !IsValid}" />
+        </StackPanel>
+    </DockPanel>
+</views:ToolWindow>

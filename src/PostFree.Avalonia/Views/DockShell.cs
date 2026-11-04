@@ -424,6 +424,9 @@ public sealed partial class DockShell : UserControl
             BrokerTabBase b => new SymbolIcon { Symbol = ShellMenu.Icon(b.Icon) ?? Symbol.BranchFork, Theme = AppThemes.Get("TabIconTheme") },
             ScriptFileTabViewModel => new SymbolIcon { Symbol = Symbol.Code, Theme = AppThemes.Get("TabIconTheme") },
             TerminalTabViewModel => new SymbolIcon { Symbol = Symbol.WindowConsole, Theme = AppThemes.Get("TabIconTheme") },
+            SftpTabViewModel => new SymbolIcon { Symbol = Symbol.FolderOpen, Theme = AppThemes.Get("TabIconTheme") },
+            RemoteFileTabViewModel => new SymbolIcon { Symbol = Symbol.DocumentEdit, Theme = AppThemes.Get("TabIconTheme") },
+            BroadcastTabViewModel => new SymbolIcon { Symbol = Symbol.ServerMultiple, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

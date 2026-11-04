@@ -35,11 +35,14 @@ public partial class HostsPaneView : UserControl
         List.AddHandler(PointerReleasedEvent, (_, _) => _press = null, RoutingStrategies.Tunnel);
         List.AddHandler(DragDrop.DragOverEvent, List_DragOver);
         List.AddHandler(DragDrop.DropEvent, List_Drop);
+        SnippetsMenu.Opening += (_, _) => FillSnippets();
         DataContextChanged += (_, _) => Vm?.CheckReachability();
         AttachedToVisualTree += (_, _) => Vm?.CheckReachability();
     }
 
     HostsViewModel? Vm => DataContext as HostsViewModel;
+
+    MenuFlyout SnippetsMenu => (MenuFlyout)SnippetsButton.Flyout!;
 
     static HostNode? Node(object? source) => ((source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true))?.DataContext as HostNode;
 
@@ -122,11 +125,35 @@ public partial class HostsPaneView : UserControl
         e.Handled = true;
     }
 
-    /// <summary>Labels, environment and folder for every selected host (a folder's hosts included).</summary>
+    /// <summary>The Snippets button's menu: each snippet (run in the active terminal, on the selection, edit, delete), then New.</summary>
+    void FillSnippets()
+    {
+        if (Vm is not { } vm) return;
+        SnippetsMenu.Items.Clear();
+        var hosts = vm.SelectedHosts().Count;
+        foreach (var s in vm.Snippets)
+        {
+            var item = new MenuItem { Header = s.Name, Icon = new SymbolIcon { Symbol = Symbol.CodeBlock, FontSize = 16 } };
+            ToolTip.SetTip(item, s.Description is { } d ? $"{s.Command}\n\n{d}" : s.Command);
+            item.Items.Add(Item("Run in the active terminal", "WindowConsole", vm.RunSnippetCommand, s));
+            if (hosts > 0) item.Items.Add(Item(hosts == 1 ? "Run on the selected host…" : $"Run on the {hosts} selected hosts…", "ServerMultiple", vm.BroadcastToSelectionCommand, s));
+            item.Items.Add(new Separator());
+            item.Items.Add(Item("Edit…", "Edit", vm.EditSnippetCommand, s));
+            item.Items.Add(Item("Delete…", "Delete", vm.DeleteSnippetCommand, s));
+            SnippetsMenu.Items.Add(item);
+        }
+        if (SnippetsMenu.Items.Count > 0) SnippetsMenu.Items.Add(new Separator());
+        SnippetsMenu.Items.Add(Item("New snippet…", "Add", vm.NewSnippetCommand, null));
+    }
+
+    /// <summary>Terminals and a broadcast for the selection, then labels, environment and folder (a folder's hosts included).</summary>
     static void BulkItems(ContextMenu menu, HostsViewModel vm, IReadOnlyList<HostModel> hosts)
     {
         if (menu.Items.Count > 0 && menu.Items[^1] is not Separator) menu.Items.Add(new Separator());
         var count = hosts.Count == 1 ? "" : $" ({hosts.Count} hosts)";
+        if (hosts.Count > 1) menu.Items.Add(Item($"Open terminals{count}", "WindowConsole", vm.OpenTerminalsForSelectionCommand, null));
+        menu.Items.Add(Item("Run a command…" + count, "ServerMultiple", vm.BroadcastToSelectionCommand, null));
+        menu.Items.Add(new Separator());
         menu.Items.Add(Item("Add labels…" + count, "Tag", vm.AddLabelCommand, null));
         var labels = hosts.SelectMany(h => h.Labels).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         if (labels.Count > 0)
@@ -153,8 +180,16 @@ public partial class HostsPaneView : UserControl
     /// <summary>A label chip's colour (one of the eight palette slots), saved in hosts/labels.json.</summary>
     void Chip_ContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (Vm is not { } vm || (sender as Control)?.DataContext is not FilterChip { IsEnvironment: false } chip) return;
+        if (Vm is not { } vm || (sender as Control)?.DataContext is not FilterChip chip) return;
         var menu = new ContextMenu();
+        menu.Items.Add(Item($"Run a command on the {chip.Count} host{(chip.Count == 1 ? "" : "s")} {(chip.IsEnvironment ? "in" : "labelled")} {chip.Name}…", "ServerMultiple", vm.BroadcastToChipCommand, chip));
+        if (chip.IsEnvironment)
+        {
+            menu.Open(sender as Control);
+            e.Handled = true;
+            return;
+        }
+        menu.Items.Add(new Separator());
         for (var slot = 1; slot <= 8; slot++)
         {
             var dot = new TextBlock { Text = "●", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };

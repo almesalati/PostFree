@@ -1,0 +1,163 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.SftpView"
+             x:DataType="vm:SftpTabViewModel">
+    <!-- A host's files over SFTP: path bar and breadcrumb, folder tree, file list (virtualized; column headers sort), transfers.
+         Drop files or folders from the OS to upload; drag files out to download them. DataContext: SftpTabViewModel. -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <Border Theme="{StaticResource PaneHeaderTheme}">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding UpCommand}" ToolTip.Tip="Up a folder (Backspace)" AutomationProperties.Name="Up">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding HomeCommand}" ToolTip.Tip="Home folder" AutomationProperties.Name="Home">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Home" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh (F5)" AutomationProperties.Name="Refresh">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+                    </Button>
+                </StackPanel>
+                <!-- The breadcrumb; click the empty space (or Ctrl+L) to type a path. -->
+                <Panel Grid.Column="1" Margin="6,0">
+                    <TextBox x:Name="PathBox" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding PathText}" IsVisible="False"
+                             AutomationProperties.Name="Path" ToolTip.Tip="Go to a path (Enter); Esc goes back to the breadcrumb" />
+                    <Border x:Name="CrumbBar" Background="Transparent" ToolTip.Tip="Click to type a path (Ctrl+L)">
+                        <ItemsControl ItemsSource="{Binding Crumbs}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:Crumb">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding Name}" AutomationProperties.Name="{Binding Path}"
+                                                Command="{Binding $parent[UserControl].((vm:SftpTabViewModel)DataContext).OpenCrumbCommand}" CommandParameter="{Binding}" />
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronRight" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </Panel>
+                <StackPanel Grid.Column="2" Theme="{StaticResource ButtonRowTheme}">
+                    <TextBox Theme="{StaticResource SearchBoxTheme}" Width="180" Text="{Binding Filter}" PlaceholderText="Filter" AutomationProperties.Name="Filter files" />
+                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowHidden}" ToolTip.Tip="Show hidden files (dot files)" AutomationProperties.Name="Show hidden files">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eye" />
+                    </ToggleButton>
+                    <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding NewFolderCommand}" ToolTip.Tip="New folder…" AutomationProperties.Name="New folder">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderAdd" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding NewFileCommand}" ToolTip.Tip="New file…" AutomationProperties.Name="New file">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentAdd" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding UploadCommand}" ToolTip.Tip="Upload files… (or drop them here)" AutomationProperties.Name="Upload">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUpload" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DownloadCommand}" CommandParameter="{x:Null}" ToolTip.Tip="Download the selection to a folder… (or drag it out)" AutomationProperties.Name="Download">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDownload" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ui:FAInfoBar Grid.Row="1" Severity="Error" IsClosable="False" Title="Not connected" Message="{Binding Error}" IsOpen="{Binding HasError}" IsVisible="{Binding HasError}">
+            <ui:FAInfoBar.ActionButton>
+                <Button Content="Reconnect" Command="{Binding ReconnectCommand}" />
+            </ui:FAInfoBar.ActionButton>
+        </ui:FAInfoBar>
+
+        <Grid Grid.Row="2" ColumnDefinitions="220,Auto,*">
+            <ListBox x:Name="Tree" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Folders}" SelectedItem="{Binding CurrentFolder, Mode=OneWay}" AutomationProperties.Name="Folders" Margin="4,4,0,4">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FolderNode">
+                        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="{StaticResource Spacing4}" Background="Transparent"
+                              Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" ToolTip.Tip="{Binding Path}">
+                            <Panel Width="{StaticResource IconSizeSmall}" Background="Transparent" Tapped="Chevron_Tapped">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" IsVisible="{Binding IsExpanded}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" IsVisible="{Binding !IsExpanded}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Panel>
+                            <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" Symbol="Folder" />
+                            <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
+            <Border Grid.Column="2" Theme="{StaticResource PaneTheme}" Margin="0,4,6,4">
+                <Grid RowDefinitions="Auto,*">
+                    <!-- Column headers: click to sort, again to reverse. Same widths as the rows below. -->
+                    <Grid ColumnDefinitions="22,*,90,130,100,80" Margin="8,2" ColumnSpacing="{StaticResource Spacing6}">
+                        <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Content="Name" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:FileSort.Name}" HorizontalAlignment="Left" />
+                        <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Content="Size" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:FileSort.Size}" HorizontalAlignment="Right" />
+                        <Button Grid.Column="3" Theme="{StaticResource SubtleButtonTheme}" Content="Modified" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:FileSort.Modified}" />
+                        <Button Grid.Column="4" Theme="{StaticResource SubtleButtonTheme}" Content="Permissions" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:FileSort.Permissions}" />
+                        <Button Grid.Column="5" Theme="{StaticResource SubtleButtonTheme}" Content="Owner" Command="{Binding SortCommand}" CommandParameter="{x:Static vm:FileSort.Owner}" />
+                    </Grid>
+                    <ListBox x:Name="List" Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
+                             AutomationProperties.Name="Files" DragDrop.AllowDrop="True">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FileRow">
+                                <Grid ColumnDefinitions="22,*,90,130,100,80" ColumnSpacing="{StaticResource Spacing6}" Background="Transparent">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding SizeText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding ModifiedText}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="4" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Permissions}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="5" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Owner}" VerticalAlignment="Center" ToolTip.Tip="uid:gid" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Transfers: newest first; cancel a running one, retry a failed or cancelled one. -->
+        <Border Grid.Row="3" Theme="{StaticResource PaneTheme}" Margin="6,0,6,6" IsVisible="{Binding HasTransfers}" MaxHeight="180">
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="*,Auto" Margin="8,4">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Transfers" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Cancel all" Command="{Binding CancelAllTransfersCommand}" />
+                        <Button Theme="{StaticResource SubtleButtonTheme}" Content="Clear finished" Command="{Binding ClearTransfersCommand}" />
+                    </StackPanel>
+                </Grid>
+                <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Transfers}" AutomationProperties.Name="Transfers">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TransferRow">
+                            <Grid ColumnDefinitions="Auto,2*,*,3*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Where}" />
+                                <ProgressBar Grid.Column="2" Value="{Binding Percent}" Minimum="0" Maximum="100" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding IsFailed}" Text="{Binding Status}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Status}" />
+                                <Button Grid.Column="4" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Cancel" AutomationProperties.Name="Cancel transfer" IsVisible="{Binding CanCancel}"
+                                        Command="{Binding $parent[UserControl].((vm:SftpTabViewModel)DataContext).CancelTransferCommand}" CommandParameter="{Binding}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                </Button>
+                                <Button Grid.Column="5" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Retry" AutomationProperties.Name="Retry transfer" IsVisible="{Binding CanRetry}"
+                                        Command="{Binding $parent[UserControl].((vm:SftpTabViewModel)DataContext).RetryTransferCommand}" CommandParameter="{Binding}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowRepeatAll" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="4" Theme="{StaticResource PaneHeaderTheme}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}" IsVisible="{Binding IsBusy}" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

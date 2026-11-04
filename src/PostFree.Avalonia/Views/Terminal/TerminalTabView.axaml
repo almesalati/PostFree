@@ -40,6 +40,9 @@
                         <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Search" /></MenuItem.Icon>
                     </MenuItem>
                     <MenuItem x:Name="ClearItem" Header="Clear history" />
+                    <MenuItem x:Name="SnippetsItem" Header="Run snippet">
+                        <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CodeBlock" /></MenuItem.Icon>
+                    </MenuItem>
                     <Separator />
                     <MenuItem Header="Restart" Command="{Binding RestartCommand}">
                         <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" /></MenuItem.Icon>

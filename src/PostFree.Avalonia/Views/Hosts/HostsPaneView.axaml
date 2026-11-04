@@ -29,6 +29,12 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
+            <Button x:Name="SnippetsButton" Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Command snippets: run one in the active terminal or on the selected hosts" AutomationProperties.Name="Snippets">
+                <ic:SymbolIcon Symbol="CodeBlock" FontSize="{StaticResource IconSizeSmall}" />
+                <Button.Flyout>
+                    <MenuFlyout />
+                </Button.Flyout>
+            </Button>
             <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Check which hosts answer (a TCP connect to their port)" AutomationProperties.Name="Check reachability"
                     Command="{Binding RefreshCommand}">
                 <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />

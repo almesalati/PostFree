@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.RemoteFileView"
+             x:DataType="vm:RemoteFileTabViewModel">
+    <!-- A remote text file in the editor: Save (Ctrl+S) writes it back atomically if it didn't change on the host; if it did, the diff
+         (the version opened → the one there now) shows with Overwrite and Reload. DataContext: RemoteFileTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,Auto,Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save" IsEnabled="{Binding IsLoaded}"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save to the host (only over the version you opened)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ReloadFileCommand}" AutomationProperties.Name="Reload" ToolTip.Tip="Read the file again (discards your edits)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+                    <TextBlock Text="Reload" />
+                </StackPanel>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" VerticalAlignment="Center" Text="{Binding Location}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyLocationCommand}" ToolTip.Tip="Copy the path" AutomationProperties.Name="Copy path">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Status}" />
+        </WrapPanel>
+
+        <ui:FAInfoBar Grid.Row="1" Severity="Warning" IsClosable="False" Title="Not opened" Message="{Binding Problem}" IsOpen="{Binding HasProblem}" IsVisible="{Binding HasProblem}">
+            <ui:FAInfoBar.ActionButton>
+                <Button Content="Open anyway" Command="{Binding OpenAnywayCommand}" IsVisible="{Binding CanOpenAnyway}" />
+            </ui:FAInfoBar.ActionButton>
+        </ui:FAInfoBar>
+
+        <!-- Changed on the host since it was opened: what changed there, then overwrite it or take theirs. -->
+        <Border Grid.Row="2" Theme="{StaticResource PaneTheme}" IsVisible="{Binding HasConflict}" Margin="{StaticResource Gap8B}">
+            <Grid RowDefinitions="Auto,300">
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" Title="Changed on the host" IsOpen="True"
+                              Message="Someone changed this file since you opened it. Below: the version you opened → the one there now.">
+                    <ui:FAInfoBar.ActionButton>
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                            <Button Theme="{StaticResource DangerButtonTheme}" Content="Overwrite" Command="{Binding OverwriteCommand}" ToolTip.Tip="Save your version over theirs" />
+                            <Button Content="Reload theirs" Command="{Binding ReloadFileCommand}" ToolTip.Tip="Discard your edits and open their version" />
+                            <Button Content="Keep editing" Command="{Binding KeepEditingCommand}" />
+                        </StackPanel>
+                    </ui:FAInfoBar.ActionButton>
+                </ui:FAInfoBar>
+                <views:DiffView Grid.Row="1" DataContext="{Binding Conflict}" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="3" Theme="{StaticResource PaneTheme}" IsVisible="{Binding IsLoaded}">
+            <views:CodeEditor Code="{Binding Code, Mode=TwoWay}" Syntax="{Binding Syntax}" AutomationProperties.Name="File" />
+        </Border>
+    </Grid>
+</UserControl>

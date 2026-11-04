@@ -54,6 +54,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
     {
         Owner = owner;
         WeakReferenceMessenger.Default.Register(this);
+        RegisterSshActions();
     }
 
     public WorkspaceViewModel Owner { get; }
