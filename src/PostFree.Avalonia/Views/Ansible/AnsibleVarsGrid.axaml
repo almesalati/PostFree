@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.AnsibleVarsGrid"
+             x:DataType="vm:AnsibleVarsViewModel">
+    <!-- Name / value rows of a vars mapping (a play's vars, a group's or host's, a role's defaults and vars, a custom module's
+         arguments). A value is YAML as typed: 8080 is a number, "8080" a string, [a, b] a list; several lines are a list, a mapping
+         or a text block. DataContext: AnsibleVarsViewModel. -->
+    <StackPanel Spacing="2">
+        <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AnsibleVarRow">
+                    <Grid ColumnDefinitions="2*,3*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Key}" PlaceholderText="name" AutomationProperties.Name="Variable name" />
+                        <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Value}" AcceptsReturn="True" TextWrapping="NoWrap"
+                                 PlaceholderText="value (YAML)" AutomationProperties.Name="Variable value" />
+                        <Button Grid.Column="2" Theme="{StaticResource RowIconButtonTheme}" Command="{Binding RemoveCommand}" VerticalAlignment="Top"
+                                ToolTip.Tip="Remove" AutomationProperties.Name="Remove variable">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddRowCommand}" AutomationProperties.Name="Add variable">
+            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                <TextBlock Text="Add" />
+            </StackPanel>
+        </Button>
+    </StackPanel>
+</UserControl>

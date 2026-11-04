@@ -1,0 +1,180 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:ansible="using:PostFree.Core.Ansible"
+             x:Class="PostFree.Desktop.Views.AnsibleRunView"
+             x:DataType="vm:AnsibleRunTabViewModel">
+    <!-- A playbook run: where and how on the left (runner, inventory, limit, tags, extra vars, check mode, verbosity, passwords), the
+         streamed log and the results (task × host, then the recap) on the right. DataContext: AnsibleRunTabViewModel. -->
+    <Grid Margin="8,4,8,8" ColumnDefinitions="320,Auto,*">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="2" Margin="0,0,8,0">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Header}" TextWrapping="Wrap" Margin="{StaticResource Gap8B}" />
+
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Run on" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Runners}" SelectedItem="{Binding SelectedRunner}" AutomationProperties.Name="Run on">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AnsibleRunnerChoice">
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding ProbeCommand}" ToolTip.Tip="Check again" AutomationProperties.Name="Check again">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+                    </Button>
+                </Grid>
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Looking for ansible-playbook…" IsVisible="{Binding IsProbing}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding Probe.Available, FallbackValue=False}">
+                    <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Probe.Summary}" />
+                </StackPanel>
+                <StackPanel Spacing="2" IsVisible="{Binding !Probe.Available, FallbackValue=False}">
+                    <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Probe.Summary}" />
+                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Probe.Help}" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Playbook" Margin="0,8,0,0" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Playbooks}" SelectedItem="{Binding Playbook}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Playbook" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Inventory" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding InventoryChoices}" SelectedItem="{Binding Inventory}" PlaceholderText="Ansible's default"
+                          Margin="{StaticResource Gap8B}" AutomationProperties.Name="Inventory" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Limit to hosts or groups" />
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Limit}" PlaceholderText="web1, webservers, !db*" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Limit" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Only tags" />
+                        <TextBox Text="{Binding Tags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Tags" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Skip tags" />
+                        <TextBox Text="{Binding SkipTags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Skip tags" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Extra vars (YAML, JSON or a=b lines)" />
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding ExtraVars}" AcceptsReturn="True" MinHeight="56" PlaceholderText="app_version=1.4" Margin="{StaticResource Gap8B}"
+                         AutomationProperties.Name="Extra vars" />
+                <CheckBox IsChecked="{Binding Check}" AutomationProperties.Name="Check mode"><TextBlock Text="Check mode: show what would change (--check --diff)" TextWrapping="Wrap" /></CheckBox>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Verbosity" Margin="0,6,0,0" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:AnsibleRunTabViewModel.VerbosityNames}" SelectedIndex="{Binding Verbosity}" Margin="{StaticResource Gap8B}"
+                          AutomationProperties.Name="Verbosity" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become (sudo) password" />
+                <TextBox Classes="password revealPasswordButton" Text="{Binding BecomePassword}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Become password" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Vault password" />
+                <TextBox Classes="password revealPasswordButton" Text="{Binding VaultPassword}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Vault password" />
+                <CheckBox IsChecked="{Binding RememberSecrets}" AutomationProperties.Name="Remember passwords"><TextBlock Text="Remember the passwords on this computer" TextWrapping="Wrap" /></CheckBox>
+                <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}"
+                           Text="Kept in this workspace's local state (protected by the OS keyring), never in its files. A run gets them on its stdin, never on a command line." />
+
+                <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,4,0,4">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" AutomationProperties.Name="Run">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                            <TextBlock Text="Run" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding CancelCommand}" IsEnabled="{Binding IsRunning}" AutomationProperties.Name="Cancel run">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                            <TextBlock Text="Cancel" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding CommandLine}" TextWrapping="Wrap" Opacity="0.75" />
+            </StackPanel>
+        </ScrollViewer>
+        <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
+
+        <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="8,0,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap4B}">
+                <ProgressBar Theme="{StaticResource SectionBusyTheme}" IsIndeterminate="True" IsVisible="{Binding IsRunning}" Width="80" Margin="{StaticResource Gap8R}" />
+                <TextBlock Grid.Column="1" Theme="{StaticResource StateTextTheme}" Classes.errorText="{Binding Failed}" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <StackPanel Grid.Column="2" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyLogCommand}" ToolTip.Tip="Copy the log" AutomationProperties.Name="Copy log">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ClearCommand}" ToolTip.Tip="Clear" AutomationProperties.Name="Clear">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+                <TabItem Header="Log">
+                    <Border Theme="{StaticResource PaneTheme}">
+                        <views:CodeEditor x:Name="LogEditor" IsReadOnly="True" Document="{Binding Log}" WordWrap="False" AutomationProperties.Name="Log" />
+                    </Border>
+                </TabItem>
+                <TabItem Header="Results">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="Run the playbook: each task's outcome per host shows here." IsVisible="{Binding !HasResults}" />
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasResults}">
+                            <Grid RowDefinitions="Auto,*">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="Task" Width="280" />
+                                    <ItemsControl ItemsSource="{Binding Hosts}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding}" Width="120" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Results}" AutomationProperties.Name="Results">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AnsibleResultRow">
+                                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                                                <TextBlock Text="{Binding Title}" Width="280" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Play}" />
+                                                <ItemsControl ItemsSource="{Binding Cells}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:AnsibleResultCell">
+                                                            <Panel Width="120" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                                                                <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding Text}" HorizontalAlignment="Left"
+                                                                                Classes.success="{Binding IsOk}" Classes.warning="{Binding IsChanged}" Classes.error="{Binding IsFailed}"
+                                                                                IsVisible="{Binding !IsMuted}" />
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Text}" VerticalAlignment="Center" IsVisible="{Binding IsMuted}" />
+                                                            </Panel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </ScrollViewer>
+                        <ItemsControl Grid.Row="2" ItemsSource="{Binding Recap}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="ansible:AnsibleRecap">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Host}" Width="160" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}"
+                                                   Text="{Binding StringFormat='ok={0}', Path=Ok}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding StringFormat='changed={0}', Path=Changed}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding StringFormat='unreachable={0}', Path=Unreachable}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding StringFormat='failed={0}', Path=Failed}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding StringFormat='skipped={0}', Path=Skipped}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding StringFormat='rescued={0}', Path=Rescued}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding StringFormat='ignored={0}', Path=Ignored}" />
+                                        <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsFailed}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Grid>
+</UserControl>

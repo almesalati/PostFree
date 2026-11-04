@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:ansible="using:PostFree.Core.Ansible"
+             x:Class="PostFree.Desktop.Views.AnsibleYamlPanel"
+             x:DataType="vm:AnsibleTabViewModel">
+    <!-- Beside an Ansible editor: the YAML the builder writes, live and read-only; "Edit YAML" turns it into an editor whose text is
+         parsed back when it's applied (or the toggle goes off). Below: the problems found (click one to go to its task).
+         DataContext: AnsibleTabViewModel. -->
+    <Grid RowDefinitions="Auto,2*,Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
+            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="YAML" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding IsYamlMode}" ToolTip.Tip="Edit YAML (parsed back into the builder)"
+                              AutomationProperties.Name="Edit YAML">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Edit" />
+                </ToggleButton>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ApplyYamlTextCommand}" IsVisible="{Binding IsYamlMode}" ToolTip.Tip="Apply the YAML to the builder"
+                        AutomationProperties.Name="Apply YAML">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding CopyYamlCommand}" ToolTip.Tip="Copy the YAML" AutomationProperties.Name="Copy YAML">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                </Button>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Theme="{StaticResource PaneTheme}">
+            <Panel>
+                <views:CodeEditor x:Name="Preview" IsReadOnly="True" Syntax="YAML" Code="{Binding YamlPreview, Mode=OneWay}" IsVisible="{Binding !IsYamlMode}"
+                                  AutomationProperties.Name="YAML preview" />
+                <views:CodeEditor x:Name="Editor" Syntax="YAML" Code="{Binding YamlText, Mode=TwoWay}" IsVisible="{Binding IsYamlMode}" AutomationProperties.Name="YAML" />
+            </Panel>
+        </Border>
+        <TextBlock Grid.Row="2" Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding YamlError}" Margin="0,4,0,0"
+                   IsVisible="{Binding YamlError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*" Margin="0,8,0,4">
+            <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IsVisible="{Binding !HasIssues}" Margin="{StaticResource Gap4R}" />
+            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding HasIssues}" Margin="{StaticResource Gap4R}" />
+            <TextBlock Grid.Column="1" Theme="{StaticResource StrongFieldLabelTheme}" Text="{Binding IssueSummary}" VerticalAlignment="Center" />
+        </Grid>
+        <ListBox x:Name="IssueList" Grid.Row="4" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Issues}" AutomationProperties.Name="Problems">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="ansible:AnsibleIssue">
+                    <Grid ColumnDefinitions="Auto,*" Background="Transparent">
+                        <Panel Margin="0,2,6,0" VerticalAlignment="Top">
+                            <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsError}" />
+                            <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding !IsError}" />
+                        </Panel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Where}" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

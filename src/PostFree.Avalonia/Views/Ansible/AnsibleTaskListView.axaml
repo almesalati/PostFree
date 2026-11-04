@@ -1,0 +1,113 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.AnsibleTaskListView"
+             x:DataType="vm:AnsibleTaskListViewModel">
+    <!-- A task list beside the selected task's form. Add task opens the module picker (fuzzy search; Enter takes the first match, or
+         the typed name as a custom module). Drag a row onto another to move it before that one, onto a block's header to move it in.
+         Insert adds, Delete deletes, Ctrl+D duplicates, Alt+Up / Alt+Down move. DataContext: AnsibleTaskListViewModel. -->
+    <Grid ColumnDefinitions="2*,Auto,3*">
+        <Grid RowDefinitions="Auto,Auto,*" MinWidth="220">
+            <WrapPanel Margin="0,0,0,4" ItemSpacing="{StaticResource Spacing4}">
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddTaskCommand}" AutomationProperties.Name="{Binding AddLabel}" ToolTip.Tip="Insert">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="{Binding AddLabel}" />
+                    </StackPanel>
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddBlockCommand}" ToolTip.Tip="Add a block (tasks with rescue and always)" AutomationProperties.Name="Add block">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddRescueCommand}" IsEnabled="{Binding CanAddRescue}"
+                        ToolTip.Tip="Add a rescue task to the selected block (runs when one of its tasks fails)" AutomationProperties.Name="Add rescue task">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Wand" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddAlwaysCommand}" IsEnabled="{Binding CanAddRescue}"
+                        ToolTip.Tip="Add an always task to the selected block" AutomationProperties.Name="Add always task">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+                </Button>
+                <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate (Ctrl+D)" AutomationProperties.Name="Duplicate">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                </Button>
+                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete (Del)" AutomationProperties.Name="Delete task">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                </Button>
+            </WrapPanel>
+
+            <!-- The module picker. -->
+            <Border Grid.Row="1" Theme="{StaticResource CardTheme}" Padding="8" Margin="{StaticResource Gap8B}" IsVisible="{Binding Picker.IsOpen}">
+                <Grid RowDefinitions="Auto,Auto,Auto">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="{Binding Picker.Title}" />
+                    <TextBox x:Name="PickerQuery" Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Picker.Query}" Margin="{StaticResource Gap4B}"
+                             PlaceholderText="Search modules: copy, apt, service, docker…" AutomationProperties.Name="Search modules" />
+                    <ListBox x:Name="PickerList" Grid.Row="2" Theme="{StaticResource FlatListTheme}" MaxHeight="280" ItemsSource="{Binding Picker.Results}"
+                             SelectedItem="{Binding Picker.Selected}" AutomationProperties.Name="Modules">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AnsibleModuleChoice">
+                                <StackPanel Background="Transparent" ToolTip.Tip="{Binding Name}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding ShortName}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Category}" VerticalAlignment="Center" Opacity="0.7" />
+                                    </StackPanel>
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <Panel Grid.Row="2">
+                <ListBox x:Name="Rows" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" DragDrop.AllowDrop="True" AutomationProperties.Name="{Binding Title}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AnsibleTaskRow">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Background="Transparent" AutomationProperties.Name="{Binding Title}">
+                                <Border Width="{Binding Indent}" />
+                                <Panel Grid.Column="1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" IsVisible="{Binding IsBlock}" />
+                                    <ic:SymbolIcon Theme="{StaticResource TertiaryIconTheme}" Symbol="ChevronDown" IsVisible="{Binding IsHeader}" />
+                                    <ic:SymbolIcon Theme="{StaticResource TertiaryIconTheme}" Symbol="ReOrderDotsVertical" IsVisible="{Binding IsTask}" />
+                                </Panel>
+                                <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" IsVisible="{Binding IsHeader}" />
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding !IsHeader}">
+                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                                <Panel Grid.Column="3" VerticalAlignment="Center" Margin="4,0,0,0">
+                                    <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding HasError}" ToolTip.Tip="Has errors (see the problems list)" />
+                                    <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="Warning" IsVisible="{Binding HasWarning}" ToolTip.Tip="Has warnings (see the problems list)" />
+                                </Panel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}" IsHitTestVisible="False">
+                    <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="ClipboardTask" />
+                    <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding Title, StringFormat='No {0} yet'}" />
+                    <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="Add a task: pick a module (copy, apt, service…) and fill in its form. No YAML needed." />
+                </StackPanel>
+            </Panel>
+        </Grid>
+        <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
+        <Panel Grid.Column="2">
+            <ContentControl Content="{Binding Editor}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:AnsibleTaskEditorViewModel">
+                        <views:AnsibleTaskEditorView />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+            <TextBlock Theme="{StaticResource EmptyStateTextTheme}" Text="Select a task to edit it, or add one."
+                       IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}" />
+        </Panel>
+    </Grid>
+</UserControl>
