@@ -24,4 +24,5 @@ namespace PostFree.Core.Storage;
 [JsonSerializable(typeof(PostFree.Core.Ssh.HostGroup))]
 [JsonSerializable(typeof(PostFree.Core.Ssh.HostModel))]
 [JsonSerializable(typeof(PostFree.Core.Ssh.HostLabels))]
+[JsonSerializable(typeof(PostFree.Core.Ssh.HostSnippet))]
 internal sealed partial class ModelJsonContext : JsonSerializerContext;

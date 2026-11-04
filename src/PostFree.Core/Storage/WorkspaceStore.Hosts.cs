@@ -9,7 +9,10 @@ namespace PostFree.Core.Storage;
 /// </summary>
 public sealed partial class WorkspaceStore
 {
-    public const string HostsDir = "hosts", HostExt = ".host.json", HostLabelsFile = "labels.json";
+    public const string HostsDir = "hosts", HostExt = ".host.json", HostLabelsFile = "labels.json", SnippetsDir = "snippets", SnippetExt = ".snippet.json";
+
+    /// <summary>hosts/snippets/: the saved command snippets.</summary>
+    public string SnippetsPath => System.IO.Path.Combine(HostsPath, SnippetsDir);
 
     public string HostsPath => System.IO.Path.Combine(Root, HostsDir);
 
@@ -33,6 +36,17 @@ public sealed partial class WorkspaceStore
             catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException or InvalidDataException) { tree.Notices.Add($"{Rel(labels)}: {ex.Message}"); }
         }
         LoadHostGroup(tree.Root, tree, []);
+        if (Directory.Exists(SnippetsPath))
+        {
+            HashSet<Guid> ids = [];
+            foreach (var file in Directory.EnumerateFiles(SnippetsPath, "*" + SnippetExt).Order(StringComparer.Ordinal))
+                if (TryRead(file, tree.Notices, ids, (HostSnippet s) => s.Id) is { } snippet)
+                {
+                    snippet.Path = file;
+                    tree.Snippets.Add(snippet);
+                }
+            tree.Snippets.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        }
         return tree;
     }
 
@@ -84,6 +98,13 @@ public sealed partial class WorkspaceStore
         Directory.CreateDirectory(HostsPath);
         var sorted = new HostLabels { Colors = labels.Colors.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary() };
         Write(System.IO.Path.Combine(HostsPath, HostLabelsFile), sorted);
+    }
+
+    /// <summary>Writes a snippet into hosts/snippets/; a rename moves the file.</summary>
+    public void Save(HostSnippet snippet)
+    {
+        snippet.Path = Place(snippet.Path, SnippetsPath, snippet.Name, SnippetExt);
+        Write(snippet.Path, snippet);
     }
 
     /// <summary>Deletes a host folder (and everything in it) or a host file.</summary>
