@@ -239,7 +239,11 @@ public sealed class SftpRemoteFiles(SftpLease lease) : IRemoteFiles
         await _sftp.DeleteDirectoryAsync(entry.Path, ct).ConfigureAwait(false);
     }
 
-    public Task ChmodAsync(string path, int mode, CancellationToken ct = default) => Task.Run(() => _sftp.ChangePermissions(path, (short)mode), ct);
+    // SSH.NET takes the octal digits as a decimal number (0755 → 755) and only the rwx bits.
+    // NOTE: setuid, setgid and sticky stay as they were on the file (SSH.NET's ChangePermissions doesn't set them). Upgrade path:
+    // SetAttributes with the special-bit properties of SftpFileAttributes.
+    public Task ChmodAsync(string path, int mode, CancellationToken ct = default) =>
+        Task.Run(() => _sftp.ChangePermissions(path, short.Parse(Convert.ToString(mode & 0x1FF, 8), CultureInfo.InvariantCulture)), ct);
 
     public Task UploadAsync(Stream source, string path, Action<long>? progress, CancellationToken ct = default) =>
         _sftp.UploadFileAsync(source, path, progress is null ? null : new Progress<UploadFileProgressReport, long>(r => (long)r.TotalBytesUploaded, progress), ct);
@@ -275,6 +279,8 @@ public static class RemoteText
     public static byte[] Encode(string text, bool bom) => bom ? [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text)] : Encoding.UTF8.GetBytes(text);
 
     /// <summary>Did the file change since <paramref name="opened"/> (gone, another size, another modified time)?</summary>
+    // NOTE: SFTP v3 sends modified times in whole seconds, so a same-size change within the second of the open goes unseen. Upgrade
+    // path: also compare a hash (sha256sum over SshExec) when the stamp matches and the file is small.
     public static bool Changed(RemoteStamp opened, RemoteEntry? now) => now is null || now.Stamp != opened;
 
     /// <summary>

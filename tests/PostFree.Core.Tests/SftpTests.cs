@@ -96,8 +96,8 @@ public sealed class SftpTests : IDisposable
         var states = new List<TransferState>();
         var job = queue.Upload(LocalFile("big.bin", 64 * 1024), "/up/big.bin");
         queue.StateChanged += j => { lock (states) states.Add(j.State); };
-        var queued = queue.Upload(LocalFile("next.bin", 10), "/up/next.bin");
         while (job.Transferred == 0) await Task.Delay(5, TestContext.Current.CancellationToken);
+        var queued = queue.Upload(LocalFile("next.bin", 10), "/up/next.bin"); // the one slot is taken: it waits
         queue.Cancel(job);
         queue.Cancel(queued); // still waiting for a slot
         await queue.WhenIdle().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -189,5 +189,65 @@ public sealed class SftpTests : IDisposable
         var (text, bom) = RemoteText.Decode([0xEF, 0xBB, 0xBF, (byte)'h', (byte)'i']);
         Assert.Equal(("hi", true), (text, bom));
         Assert.Equal([0xEF, 0xBB, 0xBF, (byte)'h', (byte)'i'], RemoteText.Encode("hi", bom: true));
+    }
+
+    /// <summary>
+    /// Against a real server: <c>PF_SSH_HOST=host:port PF_SSH_USER=u PF_SSH_PASSWORD=p dotnet test --project tests/PostFree.Core.Tests
+    /// --filter-class "*SftpTests" -- --explicit only</c>. Works in a fresh /tmp/pf-&lt;guid&gt; folder (removed after): upload, list,
+    /// download, rename, chmod, the atomic save and its changed-since-open check, and a broadcast over the pooled connection.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task Live_sftp_and_broadcast()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hostPort = Environment.GetEnvironmentVariable("PF_SSH_HOST") ?? "127.0.0.1:2222";
+        var (host, port) = hostPort.Split(':') is [var h, var p] ? (h, int.Parse(p, System.Globalization.CultureInfo.InvariantCulture)) : (hostPort, 22);
+        var target = new SshTarget(Guid.NewGuid(), "live", host, port, Environment.GetEnvironmentVariable("PF_SSH_USER") ?? "test",
+            SshAuthKind.Password, null, Environment.GetEnvironmentVariable("PF_SSH_PASSWORD") ?? "test", null, null);
+        using var connections = new SshConnections(KnownHosts.ForWorkspace(_local)) { ConfirmHostKey = _ => Task.FromResult(true) };
+        using var files = await SftpRemoteFiles.OpenAsync(connections, target, ct);
+        var dir = $"/tmp/pf-{Guid.NewGuid():N}";
+        await files.CreateDirectoryAsync(dir, ct);
+        try
+        {
+            var queue = new TransferQueue(files);
+            var up = queue.Upload(LocalFile("data.bin", 300_000), $"{dir}/data.bin");
+            await queue.WhenIdle().WaitAsync(ct);
+            Assert.Equal(TransferState.Done, up.State);
+            var listed = Assert.Single(await files.ListAsync(dir, ct));
+            Assert.Equal(("data.bin", 300_000L, RemoteEntryKind.File), (listed.Name, listed.Size, listed.Kind));
+
+            var down = queue.Download($"{dir}/data.bin", Path.Combine(_local, "back.bin"), listed.Size);
+            await queue.WhenIdle().WaitAsync(ct);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(_local, "data.bin")), File.ReadAllBytes(Path.Combine(_local, "back.bin")));
+
+            await files.RenameAsync($"{dir}/data.bin", $"{dir}/moved.bin", overwrite: false, ct);
+            await files.ChmodAsync($"{dir}/moved.bin", 0x1E0, ct); // 0740
+            Assert.Equal("-rwxr-----", (await files.StatAsync($"{dir}/moved.bin", ct))!.Permissions);
+
+            // Edit in place: an atomic save keeps the mode; a change made on the server meanwhile is seen.
+            await files.CreateFileAsync($"{dir}/app.conf", ct);
+            await files.ChmodAsync($"{dir}/app.conf", 0x1A0, ct); // 0640
+            var opened = (await files.StatAsync($"{dir}/app.conf", ct))!;
+            var saved = await RemoteText.WriteAtomicAsync(files, $"{dir}/app.conf", RemoteText.Encode("port=80\n", false), opened.Mode, ct);
+            Assert.Equal((8L, 0x1A0), (saved.Size, saved.Mode));
+            Assert.Equal(["app.conf", "moved.bin"], (await files.ListAsync(dir, ct)).Select(e => e.Name).Order()); // no temporary file left
+            Assert.False(RemoteText.Changed(saved.Stamp, await files.StatAsync($"{dir}/app.conf", ct)));
+            var edit = await connections.RunAsync(target, $"echo 'port=9090' >> {RemotePath.Quote(dir + "/app.conf")}", ct);
+            Assert.True(edit.Succeeded, edit.Error);
+            Assert.True(RemoteText.Changed(saved.Stamp, await files.StatAsync($"{dir}/app.conf", ct)));
+
+            // Broadcast: two runs at once over the pooled connection, one fails with its exit code.
+            Dictionary<string, BroadcastOutcome> results = [];
+            await Broadcast.RunAsync(["ok", "fail"], 2, (name, c) => connections.RunAsync(target, name == "ok" ? $"cat {RemotePath.Quote(dir + "/app.conf")}" : "exit 3", c),
+                _ => { }, (name, o) => { lock (results) results[name] = o; }, ct);
+            Assert.Equal((BroadcastState.Succeeded, "port=80\nport=9090\n"), (results["ok"].State, results["ok"].Output));
+            Assert.Equal((BroadcastState.Failed, (int?)3), (results["fail"].State, results["fail"].ExitCode));
+        }
+        finally
+        {
+            await files.DeleteAsync(new RemoteEntry("", dir, RemoteEntryKind.Directory, 0, default, 0, 0, 0), CancellationToken.None);
+        }
+        Assert.Null(await files.StatAsync(dir, ct));
     }
 }
