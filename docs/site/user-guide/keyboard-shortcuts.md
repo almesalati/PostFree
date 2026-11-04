@@ -248,6 +248,17 @@ In terminal tabs ([Terminal](terminal.md)). Other Ctrl+letter keys go to the she
 | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Text size (also `Ctrl`+wheel), fixed |
 | `Ctrl`+click | Open the link under the pointer, fixed |
 
+## Server management
+
+In server tabs and log views ([Server management and logs](server-management.md)).
+
+| Keys | Action |
+| --- | --- |
+| `F5` | Server tab: read the host and the section on screen again, fixed |
+| `Ctrl+F` | Log view: search the lines, fixed |
+| `End` | Log view: follow new lines again (in the list), fixed |
+| `Enter` | Log view: jump to the time typed in **Jump to**, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

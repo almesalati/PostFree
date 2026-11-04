@@ -65,6 +65,10 @@ Each host can keep port forwards:
 
 Start or stop them from the host's right-click menu (**Tunnels**). Running tunnels are listed at the bottom of the pane with where they listen; a tunnel that can't start, or whose connection drops, stays there with the reason until you dismiss it. Tunnels end when the workspace closes or the app exits.
 
+## Server management and logs
+
+For Linux hosts, **Manage server** in the host's menu opens a tab with an overview (health, live CPU, memory, network and disk charts), systemd services, processes, listening ports and Docker, and **Logs** opens a log view of the journal, log files and containers, of one host or several merged by time. See [Server management and logs](server-management.md).
+
 ## Connections
 
 All features share one SSH connection per host: a tunnel, a terminal and a file browser on the same host use the same login. A connection stays open while something uses it and for five minutes after, sends a keepalive every 30 seconds, and gives up connecting after 15 seconds. Connections through jump hosts reuse the jump host's connection.
