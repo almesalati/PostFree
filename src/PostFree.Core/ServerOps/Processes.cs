@@ -15,6 +15,8 @@ public sealed record ListeningSocket(string Protocol, string State, string Addre
     /// <summary>"127.0.0.1:5432", "[::]:22".</summary>
     public string Local => Address.Contains(':', StringComparison.Ordinal) && !Address.StartsWith('[') ? $"[{Address}]:{Port}" : $"{Address}:{Port}";
 
+    public bool IsTcp => Protocol.StartsWith("tcp", StringComparison.Ordinal);
+
     /// <summary>Where a tunnel from here reaches it on the server: loopback for wildcard and loopback listeners, else its own address.</summary>
     public string TunnelHost => Address is "*" or "0.0.0.0" or "[::]" or "::" or "127.0.0.1" or "::1" or "[::1]" || Address.StartsWith("127.", StringComparison.Ordinal)
         ? "127.0.0.1" : Address.Trim('[', ']');

@@ -306,4 +306,42 @@ public sealed class ServerOpsTests
         Assert.Equal("a@3", buffer.Items[0].Text);
         Assert.Equal(3, RemoteLogs.InsertAt(buffer.Items, new RemoteLogEntry(long.MaxValue, t0.AddSeconds(4), RemoteLogLevel.Info, "", "")));
     }
+
+    /// <summary>
+    /// Against a real Linux server: <c>PF_SSH_HOST=host:port PF_SSH_USER=u PF_SSH_PASSWORD=p dotnet test --project tests/PostFree.Core.Tests
+    /// --filter-class "*ServerOpsTests" -- --explicit only</c>. Reads the facts, two samples, units, processes and sockets, and streams
+    /// a few journal lines, through the commands the server tab and the log view use.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task Live_server_facts_samples_lists_and_journal()
+    {
+        var hostPort = Environment.GetEnvironmentVariable("PF_SSH_HOST") ?? "127.0.0.1:2222";
+        var (host, port) = (hostPort.Split(':')[0], int.Parse(hostPort.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture));
+        var target = new Ssh.SshTarget(Guid.NewGuid(), "live", host, port, Environment.GetEnvironmentVariable("PF_SSH_USER") ?? "test",
+            Ssh.SshAuthKind.Password, null, Environment.GetEnvironmentVariable("PF_SSH_PASSWORD") ?? "test", null, null);
+        var root = Path.Combine(Path.GetTempPath(), "pf-ops-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, Storage.WorkspaceStore.LocalDir));
+        using var pool = new Ssh.SshConnections(Ssh.KnownHosts.ForWorkspace(root)) { ConfirmHostKey = _ => Task.FromResult(true) };
+        IRemoteExec exec = new SshRemoteExec(pool, () => target);
+        var ct = TestContext.Current.CancellationToken;
+
+        var facts = LinuxStats.ParseFacts((await exec.RunAsync(LinuxStats.FactsCommand, null, ct)).Output);
+        Assert.True(facts.IsLinux, facts.Kernel);
+        Assert.True(facts.CpuCount > 0);
+        Assert.NotEmpty(facts.Disks);
+        var a = LinuxStats.ParseSample((await exec.RunAsync(LinuxStats.SampleCommand, null, ct)).Output);
+        await Task.Delay(1100, ct);
+        var b = LinuxStats.ParseSample((await exec.RunAsync(LinuxStats.SampleCommand, null, ct)).Output);
+        Assert.True(a.MemTotalKb > 0 && b.Uptime > a.Uptime);
+        Assert.InRange(LinuxStats.Rates(a, b).CpuPercent, 0, 100);
+        Assert.NotEmpty(Processes.Parse((await exec.RunAsync(Processes.ListCommand, null, ct)).Output).Processes);
+        _ = Processes.ParseSockets((await exec.RunAsync(Processes.SocketsCommand, null, ct)).Output);
+        if (facts.HasSystemd)
+        {
+            Assert.NotEmpty(Services.ParseUnits((await exec.RunAsync(Services.ListCommand, null, ct)).Output));
+            List<string> lines = [];
+            await exec.StreamAsync(RemoteLogs.Command(new LogQuery { Lines = 5, Follow = false }), null, lines.Add, ct);
+            Assert.All(lines.Where(l => l.StartsWith('{')), l => Assert.NotEqual(default, RemoteLogs.Journal(l, 1, "live", default).Time));
+        }
+    }
 }

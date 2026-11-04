@@ -253,13 +253,16 @@ public static partial class RemoteLogs
     };
 
     /// <summary>Where <paramref name="item"/> goes in <paramref name="sorted"/>: after every entry that sorts before or with it.</summary>
-    public static int InsertAt(IReadOnlyList<RemoteLogEntry> sorted, RemoteLogEntry item)
+    public static int InsertAt(IReadOnlyList<RemoteLogEntry> sorted, RemoteLogEntry item) => InsertAt(sorted, item, e => e);
+
+    /// <summary><see cref="InsertAt(IReadOnlyList{RemoteLogEntry}, RemoteLogEntry)"/> over rows that wrap entries.</summary>
+    public static int InsertAt<T>(IReadOnlyList<T> sorted, RemoteLogEntry item, Func<T, RemoteLogEntry> entry)
     {
         int lo = 0, hi = sorted.Count;
         while (lo < hi)
         {
             var mid = (lo + hi) >>> 1;
-            if (Order.Compare(sorted[mid], item) <= 0) lo = mid + 1;
+            if (Order.Compare(entry(sorted[mid]), item) <= 0) lo = mid + 1;
             else hi = mid;
         }
         return lo;
@@ -294,6 +297,9 @@ public sealed class RemoteLogBuffer(int capacity = 50_000)
         _items.RemoveRange(0, over);
         return over;
     }
+
+    /// <summary>Drops the lines of a stream that stopped (its <see cref="RemoteLogEntry.Source"/>).</summary>
+    public void RemoveWhere(Predicate<RemoteLogEntry> match) => _items.RemoveAll(match);
 
     public void Clear() => _items.Clear();
 }

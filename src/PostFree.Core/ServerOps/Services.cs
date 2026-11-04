@@ -52,9 +52,14 @@ public static class Services
     static List<SystemdUnit> FromJson(string json)
     {
         List<SystemdUnit> units = [];
-        using var doc = JsonDocument.Parse(json);
-        foreach (var e in doc.RootElement.EnumerateArray())
-            units.Add(new(Str(e, "unit"), Str(e, "load"), Str(e, "active"), Str(e, "sub"), Str(e, "description")));
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return units;
+            foreach (var e in doc.RootElement.EnumerateArray())
+                if (e.ValueKind == JsonValueKind.Object) units.Add(new(Str(e, "unit"), Str(e, "load"), Str(e, "active"), Str(e, "sub"), Str(e, "description")));
+        }
+        catch (JsonException) { } // cut short: what was read so far is not kept either
         return units;
     }
 
