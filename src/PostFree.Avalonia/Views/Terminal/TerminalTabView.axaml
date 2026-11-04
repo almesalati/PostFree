@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.TerminalTabView"
+             x:DataType="vm:TerminalTabViewModel">
+    <!-- A terminal tab: the drawn terminal, a find bar (Ctrl+Shift+F) and the exit status with Restart. DataContext: TerminalTabViewModel. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border x:Name="FindBar" Theme="{StaticResource PaneHeaderTheme}" IsVisible="False">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                <TextBox x:Name="FindBox" Theme="{StaticResource SearchBoxTheme}" Width="260" PlaceholderText="Find in the output"
+                         AutomationProperties.Name="Find in the terminal" />
+                <Button x:Name="FindPrevious" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Previous match (Shift+Enter)" AutomationProperties.Name="Previous match">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                </Button>
+                <Button x:Name="FindNext" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Next match (Enter)" AutomationProperties.Name="Next match">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+                </Button>
+                <TextBlock x:Name="FindStatus" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" />
+                <Button x:Name="FindClose" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Close (Esc)" AutomationProperties.Name="Close find">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <views:TerminalView x:Name="Terminal" Grid.Row="1" Session="{Binding Session}" AutomationProperties.Name="Terminal">
+            <views:TerminalView.ContextMenu>
+                <ContextMenu>
+                    <MenuItem x:Name="CopyItem" Header="Copy">
+                        <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="PasteItem" Header="Paste">
+                        <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ClipboardPaste" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="SelectAllItem" Header="Select all" />
+                    <Separator />
+                    <MenuItem x:Name="FindItem" Header="Find…">
+                        <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Search" /></MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="ClearItem" Header="Clear history" />
+                    <Separator />
+                    <MenuItem Header="Restart" Command="{Binding RestartCommand}">
+                        <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" /></MenuItem.Icon>
+                    </MenuItem>
+                </ContextMenu>
+            </views:TerminalView.ContextMenu>
+        </views:TerminalView>
+
+        <ui:FAInfoBar Grid.Row="2" Severity="Informational" IsClosable="False" Title="Ended" Message="{Binding ExitMessage}"
+                      IsOpen="{Binding HasExited}" IsVisible="{Binding HasExited}">
+            <ui:FAInfoBar.ActionButton>
+                <Button Content="Restart" Command="{Binding RestartCommand}" />
+            </ui:FAInfoBar.ActionButton>
+        </ui:FAInfoBar>
+    </Grid>
+</UserControl>

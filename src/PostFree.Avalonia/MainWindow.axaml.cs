@@ -108,6 +108,7 @@ public partial class MainWindow : Window
         DockHost.Content = _dock = dock; // only now: closing saves _dock's layout, which must be the restored one
         Perf.Log("shell built after first frame", t);
         await WarmEditorAsync();
+        MainViewModel.WarmShells(); // on the pool, at idle: the New terminal with menu lists the installed shells when it first opens
     }
 
     /// <summary>

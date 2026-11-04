@@ -423,6 +423,7 @@ public sealed partial class DockShell : UserControl
             DbTabViewModel d => new SymbolIcon { Symbol = ShellMenu.Icon(d.Icon) ?? Symbol.Database, Theme = AppThemes.Get("TabIconTheme") },
             BrokerTabBase b => new SymbolIcon { Symbol = ShellMenu.Icon(b.Icon) ?? Symbol.BranchFork, Theme = AppThemes.Get("TabIconTheme") },
             ScriptFileTabViewModel => new SymbolIcon { Symbol = Symbol.Code, Theme = AppThemes.Get("TabIconTheme") },
+            TerminalTabViewModel => new SymbolIcon { Symbol = Symbol.WindowConsole, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

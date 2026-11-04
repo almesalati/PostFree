@@ -53,6 +53,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(BrokerTabViewModel)] = _ => new BrokerView(),
         [typeof(ScriptFileTabViewModel)] = _ => new ScriptFileView(),
         [typeof(BrokerObjectTabViewModel)] = _ => new BrokerObjectView(),
+        [typeof(TerminalTabViewModel)] = _ => new TerminalTabView(),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

@@ -64,6 +64,9 @@ public sealed class AppSettings
     public List<string> MonitorHosts { get; set; } = [];
     public List<string> RecentHosts { get; set; } = [];
 
+    /// <summary>Terminal tabs: the default shell, shells added by hand, history length and text size.</summary>
+    public Core.Terminal.TerminalSettings Terminal { get; set; } = new();
+
     /// <summary>The assistant's API key as a <see cref="Core.Http.SecretProtector"/> token (DPAPI / OS keyring), never in clear.</summary>
     public string? AssistantKey { get; set; }
 
