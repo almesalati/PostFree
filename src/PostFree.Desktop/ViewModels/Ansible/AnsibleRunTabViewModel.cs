@@ -5,6 +5,7 @@ using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Ansible;
+using PostFree.Core.Ssh;
 using PostFree.Core.Storage;
 
 namespace PostFree.Desktop.ViewModels;
@@ -49,7 +50,13 @@ public sealed partial class AnsibleRunTabViewModel : TabViewModel
 {
     /// <summary>Local state scope of the run settings and the remembered passwords (this workspace, this computer).</summary>
     public static readonly Guid Scope = new("5f0c2a8e-3b6d-4c1e-9a7f-2d8b4e6c1a90");
-    const string BecomeKey = "ansible.becomePassword", VaultKey = "ansible.vaultPassword", RunnerKey = "ansible.runner", InventoryKey = "ansible.inventory";
+    const string BecomeKey = "ansible.becomePassword", VaultKey = "ansible.vaultPassword", RunnerKey = "ansible.runner", InventoryKey = "ansible.inventory",
+        ControlHostKey = "ansible.controlHost";
+
+    /// <summary>The inventory choice that runs on the Remote hosts pane's saved hosts (generated for the run, no file).</summary>
+    public const string SavedHosts = "Saved hosts (Remote hosts)";
+
+    readonly SshAnsibleRunner _ssh = new();
     const int MaxLinesPerFlush = 5000;
 
     readonly ConcurrentQueue<string> _lines = new();
@@ -63,11 +70,15 @@ public sealed partial class AnsibleRunTabViewModel : TabViewModel
         Title = "Run";
         Playbook = playbook;
         var saved = owner.State.CurrentValues(Scope);
-        Inventory = saved.GetValueOrDefault(InventoryKey) is { } inv && owner.Ansible.Inventories.Contains(inv) ? inv : owner.Ansible.Inventories.FirstOrDefault();
+        Inventory = saved.GetValueOrDefault(InventoryKey) is { } inv && (inv == SavedHosts || owner.Ansible.Inventories.Contains(inv)) ? inv : owner.Ansible.Inventories.FirstOrDefault();
         BecomePassword = saved.GetValueOrDefault(BecomeKey) ?? "";
         VaultPassword = saved.GetValueOrDefault(VaultKey) ?? "";
         RememberSecrets = saved.ContainsKey(BecomeKey) || saved.ContainsKey(VaultKey);
-        Runners = [new(new LocalAnsibleRunner()), new(new SshAnsibleRunner())];
+        ControlHosts = [.. owner.Hosts.Hosts.Where(h => h.Protocols.Ssh)];
+        _restoringHost = true;
+        SelectedControlHost = ControlHosts.FirstOrDefault(h => h.Id.ToString() == saved.GetValueOrDefault(ControlHostKey));
+        _restoringHost = false;
+        Runners = [new(new LocalAnsibleRunner()), new(_ssh)];
         _preferred = saved.GetValueOrDefault(RunnerKey);
         _autoSelecting = true;
         SelectedRunner = Runners[0];
@@ -99,7 +110,37 @@ public sealed partial class AnsibleRunTabViewModel : TabViewModel
     [ObservableProperty] public partial bool RememberSecrets { get; set; }
 
     [ObservableProperty] public partial IReadOnlyList<AnsibleRunnerChoice> Runners { get; private set; }
-    [ObservableProperty] public partial AnsibleRunnerChoice? SelectedRunner { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSshRunner))]
+    public partial AnsibleRunnerChoice? SelectedRunner { get; set; }
+
+    /// <summary>The saved SSH hosts that can be the control host (the SSH runner's picker).</summary>
+    public IReadOnlyList<HostModel> ControlHosts { get; }
+    /// <summary>The control host of the SSH runner, remembered per workspace.</summary>
+    [ObservableProperty] public partial HostModel? SelectedControlHost { get; set; }
+    public bool IsSshRunner => SelectedRunner?.Runner is SshAnsibleRunner;
+    bool _restoringHost;
+
+    partial void OnSelectedControlHostChanged(HostModel? value)
+    {
+        _ssh.Host = ControlHost(value);
+        if (!_restoringHost)
+        {
+            if (value is null) Owner.State.Remove(Scope, ControlHostKey);
+            else Owner.State.Set(Scope, ControlHostKey, value.Id.ToString());
+            Owner.SaveState();
+        }
+        if (IsSshRunner) _ = ProbeAsync();
+    }
+
+    /// <summary>The host as it connects now (its password from local state, the active environment's variables); null when it can't.</summary>
+    IAnsibleControlHost? ControlHost(HostModel? host)
+    {
+        if (host is null) return null;
+        try { return new SshControlHost(Owner.Hosts.Connections, Owner.Hosts.Target(host)); }
+        catch (InvalidOperationException) { return null; } // a jump host is gone: the probe says to pick a host
+    }
     [ObservableProperty] public partial AnsibleProbe? Probe { get; private set; }
     [ObservableProperty] public partial bool IsProbing { get; private set; }
 
@@ -116,13 +157,13 @@ public sealed partial class AnsibleRunTabViewModel : TabViewModel
     public string Header => Playbook is { } p ? $"ansible-playbook {p}" : "Pick a playbook";
     public bool CanRun => !IsRunning && Playbook is not null && Probe?.Available == true;
     public IEnumerable<string> Playbooks => Owner.Ansible.Files.Where(f => f.Kind == AnsibleFileKind.Playbook).Select(f => f.Path);
-    /// <summary>The inventories, after "" (none: Ansible's default, or ansible.cfg's).</summary>
-    public IEnumerable<string> InventoryChoices => Owner.Ansible.Inventories.Prepend("");
+    /// <summary>The inventories, after "" (none: Ansible's default, or ansible.cfg's) and the saved hosts.</summary>
+    public IEnumerable<string> InventoryChoices => Owner.Ansible.Inventories.Prepend(SavedHosts).Prepend("");
     public static IReadOnlyList<string> VerbosityNames { get; } = ["Normal", "-v", "-vv", "-vvv", "-vvvv"];
 
     /// <summary>The run as it would be started (shown under the button; no secrets in it).</summary>
-    public string CommandLine => Playbook is null ? "" : "ansible-playbook " + string.Join(' ', AnsibleCommandLine.Arguments(Request()).Select(AnsibleCommandLine.Quote))
-        + (ExtraVars.Trim().Length > 0 ? " -e @extra-vars" : "") + (BecomePassword.Length > 0 ? " -e @become-password" : "") + (VaultPassword.Length > 0 ? " --vault-password-file …" : "");
+    public string CommandLine => Playbook is null ? "" : "ansible-playbook " + string.Join(' ', AnsibleCommandLine.Arguments(Request(forRun: false)).Select(AnsibleCommandLine.Quote))
+        + (Inventory == SavedHosts ? " -i @saved-hosts" : "") + (ExtraVars.Trim().Length > 0 ? " -e @extra-vars" : "") + (BecomePassword.Length > 0 ? " -e @become-password" : "") + (VaultPassword.Length > 0 ? " --vault-password-file …" : "");
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -173,10 +214,12 @@ public sealed partial class AnsibleRunTabViewModel : TabViewModel
         OnPropertyChanged(nameof(CanRun));
     }
 
-    AnsibleRunRequest Request() => new()
+    /// <summary>The run as set up; <paramref name="forRun"/> generates the saved hosts' inventory (UI thread: reads the hosts and the environment).</summary>
+    AnsibleRunRequest Request(bool forRun = true) => new()
     {
-        ProjectDir = Owner.Store.AnsiblePath, Playbook = Playbook ?? "", Inventory = Inventory, Limit = Limit, Tags = Tags, SkipTags = SkipTags,
+        ProjectDir = Owner.Store.AnsiblePath, Playbook = Playbook ?? "", Inventory = Inventory == SavedHosts ? null : Inventory, Limit = Limit, Tags = Tags, SkipTags = SkipTags,
         ExtraVars = ExtraVars, Check = Check, Verbosity = Verbosity, BecomePassword = BecomePassword, VaultPassword = VaultPassword,
+        InventoryJson = forRun && Inventory == SavedHosts ? Owner.Hosts.InventorySource().ToJson() : null,
     };
 
     void SaveSettings()
@@ -201,6 +244,7 @@ public sealed partial class AnsibleRunTabViewModel : TabViewModel
         // The run reads the files: unsaved builder edits go to disk first.
         foreach (var tab in Owner.Tabs.OfType<AnsibleTabViewModel>().Where(t => t.IsDirty).ToList())
             if (!await tab.SaveForCloseAsync()) return;
+        if (choice.Runner == _ssh) _ssh.Host = ControlHost(SelectedControlHost); // a password changed meanwhile connects with the new one
         var request = Request();
         Log.Text = "";
         _lines.Clear();

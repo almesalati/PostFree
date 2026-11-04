@@ -69,6 +69,7 @@ public partial class App : Application
         if (settings.Density != Density.Compact) Ui.SetDensity(settings.Density);
         Ui.ApplyPreferences(settings.Preferences);
         WorkspaceViewModel.RegisterServerActions();
+        HostsViewModel.RegisterRemoteDesktop();
         var main = new MainViewModel(settings, new ServerSession(settings));
         var window = new MainWindow(main, settings);
         window.Opened += (_, _) => Perf.OnWindowShown();

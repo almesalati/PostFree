@@ -163,8 +163,8 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
         };
     });
 
-    /// <summary>Where hosts can be imported from into an inventory (the infrastructure inventory; later the saved SSH hosts).</summary>
-    public IReadOnlyList<IAnsibleInventorySource> InventorySources() => [new InfraInventorySource(Owner.Infra.Inventory)];
+    /// <summary>Where hosts can be imported from into an inventory: the infrastructure inventory and the saved SSH hosts.</summary>
+    public IReadOnlyList<IAnsibleInventorySource> InventorySources() => [new InfraInventorySource(Owner.Infra.Inventory), Owner.Hosts.InventorySource()];
 
     // ---- Names ----
 

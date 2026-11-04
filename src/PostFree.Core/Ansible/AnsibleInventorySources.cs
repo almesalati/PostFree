@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using PostFree.Core.Infra;
+using PostFree.Core.Ssh;
+using YamlDotNet.RepresentationModel;
 
 namespace PostFree.Core.Ansible;
 
@@ -106,5 +110,73 @@ public static class AnsibleInventoryMerge
         var g = new AnsibleGroup(name);
         inv.All.Children.Add(g);
         return g;
+    }
+}
+
+/// <summary>
+/// Hosts from the Remote hosts pane (saved SSH hosts): one entry per host with SSH, in a group per folder (every level), label and
+/// environment, with <c>ansible_host</c>, <c>ansible_port</c>, <c>ansible_user</c>, <c>ansible_ssh_private_key_file</c> and, behind
+/// jump hosts, <c>ansible_ssh_common_args='-o ProxyJump=…'</c>. <paramref name="resolve"/> fills <c>{{variables}}</c>;
+/// <paramref name="root"/> (the workspace folder) makes relative key paths absolute.
+/// </summary>
+// NOTE: passwords are never written into an inventory. Hosts that sign in with a password need key auth for Ansible, or an
+// --ask-pass style password handed to the run on stdin like the become password (not offered yet). Key paths are read on the
+// control node ("~/" is that machine's home), and the hops of a ProxyJump chain use the control node's default keys. Hosts with
+// remote desktop only (Windows over WinRM) aren't included.
+public sealed class SavedHostsInventorySource(HostTree tree, Func<string, string>? resolve = null, string? root = null) : IAnsibleInventorySource
+{
+    public string Name => "Remote hosts";
+
+    public IReadOnlyList<AnsibleSourceHost> Hosts()
+    {
+        var r = resolve ?? (s => s);
+        List<AnsibleSourceHost> hosts = [];
+        foreach (var h in tree.AllHosts())
+        {
+            if (!h.Protocols.Ssh || string.IsNullOrWhiteSpace(h.Address)) continue;
+            List<string> groups = [];
+            for (var g = h.Group; g?.Parent is not null; g = g.Parent) groups.Insert(0, InfraInventorySource.GroupName(g.Name));
+            groups.AddRange(h.Labels.Select(InfraInventorySource.GroupName));
+            if (!string.IsNullOrWhiteSpace(h.Environment)) groups.Add(InfraInventorySource.GroupName(h.Environment));
+            List<(string, string)> vars = [("ansible_host", r(h.Address).Trim())];
+            if (h.SshPort != 22) vars.Add(("ansible_port", h.SshPort.ToString(CultureInfo.InvariantCulture)));
+            if (!string.IsNullOrWhiteSpace(h.User)) vars.Add(("ansible_user", r(h.User).Trim()));
+            if (h.Auth == SshAuthKind.PrivateKey && !string.IsNullOrWhiteSpace(h.KeyPath))
+            {
+                var key = r(h.KeyPath).Trim();
+                vars.Add(("ansible_ssh_private_key_file", key.StartsWith('~') || root is null ? key : SshTarget.ExpandPath(key, root)));
+            }
+            if (ProxyJump(h, r) is { } jump) vars.Add(("ansible_ssh_common_args", $"-o ProxyJump={jump}"));
+            hosts.Add(new(InfraInventorySource.HostName(h.Name), [.. groups.Where(g => g.Length > 0).Distinct()], vars, h.Summary));
+        }
+        return hosts;
+    }
+
+    /// <summary>"user@bastion:2222,next" in hop order (as ssh -J takes it); null without jump hosts, or when one is missing.</summary>
+    string? ProxyJump(HostModel h, Func<string, string> r)
+    {
+        if (h.JumpHosts.Count == 0) return null;
+        SshTarget target;
+        try { target = SshTarget.From(h, tree.Find, _ => (null, null), r); }
+        catch (InvalidOperationException) { return null; }
+        List<string> hops = [];
+        for (var j = target.Jump; j is not null; j = j.Jump)
+            hops.Insert(0, $"{j.User}@{j.Address}{(j.Port == 22 ? "" : ":" + j.Port.ToString(CultureInfo.InvariantCulture))}");
+        return string.Join(',', hops);
+    }
+
+    /// <summary>
+    /// The hosts as an inventory in one line of JSON (Ansible's YAML inventory plugin reads JSON), for a run on the saved hosts
+    /// without an inventory file (<see cref="AnsibleRunRequest.InventoryJson"/>).
+    /// </summary>
+    public string ToJson()
+    {
+        var inv = new AnsibleInventory();
+        AnsibleInventoryMerge.Merge(inv, Hosts());
+        var map = new YamlMappingNode();
+        foreach (var g in inv.Groups) map.Add(new YamlScalarNode(g.Name), g.ToNode());
+        using var buffer = new MemoryStream();
+        using (var w = new Utf8JsonWriter(buffer)) AnsibleYaml.WriteJson(w, map);
+        return Encoding.UTF8.GetString(buffer.ToArray());
     }
 }

@@ -34,10 +34,10 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 | Operating system | A hint for icons and for the features that open sessions. |
 | Inventory item | Links the host to an item of the [infrastructure inventory](infrastructure.md). |
 | Description | Notes; also searched. |
-| Protocols | SSH, and remote desktop with its port, user and domain. |
+| Protocols | **SSH**, and **Enable remote desktop (RDP)** with its port, user, domain, password and display options (see [Remote desktop](remote-desktop.md#from-a-saved-host)). Turn SSH off for a machine you reach only by remote desktop (a Windows box without SSH): the SSH fields hide and aren't required. |
 | Tunnels | Saved port forwards (see below). |
 
-**Test connection** connects once and shows the server's version, or why it failed. **Duplicate** (`Ctrl+D`) opens a copy in the dialog, secrets included.
+**Test connection** connects once and shows the server's version, or why it failed (for a host with remote desktop only, whether its RDP port answers). **Duplicate** (`Ctrl+D`) opens a copy in the dialog, secrets included.
 
 ## The pane
 
@@ -45,9 +45,9 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 - **Search** is fuzzy over name, address, user, labels and description: `wfr` finds `web-frontend`.
 - The **chips** under the search filter by environment and label; several chips of one kind show hosts with any of them. Right-click a label chip to pick its colour (saved in `hosts/labels.json`, so teammates see it too).
 - The **dot** on each row is the last TCP check of the host's SSH port (or remote desktop port): green answers, red doesn't, grey not checked or behind a jump host. The pane checks when it is shown (results are reused for two minutes); the refresh button checks again now.
-- **Ctrl+click** and **Shift+click** select several rows; right-click for **Add labels…**, **Remove label**, **Environment** and **Move to** on all of them (a selected folder counts its hosts).
+- **Ctrl+click** and **Shift+click** select several rows; right-click for **Add labels…**, **Remove label**, **Environment** and **Move to** on all of them (a selected folder counts its hosts), and **Run playbook on these hosts…**: an [Ansible run](ansible.md#running-a-playbook) on the saved hosts, limited to the selection.
 - Drag hosts or folders onto a folder to move them; onto empty space for the top level.
-- Right-click a host for **Test connection**, favourites, **Copy address**, **Copy ssh command** (the equivalent `ssh -J … -p … user@host`), **Forget host key**, **Edit…**, **Duplicate**, **Rename…** (`F2`) and **Delete…** (`Delete`). Features that open a session on a host (a terminal, a file browser, remote desktop) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor.
+- Right-click a host for **Test connection**, favourites, **Copy address**, **Copy ssh command** (the equivalent `ssh -J … -p … user@host`), **Forget host key**, **Edit…**, **Duplicate**, **Rename…** (`F2`) and **Delete…** (`Delete`). Features that open a session on a host (a terminal, a file browser, **Remote desktop**) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor. A Windows host without remote desktop offers **Enable remote desktop…**.
 
 ## Host keys
 
@@ -63,7 +63,7 @@ Each host can keep port forwards:
 | Remote (`-R`) | On the server, on the listen address and port. | The target host and port, as seen from this computer. |
 | Dynamic (`-D`) | Here: a SOCKS proxy. | Wherever each client asks, through the server. |
 
-Start or stop them from the host's right-click menu (**Tunnels**). Running tunnels are listed at the bottom of the pane with where they listen; a tunnel that can't start, or whose connection drops, stays there with the reason until you dismiss it. Tunnels end when the workspace closes or the app exits.
+Start or stop them from the host's right-click menu (**Tunnels**). A remote desktop session to a host behind jump hosts adds its own tunnel here while it runs. Running tunnels are listed at the bottom of the pane with where they listen; a tunnel that can't start, or whose connection drops, stays there with the reason until you dismiss it. Tunnels end when the workspace closes or the app exits.
 
 ## Server management and logs
 
@@ -91,7 +91,11 @@ hosts/
   bastion.host.json
 ```
 
-A host file holds no secrets; a teammate who pulls it enters their own password or key passphrase.
+A host file holds no secrets (SSH and remote desktop passwords, key passphrases); a teammate who pulls it enters their own.
+
+## Ansible
+
+The saved hosts are an Ansible inventory too: pick **Saved hosts (Remote hosts)** as the inventory of a run, or **Import hosts > Remote hosts** in an inventory editor. Any saved SSH host with Ansible installed can be the control host a playbook runs on. See [Ansible](ansible.md#the-saved-hosts-as-an-inventory).
 
 ## Limits
 

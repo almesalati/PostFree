@@ -95,12 +95,17 @@ public sealed partial class RdpTabViewModel : TabViewModel
         Status = error is null ? "Disconnected" : "Connection failed";
     }
 
+    /// <summary>The tab closed (UI thread): what the session needed ends with it (a saved host's SSH tunnel).</summary>
+    public event Action? Closed;
+
     public override void OnClosed()
     {
         _closed = true;
         Session?.Dispose();
         Session = null;
         _password = null;
+        Closed?.Invoke();
+        Closed = null;
         base.OnClosed();
     }
 

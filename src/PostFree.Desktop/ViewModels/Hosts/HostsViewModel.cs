@@ -259,7 +259,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         var paths = items.Select(n => n.Group?.Path ?? n.Host!.Path).ToList();
         foreach (var h in items.SelectMany(n => n.Host is { } host ? [host] : AllIn(n.Group!)))
         {
-            foreach (var key in (string[])[PasswordKey, PassphraseKey, FavoriteKey, LastUsedKey]) Owner.State.Remove(h.Id, key);
+            foreach (var key in (string[])[PasswordKey, PassphraseKey, RdpPasswordKey, FavoriteKey, LastUsedKey]) Owner.State.Remove(h.Id, key);
             foreach (var t in Tunnels.Where(t => t.Host.Id == h.Id).ToList()) StopTunnel(t);
         }
         Owner.SaveState();
@@ -273,11 +273,13 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
     public Task DuplicateAsync(HostModel host) => EditHostAsync(host, Real(host.Group), duplicate: true);
 
     /// <summary>The New / Edit host dialog; saves when it closes with Save.</summary>
-    public async Task EditHostAsync(HostModel? existing, HostGroup? group, bool duplicate = false)
+    public async Task EditHostAsync(HostModel? existing, HostGroup? group, bool duplicate = false, bool enableRdp = false)
     {
         var vm = new HostDialogViewModel(this, existing, group, duplicate);
+        if (enableRdp) vm.Rdp = true;
         if (await Ui.ShowDialogAsync(vm) != true) return;
         var r = vm.Result();
+        if (vm.RdpPasswordChanged) SetSecret(r.Host.Id, RdpPasswordKey, vm.RdpPassword);
         await SaveHostAsync(r.Host, vm.Group, r.Password, r.PasswordChanged, r.Passphrase, r.PassphraseChanged);
     }
 
@@ -429,6 +431,11 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
     /// <summary>Connects once (not pooled) and says how it went.</summary>
     public async Task TestAsync(HostModel host)
     {
+        if (!host.Protocols.Ssh && host.Protocols.Rdp is not null)
+        {
+            await TestRdpPortAsync(host);
+            return;
+        }
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -461,7 +468,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
                 _ = Task.Run(tunnel.Dispose);
                 return;
             }
-            active.Started(tunnel);
+            active.Started(tunnel, tunnel.BoundPort);
             tunnel.Failed += ex => Ui.Post(() => active.Fail(SshConnections.Describe(ex)));
             MarkUsed(host);
         }
@@ -503,22 +510,23 @@ public sealed partial class ActiveTunnel(HostModel host, HostTunnel spec) : Obse
     public HostTunnel Spec { get; } = spec;
     public string Title => $"{Host.Name} · {Spec.Name ?? Spec.Kind.ToString()}";
     internal CancellationTokenSource Cancel { get; } = new();
-    internal SshTunnel? Tunnel { get; private set; }
+    /// <summary>The running forward (an <see cref="SshTunnel"/>; disposing it stops it).</summary>
+    internal IDisposable? Tunnel { get; private set; }
 
     [ObservableProperty] public partial string Status { get; private set; } = $"{spec.Summary} · connecting…";
     [ObservableProperty] public partial bool IsRunning { get; private set; }
     [ObservableProperty] public partial bool IsFailed { get; private set; }
 
-    internal void Started(SshTunnel tunnel)
+    internal void Started(IDisposable tunnel, int boundPort)
     {
         Tunnel = tunnel;
         IsRunning = true;
         var bind = Spec.BindAddress ?? "127.0.0.1";
         Status = Spec.Kind switch
         {
-            TunnelKind.Dynamic => $"SOCKS on {bind}:{tunnel.BoundPort}",
-            TunnelKind.Local => $"{bind}:{tunnel.BoundPort} → {Spec.TargetHost ?? "127.0.0.1"}:{Spec.TargetPort}",
-            _ => $"server {bind}:{tunnel.BoundPort} → {Spec.TargetHost ?? "127.0.0.1"}:{Spec.TargetPort}",
+            TunnelKind.Dynamic => $"SOCKS on {bind}:{boundPort}",
+            TunnelKind.Local => $"{bind}:{boundPort} → {Spec.TargetHost ?? "127.0.0.1"}:{Spec.TargetPort}",
+            _ => $"server {bind}:{boundPort} → {Spec.TargetHost ?? "127.0.0.1"}:{Spec.TargetPort}",
         };
     }
 

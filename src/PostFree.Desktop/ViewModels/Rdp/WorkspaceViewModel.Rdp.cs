@@ -15,16 +15,17 @@ public sealed partial class WorkspaceViewModel
     /// <summary>
     /// Opens a remote desktop session: on Windows a session tab (the open one for the same target, if it is still connected), on
     /// macOS and Linux the installed client (an alert says when there is none or it failed). <paramref name="password"/> is used for
-    /// this session only; <see cref="SaveRdpPassword"/> keeps one. The target joins the recent list.
+    /// this session only; <see cref="SaveRdpPassword"/> keeps one. The target joins the recent list unless <paramref name="remember"/>
+    /// is false (a saved host's session through a tunnel: its address is the tunnel's).
     /// </summary>
-    public async Task<RdpTabViewModel?> OpenRemoteDesktopAsync(RdpSettings settings, string? password)
+    public async Task<RdpTabViewModel?> OpenRemoteDesktopAsync(RdpSettings settings, string? password, bool remember = true)
     {
         if (settings.Validate() is { } invalid)
         {
             await Ui.AlertAsync("Remote desktop", invalid);
             return null;
         }
-        RememberRdp(settings);
+        if (remember) RememberRdp(settings);
         if (OperatingSystem.IsWindows())
         {
             var tab = Tabs.OfType<RdpTabViewModel>().FirstOrDefault(t => t.Settings.Key == settings.Key);

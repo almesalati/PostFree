@@ -88,15 +88,12 @@ public sealed partial class MainViewModel
     {
         static string? N(string s) => s.Trim() is { Length: > 0 } t ? t : null;
         var (host, port) = SplitHost(f.Value("Host").Trim());
-        var display = f.Value("Display");
-        var size = display.Split(" × ") is [var w, var h] && int.TryParse(w, CultureInfo.InvariantCulture, out var width) && int.TryParse(h, CultureInfo.InvariantCulture, out var height)
-            ? (width, height) : (1920, 1080);
+        var (display, width, height, multi) = ParseDisplay(f.Value("Display"));
         var gateway = N(f.Value("RD Gateway"));
         return new RdpSettings
         {
             Host = host, Port = port, User = N(f.Value("User")), Domain = N(f.Value("Domain")),
-            Display = display == FitLabel ? RdpDisplay.FitToTab : display.StartsWith("Full screen", StringComparison.Ordinal) ? RdpDisplay.FullScreen : RdpDisplay.Fixed,
-            Width = size.Item1, Height = size.Item2, MultiMonitor = display == "Full screen, all monitors",
+            Display = display, Width = width, Height = height, MultiMonitor = multi,
             ColorDepth = int.Parse(f.Value("Colours")[..2], CultureInfo.InvariantCulture),
             Audio = (RdpAudio)Math.Max(0, Array.IndexOf(Sounds, f.Value("Sound"))),
             Performance = (RdpPerformance)Math.Max(0, Array.IndexOf(Links, f.Value("Connection"))),
@@ -117,7 +114,16 @@ public sealed partial class MainViewModel
             : (text, RdpSettings.DefaultPort);
     }
 
-    static string DisplayLabel(RdpSettings s) => s.Display switch
+    /// <summary>A Display choice → the display, its size (fixed) and whether it spans every monitor.</summary>
+    internal static (RdpDisplay Display, int Width, int Height, bool MultiMonitor) ParseDisplay(string label)
+    {
+        var (width, height) = label.Split(" × ") is [var w, var h] && int.TryParse(w, CultureInfo.InvariantCulture, out var x) && int.TryParse(h, CultureInfo.InvariantCulture, out var y)
+            ? (x, y) : (1920, 1080);
+        var display = label == FitLabel ? RdpDisplay.FitToTab : label.StartsWith("Full screen", StringComparison.Ordinal) ? RdpDisplay.FullScreen : RdpDisplay.Fixed;
+        return (display, width, height, label == "Full screen, all monitors");
+    }
+
+    internal static string DisplayLabel(RdpSettings s) => s.Display switch
     {
         RdpDisplay.FullScreen => s.MultiMonitor ? "Full screen, all monitors" : "Full screen",
         RdpDisplay.Fixed => $"{s.Width} × {s.Height}",
@@ -125,6 +131,6 @@ public sealed partial class MainViewModel
     };
 
     /// <summary>Fit, the common sizes plus any other size a recent target uses, full screen.</summary>
-    static string[] DisplayChoices(IEnumerable<RdpSettings> recent) =>
+    internal static string[] DisplayChoices(IEnumerable<RdpSettings> recent) =>
         [FitLabel, .. Sizes.Select(z => $"{z.W} × {z.H}").Concat(recent.Where(r => r.Display == RdpDisplay.Fixed).Select(DisplayLabel)).Distinct(), "Full screen", "Full screen, all monitors"];
 }

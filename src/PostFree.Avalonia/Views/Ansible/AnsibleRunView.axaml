@@ -4,6 +4,7 @@
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
              xmlns:ansible="using:PostFree.Core.Ansible"
+             xmlns:ssh="using:PostFree.Core.Ssh"
              x:Class="PostFree.Desktop.Views.AnsibleRunView"
              x:DataType="vm:AnsibleRunTabViewModel">
     <!-- A playbook run: where and how on the left (runner, inventory, limit, tags, extra vars, check mode, verbosity, passwords), the
@@ -26,6 +27,17 @@
                         <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
                     </Button>
                 </Grid>
+                <StackPanel Spacing="2" IsVisible="{Binding IsSshRunner}">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Control host" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ControlHosts}" SelectedItem="{Binding SelectedControlHost}" PlaceholderText="A saved SSH host with Ansible"
+                              Margin="{StaticResource Gap4B}" AutomationProperties.Name="Control host">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="ssh:HostModel">
+                                <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Summary}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
                 <TextBlock Theme="{StaticResource HintTextTheme}" Text="Looking for ansible-playbook…" IsVisible="{Binding IsProbing}" />
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding Probe.Available, FallbackValue=False}">
                     <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" />

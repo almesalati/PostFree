@@ -33,11 +33,12 @@
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Address" />
                     <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Address}" AutomationProperties.Name="Address" PlaceholderText="web1.example.com, 10.0.0.5 or {{webHost}}" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="2">
+                <StackPanel Grid.Column="1" Spacing="2" IsVisible="{Binding Ssh}">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSH port" />
                     <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Port}" AutomationProperties.Name="SSH port" PlaceholderText="22" />
                 </StackPanel>
             </Grid>
+            <StackPanel Spacing="2" IsVisible="{Binding Ssh}">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
                 <StackPanel Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="User" />
@@ -66,6 +67,7 @@
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Key passphrase (if the key is encrypted)" />
                 <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Passphrase}" AutomationProperties.Name="Key passphrase"
                          ToolTip.Tip="Kept on this computer only, never in the workspace files" />
+            </StackPanel>
             </StackPanel>
 
             <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Jump hosts (ProxyJump, first one first)" />
@@ -111,11 +113,17 @@
             <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
             <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MaxLines="4" AutomationProperties.Name="Description" />
 
-            <Expander Header="Protocols" HorizontalAlignment="Stretch" Margin="0,4,0,0" AutomationProperties.Name="Protocols">
+            <Expander Header="Protocols" HorizontalAlignment="Stretch" Margin="0,4,0,0" AutomationProperties.Name="Protocols" IsExpanded="{Binding ShowProtocols, Mode=OneTime}">
                 <StackPanel Spacing="2">
-                    <CheckBox Content="SSH" IsChecked="{Binding Ssh}" Margin="{StaticResource Gap8B}" />
-                    <CheckBox Content="Remote desktop (RDP)" IsChecked="{Binding Rdp}" Margin="{StaticResource Gap8B}" />
-                    <Grid ColumnDefinitions="100,*,*" ColumnSpacing="{StaticResource Spacing12}" IsVisible="{Binding Rdp}">
+                    <CheckBox IsChecked="{Binding Ssh}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="SSH"
+                              ToolTip.Tip="Off for a machine you reach only by remote desktop: no SSH fields then">
+                        <TextBlock Text="SSH" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding Rdp}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Enable remote desktop">
+                        <TextBlock Text="Enable remote desktop (RDP)" />
+                    </CheckBox>
+                    <StackPanel Spacing="2" IsVisible="{Binding Rdp}">
+                    <Grid ColumnDefinitions="100,*,*" ColumnSpacing="{StaticResource Spacing12}">
                         <StackPanel Spacing="2">
                             <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="RDP port" />
                             <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding RdpPort}" AutomationProperties.Name="RDP port" PlaceholderText="3389" />
@@ -129,6 +137,27 @@
                             <TextBox Margin="{StaticResource Gap8B}" Text="{Binding RdpDomain}" AutomationProperties.Name="RDP domain" />
                         </StackPanel>
                     </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="RDP password" />
+                            <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding RdpPassword}" AutomationProperties.Name="RDP password"
+                                     ToolTip.Tip="Kept on this computer only (protected by the OS keyring), never in the workspace files. Empty: asked when the session starts" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Display" />
+                            <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding RdpDisplays}" SelectedItem="{Binding RdpDisplay}" AutomationProperties.Name="RDP display" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="RD Gateway" />
+                    <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding RdpGateway}" AutomationProperties.Name="RD Gateway" PlaceholderText="gateway.example.com (empty: none)" />
+                    <WrapPanel>
+                        <CheckBox IsChecked="{Binding RdpClipboard}" Margin="{StaticResource Gap8R}" AutomationProperties.Name="Share the clipboard"><TextBlock Text="Share the clipboard" /></CheckBox>
+                        <CheckBox IsChecked="{Binding RdpDrives}" Margin="{StaticResource Gap8R}" AutomationProperties.Name="Share local drives"><TextBlock Text="Share local drives" /></CheckBox>
+                        <CheckBox IsChecked="{Binding RdpAdmin}" AutomationProperties.Name="Administrative session"><TextBlock Text="Administrative (console) session" /></CheckBox>
+                    </WrapPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}"
+                               Text="Behind jump hosts the session goes through an SSH tunnel to the RDP port. Other options (colours, sound, printers) take their defaults; Tools &gt; Remote desktop sets them for a one-off session." />
+                    </StackPanel>
                 </StackPanel>
             </Expander>
 

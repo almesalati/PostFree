@@ -24,6 +24,18 @@ PostFree opens Remote Desktop (RDP) sessions to Windows computers and servers. O
 
 Recent targets (without passwords) are kept per workspace in `.postfree/`, so they stay on this computer.
 
+## From a saved host
+
+A host in the [Remote hosts](remote-hosts.md) pane with remote desktop turned on (the host dialog's **Protocols > Enable remote desktop (RDP)**) gets **Remote desktop** at the top of its right-click menu; for a host with remote desktop only, double-click opens it. A Windows host without remote desktop offers **Enable remote desktop…**, which opens its editor with the section on.
+
+| Setting (host dialog) | Meaning |
+| --- | --- |
+| RDP port, user, domain | Empty port is 3389; an empty user is the host's SSH user. |
+| RDP password | Stored in `.postfree/`, protected by the OS keyring, never in the host file. Without one, opening the session asks for it, with **Remember the password**; leave it empty to let the remote computer ask. |
+| Display, RD Gateway, clipboard, drives, console session | Saved in the host file (shared with the workspace), so teammates get the same session. Colours, sound, printers and connection tuning take their defaults; **Tools > Remote desktop…** sets them for a one-off session. |
+
+A host behind jump hosts is reached through an SSH tunnel: PostFree forwards a free local port through the last jump host to the host's RDP port and connects the session to `127.0.0.1:<port>`. The tunnel shows in the pane's **Tunnels** list while it runs and stops when the session tab closes (on macOS and Linux, stop it there when you are done). Such sessions don't go into **Recent**. Address, user and gateway may hold `{{variables}}` of the active environment.
+
 ## The session tab (Windows)
 
 The tab shows the remote desktop and a toolbar:

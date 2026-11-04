@@ -8,8 +8,8 @@ namespace PostFree.Core.Ansible;
 public sealed record AnsibleProbe(bool Available, string Summary, string? Help = null);
 
 /// <summary>
-/// Where a playbook runs: the control node that executes ansible-playbook. This machine, a WSL distro, and (stubbed until the SSH
-/// hosts land) a control host over SSH. A runner runs <see cref="AnsibleCommandLine.Build"/>'s script there with the secrets on
+/// Where a playbook runs: the control node that executes ansible-playbook. This machine, a WSL distro, or a saved SSH host
+/// (<see cref="SshAnsibleRunner"/>). A runner runs <see cref="AnsibleCommandLine.Build"/>'s script there with the secrets on
 /// its stdin, streams every output line, and on cancel stops the run on the control node, then the local process tree.
 /// </summary>
 public interface IAnsibleRunner
@@ -25,8 +25,8 @@ public interface IAnsibleRunner
 
 /// <summary>
 /// A runner whose control node runs a POSIX shell reached through a local process: this machine's <c>sh</c>, or <c>wsl.exe</c>.
-/// Subclasses say how to start the shell with a script and how a local path looks on the control node. The SSH step is one more
-/// subclass (ssh with the script as its remote command, the project copied over first).
+/// Subclasses say how to start the shell with a script and how a local path looks on the control node. The SSH runner runs the same
+/// script over the in-app SSH connection instead (<see cref="SshAnsibleRunner"/>).
 /// </summary>
 public abstract class AnsibleShellRunner : IAnsibleRunner
 {
@@ -251,23 +251,4 @@ public sealed class WslAnsibleRunner(string distro) : AnsibleShellRunner
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException) { return []; }
     }
-}
-
-/// <summary>
-/// Running on a control host over SSH: not available yet. It needs the saved SSH hosts (Hosts pane); the run tab lists it so the
-/// option is visible, disabled with this reason.
-/// </summary>
-// NOTE: a stub. The SSH step implements it as an AnsibleShellRunner subclass: copy ansible/ to the host (or use a checkout there),
-// map paths to that copy, start `ssh host sh -s` (or the in-app SSH client) with the script, and cancel with the same pid kill.
-public sealed class SshAnsibleRunner : IAnsibleRunner
-{
-    public string Id => "ssh";
-    public string Name => "Control host over SSH";
-
-    public Task<AnsibleProbe> ProbeAsync(CancellationToken ct) =>
-        Task.FromResult(new AnsibleProbe(false, "Requires SSH hosts: running on a control host over SSH comes with the saved SSH hosts.",
-            "Until then, run on this computer or in WSL."));
-
-    public Task<int> RunAsync(AnsibleRunRequest request, Action<string> line, CancellationToken ct) =>
-        throw new NotSupportedException("Running over SSH needs saved SSH hosts.");
 }

@@ -100,13 +100,28 @@ public sealed class HostProtocols
     public RdpSettings? Rdp { get; set; }
 }
 
-/// <summary>Remote desktop settings; the password is local state, like the SSH one.</summary>
+/// <summary>Remote desktop settings; the password is local state, like the SSH one. Null options take the session defaults.</summary>
 public sealed class RdpSettings
 {
     /// <summary>Null is 3389.</summary>
     public int? Port { get; set; }
+    /// <summary>Null is the SSH user.</summary>
     public string? User { get; set; }
     public string? Domain { get; set; }
+    /// <summary>Null fits the tab (or window).</summary>
+    public Rdp.RdpDisplay? Display { get; set; }
+    /// <summary>The size of a fixed display; null is 1920 × 1080.</summary>
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+    /// <summary>Full screen on every monitor.</summary>
+    public bool? MultiMonitor { get; set; }
+    /// <summary>An RD Gateway to connect through.</summary>
+    public string? Gateway { get; set; }
+    /// <summary>Null shares the clipboard.</summary>
+    public bool? Clipboard { get; set; }
+    public bool? Drives { get; set; }
+    /// <summary>The console session (<c>mstsc /admin</c>).</summary>
+    public bool? Admin { get; set; }
 }
 
 /// <summary>hosts/labels.json: a colour slot (1-8, the chart series palette) per label.</summary>

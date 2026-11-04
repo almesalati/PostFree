@@ -44,7 +44,7 @@ public sealed partial class HostDialogViewModel : ObservableObject
     readonly HostsViewModel _owner;
     readonly HostModel? _existing;
     readonly bool _duplicate;
-    readonly string _originalPassword = "", _originalPassphrase = "";
+    readonly string _originalPassword = "", _originalPassphrase = "", _originalRdpPassword = "";
     readonly Guid _id;
 
     public HostDialogViewModel(HostsViewModel owner, HostModel? existing, HostGroup? group, bool duplicate = false)
@@ -62,6 +62,9 @@ public sealed partial class HostDialogViewModel : ObservableObject
         EnvironmentSuggestions = [.. new[] { "prod", "staging", "dev" }.Concat(owner.Hosts.Select(h => h.Environment).OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase)];
         SelectedOs = OsChoices[0];
         SelectedInfra = InfraChoices[0];
+        var rdpNow = existing is null ? null : Core.Rdp.RdpHost.Settings(existing);
+        RdpDisplays = MainViewModel.DisplayChoices(rdpNow is null ? [] : [rdpNow]);
+        RdpDisplay = rdpNow is null ? RdpDisplays[0] : MainViewModel.DisplayLabel(rdpNow);
         if (existing is null) return;
         Name = duplicate ? UniqueName(existing.Name + " copy") : existing.Name;
         Address = existing.Address;
@@ -78,7 +81,10 @@ public sealed partial class HostDialogViewModel : ObservableObject
         SelectedInfra = InfraChoices.FirstOrDefault(c => c.Value == existing.InfraItemId) ?? InfraChoices[0];
         Ssh = existing.Protocols.Ssh;
         if (existing.Protocols.Rdp is { } rdp)
+        {
             (Rdp, RdpPort, RdpUser, RdpDomain) = (true, rdp.Port?.ToString(CultureInfo.InvariantCulture) ?? "", rdp.User ?? "", rdp.Domain ?? "");
+            (RdpGateway, RdpClipboard, RdpDrives, RdpAdmin) = (rdp.Gateway ?? "", rdp.Clipboard ?? true, rdp.Drives ?? false, rdp.Admin ?? false);
+        }
         foreach (var t in existing.Tunnels)
             Tunnels.Add(new TunnelRow
             {
@@ -88,7 +94,8 @@ public sealed partial class HostDialogViewModel : ObservableObject
             });
         Password = _originalPassword = owner.Password(existing) ?? "";
         Passphrase = _originalPassphrase = owner.Passphrase(existing) ?? "";
-        if (duplicate) (_originalPassword, _originalPassphrase) = ("", ""); // the copy gets its own copy of the secrets
+        RdpPassword = _originalRdpPassword = owner.Secret(existing, HostsViewModel.RdpPasswordKey) ?? "";
+        if (duplicate) (_originalPassword, _originalPassphrase, _originalRdpPassword) = ("", "", ""); // the copy gets its own copy of the secrets
     }
 
     string UniqueName(string name)
@@ -125,11 +132,23 @@ public sealed partial class HostDialogViewModel : ObservableObject
     [ObservableProperty] public partial string Labels { get; set; } = "";
     [ObservableProperty] public partial string Environment { get; set; } = "";
     [ObservableProperty] public partial string Description { get; set; } = "";
+    /// <summary>Off for a machine reached only by remote desktop: the SSH fields hide and aren't checked.</summary>
     [ObservableProperty] public partial bool Ssh { get; set; } = true;
     [ObservableProperty] public partial bool Rdp { get; set; }
     [ObservableProperty] public partial string RdpPort { get; set; } = "";
     [ObservableProperty] public partial string RdpUser { get; set; } = "";
     [ObservableProperty] public partial string RdpDomain { get; set; } = "";
+    /// <summary>Kept on this computer (local state), like the SSH password.</summary>
+    [ObservableProperty] public partial string RdpPassword { get; set; } = "";
+    [ObservableProperty] public partial string RdpDisplay { get; set; } = "";
+    [ObservableProperty] public partial string RdpGateway { get; set; } = "";
+    [ObservableProperty] public partial bool RdpClipboard { get; set; } = true;
+    [ObservableProperty] public partial bool RdpDrives { get; set; }
+    [ObservableProperty] public partial bool RdpAdmin { get; set; }
+    /// <summary>The Protocols section starts open for a host with remote desktop or without SSH (read once, when the window opens).</summary>
+    public bool ShowProtocols => Rdp || !Ssh;
+    public IReadOnlyList<string> RdpDisplays { get; }
+    public bool RdpPasswordChanged => RdpPassword != _originalRdpPassword;
     [ObservableProperty] public partial JumpChoice? JumpToAdd { get; set; }
 
     public ObservableCollection<JumpChoice> Jumps { get; } = [];
@@ -184,13 +203,27 @@ public sealed partial class HostDialogViewModel : ObservableObject
         m.Description = Blank(Description);
         m.Os = SelectedOs?.Value;
         m.InfraItemId = SelectedInfra?.Value;
-        m.Protocols = new HostProtocols { Ssh = Ssh, Rdp = Rdp ? new RdpSettings { Port = PortOf(RdpPort) is var rp and not 3389 ? rp : null, User = Blank(RdpUser), Domain = Blank(RdpDomain) } : null };
+        m.Protocols = new HostProtocols { Ssh = Ssh, Rdp = Rdp ? RdpModel(Blank) : null };
         m.Tunnels = [.. Tunnels.Select(t => new HostTunnel
         {
             Id = t.Id, Name = Blank(t.Name), Kind = t.Kind, BindAddress = Blank(t.BindAddress) is { } b && b != "127.0.0.1" ? b : null,
             BindPort = PortOf(t.BindPort) ?? 0, TargetHost = t.HasTarget ? Blank(t.TargetHost) : null, TargetPort = t.HasTarget ? PortOf(t.TargetPort) : null,
         })];
         return m;
+    }
+
+    /// <summary>The remote desktop entry: defaults stay out (null), so the host file holds only what differs.</summary>
+    RdpSettings RdpModel(Func<string, string?> blank)
+    {
+        var (display, width, height, multi) = MainViewModel.ParseDisplay(RdpDisplay);
+        var fixedSize = display == Core.Rdp.RdpDisplay.Fixed;
+        return new RdpSettings
+        {
+            Port = PortOf(RdpPort) is var rp and not 3389 ? rp : null, User = blank(RdpUser), Domain = blank(RdpDomain),
+            Display = display == Core.Rdp.RdpDisplay.FitToTab ? null : display, Width = fixedSize ? width : null, Height = fixedSize ? height : null,
+            MultiMonitor = multi ? true : null, Gateway = blank(RdpGateway),
+            Clipboard = RdpClipboard ? null : false, Drives = RdpDrives ? true : null, Admin = RdpAdmin ? true : null,
+        };
     }
 
     public (HostModel Host, string? Password, bool PasswordChanged, string? Passphrase, bool PassphraseChanged) Result() =>
@@ -201,9 +234,10 @@ public sealed partial class HostDialogViewModel : ObservableObject
     {
         Error = Name.Trim().Length == 0 ? "Give the host a name."
             : Address.Trim().Length == 0 ? "Enter the host name or IP address."
-            : Port.Trim().Length > 0 && PortOf(Port) is null ? "The port must be a number from 1 to 65535."
+            : !Ssh && !Rdp ? "Turn on SSH or remote desktop (Protocols)."
+            : Ssh && Port.Trim().Length > 0 && PortOf(Port) is null ? "The port must be a number from 1 to 65535."
             : Rdp && RdpPort.Trim().Length > 0 && PortOf(RdpPort) is null ? "The remote desktop port must be a number from 1 to 65535."
-            : Auth == SshAuthKind.PrivateKey && KeyPath.Trim().Length == 0 ? "Pick the private key file."
+            : Ssh && Auth == SshAuthKind.PrivateKey && KeyPath.Trim().Length == 0 ? "Pick the private key file."
             : Tunnels.FirstOrDefault(t => PortOf(t.BindPort) is null || t.HasTarget && PortOf(t.TargetPort) is null) is { } bad
                 ? $"Tunnel {(bad.Name.Length > 0 ? bad.Name : Tunnels.IndexOf(bad) + 1)}: give it a listening port and a target port (1-65535)."
             : _owner.Hosts.Any(h => h.Id != _id && string.Equals(h.Name, Name.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -222,6 +256,17 @@ public sealed partial class HostDialogViewModel : ObservableObject
         }
         (IsTesting, TestFailed, TestResult) = (true, false, "Connecting…");
         var model = Model();
+        if (!Ssh && model.Protocols.Rdp is { } rdp)
+        {
+            // Remote desktop only: does its port answer (a TCP check; behind a jump host it's only reachable from there).
+            var address = _owner.Owner.Databases.Variables().Resolve(model.Address).Trim();
+            var port = rdp.Port ?? Core.Rdp.RdpSettings.DefaultPort;
+            if (model.JumpHosts.Count > 0) TestResult = "Behind a jump host: open the remote desktop to test it.";
+            else if (await SshConnections.ProbeAsync(address, port, TimeSpan.FromSeconds(5))) TestResult = $"The remote desktop port {address}:{port} answers.";
+            else (TestFailed, TestResult) = (true, $"No answer on {address}:{port}.");
+            IsTesting = false;
+            return;
+        }
         try
         {
             var target = SshTarget.From(model, id => id == model.Id ? model : _owner.Tree.Find(id),
