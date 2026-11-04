@@ -55,6 +55,10 @@ public sealed class ViewMap : IDataTemplate
         [typeof(BrokerObjectTabViewModel)] = _ => new BrokerObjectView(),
         [typeof(TerminalTabViewModel)] = _ => new TerminalTabView(),
         [typeof(RdpTabViewModel)] = _ => new RdpView(),
+        [typeof(PlaybookTabViewModel)] = _ => new PlaybookView(),
+        [typeof(InventoryTabViewModel)] = _ => new InventoryView(),
+        [typeof(RoleTabViewModel)] = _ => new RoleView(),
+        [typeof(AnsibleRunTabViewModel)] = _ => new AnsibleRunView(),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

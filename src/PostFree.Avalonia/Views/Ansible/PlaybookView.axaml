@@ -1,0 +1,167 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.PlaybookView"
+             x:DataType="vm:PlaybookTabViewModel">
+    <!-- The playbook builder: plays on the left; the selected play's settings (hosts, become, vars, roles) and its task lists
+         (pre-tasks, tasks, post-tasks, handlers) in the middle; the YAML and the problems on the right. Ctrl+S saves the file.
+         DataContext: PlaybookTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save to the workspace (shared through git)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding RunCommand}" AutomationProperties.Name="Run"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.RunAnsible}, Label='Run with ansible-playbook (on this computer, in WSL…)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                    <TextBlock Text="Run" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ExportCommand}" AutomationProperties.Name="Export"
+                    ToolTip.Tip="Export the playbook with its roles and inventories as a zip that runs anywhere">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderZip" />
+                    <TextBlock Text="Export" />
+                </StackPanel>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Location}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding IssueSummary, StringFormat='· {0}'}" />
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Show the YAML and the problems"
+                          AutomationProperties.Name="Show YAML">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" />
+            </ToggleButton>
+        </WrapPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="200,Auto,*,Auto,Auto">
+            <!-- Plays -->
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Plays" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddPlayCommand}" ToolTip.Tip="Add a play" AutomationProperties.Name="Add play">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MovePlayUpCommand}" ToolTip.Tip="Move up" AutomationProperties.Name="Move play up">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MovePlayDownCommand}" ToolTip.Tip="Move down" AutomationProperties.Name="Move play down">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeletePlayCommand}" CommandParameter="{x:Null}" ToolTip.Tip="Delete the play"
+                                AutomationProperties.Name="Delete play">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <ListBox Grid.Row="1" ItemsSource="{Binding Plays}" SelectedItem="{Binding SelectedPlay}" AutomationProperties.Name="Plays">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PlayViewModel">
+                            <StackPanel Background="Transparent">
+                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+            <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
+
+            <!-- The selected play -->
+            <ContentControl Grid.Column="2" Content="{Binding SelectedPlay}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:PlayViewModel">
+                        <Grid RowDefinitions="Auto,Auto,*" Margin="8,0,8,0">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" IsVisible="{Binding IsImport}" Text="{Binding ImportPlaybook, StringFormat='Imports the playbook {0} here (import_playbook). Open it from the Ansible pane to edit it.'}" />
+                            <Expander Grid.Row="0" Header="{Binding Title, StringFormat='Play settings: {0}'}" HorizontalAlignment="Stretch" IsExpanded="{Binding ShowSettings}" IsVisible="{Binding !IsImport}">
+                                <ScrollViewer MaxHeight="360" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+                                                <TextBox Text="{Binding Name}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Play name" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Hosts *" />
+                                                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Hosts}" Margin="{StaticResource Gap8B}" PlaceholderText="all, webservers, web1:web2"
+                                                         AutomationProperties.Name="Hosts" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource Spacing8}">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become (run as root)" />
+                                                <TextBox Text="{Binding Become}" Margin="{StaticResource Gap8B}" PlaceholderText="true / false" AutomationProperties.Name="Become" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become user" />
+                                                <TextBox Text="{Binding BecomeUser}" Margin="{StaticResource Gap8B}" PlaceholderText="root" AutomationProperties.Name="Become user" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="2">
+                                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Gather facts" />
+                                                <TextBox Text="{Binding GatherFacts}" Margin="{StaticResource Gap8B}" PlaceholderText="true (default) / false" AutomationProperties.Name="Gather facts" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Variables" />
+                                        <views:AnsibleVarsGrid DataContext="{Binding Vars}" Margin="{StaticResource Gap8B}" />
+                                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Vars files (one per line, relative to ansible/)" />
+                                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding VarsFiles}" AcceptsReturn="True" Margin="{StaticResource Gap8B}"
+                                                 PlaceholderText="vars/common.yml" AutomationProperties.Name="Vars files" />
+                                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Roles" />
+                                        <ItemsControl ItemsSource="{Binding Roles}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel ItemSpacing="{StaticResource Spacing4}" LineSpacing="{StaticResource Spacing4}" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:AnsiblePlayRole">
+                                                    <Border Theme="{StaticResource BadgeTheme}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PuzzlePiece" />
+                                                            <TextBlock Theme="{StaticResource BadgeTextTheme}" Text="{Binding Name}" VerticalAlignment="Center" />
+                                                            <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove the role from the play"
+                                                                    AutomationProperties.Name="Remove role">
+                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="0,4,0,8">
+                                            <AutoCompleteBox Text="{Binding NewRole}" ItemsSource="{Binding RoleChoices}" FilterMode="StartsWith" MinimumPrefixLength="0"
+                                                             AutomationProperties.Name="Role to add" />
+                                            <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddRoleNamedCommand}" AutomationProperties.Name="Add role">
+                                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                                    <TextBlock Text="Add role" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Expander>
+                            <TabStrip Grid.Row="1" ItemsSource="{x:Static vm:PlayViewModel.SectionNames}" SelectedIndex="{Binding Section}" IsVisible="{Binding !IsImport}"
+                                      Margin="0,6,0,4" AutomationProperties.Name="Task lists" />
+                            <Panel Grid.Row="2" IsVisible="{Binding !IsImport}">
+                                <views:AnsibleTaskListView DataContext="{Binding Current}" />
+                            </Panel>
+                        </Grid>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+            <TextBlock Grid.Column="2" Theme="{StaticResource EmptyStateTextTheme}" Text="Add a play: the hosts it runs on and the tasks it runs there."
+                       IsVisible="{Binding SelectedPlay, Converter={x:Static ObjectConverters.IsNull}}" />
+
+            <views:AnsibleYamlPanel Grid.Column="4" Width="360" Margin="8,0,0,0" IsVisible="{Binding ShowPreview}" />
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.AnsibleTaskEditorView"
+             x:DataType="vm:AnsibleTaskEditorViewModel">
+    <!-- A task's form: name, the module's parameters as typed fields (required ones first, marked *; problems inline), arguments outside
+         the catalog as rows, then the Advanced keywords. A text field completes {{ variables }}; notify completes handler names.
+         DataContext: AnsibleTaskEditorViewModel. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="12,8,12,12" Spacing="2">
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding ModuleTitle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding ModuleSummary}" Margin="{StaticResource Gap8B}" />
+            <ItemsControl ItemsSource="{Binding Errors}" Margin="{StaticResource Gap4B}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+            <TextBox x:Name="NameBox" Margin="{StaticResource Gap8B}" Text="{Binding Name}" PlaceholderText="What the task does (shown in the run's output)"
+                     AutomationProperties.Name="Task name" />
+
+            <!-- One input per parameter, by its type (AnsibleParamTemplate). -->
+            <ItemsControl ItemsSource="{Binding Params}" IsVisible="{Binding HasParams}" ItemTemplate="{x:Static views:AnsibleParamTemplate.Instance}" />
+
+            <StackPanel IsVisible="{Binding ShowOtherArgs}" Spacing="2" Margin="{StaticResource Gap8B}">
+                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="{Binding OtherArgsTitle}" />
+                <views:AnsibleVarsGrid DataContext="{Binding OtherArgs}" />
+            </StackPanel>
+
+            <Expander Header="Advanced: conditions, loops, notify, tags" HorizontalAlignment="Stretch" IsExpanded="True" Margin="0,4,0,0">
+                <StackPanel Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="When (one condition per line; all must hold)" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding When}" AcceptsReturn="True" Margin="{StaticResource Gap8B}"
+                             PlaceholderText="ansible_os_family == &quot;Debian&quot;" AutomationProperties.Name="When" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Loop: a list, or {{ variable }} (each item is {{ item }})" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Loop}" AcceptsReturn="True" Margin="{StaticResource Gap8B}"
+                             PlaceholderText="[nginx, git] or {{ packages }}" AutomationProperties.Name="Loop" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Register (save the result as)" />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Register}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Register" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Tags (comma-separated)" />
+                            <TextBox Text="{Binding Tags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Tags" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Notify handlers (comma-separated)" />
+                    <views:CompletionBox IsList="True" Text="{Binding Notify}" ItemsSource="{Binding Completions.Handlers}" Margin="{StaticResource Gap8B}"
+                                         PlaceholderText="restart nginx" AutomationProperties.Name="Notify" />
+                    <StackPanel IsVisible="{Binding IsHandler}" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Listen to topics (comma-separated)" />
+                        <TextBox Text="{Binding Listen}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Listen" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become (run as root)" />
+                            <views:CompletionBox Text="{Binding Become}" ItemsSource="{Binding Completions.Variables}" Margin="{StaticResource Gap8B}"
+                                                 PlaceholderText="true, false or {{ variable }}" AutomationProperties.Name="Become" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become user" />
+                            <TextBox Text="{Binding BecomeUser}" Margin="{StaticResource Gap8B}" PlaceholderText="root" AutomationProperties.Name="Become user" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Delegate to" />
+                            <views:CompletionBox Text="{Binding DelegateTo}" ItemsSource="{Binding Completions.Variables}" Margin="{StaticResource Gap8B}"
+                                                 PlaceholderText="localhost" AutomationProperties.Name="Delegate to" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Ignore errors" />
+                            <TextBox Text="{Binding IgnoreErrors}" Margin="{StaticResource Gap8B}" PlaceholderText="true / false" AutomationProperties.Name="Ignore errors" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Changed when" />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding ChangedWhen}" Margin="{StaticResource Gap8B}" PlaceholderText="false, or result.rc != 0"
+                                     AutomationProperties.Name="Changed when" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Failed when" />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding FailedWhen}" Margin="{StaticResource Gap8B}" PlaceholderText="result.rc not in [0, 2]"
+                                     AutomationProperties.Name="Failed when" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

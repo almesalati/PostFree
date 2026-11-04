@@ -25,6 +25,10 @@
     <InternalsVisibleTo Include="PostFree.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Ansible module catalog (typed parameter schemas for the playbook builder). -->
+    <EmbeddedResource Include="Ansible\modules.json" LogicalName="PostFree.Core.Ansible.modules.json" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- gRPC -->
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Net.Client" />

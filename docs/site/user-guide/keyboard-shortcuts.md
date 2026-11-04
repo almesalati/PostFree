@@ -259,6 +259,21 @@ In terminal tabs ([Terminal](terminal.md)). Other Ctrl+letter keys go to the she
 | `Ctrl+Alt+Break` | In a session: full screen on / off, fixed |
 | `Ctrl+Alt+Minus` | In a session: copy the active remote window (Alt+Print Screen there), fixed |
 
+## Ansible
+
+In the Ansible pane and its editors ([Ansible](ansible.md)).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+A` | Ansible (window level) |
+| `Ctrl+Shift+F5` | Run the playbook (from a playbook or run tab) |
+| `Enter` | Ansible pane: open the selected playbook, inventory or role, fixed |
+| `F2` | Ansible pane: rename, fixed |
+| `Delete` | Ansible pane: delete; task list: delete the selected task, fixed |
+| `Insert` | Task list: add a task (the module picker), fixed |
+| `Alt+Up` / `Alt+Down` | Task list: move the selected task up or down, fixed |
+| `Ctrl+D` | Task list: duplicate the selected task, fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

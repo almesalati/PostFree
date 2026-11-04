@@ -44,7 +44,7 @@ public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
         ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DatabasesPaneId = MainViewModel.DatabasesPanel,
-        BrokersPaneId = MainViewModel.BrokersPanel, ScriptsPaneId = MainViewModel.ScriptsPanel, HostsPaneId = MainViewModel.HostsPanel, DocumentsId = "documents";
+        BrokersPaneId = MainViewModel.BrokersPanel, ScriptsPaneId = MainViewModel.ScriptsPanel, HostsPaneId = MainViewModel.HostsPanel, AnsiblePaneId = MainViewModel.AnsiblePanel, DocumentsId = "documents";
 
     /// <summary>The panes that share the sidebar's tab strip, in order: id, title and icon (the strip shows the icon, and the title of
     /// the selected one; the others have it as a tooltip).</summary>
@@ -54,6 +54,7 @@ public sealed partial class DockShell : UserControl
         (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck), (DatabasesPaneId, "Databases", Symbol.Database),
         (BrokersPaneId, "Message brokers", Symbol.BranchFork), (ScriptsPaneId, "Scripts", Symbol.Code),
         (HostsPaneId, "Remote hosts", Symbol.ServerMultiple),
+        (AnsiblePaneId, "Ansible", Symbol.Flowchart),
     ];
 
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
@@ -279,6 +280,7 @@ public sealed partial class DockShell : UserControl
             BrokersPaneId => Host("Workspace.Brokers", BrokersPaneTemplate),
             ScriptsPaneId => Host("Workspace.Scripts", ScriptsPaneTemplate),
             HostsPaneId => Host("Workspace.Hosts", HostsPaneTemplate),
+            AnsiblePaneId => Host("Workspace.Ansible", AnsiblePaneTemplate),
             _ => null,
         }));
         // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
@@ -348,6 +350,9 @@ public sealed partial class DockShell : UserControl
 
     /// <summary>The workspace's Message brokers pane.</summary>
     static readonly IDataTemplate BrokersPaneTemplate = new FuncDataTemplate<BrokersViewModel?>((_, _) => new BrokersPaneView(), supportsRecycling: true);
+
+    /// <summary>The workspace's Ansible pane (playbooks, inventories, roles).</summary>
+    static readonly IDataTemplate AnsiblePaneTemplate = new FuncDataTemplate<AnsibleViewModel?>((_, _) => new AnsiblePaneView(), supportsRecycling: true);
 
     /// <summary>The workspace's Scripts pane (the script library).</summary>
     static readonly IDataTemplate ScriptsPaneTemplate = new FuncDataTemplate<ScriptLibraryViewModel?>((_, _) => new ScriptsPaneView(), supportsRecycling: true);
@@ -425,6 +430,8 @@ public sealed partial class DockShell : UserControl
             ScriptFileTabViewModel => new SymbolIcon { Symbol = Symbol.Code, Theme = AppThemes.Get("TabIconTheme") },
             TerminalTabViewModel => new SymbolIcon { Symbol = Symbol.WindowConsole, Theme = AppThemes.Get("TabIconTheme") },
             RdpTabViewModel => new SymbolIcon { Symbol = Symbol.Desktop, Theme = AppThemes.Get("TabIconTheme") },
+            AnsibleTabViewModel a => new SymbolIcon { Symbol = ShellMenu.Icon(a.Icon) ?? Symbol.Flowchart, Theme = AppThemes.Get("TabIconTheme") },
+            AnsibleRunTabViewModel r => new SymbolIcon { Symbol = ShellMenu.Icon(r.Icon) ?? Symbol.Play, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

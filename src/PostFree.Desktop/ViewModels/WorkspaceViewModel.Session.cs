@@ -96,7 +96,7 @@ public sealed partial class WorkspaceViewModel
         var active = -1;
         foreach (var tab in Tabs)
         {
-            if ((CaptureScriptTab(tab) ?? CaptureTab(tab) ?? CaptureBrokerTab(tab)) is not { } saved) continue;
+            if ((CaptureScriptTab(tab) ?? CaptureTab(tab) ?? CaptureBrokerTab(tab) ?? CaptureAnsibleTab(tab)) is not { } saved) continue;
             if (tab == SelectedTab) active = tabs.Count;
             tabs.Add(saved);
         }
@@ -224,6 +224,7 @@ public sealed partial class WorkspaceViewModel
         if (saved.Kind.StartsWith("sql", StringComparison.Ordinal)) return RestoreDbTab(saved);
         if (saved.Kind.StartsWith("broker", StringComparison.Ordinal)) return RestoreBrokerTab(saved);
         if (saved.Kind == "script") return RestoreScriptTab(saved);
+        if (saved.Kind.StartsWith("ansible-", StringComparison.Ordinal)) return RestoreAnsibleTab(saved);
         TabViewModel? tab;
         switch (saved.Kind)
         {

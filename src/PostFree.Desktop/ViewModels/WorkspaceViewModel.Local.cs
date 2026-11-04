@@ -143,6 +143,7 @@ public sealed partial class WorkspaceViewModel
         _databases?.Close();
         _brokers?.Close();
         flushed = Task.WhenAll(flushed, CloseHosts());
+        _ansible?.Close();
         // After the final commit, so a reopen (this or another window) never races it.
         return OpenLock is { } held ? flushed.ContinueWith(_ => held.Dispose(), TaskScheduler.Default) : flushed;
     }

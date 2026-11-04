@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.RoleView"
+             x:DataType="vm:RoleTabViewModel">
+    <!-- The role editor: tasks and handlers (the same builder as a play's), defaults and vars, and the files under templates/ and files/.
+         The YAML beside shows the part on screen. DataContext: RoleTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save the role (tasks, handlers, defaults, vars, files)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Location}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding IssueSummary, StringFormat='· {0}'}" />
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Show the YAML and the problems" AutomationProperties.Name="Show YAML">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" />
+            </ToggleButton>
+        </WrapPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <TabControl SelectedIndex="{Binding SubTab}">
+                <TabItem Header="Tasks">
+                    <views:AnsibleTaskListView DataContext="{Binding Tasks}" />
+                </TabItem>
+                <TabItem Header="Handlers">
+                    <views:AnsibleTaskListView DataContext="{Binding Handlers}" />
+                </TabItem>
+                <TabItem Header="Defaults">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="defaults/main.yml: the role's variables with the lowest precedence; plays and inventories override them."
+                                       Margin="{StaticResource Gap8B}" />
+                            <views:AnsibleVarsGrid DataContext="{Binding Defaults}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Vars">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="vars/main.yml: the role's own variables, above inventory and play vars." Margin="{StaticResource Gap8B}" />
+                            <views:AnsibleVarsGrid DataContext="{Binding Vars}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Templates and files">
+                    <Grid ColumnDefinitions="220,Auto,*">
+                        <Grid RowDefinitions="Auto,*">
+                            <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="{StaticResource Gap4B}">
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NewTemplateCommand}" AutomationProperties.Name="New template"
+                                        ToolTip.Tip="A Jinja2 template in templates/ (the template module's src)">
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentAdd" />
+                                        <TextBlock Text="Template" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NewFileCommand}" AutomationProperties.Name="New file"
+                                        ToolTip.Tip="A file in files/ (the copy module's src)">
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Document" />
+                                        <TextBlock Text="File" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeleteFileCommand}" ToolTip.Tip="Delete the file (when the role is saved)" AutomationProperties.Name="Delete file">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                </Button>
+                            </StackPanel>
+                            <ListBox Grid.Row="1" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" AutomationProperties.Name="Templates and files">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AnsibleRoleFile">
+                                        <StackPanel Theme="{StaticResource IconLabelTheme}" Background="Transparent" ToolTip.Tip="{Binding RelativePath}">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentText" IsVisible="{Binding IsTemplate}" />
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Document" IsVisible="{Binding !IsTemplate}" />
+                                            <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                        <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
+                        <Border Grid.Column="2" Theme="{StaticResource PaneTheme}" IsVisible="{Binding HasFile}">
+                            <views:CodeEditor Code="{Binding FileText, Mode=TwoWay}" AutomationProperties.Name="File content" />
+                        </Border>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+            <views:AnsibleYamlPanel Grid.Column="1" Width="340" Margin="8,0,0,0" IsVisible="{Binding ShowPreview}" />
+        </Grid>
+    </Grid>
+</UserControl>

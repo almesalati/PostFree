@@ -568,6 +568,20 @@ The [script library](../user-guide/script-library.md) is the `scripts/` folder: 
 
 Files are UTF-8 without a BOM, with LF line endings. Other files and names starting with `.` are ignored. Git keeps a folder only once it holds a file, so an empty folder stays on your computer.
 
+## Ansible
+
+[Ansible](../user-guide/ansible.md) projects are the `ansible/` folder, as plain Ansible files that `ansible-playbook` runs as they are.
+
+| File | Meaning |
+| --- | --- |
+| `ansible/<name>.yml` | A playbook: a list of plays. `requirements.yml` and `galaxy.yml` aren't playbooks. |
+| `ansible/inventory/<name>.yml` | A YAML inventory: `all:` with `hosts`, `vars` and `children` groups. |
+| `ansible/roles/<name>/tasks/main.yml`, `handlers/main.yml` | A role's tasks and handlers. |
+| `ansible/roles/<name>/defaults/main.yml`, `vars/main.yml` | A role's variables. |
+| `ansible/roles/<name>/templates/…`, `files/…` | A role's templates and files, as they are. |
+
+PostFree writes them deterministically: `---` first, two-space indents with lists indented under their key, no line folding, multi-line strings as literal blocks (`|`), and a string that YAML would read as something else (`yes`, `0644`, `{{ x }}`) double-quoted. A value read from a file keeps its quoting, keys keep their order, and a key added by the builder goes where Ansible's docs put it. The file's leading comment block is kept; other comments, anchors and aliases are not. Files are UTF-8 without a BOM, with LF line endings, and are only written when their bytes change. Run settings and remembered passwords live in `.postfree/state.json`, never in `ansible/`.
+
 ## Monitor files (*.monitor.json)
 
 One file per monitor in `monitors/`. A monitor is a scheduled run of a collection, run by the server and by the desktop app while the workspace is open. Model: `MonitorModel`. See [Monitors](../user-guide/monitors.md).

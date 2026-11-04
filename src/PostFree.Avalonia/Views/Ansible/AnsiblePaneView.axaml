@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.AnsiblePaneView"
+             x:DataType="vm:AnsibleViewModel">
+    <!-- The sidebar's Ansible pane: the workspace's ansible/ folder as playbooks, inventories and roles. Double-click or Enter opens one;
+         F2 renames, Delete deletes; drag a role onto a playbook to add it to the playbook's first play; right click: its actions.
+         DataContext: Workspace.Ansible. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,*">
+        <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,0,0,4">
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New playbook" AutomationProperties.Name="New playbook" Command="{Binding NewPlaybookCommand}">
+                <ic:SymbolIcon Symbol="DocumentBulletList" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New inventory" AutomationProperties.Name="New inventory" Command="{Binding NewInventoryCommand}">
+                <ic:SymbolIcon Symbol="ServerMultiple" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New role" AutomationProperties.Name="New role" Command="{Binding NewRoleCommand}">
+                <ic:SymbolIcon Symbol="PuzzlePiece" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Import playbooks or inventories (YAML files)" AutomationProperties.Name="Import" Command="{Binding ImportCommand}">
+                <ic:SymbolIcon Symbol="ArrowImport" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Run the selected playbook" AutomationProperties.Name="Run" Command="{Binding RunCommand}" CommandParameter="{x:Null}">
+                <ic:SymbolIcon Symbol="Play" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Reload from the workspace" AutomationProperties.Name="Reload" Command="{Binding ReloadCommand}">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </StackPanel>
+        <Panel Grid.Row="1">
+            <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Ansible" DragDrop.AllowDrop="True">
+                <TreeView.Styles>
+                    <Style Selector="TreeViewItem" x:DataType="vm:AnsibleNode">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                    </Style>
+                </TreeView.Styles>
+                <TreeView.ItemTemplate>
+                    <TreeDataTemplate x:DataType="vm:AnsibleNode" ItemsSource="{Binding Children}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}" Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
+                                    AutomationProperties.HelpText="{Binding KindName}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding IsSection}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentBulletList" IsVisible="{Binding IsPlaybook}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ServerMultiple" IsVisible="{Binding IsInventory}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PuzzlePiece" IsVisible="{Binding IsRole}" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="0,120,0,0" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Flowchart" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No Ansible yet" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                           Text="Build playbooks from forms instead of writing YAML: plays, tasks from a module catalog, inventories and roles. They are plain Ansible files under ansible/, shared through git." />
+                <Button HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding NewPlaybookCommand}" AutomationProperties.Name="New playbook">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="New playbook" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>

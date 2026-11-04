@@ -1,0 +1,112 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:sc="using:PostFree.Desktop.Shortcuts"
+             x:Class="PostFree.Desktop.Views.InventoryView"
+             x:DataType="vm:InventoryTabViewModel">
+    <!-- The inventory editor: groups (a tree under all) on the left; the selected group's name, vars and hosts, and the selected host's
+         vars in the middle; the YAML and problems on the right. Import hosts takes them from the infrastructure inventory.
+         DataContext: InventoryTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SaveCommand}" AutomationProperties.Name="Save"
+                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.Save}, Label='Save to the workspace (shared through git)'}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ImportHostsCommand}" AutomationProperties.Name="Import hosts"
+                    ToolTip.Tip="Add the systems and hardware of the infrastructure inventory (with ansible_host) to the selected group, or to groups by kind and tag when all is selected">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowImport" />
+                    <TextBlock Text="Import hosts" />
+                </StackPanel>
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Location}" />
+            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Show the YAML and the problems" AutomationProperties.Name="Show YAML">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" />
+            </ToggleButton>
+        </WrapPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="220,Auto,*,Auto">
+            <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="*,Auto" Margin="{StaticResource Gap4B}">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Groups" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddGroupCommand}" ToolTip.Tip="Add a child group to the selected one" AutomationProperties.Name="Add group">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        </Button>
+                        <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeleteGroupCommand}" ToolTip.Tip="Delete the group" AutomationProperties.Name="Delete group">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <ListBox Grid.Row="1" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Groups">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AnsibleGroupRow">
+                            <Grid ColumnDefinitions="Auto,Auto,*" Background="Transparent" AutomationProperties.Name="{Binding Name}">
+                                <Border Width="{Binding Indent}" />
+                                <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" Symbol="Group" Margin="{StaticResource Gap4R}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+            <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
+
+            <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" Margin="8,0,8,0">
+                <StackPanel Spacing="2" IsVisible="{Binding SelectedGroup, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Group name" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding SelectedGroup.Name}" IsEnabled="{Binding !SelectedGroup.IsAll}" Margin="{StaticResource Gap8B}"
+                             AutomationProperties.Name="Group name" />
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Group variables" />
+                    <views:AnsibleVarsGrid DataContext="{Binding GroupVars}" Margin="{StaticResource Gap12B}" />
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Hosts" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddHostCommand}" AutomationProperties.Name="Add host">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                    <TextBlock Text="Add host" />
+                                </StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeleteHostCommand}" ToolTip.Tip="Remove the host from the group" AutomationProperties.Name="Delete host">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                    <ListBox ItemsSource="{Binding Hosts}" SelectedItem="{Binding SelectedHost}" MaxHeight="260" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Hosts">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AnsibleHostRow">
+                                <Grid ColumnDefinitions="Auto,*" Background="Transparent" AutomationProperties.Name="{Binding Name}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Server" Margin="{StaticResource Gap4R}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel IsVisible="{Binding HasHost}" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Host name" />
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding SelectedHost.Name}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Host name" />
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Host variables (ansible_host, ansible_user, ansible_port…)" />
+                        <views:AnsibleVarsGrid DataContext="{Binding HostVars}" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <views:AnsibleYamlPanel Grid.Column="3" Width="340" Margin="8,0,0,0" IsVisible="{Binding ShowPreview}" />
+        </Grid>
+    </Grid>
+</UserControl>
