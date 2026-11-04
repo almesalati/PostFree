@@ -86,6 +86,8 @@
     href: assistant.md
   - name: MCP server
     href: mcp.md
+  - name: Remote desktop
+    href: remote-desktop.md
   - name: Network tools
     href: network.md
   - name: Terminal

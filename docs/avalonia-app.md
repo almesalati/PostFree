@@ -224,6 +224,9 @@ The Avalonia app is "at parity" when every row passes on Windows, macOS and Linu
   - Open: no ssh-agent (SSH.NET has no agent client); `~/.ssh/known_hosts` isn't read; ssh_config `Include` / `Match` are skipped.
   - Open: the live-server test (`HostsTests.Live_server_trust_exec_pool_and_tunnel`) is explicit and needs a server from the environment.
 
+- **Remote desktop (RDP), done.** Entry point `WorkspaceViewModel.OpenRemoteDesktopAsync(RdpSettings, password)` (`ViewModels/Rdp`): Windows opens an `RdpTabViewModel`, macOS/Linux start the external client (`RdpLauncher` in `PostFree.Core/Rdp`: Windows App via `open`, FreeRDP with the password on stdin, Remmina; `.rdp` files from `RdpFile`, no password, in `.postfree/temp/rdp`). Recents and saved passwords are local state (`WorkspaceViewModel.Rdp.cs`). On Windows `Views/Rdp/RdpActiveX` hosts mstscax (newest `MsRdpClient*NotSafeForScripting`) in atl.dll's `AtlAxWin`, on a session thread of its own (STA + message loop: the control's first Connect is ~200 ms of synchronous work), through built-in COM interop (IDispatch interfaces by DISPID, one vtable interface; the publish isn't trimmed, so it works single-file). `RdpSessionHost` (a `NativeControlHost`) re-parents the window into the tab and back to a parking window, so tab switches and rebuilt views keep the session; `RdpView` hides it while the tab is hidden or a dialog / the palette is open (airspace). `NativeControlHost` needs `app.manifest` (Windows 10 `supportedOS`). Tests: Core `RdpTests`, `RdpSessionTests` (the real control, Windows only).
+  - Open: floating a session tab is untested; in-window layers other than dialogs and the palette (the auto-hidden console flyout, dock drop targets) draw under the session.
+
 ## Rough sizing (one developer)
 
 | Phase | Weeks |

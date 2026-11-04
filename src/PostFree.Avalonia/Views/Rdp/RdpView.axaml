@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.RdpView"
+             x:DataType="vm:RdpTabViewModel">
+    <!-- A remote desktop session: a toolbar, and the session's window (native, drawn over this area) or, while not connected, a status card. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Theme="{StaticResource PaneHeaderTheme}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Desktop" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Settings.Name}" VerticalAlignment="Center" />
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                </StackPanel>
+                <StackPanel x:Name="Actions" Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SendCtrlAltDelCommand}" AutomationProperties.Name="Send Ctrl+Alt+Del" IsEnabled="{Binding IsConnected}"
+                            ToolTip.Tip="Send Ctrl+Alt+Del to the remote computer (in the session: Ctrl+Alt+End)">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Keyboard" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Ctrl+Alt+Del" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding FullScreenCommand}" AutomationProperties.Name="Full screen" IsEnabled="{Binding IsConnected}"
+                            ToolTip.Tip="Full screen (back: the connection bar at the top, or Ctrl+Alt+Break)">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="FullScreenMaximize" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Full screen" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding DisconnectCommand}" AutomationProperties.Name="Disconnect" IsVisible="{Binding ShowsSession}" ToolTip.Tip="End the connection (the remote session keeps running)">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="PlugDisconnected" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Disconnect" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ConnectCommand}" AutomationProperties.Name="Reconnect" IsVisible="{Binding CanConnect}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="ArrowSync" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Reconnect" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <!-- The session's host (RdpSessionHost) goes in first, once the session exists. -->
+        <Panel x:Name="SessionArea">
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !ShowsSession}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DesktopOff" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding Status}" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                <Button Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" Content="Reconnect" />
+            </StackPanel>
+        </Panel>
+    </DockPanel>
+</UserControl>

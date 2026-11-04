@@ -248,6 +248,17 @@ In terminal tabs ([Terminal](terminal.md)). Other Ctrl+letter keys go to the she
 | `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Text size (also `Ctrl`+wheel), fixed |
 | `Ctrl`+click | Open the link under the pointer, fixed |
 
+## Remote desktop
+
+[Remote desktop](remote-desktop.md). Inside a session the keys go to the remote computer, except the Remote Desktop client's own keys.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+R` | Remote desktop: quick connect (window level) |
+| `Ctrl+Alt+End` | In a session: Ctrl+Alt+Del on the remote computer, fixed |
+| `Ctrl+Alt+Break` | In a session: full screen on / off, fixed |
+| `Ctrl+Alt+Minus` | In a session: copy the active remote window (Alt+Print Screen there), fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:
