@@ -210,6 +210,17 @@ In the Message brokers pane and broker tabs ([Message brokers](message-brokers.m
 | `Enter` | Broker lists: open the selected queue, exchange, connection, channel or node, fixed |
 | `F5` | Broker tab: refresh now, fixed |
 
+## Remote desktop
+
+[Remote desktop](remote-desktop.md). Inside a session the keys go to the remote computer, except the Remote Desktop client's own keys.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+R` | Remote desktop: quick connect (window level) |
+| `Ctrl+Alt+End` | In a session: Ctrl+Alt+Del on the remote computer, fixed |
+| `Ctrl+Alt+Break` | In a session: full screen on / off, fixed |
+| `Ctrl+Alt+Minus` | In a session: copy the active remote window (Alt+Print Screen there), fixed |
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

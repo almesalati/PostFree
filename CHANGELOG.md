@@ -6,6 +6,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+
+- **Remote desktop (RDP)**: Tools > **Remote desktop…** (`Ctrl+Alt+R`) connects to a Windows computer or server. On Windows the session runs in a tab (the Remote Desktop client built into Windows): fit to the tab and follow its size, a fixed size or full screen (all monitors), colour depth, clipboard, drive, printer and sound redirection, RD Gateway, Network Level Authentication, the console session, connection tuning; Ctrl+Alt+Del, full screen, disconnect and reconnect, and why a connection failed. On macOS it opens Windows App, on Linux FreeRDP (password on its standard input) or Remmina, and says what to install when none is there. Recent targets and optionally saved passwords stay in `.postfree/`; passwords are never written to a `.rdp` file.
+
 ## [0.3.0] - 2026-11-04
 
 A SQL client for PostgreSQL and SQLite with query plans and database diagrams, a RabbitMQ management client with a health panel and an editable topology map, network home, host monitor and traffic tabs, a rack builder for the infrastructure inventory, and variable autocomplete in every input.
