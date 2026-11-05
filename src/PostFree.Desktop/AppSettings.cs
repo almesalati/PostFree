@@ -46,6 +46,9 @@ public sealed class AppSettings
     /// <summary>Diff views: one column (inline) instead of side by side.</summary>
     public bool DiffInline { get; set; }
 
+    /// <summary>The hosts table's hidden columns, by id.</summary>
+    public List<string> HostsTableHidden { get; set; } = [];
+
     /// <summary>Preferences window values (General, Proxy, Scripting, Data, Themes, Keyboard).</summary>
     public Preferences Preferences { get; set; } = new();
 

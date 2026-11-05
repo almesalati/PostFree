@@ -64,6 +64,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(SftpTabViewModel)] = _ => new SftpView(),
         [typeof(RemoteFileTabViewModel)] = _ => new RemoteFileView(),
         [typeof(BroadcastTabViewModel)] = _ => new BroadcastView(),
+        [typeof(HostsTableTabViewModel)] = _ => new HostsTableView(),
         [typeof(PluginDocumentTabViewModel)] = vm => new PluginViewHost((PluginDocumentTabViewModel)vm),
     };
 

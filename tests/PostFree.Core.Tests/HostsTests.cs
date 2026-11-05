@@ -98,6 +98,43 @@ public sealed class HostsTests : IDisposable
         var tree = store.LoadHosts();
         Assert.Empty(tree.Notices);
         var read = Assert.Single(Assert.Single(tree.Root.Groups).Hosts);
+
+        // Folder defaults come after the existing properties, in this order; a folder without any keeps the three lines above.
+        var staging = new HostGroup
+        {
+            Id = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000003"), Name = "Staging", Seq = 1,
+            Defaults = new HostDefaults
+            {
+                User = "deploy", Port = 2222, Auth = SshAuthKind.PrivateKey, KeyPath = "~/.ssh/staging", JumpHosts = [bastion.Id],
+                Environment = "staging", Labels = ["web", "nginx"],
+            },
+        };
+        store.Save(staging, store.HostsPath);
+        Assert.Equal("""
+            {
+              "id": "aaaaaaaa-0000-0000-0000-000000000003",
+              "name": "Staging",
+              "seq": 1,
+              "defaults": {
+                "user": "deploy",
+                "port": 2222,
+                "auth": "PrivateKey",
+                "keyPath": "~/.ssh/staging",
+                "jumpHosts": [
+                  "aaaaaaaa-0000-0000-0000-000000000002"
+                ],
+                "environment": "staging",
+                "labels": [
+                  "web",
+                  "nginx"
+                ]
+              }
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(Path.Combine(staging.Path, "group.json")));
+        Assert.Equal(("deploy", SshAuthKind.PrivateKey), store.LoadHosts().AllGroups().Select(g => g.Defaults).OfType<HostDefaults>().Select(d => (d.User, d.Auth!.Value)).Single());
+        store.DeleteHostItem(staging.Path);
+
         Assert.Equal((web.Id, "deploy@10.0.0.5:2222", "CORP", 5433), (read.Id, read.Summary, read.Protocols.Rdp?.Domain, read.Tunnels[0].BindPort));
         Assert.Equal(3, tree.ColorOf("web"));
         Assert.Equal(HostTree.DefaultColor("other"), tree.ColorOf("other"));

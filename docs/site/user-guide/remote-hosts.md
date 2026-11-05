@@ -9,6 +9,7 @@ Hosts and folders are workspace files, so they are versioned and synced with git
 | From | Opens |
 | --- | --- |
 | The **Remote hosts** tab of the sidebar (View > **Panels > Remote hosts**, `Ctrl+Alt+H`) | The pane. |
+| The pane's table button, or Workspace > **Remote hosts > Hosts table** | The [hosts table](#the-hosts-table), a tab for managing many hosts. |
 | Workspace > **Remote hosts > New host…** | The host dialog. |
 | Workspace > **Remote hosts > New folder…** | A new top-level folder. |
 | Workspace > **Remote hosts > Import from ~/.ssh/config** | Adds the hosts of your OpenSSH config. |
@@ -47,10 +48,31 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 - The **chips** under the search filter by environment and label; several chips of one kind show hosts with any of them. Right-click a label chip to pick its colour (saved in `hosts/labels.json`, so teammates see it too).
 - The **dot** on each row is the last TCP check of the host's SSH port (or remote desktop port): green answers, red doesn't, grey not checked, behind a jump host, or an address whose variable the active environment doesn't set. The pane checks when it is shown and when a host is added or its address changes (results are reused for two minutes); the refresh button checks again now.
 - The **status line** counts the hosts and how many answered. **Down** shows only the ones that didn't. While a filter is on it says how many match, and **Clear** removes the search and every filter.
-- The **card under the list** says what is selected. For a host: its address, jump hosts, folder and description, with a button for each thing you can do on it. For a folder or several rows: how many hosts, with **Terminals**, **Run…** and **Organize**.
+- The **card under the list** says what is selected. For a host: its address, jump hosts, folder and description, with a button for each thing you can do on it. For a folder or several rows: how many hosts, with **Terminals**, **Run…** and **Organize**, and for a folder what new hosts in it start with.
 - **Ctrl+click** and **Shift+click** select several rows, and they stay selected after a change, so you can make the next one straight away. **Organize** (on the card, or in the right-click menu) applies to all of them, a selected folder's hosts included: **Add labels…**, **Remove label**, **Environment**, **Move to** (with **New folder…**) and **Sign-in and jump host…**, which sets the user, sign-in, key file, password and jump host of many hosts at once and changes only what you fill in. Right-click also has **Run playbook on these hosts…**: an [Ansible run](ansible.md#running-a-playbook) on the saved hosts, limited to the selection.
 - **Drag** hosts or folders onto a folder to move them there; onto a host, or the top edge of a folder, to place them in front of it; onto empty space for the top level; onto **Favourites** to add them to favourites. A line or an outline shows where they will land. Right-click a folder (or empty space, for the top level) for **Sort by name**. Only the files whose position changed are rewritten, so a move stays small in the workspace's git history.
 - Right-click a host for what you can do on it, then **Edit…**, **Duplicate**, **Test connection**, favourites, **Run a command…**, **Organize**, **Copy** (the address, or the equivalent `ssh -J … -p … user@host`), **Rename…** (`F2`), **Forget host key** and **Delete…** (`Delete`). Deleting a host others jump through names them first. Features that open a session on a host (a terminal, a file browser, **Remote desktop**) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor. A Windows host without remote desktop offers **Enable remote desktop…**. **Open terminal**, **Files (SFTP)**, command snippets and **Run a command…** on many hosts are described in [SSH terminal, files and commands](ssh-sessions.md).
+
+## The hosts table
+
+For managing many hosts, the **hosts table** shows them all in a tab, one tab per workspace; opening it again goes back to it.
+
+- **Columns**: status (the reachability dot), name, address, port, user, sign-in, environment, labels, folder, OS, protocols, jump hosts and last used. Click a header to sort by it (`web2` comes before `web10`, and `10.0.0.9` before `10.0.0.10`), and drag a header's edge to resize it or the header itself to move it. The columns button chooses which ones show, and is remembered on this computer. Sorted by name to start with; sort, widths and column order last until the tab is closed.
+- **Search, chips and Down** are the pane's, not a second set: what you filter in the table filters the pane, and the other way round, so both always show the same hosts. The table keeps its sort column while you search, where the pane puts the best matches first.
+- **Select** with `Ctrl+click`, `Shift+click` and `Ctrl+A`. The buttons above the table act on the rows selected here, whatever is selected in the pane: **Terminals**, **Run…**, **Run playbook…**, **Organize** (labels, environment, **Move to**, sign-in and jump host) and **Delete…**. A row a filter hides stops being selected.
+- **Double-click**, `Enter`, `F2`, `Delete`, `Ctrl+D` and the right-click menu do what they do in the pane.
+- The table stays live: reachability results, edits, pulls and teammates' changes show up in it, and the selection stays. While a check runs the rows don't reorder under you; click the Status header again to sort on the new results.
+
+## Folder defaults
+
+Right-click a folder for **Folder defaults…**: the user, SSH port, sign-in, key file, jump hosts, environment and labels a new host in it starts with. They show on the card when the folder is selected.
+
+- A new host in the folder starts with them filled in, in the host dialog, where you can change them. Each field comes from the nearest folder that sets it, then its parents. Picking another folder in the dialog fills in that folder's, leaving what you typed.
+- They are **copied once**, not inherited: a host file always holds its real settings, and changing a folder's defaults or moving a host changes nothing about the host.
+- **Apply to the hosts in this folder…** (right-click, once it has defaults) sets them on the hosts already there, including those in its subfolders, after saying how many change and what. Only the fields the folder sets are applied. Labels are added to the ones a host has. A host without SSH takes only the environment and labels. A field a subfolder sets itself stays that subfolder's on its hosts. A jump host named by the defaults keeps its own route, so nothing ends up jumping through itself.
+- Defaults are shared with the workspace in `group.json`, so they hold no passwords or passphrases: those stay on each computer.
+- Deleting a host a folder's defaults name as a jump host says so. New hosts there then start without it, and the card shows "a missing host" until the defaults are saved again.
+- Imports don't use them.
 
 ## Host keys
 
@@ -89,7 +111,7 @@ Imported hosts go into an **SSH config** or **Inventory** folder.
 hosts/
   labels.json                  label colours
   Production/
-    group.json                 a folder
+    group.json                 a folder and its defaults for new hosts
     web1.host.json             a host
   bastion.host.json
   snippets/
