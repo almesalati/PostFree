@@ -298,6 +298,7 @@ public sealed partial class WorkspaceStore(string root)
     {
         var safe = new string(name.Select(c => Invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
         if (safe.Length > 80) safe = safe[..80].TrimEnd();
+        if (Plugins.PluginPackage.IsReservedDeviceName(safe)) safe = "_" + safe; // NUL or COM1 opens a device on Windows, even with an extension
         return safe.Length == 0 ? "untitled" : safe;
     }
 

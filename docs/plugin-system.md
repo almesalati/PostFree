@@ -10,7 +10,7 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 | Manifest, package reader, installer, catalog, crash guard, load context, activation (`src/PostFree.Core/Plugins/`) | Done, with tests |
 | Single-file publish | Verified on win-x64 by a real publish; Linux and macOS not yet run |
 | Shell: Extensions window, consent dialog, registries, `--no-plugins` flag | Not started |
-| Request hooks in the send path, importers in the import flow | Not started |
+| Request hooks in the send path, importers in the import flow | Done, with tests. Waiting on app startup to set `PluginService.Current` |
 | User guide | Not started |
 
 ## The contract
@@ -184,13 +184,34 @@ Not verified yet: plugin XAML. Compiled XAML and `avares://` resources in a plug
 
 ### Request hooks and importers
 
-- Discover from `Manifest.Contributions.RequestHooks` and `.Importers`. Activate lazily: `activation.RequestHooks[id]`, `activation.Importers[id]`. Importers declare `FileExtensions`.
-- Map Core types to contract DTOs at the boundary and never pass Core types through. `PluginRequest`, `PluginResponse` and `PluginHeader` are the send-path types; `PluginHostInfo` carries no credentials.
-- Always call through `runtime.InvokeAsync<T>(id, "hook sign", budget, ct => hook.BeforeSendAsync(request, ct), sendCt)`. On anything but success, keep the original request and send anyway. Null from `BeforeSendAsync` means unchanged.
-- Choose the budget per call kind; the contract does not fix one. A hook's budget should be short, because it adds directly to send time, and nothing with no hooks may cost anything measurable.
-- A hook only runs once its plugin has activated. Decide whether the first send waits for activation; activation has its own budget.
-- `PluginRequest.Body` is bytes. File and multipart bodies may not be in memory at the point you call it. If that needs a contract change, nothing has shipped yet, so change it now and keep `PluginApi.Version` at 1.0.
-- `PluginImportResult` is a tree of folders and requests. Write it through `WorkspaceStore` only, as `ImportDetector` does. An importer never touches the workspace itself.
+Both are done. The app side is `PluginService.Hooks.cs` and `PluginService.Importers.cs` under `src/PostFree.Desktop/ViewModels/Plugins/`.
+
+**The send seam.** `RequestTabViewModel.SendCoreAsync` calls `PluginService.Current?.BeginSend(name)` and passes the result's `BeforeSend` to `RequestRunner.RunAsync`, which passes it to `HttpEngine.SendAsync`. The engine calls it once, after URL, headers, auth and body are resolved onto the outgoing `HttpRequestMessage`, before the timeout starts and the client is chosen.
+
+- **Off by default, and only ever an argument.** Core has a `BeforeSendHook` delegate and no plugin knowledge on this path. No field or property holds one, so an engine can't be switched on for everyone. Nothing in Core passes one, and the server calls `MonitorRunner`, which has no such parameter. A test pins this.
+- **Can't reach a saved request.** Hooks get a `PluginRequest` mapped from the message, and the result is written back onto the message, which exists only for this send. A plugin never gets the `RequestItem`, so the tab's editors, the saved model and the workspace file are out of reach. A post-response script's `pm.request` does not see a hook's change either.
+- **No hook, no cost.** `BeginSend` caches the list from the manifests once. With none it returns null, allocating nothing, and no plugin activates. See Measurements.
+
+**Scope.** A request tab's own HTTP or GraphQL send, including Send and download and sending through the local automation endpoint, which use the tab. Not collection runs, monitors, a script's `pm.sendRequest`, OAuth2 token requests, or WebSocket, gRPC, SSE, Socket.IO and MQTT sessions. A run or a script may send thousands of requests with a budget each, and the contract says request tabs.
+
+**First send.** It waits for activation, off the UI thread, and Cancel works during the wait. A signing hook skipped on the first send would send the wrong request without saying so. The wait happens once per run, only with a hook plugin enabled, and plugins activate concurrently, so the longest it can be is one activation budget (10 s). If activation fails or overruns, the request goes out without that hook and the console says so.
+
+**Each hook.** Through `runtime.InvokeAsync` with a 2 s budget (`RequestHookSend.Budget`), in plugin id order and then manifest order, each seeing the last one's result. Null means unchanged. Budgets add up across hooks, and a hook that always hangs costs its budget on every send. On anything but success the request stays as it was, the send goes on, and the console has an error naming the plugin and the hook. These count as failures: a URL that isn't absolute http or https, an invalid method or header name, and a line break in a header value, which would otherwise fail the send. `Content-Length` from a hook is ignored and computed from the body.
+
+**File and multipart bodies.** They stream from disk, and hooks don't read them. `Body` is empty and `StreamedBody` describes them (`file photo.png`, `multipart/form-data, 3 parts`). A hook can leave one alone, replace it by setting `Body`, or remove it by clearing `StreamedBody`, but can't read it, so it can't sign it. `PluginRequest.StreamedBody` is the one contract change, made before anything shipped, and `PluginApi.Version` stays 1.0.
+
+**What hooks don't see.** Cookies from the jar and Digest or NTLM credentials, which are added later by the handler.
+
+**The console.** `[info] Plugin "X", hook "Y" changed the request: the URL, the headers A, B, the body (now 12 bytes).` Parts and header names only, never a value, ahead of the request's own row. That row and the response pane's Request section show what was actually sent. Error text from a plugin has the request's header values and query masked first. A query API key stays masked in the shown URL when a hook rewrites it.
+
+**After the response.** `AfterResponseAsync` runs in the background with the same budget, so a response shows without waiting for it. It gets the request as sent and the response as received, before any script changed it. A failure is added to the console later. It does not run when nothing came back.
+
+**Importers.** `PluginService.Importers` comes from manifests, so listing them and adding them to the open dialog's filter runs no plugin code. The flow is `WorkspaceViewModel.ImportAsync` calling `PluginService.ImportAsync`.
+
+- A file goes to the first plugin, in id order, that claims its extension. For `.json`, `.yaml`, `.yml` and `.txt`, a built-in format the content matches wins, so a plugin claiming `.json` can't take Postman files.
+- The plugin activates on first use. The call runs on the pool through `runtime.InvokeAsync` with a 5 minute budget. If it takes over 300 ms a dialog offers Cancel, which ends the wait at once even if the plugin ignores its token.
+- What comes back is copied and checked inside that budget (`PluginImportCheck`), because a plugin's own list type can hang or throw: at most 16 levels and 100,000 items, names non-blank, up to 200 characters, without control or formatting characters and not `.git`, a valid method, URL up to 64 KB, 500 headers without line breaks, a 32 MB body, 512 MB of text in all. A cycle stops at the depth limit, and the same folder listed repeatedly at the item limit.
+- Anything else is a message to the user and nothing is written. On success the tree goes through `WorkspaceStore` under `WriteBatched`, as `ImportDetector` does. The store makes names safe for a path, and `SafeName` now also refuses device names such as `NUL`, for every importer.
 
 ## Deliberate limits
 
@@ -201,6 +222,9 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 - Uninstall keeps `.data/<id>`, so a reinstall finds its settings. The Extensions window could offer to delete it.
 - Installing the version already installed is refused. Uninstall and restart first, or bump the version.
 - Every package gets the unsigned warning. There is no signing.
+- A hook can't read a file or multipart body, so it can't sign one. A contract method to open the body as a stream would add that without changing what hooks see by default.
+- The first plugin claiming an extension gets its files, with no way to choose. The import flow could ask when several claim one file.
+- Masking a plugin's error text covers the request's header values and query. A plugin that encodes or logs a secret itself is not caught; the contract tells it not to, and it runs with full trust anyway.
 
 ## Measurements
 
@@ -213,3 +237,11 @@ Windows 11, Release, `Plugin_startup_scan` in `PerfTests`. All of it runs off th
 | 50 manifests, `StartupAsync`, first call (cold) | 114 ms |
 | 50 manifests, `StartupAsync`, warm, best of 20 | 10.6 ms |
 | 50 manifests, `ScanAsync`, warm, best of 20 | 7.8 ms |
+
+Sending with no hook, `Send_path_per_request` in `PerfTests`, against a handler that answers at once, before and after the seam. Three runs each, on a busy machine, so the time ranges overlap and only the bytes are exact. The 8 bytes are one more field in an async state machine that was already allocated; no object was added.
+
+| Case | Before | After |
+| --- | --- | --- |
+| `HttpEngine.SendAsync`, per send | 6.8 to 10.2 us, 5,064 bytes | 6.9 to 9.4 us, 5,064 bytes |
+| `RequestRunner.RunAsync`, per send | 43.7 to 72.8 us, 12,024 bytes | 41.9 to 68.3 us, 12,032 bytes |
+| `PluginService.Current?.BeginSend`, no hook plugin | not there | 0 bytes over 100,000 calls (a test asserts it) |
