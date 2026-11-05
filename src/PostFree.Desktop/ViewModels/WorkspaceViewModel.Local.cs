@@ -157,7 +157,7 @@ public sealed partial class WorkspaceViewModel
 
     public async Task ImportAsync()
     {
-        var files = await Ui.PickOpenFilesAsync("Import (Postman, Insomnia, OpenAPI, cURL)", ImportFilter);
+        var files = await Ui.PickOpenFilesAsync("Import (Postman, Insomnia, OpenAPI, cURL)", PluginService.Current?.ImportFilter(ImportFilter) ?? ImportFilter);
         if (files.Count > 0) await ImportFilesAsync(files);
     }
 
@@ -196,36 +196,43 @@ public sealed partial class WorkspaceViewModel
 
     /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
     internal Task ImportFilesAsync(IEnumerable<string> files) =>
-        ImportAsync(files.Select(f => (Path.GetFileName(f), (Func<Task<string>>)(() => File.ReadAllTextAsync(f)))), summary: true);
+        ImportAsync(files.Select(f => (Path.GetFileName(f), (Func<Task<string>>)(() => File.ReadAllTextAsync(f)), (string?)f)), summary: true);
 
     /// <summary>The sample collection embedded in the app (Postman format, through the importer), revealed in the sidebar.</summary>
     public Task AddSamplesAsync() => ImportAsync([(SamplesResource, async () =>
     {
         await using var stream = typeof(WorkspaceViewModel).Assembly.GetManifestResourceStream(SamplesResource)!;
         return await new StreamReader(stream).ReadToEndAsync();
-    })], summary: false);
+    }, null)], summary: false);
 
     const string SamplesResource = "samples.postman_collection.json";
 
-    async Task ImportAsync(IEnumerable<(string Name, Func<Task<string>> Read)> sources, bool summary)
+    /// <param name="sources">Path: the file on disk, for a plugin importer that claims its extension; null for a source that is not a file.</param>
+    async Task ImportAsync(IEnumerable<(string Name, Func<Task<string>> Read, string? Path)> sources, bool summary)
     {
         Perf.Command("import");
         TreeItem? reveal = null;
         int collections = 0, requests = 0, environments = 0;
         List<string> problems = [];
-        foreach (var (fileName, read) in sources)
+        foreach (var (fileName, read, path) in sources)
         {
+            var plugins = path is null ? null : PluginService.Current;
+            var importer = plugins?.ImporterFor(path!);
+            using var cancel = importer is null ? null : new CancellationTokenSource();
             // Parse and write files on the pool against a scratch copy of the lists; adopt the new items here on the UI thread.
             var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
             scratch.Collections.AddRange(Workspace.Collections);
             scratch.Environments.AddRange(Workspace.Environments);
             try
             {
-                var (result, nodes) = await Task.Run(async () =>
+                var work = Task.Run(async () =>
                 {
-                    var imported = ImportDetector.Import(Store, scratch, await read(), fileName);
+                    var imported = (importer is null ? null : await plugins!.ImportAsync(importer, Store, scratch, path!, cancel!.Token))
+                        ?? ImportDetector.Import(Store, scratch, await read(), fileName);
                     return (imported, imported.Collections.Select(BuildNode).ToList()); // thousands of row view-models: built here too
                 });
+                if (importer is not null) await Ui.OfferCancelAsync("Import", $"\"{importer.PluginName}\" is reading {fileName}.", work, cancel!.Cancel);
+                var (result, nodes) = await work;
                 var t = Perf.Now;
                 foreach (var node in nodes)
                 {
@@ -251,6 +258,11 @@ public sealed partial class WorkspaceViewModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 problems.Add($"Could not import \"{fileName}\": {ex.Message}");
+            }
+            catch (OperationCanceledException)
+            {
+                problems.Add($"Import of \"{fileName}\" was cancelled. Nothing was added from it.");
+                break;
             }
         }
         if (reveal is not null) Reveal(reveal);

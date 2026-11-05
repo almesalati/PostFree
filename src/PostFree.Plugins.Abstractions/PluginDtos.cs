@@ -58,8 +58,13 @@ public sealed record PluginRequest
     public required string Url { get; init; }
     /// <summary>The request headers.</summary>
     public IReadOnlyList<PluginHeader> Headers { get; init; } = [];
-    /// <summary>The body bytes; empty when there is none.</summary>
+    /// <summary>The body bytes of a raw, JSON, GraphQL or URL-encoded form body. Empty when there is none, and when <see cref="StreamedBody"/> is set.
+    /// Return a copy with bytes here to replace any body. The Content-Length header follows the body sent; a value you return for it is ignored.</summary>
     public ReadOnlyMemory<byte> Body { get; init; }
+    /// <summary>Null when <see cref="Body"/> is the whole body. Otherwise the body is streamed from disk as it is sent (a file or a multipart form) and is not read
+    /// for a hook, however small: this describes it, such as <c>file photo.png</c> or <c>multipart/form-data, 3 parts</c>. Leave it set with an empty
+    /// <see cref="Body"/> to send the body as it is; clear it with an empty <see cref="Body"/> to send no body.</summary>
+    public string? StreamedBody { get; init; }
 }
 
 /// <summary>An HTTP response as seen by a hook.</summary>

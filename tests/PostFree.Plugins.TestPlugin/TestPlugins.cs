@@ -146,6 +146,197 @@ public sealed class CrashingPlugin : IPlugin
     }
 }
 
+/// <summary>One hook that does what the request's X-Hook-Mode header says, so the tests can reach every behaviour from one installed plugin.</summary>
+public sealed class HookModesPlugin : IPlugin
+{
+    public Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
+    {
+        context.RegisterRequestHook("hook", new ModeHook(context));
+        return Task.CompletedTask;
+    }
+}
+
+sealed class ModeHook(IPluginContext context) : IRequestHook
+{
+    public Task<PluginRequest?> BeforeSendAsync(PluginRequest r, CancellationToken ct)
+    {
+        var header = r.Headers.FirstOrDefault(h => h.Name == "X-Hook-Mode").Value ?? "";
+        return header switch
+        {
+            "throw" => throw new InvalidOperationException("hook exploded with " + r.Headers.First(h => h.Name == "Authorization").Value),
+            "hang" => Hang(ct),
+            "ignore-token" => HangIgnoringToken(),
+            "block" => Block(),
+            "null-task" => null!,
+            "unchanged" => Task.FromResult<PluginRequest?>(null),
+            "same" => Task.FromResult<PluginRequest?>(r with { }),
+            "bad-url" => Change(r with { Url = "file:///etc/passwd" }),
+            "bad-method" => Change(r with { Method = "NOT A METHOD" }),
+            "bad-header-name" => Change(r with { Headers = [.. r.Headers, new("bad name", "x")] }),
+            "bad-header-value" => Change(r with { Headers = [.. r.Headers, new("X-Injected", "a\r\nX-Evil: 1")] }),
+            "null-headers" => Change(r with { Headers = null! }),
+            "lying-list" => Change(r with { Headers = new ThrowingList() }),
+            "wrong-length" => Change(r with { Body = "longer than it says"u8.ToArray(), Headers = [.. r.Headers, new("Content-Length", "1")] }),
+            "rewrite" => Change(r with
+            {
+                Method = "PUT",
+                Url = r.Url + (r.Url.Contains('?') ? "&" : "?") + "signed=1",
+                Headers = [.. r.Headers.Where(h => h.Name != "X-Remove"), new("X-Signature", "signed:" + r.Headers.First(h => h.Name == "Authorization").Value)],
+                Body = "rewritten"u8.ToArray(),
+            }),
+            "no-body" => Change(r with { Body = default, StreamedBody = null }),
+            "see" => Change(r with
+            {
+                Headers =
+                [
+                    .. r.Headers,
+                    new("X-Seen-Name", r.Name ?? ""), new("X-Seen-Url", r.Url),
+                    new("X-Seen-Auth", r.Headers.FirstOrDefault(h => h.Name == "Authorization").Value ?? ""),
+                    new("X-Seen-Body", System.Text.Encoding.UTF8.GetString(r.Body.Span)), new("X-Seen-Streamed", r.StreamedBody ?? ""),
+                    new("X-Seen-Type", r.Headers.FirstOrDefault(h => h.Name == "Content-Type").Value ?? ""),
+                ],
+            }),
+            _ => Change(r with { Headers = [.. r.Headers, new("X-Order", r.Headers.FirstOrDefault(h => h.Name == "X-Order").Value + context.Plugin.Id[12])] }),
+        };
+    }
+
+    static Task<PluginRequest?> Change(PluginRequest r) => Task.FromResult<PluginRequest?>(r);
+
+    static async Task<PluginRequest?> Hang(CancellationToken ct)
+    {
+        await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+        return null;
+    }
+
+    static async Task<PluginRequest?> HangIgnoringToken()
+    {
+        await Task.Delay(Timeout.Infinite).ConfigureAwait(false);
+        return null;
+    }
+
+    static Task<PluginRequest?> Block()
+    {
+        Thread.Sleep(8000);
+        return Task.FromResult<PluginRequest?>(null);
+    }
+
+    /// <summary>Leaves its mark in the plugin's data folder, where a test can look: it has no other way to reach the host.</summary>
+    public Task AfterResponseAsync(PluginRequest request, PluginResponse response, CancellationToken cancellationToken) =>
+        File.WriteAllTextAsync(Path.Combine(context.DataFolder, "after.txt"), $"{request.Method} {response.StatusCode} {System.Text.Encoding.UTF8.GetString(response.Body.Span)}", cancellationToken);
+}
+
+/// <summary>A list type a plugin wrote itself: the host must not assume reading it is safe.</summary>
+sealed class ThrowingList : IReadOnlyList<PluginHeader>
+{
+    public int Count => throw new InvalidOperationException("the list exploded");
+    public PluginHeader this[int index] => throw new InvalidOperationException("the list exploded");
+    public IEnumerator<PluginHeader> GetEnumerator() => throw new InvalidOperationException("the list exploded");
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>Takes a moment to activate, so a first send has something to wait for.</summary>
+public sealed class SlowHookPlugin : IPlugin
+{
+    public async Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
+    {
+        await Task.Delay(500, cancellationToken).ConfigureAwait(false);
+        context.RegisterRequestHook("hook", new ModeHook(context));
+    }
+}
+
+/// <summary>One importer that does what the first line of the file says.</summary>
+public sealed class ImporterModesPlugin : IPlugin
+{
+    public Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
+    {
+        context.RegisterImporter("importer", new ModeImporter());
+        return Task.CompletedTask;
+    }
+}
+
+sealed class ModeImporter : IImporter
+{
+    static PluginImportRequest Get(string name = "R", string method = "GET", string url = "http://x") => new() { Name = name, Method = method, Url = url };
+    static PluginImportFolder One(string name = "C", PluginImportRequest? request = null) => new() { Name = name, Requests = [request ?? Get()] };
+    static PluginImportResult Result(params PluginImportFolder[] folders) => new() { Collections = folders };
+
+    public async Task<PluginImportResult> ImportAsync(PluginImportSource source, CancellationToken ct)
+    {
+        var mode = (await File.ReadAllLinesAsync(source.FilePath, ct).ConfigureAwait(false))[0];
+        switch (mode)
+        {
+            case "throw": throw new InvalidOperationException("this file is bad");
+            case "hang": await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false); break;
+            case "ignore-token": await Task.Delay(Timeout.Infinite, CancellationToken.None).ConfigureAwait(false); break;
+            case "null": return null!;
+            case "nothing": return new();
+            case "good":
+                return new()
+                {
+                    Collections =
+                    [
+                        new()
+                        {
+                            Name = "Imported",
+                            Folders = [new() { Name = "Sub", Requests = [new() { Name = "Create", Method = "post", Url = "{{base}}/items", Headers = [new("Content-Type", "application/json")], Body = """{"a":1}""" }] }],
+                            Requests = [Get("List")],
+                        },
+                    ],
+                    Warnings = ["skipped a part", "with\r\ncontrol"],
+                };
+            case "traversal": return Result(One(@"..\..\..\evil", Get("../../../../evil", url: "http://x")), One("/etc/passwd"), One("NUL", Get("CON")));
+            case "dot-git": return Result(One(".git"));
+            case "no-name": return Result(One("   "));
+            case "null-name": return Result(new PluginImportFolder { Name = null! });
+            case "long-name": return Result(One(new string('n', 1000)));
+            case "control-name": return Result(One("a‮b"));
+            case "null-folder": return new() { Collections = [null!] };
+            case "null-request": return Result(new PluginImportFolder { Name = "C", Requests = [null!] });
+            case "bad-method": return Result(One(request: Get(method: "NOT A METHOD")));
+            case "null-url": return Result(One(request: Get(url: null!)));
+            case "huge-url": return Result(One(request: Get(url: new string('u', 100_000))));
+            case "bad-header": return Result(One(request: Get() with { Headers = [new("X", "a\r\nb")] }));
+            case "too-many-headers": return Result(One(request: Get() with { Headers = [.. Enumerable.Repeat(new PluginHeader("X", "y"), 501)] }));
+            case "huge-body": return Result(One(request: Get() with { Body = new string('b', 33 * 1024 * 1024) }));
+            case "deep":
+                var deep = One();
+                for (var i = 0; i < 100; i++) deep = new() { Name = "D", Folders = [deep] };
+                return Result(deep);
+            case "cycle":
+                var self = new List<PluginImportFolder>();
+                var cycle = new PluginImportFolder { Name = "C", Folders = self };
+                self.Add(cycle);
+                return Result(cycle);
+            case "bomb":
+                var bomb = One();
+                for (var i = 0; i < 15; i++) bomb = new() { Name = "B", Folders = [.. Enumerable.Repeat(bomb, 10)] };
+                return Result(bomb);
+            case "endless": return Result(new PluginImportFolder { Name = "C", Requests = new EndlessList() });
+            case "lying-list": return new() { Collections = new ThrowingFolders() };
+        }
+        throw new InvalidOperationException("unknown mode " + mode);
+    }
+}
+
+sealed class ThrowingFolders : IReadOnlyList<PluginImportFolder>
+{
+    public int Count => throw new InvalidOperationException("the list exploded");
+    public PluginImportFolder this[int index] => throw new InvalidOperationException("the list exploded");
+    public IEnumerator<PluginImportFolder> GetEnumerator() => throw new InvalidOperationException("the list exploded");
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+sealed class EndlessList : IReadOnlyList<PluginImportRequest>
+{
+    public int Count => int.MaxValue;
+    public PluginImportRequest this[int index] => new() { Name = "R", Method = "GET", Url = "http://x" };
+    public IEnumerator<PluginImportRequest> GetEnumerator()
+    {
+        while (true) yield return this[0];
+    }
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 /// <summary>What the plugin sees from inside its load context. Hosts call these by reflection, so they share no types with the plugin but the contract.</summary>
 public static class Diagnostics
 {
