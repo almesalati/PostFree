@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- avares:// finds assemblies by simple name, process-wide: give your plugin an assembly name of its own. -->
+    <AssemblyName>PostFree.Plugins.Sample</AssemblyName>
+    <RootNamespace>PostFree.Plugins.Sample</RootNamespace>
+    <!-- Writes the deps file that lets the app find this plugin's private dependencies. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <IsPackable>false</IsPackable>
+    <PluginPackageFolder>$(MSBuildThisFileDirectory)..\..\artifacts\plugins\</PluginPackageFolder>
+    <!-- plugin.json is the one place the version is written. -->
+    <PluginVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)plugin.json')), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</PluginVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The app supplies these at run time, so compile against them and ship no copy. Outside this repo, use a PackageReference to
+         PostFree.Plugins.Abstractions with ExcludeAssets="runtime" instead, and add a Version to each reference. -->
+    <ProjectReference Include="..\..\src\PostFree.Plugins.Abstractions\PostFree.Plugins.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="Avalonia" ExcludeAssets="runtime" />
+    <PackageReference Include="CommunityToolkit.Mvvm" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- A .pfplugin is a zip of the build output, with plugin.json at its root. -->
+  <Target Name="PackPlugin" AfterTargets="Build">
+    <MakeDir Directories="$(PluginPackageFolder)" />
+    <ZipDirectory SourceDirectory="$(OutDir)" DestinationFile="$(PluginPackageFolder)$(AssemblyName)-$(PluginVersion).pfplugin" Overwrite="true" />
+  </Target>
+</Project>

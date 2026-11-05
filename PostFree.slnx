@@ -5,6 +5,9 @@
     <Project Path="src/PostFree.Plugins.Abstractions/PostFree.Plugins.Abstractions.csproj" />
     <Project Path="src/PostFree.Server/PostFree.Server.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/PostFree.Plugins.Sample/PostFree.Plugins.Sample.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PostFree.Avalonia.Tests/PostFree.Avalonia.Tests.csproj" />
     <Project Path="tests/PostFree.Core.Tests/PostFree.Core.Tests.csproj" />

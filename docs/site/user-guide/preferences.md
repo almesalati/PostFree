@@ -154,4 +154,6 @@ The exact path is shown on the Data page. The `POSTFREE_APPDATA` environment var
 
 Besides the Preferences values (under `preferences`), the file holds the theme, density, request layout, sidebar-follows-tab, the diff view's inline mode, window size and position, split and sidebar section sizes, recent workspaces, recent commands, the server URL, the commit name and email used when signed out (`gitName`, `gitEmail`), and which local folders are linked to which server workspaces. If the file can't be read the app starts with defaults.
 
+The folder also holds the dock layout, the server sign-in and, under `plugins`, installed [plugins](plugins.md) and their data. A plugin's Preferences page stores its own values, normally in that plugin's data folder and not in `settings.json`, so **Export…** doesn't include them.
+
 Per-workspace local state (active environment, secrets, cookies, drafts, response history) is not here: it lives in the workspace's `.postfree/` folder. See [Local state](../workspace-format/local-state.md).

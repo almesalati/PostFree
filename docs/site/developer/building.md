@@ -41,6 +41,7 @@ The project builds `PostFree.exe` (`PostFree` on macOS and Linux). Command-line 
 | --- | --- |
 | `--perf` | Writes startup and operation timings, and UI-thread stalls, to `perf.log` in the app data folder. See [Performance](performance.md). |
 | `--perf-auto` | Like `--perf`, and opens the workspace without restoring its session. No automated scenario runs in this build: it logs that and closes the window once the workspace is interactive. |
+| `--no-plugins` | Safe mode: lists installed plugins and activates none of them for this run. See [Plugins](../user-guide/plugins.md#safe-mode). |
 | `--theme-gallery [folder]` | Development aid: instead of the app, shows a window with every style class in light and dark, with density switched live. With a folder, it saves screenshots there (`gallery-<density>-<page>.png`) and exits. |
 
 Environment variables:

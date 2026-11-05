@@ -115,6 +115,12 @@ public sealed class PluginConsentTests : IDisposable
         var bars = dialog.GetVisualDescendants().OfType<FAInfoBar>().Where(b => b.IsEffectivelyVisible).Select(b => b.Title).ToList();
         Assert.Contains(PluginConsentViewModel.TrustTitle, bars);
         Assert.Contains(PluginConsentViewModel.HooksTitle, bars);
+        // A screen reader gets nothing from an info bar on its own, and these two are why the dialog exists.
+        foreach (var bar in dialog.GetVisualDescendants().OfType<FAInfoBar>().Where(b => b.IsEffectivelyVisible))
+        {
+            Assert.Equal(bar.Title, Avalonia.Automation.AutomationProperties.GetName(bar));
+            Assert.Equal(bar.Message, Avalonia.Automation.AutomationProperties.GetHelpText(bar));
+        }
         Assert.True(dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Install")).IsEffectivelyEnabled);
         dialog.Close();
 

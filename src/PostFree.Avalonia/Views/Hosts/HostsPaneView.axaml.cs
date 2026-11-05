@@ -126,6 +126,7 @@ public partial class HostsPaneView : UserControl
         if (node is not null && !List.SelectedItems!.Contains(node)) vm.Selected = node;
         var menu = new ContextMenu();
         var items = menu.Items;
+        // Null means the row's node, so a command typed for something else (a snippet) goes through Item directly: a wrong parameter type throws when the menu opens.
         void Add(string header, string icon, ICommand command, object? parameter = null) => items.Add(Item(header, icon, command, parameter ?? node));
 
         var hosts = node is null ? [] : vm.SelectedHosts();
@@ -143,7 +144,7 @@ public partial class HostsPaneView : UserControl
             AddSeparator(items);
             if (host.Protocols.Ssh)
             {
-                Add("Run a command…", "ServerMultiple", vm.BroadcastToSelectionCommand, null);
+                items.Add(Item("Run a command…", "ServerMultiple", vm.BroadcastToSelectionCommand, null));
                 Add("Run playbook on this host…", "Play", vm.RunPlaybookCommand, null);
             }
             items.Add(OrganizeSubmenu(vm, hosts));
@@ -172,7 +173,7 @@ public partial class HostsPaneView : UserControl
             if (hosts.Count > 1) Add("Open terminals" + count, "WindowConsole", vm.OpenTerminalsForSelectionCommand, null);
             if (hosts.Any(h => h.Protocols.Ssh))
             {
-                Add("Run a command…" + (hosts.Count > 1 ? count : ""), "ServerMultiple", vm.BroadcastToSelectionCommand, null);
+                items.Add(Item("Run a command…" + (hosts.Count > 1 ? count : ""), "ServerMultiple", vm.BroadcastToSelectionCommand, null));
                 Add("Run playbook on these hosts…", "Play", vm.RunPlaybookCommand, null);
             }
             items.Add(OrganizeSubmenu(vm, hosts));

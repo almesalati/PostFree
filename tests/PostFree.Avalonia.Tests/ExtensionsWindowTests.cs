@@ -231,6 +231,9 @@ public sealed class ExtensionsWindowTests : IDisposable
         await Row(vm, id).DisableCommand.ExecuteAsync(null);
         await PluginShellKit.Settle(3);
         Assert.Contains(window.GetVisualDescendants().OfType<FAInfoBar>(), bar => bar.Title == "Restart required" && bar.IsEffectivelyVisible);
+        // What a screen reader says: the banner by name, the row as text rather than a type name.
+        Assert.All(window.GetVisualDescendants().OfType<FAInfoBar>(), bar => Assert.Equal(bar.Title, Avalonia.Automation.AutomationProperties.GetName(bar)));
+        Assert.Equal($"{Row(vm, id).Name} {Row(vm, id).VersionText}, Disabled", Row(vm, id).ToString());
         vm.RestartCommand.Execute(null);
         Assert.Equal(1, restarts);
         window.Close();

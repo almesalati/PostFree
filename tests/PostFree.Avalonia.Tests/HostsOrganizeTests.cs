@@ -97,6 +97,28 @@ public sealed class HostsOrganizeTests
     static HostGroup Folder(HostsViewModel hosts, string name) => hosts.Tree.AllGroups().Single(g => g.Name == name);
 
     [Fact]
+    public Task The_context_menu_opens_on_a_host_and_on_a_selection() => Sta.Run(() => Run(async (hosts, pane, _) =>
+    {
+        // Opening the menu asks each item's command whether it can run, with its parameter: a parameter of the wrong type ends the app.
+        void RightClick(string name)
+        {
+            var row = pane.GetVisualDescendants().OfType<ListBoxItem>().First(i => i.DataContext is HostNode n && n.Name == name);
+            var args = new Avalonia.Input.ContextRequestedEventArgs();
+            row.RaiseEvent(args);
+            Assert.True(args.Handled);
+        }
+
+        hosts.Selection = [Row(hosts, "a1")];
+        await Settle();
+        RightClick("a1");
+        await Settle();
+        hosts.Selection = [Row(hosts, "a1"), Row(hosts, "a2")];
+        await Settle();
+        RightClick("a1");
+        await Settle();
+    }));
+
+    [Fact]
     public Task Drag_places_hosts_and_folders() => Sta.Run(() => Run(async (hosts, _, _) =>
     {
         // In front of a host: only the files whose position changed are rewritten.

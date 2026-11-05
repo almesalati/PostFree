@@ -368,7 +368,7 @@ internal static class Ui
             return;
         }
         if (MainWindow is not { } window) return;
-        notifications ??= new WindowNotificationManager(window) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
+        notifications ??= CreateNotifications(window);
         notifications.Show(new Notification(title, message, kind switch
         {
             UiNotice.Success => NotificationType.Success,
@@ -376,6 +376,14 @@ internal static class Ui
             UiNotice.Error => NotificationType.Error,
             _ => NotificationType.Information,
         }));
+    }
+
+    /// <summary>The manager drops what it is asked to show until its template is applied, which would otherwise be a layout pass later: that is the first toast of every session.</summary>
+    internal static WindowNotificationManager CreateNotifications(Window window)
+    {
+        var manager = new WindowNotificationManager(window) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
+        manager.ApplyTemplate();
+        return manager;
     }
 
     /// <summary>Tests: sees toasts (the headless platform has no desktop lifetime to show them in).</summary>

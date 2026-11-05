@@ -10,7 +10,7 @@
     <!-- Installed plugins on the left, the selected one on the right, as Visual Studio's Extension Manager. Changes apply after a restart. -->
     <Grid RowDefinitions="Auto,*,Auto">
         <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding SafeMode}">
-            <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Safe mode: plugins are off"
+            <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Safe mode: plugins are off" AutomationProperties.Name="Safe mode: plugins are off"
                           Message="The app started with --no-plugins. Plugins are listed so you can manage them, but none of them runs in this session.">
                 <ui:FAInfoBar.ActionButton>
                     <Button Content="Restart with plugins on" Command="{Binding RestartCommand}" />
@@ -18,7 +18,7 @@
             </ui:FAInfoBar>
         </StackPanel>
         <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding ShowRestartBanner}">
-            <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" Title="Restart required"
+            <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" Title="Restart required" AutomationProperties.Name="Restart required"
                           Message="Your changes take effect the next time the app starts.">
                 <ui:FAInfoBar.ActionButton>
                     <Button Content="Restart now" Command="{Binding RestartCommand}" />

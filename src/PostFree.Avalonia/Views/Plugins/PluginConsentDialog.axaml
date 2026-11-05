@@ -38,15 +38,20 @@
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ApiWarning, Converter={StaticResource NullToBool}}"
                               Title="Made for another version of PostFree" Message="{Binding ApiWarning}" />
                 <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" IsVisible="{Binding Refusal, Converter={StaticResource NullToBool}}"
-                              Title="{x:Static vm:PluginConsentViewModel.RefusalTitle}" Message="{Binding Refusal}" />
+                              Title="{x:Static vm:PluginConsentViewModel.RefusalTitle}" Message="{Binding Refusal}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.RefusalTitle}" AutomationProperties.HelpText="{Binding Refusal}" />
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ShowsHooksWarning}"
-                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{Binding HooksMessage}" />
+                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{Binding HooksMessage}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.HooksTitle}" AutomationProperties.HelpText="{Binding HooksMessage}" />
                 <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding NewWarning, Converter={StaticResource NullToBool}}"
-                              Title="{x:Static vm:PluginConsentViewModel.NewTitle}" Message="{Binding NewWarning}" />
+                              Title="{x:Static vm:PluginConsentViewModel.NewTitle}" Message="{Binding NewWarning}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.NewTitle}" AutomationProperties.HelpText="{Binding NewWarning}" />
                 <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding IsDowngrade}"
-                              Title="{x:Static vm:PluginConsentViewModel.DowngradeTitle}" Message="{Binding DowngradeWarning}" />
+                              Title="{x:Static vm:PluginConsentViewModel.DowngradeTitle}" Message="{Binding DowngradeWarning}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.DowngradeTitle}" AutomationProperties.HelpText="{Binding DowngradeWarning}" />
                 <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding ShowsTrustWarning}"
-                              Title="{x:Static vm:PluginConsentViewModel.TrustTitle}" Message="{x:Static vm:PluginConsentViewModel.TrustWarning}" />
+                              Title="{x:Static vm:PluginConsentViewModel.TrustTitle}" Message="{x:Static vm:PluginConsentViewModel.TrustWarning}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.TrustTitle}" AutomationProperties.HelpText="{x:Static vm:PluginConsentViewModel.TrustWarning}" />
 
                 <StackPanel Spacing="2" IsVisible="{Binding HasManifest}">
                     <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="What it adds" />

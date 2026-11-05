@@ -7,6 +7,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ## [Unreleased]
 
 ### Added
+- **Plugins**: install a local `.pfplugin` file from **Tools > Extensions…**, where you enable, disable and uninstall plugins too; changes apply after **Restart now**. A plugin can add commands with shortcuts, sidebar panes, tabs, Preferences pages, Remote hosts actions, importers for other file formats, and request hooks that see and change what a request tab sends. The install prompt lists all of it and warns plainly: plugins run with your full permissions and there is no sandbox. Start with `--no-plugins` for a safe mode that runs none of them; a plugin that stops the app while loading is disabled at the next start, with a message. To write your own, start from `samples/PostFree.Plugins.Sample`.
 - **Remote hosts: a card under the list** says what is selected. For a host: its address, jump hosts, folder and description, with a button for each thing you can do on it. For a folder or several rows: how many hosts, with **Terminals**, **Run…** and **Organize**.
 - **Remote hosts: placing by drag and drop**: onto a host or the top edge of a folder places in front of it, with a line or outline showing where it lands; onto **Favourites** adds to favourites. **Sort by name** on a folder, and **Move to > New folder…**. Only the files whose position changed are rewritten, so a move stays small in the workspace's git history.
 - **Remote hosts: Sign-in and jump host…** sets the user, sign-in, key file, password and jump host of many hosts at once and changes only what you fill in.
@@ -19,6 +20,9 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - **Remote hosts are faster with many hosts** (measured with 3,000): the pane updates about 3.5 times sooner after an edit (about 1,050 ms to 290 ms), and adding a favourite or opening a host takes a third of the UI-thread time or less.
 
 ### Fixed
+- A request, collection or folder with a name like `NUL` or `COM1` no longer opens a device on Windows: its file gets a safe name instead.
+- The first notification after the app starts is no longer lost. It was silently dropped in every session.
+- **Remote hosts**: right-clicking a host with SSH, or a selection with one, no longer closes the app.
 - Saving no longer fails with "Access to the path is denied" and loses the change when a virus scanner, the search indexer or git has the file open for a moment (Windows). Applies to workspace files, settings and local state.
 - **Remote hosts**: a multi-selection is kept after a bulk edit instead of being lost. Selecting a folder and a host inside it no longer moves them apart. Dragging a row that isn't selected moves that row. A host added or edited while the pane shows gets its reachability dot without a refresh; a newer check no longer leaves other hosts stuck on "Checking…"; an address with an unset variable is no longer reported as down. Dropping a host on Favourites or Recent no longer moves it to the top level. Deleting a host others jump through names them first. **Run a command…** is no longer offered for a host with remote desktop only.
 

@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:PostFree.Plugins.Sample"
+             x:Class="PostFree.Plugins.Sample.SamplePane"
+             x:DataType="local:SampleSettings">
+    <!-- Compiled XAML with a compiled binding. The app's own resources, such as this text brush, are available too. -->
+    <StackPanel Spacing="8" Margin="12">
+        <TextBlock Text="{Binding Greeting}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Button Content="Open the sample tab" Click="OpenTab_Click" />
+    </StackPanel>
+</UserControl>

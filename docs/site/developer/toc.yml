@@ -6,6 +6,8 @@
   href: testing.md
 - name: Performance
   href: performance.md
+- name: Writing plugins
+  href: writing-plugins.md
 - name: Packaging and releasing
   href: packaging.md
 - name: Contributing

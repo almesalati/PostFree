@@ -98,6 +98,8 @@
     href: network.md
   - name: Terminal
     href: terminal.md
+  - name: Plugins
+    href: plugins.md
   - name: Keyboard shortcuts
     href: keyboard-shortcuts.md
   - name: Themes and density
