@@ -3,7 +3,6 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
-             xmlns:conv="using:PostFree.Desktop.Converters"
              x:Class="PostFree.Desktop.Views.HostsTableView"
              x:DataType="vm:HostsTableTabViewModel">
     <!-- Every host in a sortable, resizable table: the pane's filters over it (one set, shared with the pane), actions on the rows
@@ -38,59 +37,13 @@
             <Button Theme="{StaticResource SubtleButtonTheme}" Content="Delete…" Command="{Binding Delete}" CommandParameter="{x:Null}" IsEnabled="{Binding HasSelection}" ToolTip.Tip="Delete the selected hosts (asks first)" />
         </WrapPanel>
         <views:HostsFilterBar Grid.Row="1" DataContext="{Binding Hosts}" Margin="{StaticResource Gap4B}" />
-        <Panel Grid.Row="2">
-            <!-- Fixed row height and column widths: nothing here measures rows that aren't in view. -->
-            <DataGrid x:Name="Table" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Extended"
-                      CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="True" RowHeight="{DynamicResource RowHeight}"
-                      AutomationProperties.Name="Hosts">
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Tag="status" Header="Status" Width="60" CanUserSort="True">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:HostsTableRow">
-                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="●" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           conv:ThemeBrush.Foreground="{Binding Node.ReachBrush}" ToolTip.Tip="{Binding Node.ReachText}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="name" Header="Name" Binding="{Binding Name}" Width="170" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="address" Header="Address" Binding="{Binding Address}" Width="150" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="port" Header="Port" Binding="{Binding Port}" Width="56" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="user" Header="User" Binding="{Binding User}" Width="90" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="signin" Header="Sign-in" Binding="{Binding SignIn}" Width="125" CanUserSort="True" />
-                    <DataGridTemplateColumn Tag="environment" Header="Environment" Width="100" CanUserSort="True">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:HostsTableRow">
-                                <ContentControl Theme="{StaticResource StatusPillTheme}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="{DynamicResource DataGridCellPadding}"
-                                                Content="{Binding Node.Environment.Name, FallbackValue=''}" conv:ThemeBrush.Foreground="{Binding Node.Environment.Brush, FallbackValue=''}"
-                                                IsVisible="{Binding Node.Environment, Converter={StaticResource NullToBool}}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Tag="labels" Header="Labels" Width="130" CanUserSort="True">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:HostsTableRow">
-                                <ItemsControl ItemsSource="{Binding Node.Labels}" VerticalAlignment="Center" Margin="{DynamicResource DataGridCellPadding}" ClipToBounds="True"
-                                              ToolTip.Tip="{Binding LabelsText}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:LabelPill">
-                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Name}" conv:ThemeBrush.Foreground="{Binding Brush}" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="folder" Header="Folder" Binding="{Binding Folder}" Width="130" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="os" Header="OS" Binding="{Binding Os}" Width="64" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="protocols" Header="Protocols" Binding="{Binding Protocols}" Width="84" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="jumps" Header="Jump hosts" Binding="{Binding JumpHosts}" Width="100" CanUserSort="True" />
-                    <DataGridTextColumn x:DataType="vm:HostsTableRow" Tag="lastused" Header="Last used" Binding="{Binding LastUsed}" Width="130" CanUserSort="True" />
-                </DataGrid.Columns>
-            </DataGrid>
-            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding Hosts.IsEmpty}">
+        <!-- Drawn: one control paints the cells in view, and one the column headers over them. -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <views:HostsTableHeader x:Name="Header" AutomationProperties.Name="Column headers" />
+            <ScrollViewer x:Name="Scroller" Grid.Row="1" Background="Transparent" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <views:HostsTableGrid x:Name="Table" AutomationProperties.Name="Hosts" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding Hosts.IsEmpty}">
                 <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="ServerMultiple" />
                 <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No hosts yet" />
                 <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Center" Margin="0,8,0,0">
@@ -98,10 +51,10 @@
                     <Button Command="{Binding Hosts.ImportSshConfigCommand}" Content="Import ~/.ssh/config" />
                 </StackPanel>
             </StackPanel>
-            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding Hosts.NoMatches}">
+            <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding Hosts.NoMatches}">
                 <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No hosts match" />
                 <Button Command="{Binding Hosts.ClearFiltersCommand}" Content="Clear the filters" HorizontalAlignment="Center" Margin="0,8,0,0" />
             </StackPanel>
-        </Panel>
+        </Grid>
     </Grid>
 </UserControl>

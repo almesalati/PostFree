@@ -154,7 +154,7 @@ public sealed class SqlGrid : Grid
 
     sealed class GridCanvas : Control
     {
-        const double Gutter = 52, MinColumn = 48, Pad = 6, ResizeGrip = 4;
+        const double Gutter = 52, MinColumn = DrawnColumns.MinWidth, Pad = 6;
         /// <summary>Auto widths: from this many rows, at most this many characters (longer values ellipsize; hover or the viewer shows them).</summary>
         const int SampleRows = 100, MaxAutoChars = 40, MaxFitChars = 120;
         readonly SqlGrid _grid;
@@ -323,11 +323,7 @@ public sealed class SqlGrid : Grid
             InvalidateVisual();
         }
 
-        void Lefts()
-        {
-            _lefts = new double[_widths.Length + 1];
-            for (var c = 0; c < _widths.Length; c++) _lefts[c + 1] = _lefts[c] + _widths[c];
-        }
+        void Lefts() => _lefts = DrawnColumns.Lefts(_widths);
 
         double TotalWidth => _lefts.Length > 0 ? _lefts[^1] : 0;
 
@@ -368,9 +364,7 @@ public sealed class SqlGrid : Grid
             var col = -1;
             if (p.X >= Gutter)
             {
-                var x = p.X - Gutter + ScrollX;
-                col = Array.BinarySearch(_lefts, x);
-                col = col >= 0 ? Math.Min(col, Cols - 1) : Math.Min(~col - 1, Cols - 1);
+                col = DrawnColumns.At(_lefts, p.X - Gutter + ScrollX);
             }
             return (row, col);
         }
@@ -400,10 +394,7 @@ public sealed class SqlGrid : Grid
         int ResizeEdgeAt(Point p)
         {
             if (p.Y >= _header || p.X < Gutter) return -1;
-            var x = p.X - Gutter + ScrollX;
-            for (var c = 0; c < Cols; c++)
-                if (Math.Abs(_lefts[c + 1] - x) <= ResizeGrip) return c;
-            return -1;
+            return DrawnColumns.EdgeAt(_lefts, p.X - Gutter + ScrollX);
         }
 
         // ---- Input ----
