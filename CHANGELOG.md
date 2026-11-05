@@ -6,6 +6,12 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-05
+
+Plugins: install local `.pfplugin` packages and manage them in an Extensions window, with commands, panes, tabs, Preferences pages, status bar items, request menu entries, response viewers, Remote hosts actions, request hooks and importers, plus a template and tools for plugin authors. Remote hosts: a full-page hosts table, folder defaults, bulk sign-in, drag to reorder and a selection card.
+
+This is the first published release since 0.3.0, so it also includes everything in 0.3.1 and 0.4.0 in [CHANGELOG.md](https://github.com/almesalati/PostFree/blob/main/CHANGELOG.md): remote operations (saved SSH hosts with tunnels, terminals, SFTP, server management and remote logs, command snippets and broadcast, remote desktop, an Ansible playbook builder) and collaboration server logs, files and health.
+
 ### Added
 - **Plugins**: install a local `.pfplugin` file from **Tools > Extensions…**, where you enable, disable and uninstall plugins too; changes apply after **Restart now**. A plugin can add commands with shortcuts, sidebar panes, tabs, Preferences pages, Remote hosts actions, importers for other file formats, and request hooks that see and change what a request tab sends. The install prompt lists all of it and warns plainly: plugins run with your full permissions and there is no sandbox. Start with `--no-plugins` for a safe mode that runs none of them; a plugin that stops the app while loading is disabled at the next start, with a message. To write your own, start from `samples/PostFree.Plugins.Sample`.
 - **More for plugins to add**: status bar items, right-click entries on requests, and custom viewers for response content types. A plugin can also read the workspace's and environment's names and the selected request's name, method and URL, without resolved values, headers or bodies.
@@ -262,9 +268,10 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/almesalati/PostFree/compare/v0.3.1...v0.4.0
-[0.3.1]: https://github.com/almesalati/PostFree/compare/v0.3.0...v0.3.1
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/almesalati/PostFree/compare/v0.3.0...v0.5.0
+[0.4.0]: https://github.com/almesalati/PostFree/commit/718331e
+[0.3.1]: https://github.com/almesalati/PostFree/commit/fde8eed
 [0.3.0]: https://github.com/almesalati/PostFree/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/almesalati/PostFree/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/almesalati/PostFree/compare/v0.1.0...v0.2.0
