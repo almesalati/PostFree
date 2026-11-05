@@ -19,7 +19,8 @@ public sealed class PluginViewHost : ContentControl
 {
     readonly string _pluginId, _what;
     readonly Func<PluginActivation, Func<object>?> _factory;
-    readonly PluginDocumentTabViewModel? _tab;
+    readonly IKeepsPluginView? _owner;
+    readonly PluginViewerChoice? _viewer;
     bool _started;
 
     /// <param name="pluginId">The plugin.</param>
@@ -33,7 +34,9 @@ public sealed class PluginViewHost : ContentControl
         Content = Status(Symbol.ArrowSync, "Loading…", null);
     }
 
-    public PluginViewHost(PluginDocumentTabViewModel tab) : this(tab.PluginId, $"Document '{tab.DocumentId}'", tab.FactoryFrom) => _tab = tab;
+    public PluginViewHost(PluginDocumentTabViewModel tab) : this(tab.PluginId, $"Document '{tab.DocumentId}'", tab.FactoryFrom) => _owner = tab;
+
+    public PluginViewHost(PluginViewerChoice viewer) : this(viewer.PluginId, $"Response view '{viewer.ViewerId}'", viewer.FactoryFrom) => _owner = _viewer = viewer;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -46,10 +49,15 @@ public sealed class PluginViewHost : ContentControl
     async Task BuildAsync()
     {
         // The shell dropped the tab's chrome and built it again: the plugin's view lives on with its state.
-        if (_tab?.View is Control kept)
+        if (_owner?.View is Control kept)
         {
             if (kept.Parent is ContentControl previous) previous.Content = null;
             Content = kept;
+            return;
+        }
+        if (_viewer is { NeedsConfirmation: true })
+        {
+            Content = LargeBodyPrompt(_viewer);
             return;
         }
         await PluginService.Ready;
@@ -77,6 +85,7 @@ public sealed class PluginViewHost : ContentControl
             Fail($"{_what} is declared in {PluginManifest.FileName} but was not registered.", null);
             return;
         }
+        if (_viewer is not null) await Ui.YieldAsync(); // "Loading…" paints first: this factory is handed a body of any size
         try
         {
             switch (create())
@@ -86,7 +95,7 @@ public sealed class PluginViewHost : ContentControl
                     break;
                 case Control view:
                     Content = view;
-                    if (_tab is not null) _tab.View = view;
+                    if (_owner is not null) _owner.View = view;
                     break;
                 case var other:
                     Fail($"{_what} returned {other?.GetType().Name ?? "nothing"}, not an Avalonia control.", null);
@@ -97,6 +106,20 @@ public sealed class PluginViewHost : ContentControl
         {
             Fail($"{_what} failed: {ex.GetType().Name}: {ex.Message}", ex);
         }
+    }
+
+    StackPanel LargeBodyPrompt(PluginViewerChoice viewer)
+    {
+        var panel = Status(Symbol.DocumentData, $"Large response ({viewer.BodySize})", $"{viewer.PluginName} builds this view on the UI thread, so a viewer that reads the whole body there can freeze the app until it finishes.");
+        var open = new Button { Content = "Open anyway", Theme = AppThemes.Get("DialogButtonTheme"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+        open.Click += (_, _) =>
+        {
+            viewer.Confirmed = true;
+            Content = Status(Symbol.ArrowSync, "Loading…", null);
+            _ = BuildAsync();
+        };
+        panel.Children.Add(open);
+        return panel;
     }
 
     void Fail(string message, Exception? ex)

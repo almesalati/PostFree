@@ -148,7 +148,7 @@
                                             <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding Response.Shown.NoBodyTitle}" />
                                             <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="{Binding Response.Shown.NoBodyHint}" />
                                         </StackPanel>
-                                        <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top"
+                                        <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top" views:PluginViewerTabs.Response="{Binding Response.Shown}"
                                                     IsVisible="{Binding Response.Shown.NoBodyTitle, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
                                             <TabItem views:TabIcon.Symbol="Braces" Header="Pretty" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponsePretty}, Label='Formatted body'}">
                                                 <views:LazyContent>

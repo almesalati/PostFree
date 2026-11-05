@@ -1,0 +1,25 @@
+<ItemsControl xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:ic="using:FluentIcons.Avalonia"
+              xmlns:vm="using:PostFree.Desktop.ViewModels"
+              xmlns:views="using:PostFree.Desktop.Views"
+              x:Class="PostFree.Desktop.Views.PluginStatusItemsView"
+              x:DataType="vm:MainViewModel"
+              ItemsSource="{Binding PluginStatusItems}">
+    <!-- Plugins' status bar items, from their manifests. The status bar adds this only when there are some, so with none it isn't parsed on the first frame. Its looks are the status bar's own classes. -->
+    <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:PluginStatusItem">
+            <Button Classes="statusItem" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}" Command="{Binding ClickCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <ic:SymbolIcon Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" Classes="statusIcon" />
+                    <TextBlock Text="{Binding Text}" MaxWidth="240" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+    </ItemsControl.ItemTemplate>
+</ItemsControl>

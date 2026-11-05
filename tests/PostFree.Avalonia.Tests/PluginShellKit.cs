@@ -35,6 +35,58 @@ internal sealed class PluginShellKit : IDisposable
         }
         """;
 
+    /// <summary>The test plugin's ExtensionPointsPlugin: app state, a status bar item, request menu entries and response viewers.</summary>
+    public const string ExtensionPoints = """
+        {
+          "commands": [
+            { "id": "refresh", "title": "Tools/Kit/Refresh" },
+            { "id": "reset", "title": "Tools/Kit/Reset" },
+            { "id": "flood", "title": "Tools/Kit/Flood" },
+            { "id": "subscribe", "title": "Tools/Kit/Subscribe" },
+            { "id": "unsubscribe", "title": "Tools/Kit/Unsubscribe" }
+          ],
+          "statusBarItems": [{ "id": "status", "title": "Kit status", "icon": "Box", "command": "refresh" }],
+          "requestMenuItems": [{ "id": "inspect", "title": "Inspect request", "icon": "Search" }, { "id": "boom", "title": "Broken entry" }],
+          "responseViewers": [
+            { "id": "summary", "title": "Byte summary", "icon": "DataHistogram", "contentTypes": ["application/x-foo", "image/*"] },
+            { "id": "broken", "title": "Broken view", "contentTypes": ["application/x-foo"] }
+          ]
+        }
+        """;
+
+    /// <summary>A workspace with one saved request and an active environment, every kind of secret set where it really lives.</summary>
+    public string NewWorkspace(string request = "Saved request", string url = "{{base}}/items?key={{token}}")
+    {
+        var root = Path.Combine(Folder, "ws-" + Guid.NewGuid().ToString("N"));
+        var workspace = Core.Storage.WorkspaceStore.Create(root, "Plugin tests");
+        var store = new Core.Storage.WorkspaceStore(root);
+        var collection = store.CreateCollection(workspace, "Collection");
+        collection.Variables.Add(new() { Key = "token", Value = SecretValue });
+        store.Save(collection);
+        var item = store.CreateRequest(collection, request);
+        item.Method = "POST";
+        item.Url = url;
+        item.Headers = [new() { Key = "Authorization", Value = "Bearer " + SecretValue }];
+        item.Body.Mode = Core.Model.BodyMode.Json;
+        item.Body.Raw = "{\"body\":\"" + SecretValue + "\"}";
+        store.Save(item);
+        var environment = store.CreateEnvironment(workspace, "Staging");
+        environment.Variables.Add(new() { Key = "base", Value = "https://" + SecretValue + ".example.com", Secret = true });
+        store.Save(environment);
+        return root;
+    }
+
+    public const string SecretValue = "s3cret-value-never-shown";
+
+    /// <summary>The workspace's request open in its tab, with its environment active.</summary>
+    public static (WorkspaceViewModel Workspace, RequestTabViewModel Tab) OpenRequest(MainViewModel main)
+    {
+        var workspace = main.Workspace!;
+        workspace.SelectedEnvironment = workspace.EnvironmentOptions.First(e => e.Name == "Staging");
+        workspace.Open(workspace.Workspace.AllItems().OfType<Core.Model.RequestItem>().Single());
+        return (workspace, Assert.IsType<RequestTabViewModel>(workspace.SelectedTab));
+    }
+
     readonly PluginTestFolder _folder = new();
     readonly TimeSpan _budget = PluginService.HandlerBudget, _showAfter = PluginRunsViewModel.ShowAfter;
 

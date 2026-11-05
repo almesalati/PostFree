@@ -5,7 +5,7 @@ namespace PostFree.Desktop.ViewModels;
 
 /// <summary>A document tab showing a plugin's view. Restored from the session even when its plugin is gone: the tab then explains why it is empty,
 /// and comes back to life if the plugin is enabled again. Nothing of the plugin runs until the tab is shown.</summary>
-public sealed class PluginDocumentTabViewModel : TabViewModel
+public sealed class PluginDocumentTabViewModel : TabViewModel, IKeepsPluginView
 {
     public PluginDocumentTabViewModel(WorkspaceViewModel owner, string pluginId, string documentId, string title, string? icon, string? argument) : base(owner)
     {

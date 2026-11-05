@@ -49,7 +49,10 @@ internal static class PluginTestKit
           "optionsPages": [{ "id": "options", "title": "Test" }],
           "hostActions": [{ "id": "host-action", "title": "Test action" }],
           "requestHooks": [{ "id": "hook", "title": "Test hook" }],
-          "importers": [{ "id": "importer", "title": "Test importer", "fileExtensions": [".lines"] }]
+          "importers": [{ "id": "importer", "title": "Test importer", "fileExtensions": [".lines"] }],
+          "statusBarItems": [{ "id": "status", "title": "Test status", "icon": "Box", "command": "say" }],
+          "requestMenuItems": [{ "id": "menu", "title": "Test entry", "icon": "Box" }],
+          "responseViewers": [{ "id": "viewer", "title": "Test viewer", "contentTypes": ["application/x-foo", "image/*"] }]
         }
         """;
     public const string OneCommand = """{ "commands": [{ "id": "say", "title": "Tools/Say" }] }""";
@@ -128,5 +131,47 @@ internal sealed class RecordingBridge : IPluginHostBridge
     public void Log(PluginIdentity plugin, PluginLogLevel level, string message, Exception? exception)
     {
         lock (_gate) Logs.Add($"{plugin.Id}: {level}: {message}");
+    }
+
+    /// <summary>What <see cref="GetAppStateAsync"/> returns, and how many reads and watches there have been.</summary>
+    public PluginAppState AppState { get; set; } = new();
+    public int Reads => Volatile.Read(ref _reads);
+    public int ActiveWatches => Volatile.Read(ref _watches);
+    public List<string> StatusTexts { get; } = [];
+    int _reads, _watches;
+    Action? _changed;
+
+    /// <summary>What the app does when a view-model it watches changes.</summary>
+    public void Change(PluginAppState state)
+    {
+        AppState = state;
+        _changed?.Invoke();
+    }
+
+    public Task<PluginAppState> GetAppStateAsync(CancellationToken ct)
+    {
+        Interlocked.Increment(ref _reads);
+        return Task.FromResult(AppState);
+    }
+
+    public IDisposable WatchAppState(Action changed)
+    {
+        Interlocked.Increment(ref _watches);
+        _changed = changed;
+        return new Watch(this);
+    }
+
+    public void SetStatusBarText(PluginIdentity plugin, string itemId, string? text)
+    {
+        lock (_gate) StatusTexts.Add($"{itemId}: {text}");
+    }
+
+    sealed class Watch(RecordingBridge bridge) : IDisposable
+    {
+        public void Dispose()
+        {
+            Interlocked.Decrement(ref bridge._watches);
+            bridge._changed = null;
+        }
     }
 }

@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         // Started with the app on the pool, so done by now unless the disk is very slow. Before anything that reads the registries.
         await PluginService.Ready;
         ShellMenu.BindShortcuts(this, _viewModel.AddPluginContributions());
+        StatusBar.AddPluginItems();
         PluginService.Current?.ReportStartup();
         _viewModel.OpenLastWorkspace();
         // Menu bar and palette view: first-use template and JIT cost (~85 ms) that would otherwise delay the first frame.

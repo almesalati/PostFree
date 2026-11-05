@@ -60,8 +60,8 @@
     </UserControl.Styles>
     <Border Classes="statusBar">
         <DockPanel>
-            <!-- Right: running plugin commands, unsaved drafts, zoom, environment. -->
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <!-- Right: running plugin commands, plugins' items (added from code), unsaved drafts, zoom, environment. -->
+            <StackPanel x:Name="RightItems" DockPanel.Dock="Right" Orientation="Horizontal">
                 <!-- Null while no plugin command runs, so idle this builds nothing and no ring animates. -->
                 <ContentControl Content="{Binding RunningPlugins}" VerticalAlignment="Center">
                     <ContentControl.ContentTemplate>

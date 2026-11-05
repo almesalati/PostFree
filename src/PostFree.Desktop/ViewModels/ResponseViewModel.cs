@@ -21,6 +21,8 @@ public sealed partial class ResponseViewModel : ObservableObject
     /// <summary>Response sections (outer tabs) and body views (inner tabs), as tab indexes.</summary>
     public const int BodySection = 0, HeadersSection = 1, CookiesSection = 2, TestsSection = 3, ConsoleSection = 4, RequestSection = 5, HistorySection = 6;
     public const int PrettyView = 0, RawView = 1, TreeView = 2, PreviewView = 3, VisualizeView = 4;
+    /// <summary>Plugin viewers come after the built-in body views: <see cref="PluginViewers"/> from here on.</summary>
+    public const int FirstPluginView = 5;
 
     /// <summary>
     /// The body view last picked by the user, on an image or PDF and on any other body: the next response of that sort opens in it
@@ -152,7 +154,7 @@ public sealed partial class ResponseViewModel : ObservableObject
     [ObservableProperty] public partial int BodyView { get; set; }
     partial void OnBodyViewChanged(int value)
     {
-        if (!_ready || value == VisualizeView) return; // only offered with a visualizer: never the next response's view
+        if (!_ready || value is < PrettyView or >= VisualizeView) return; // a visualizer or a plugin's viewer applies to this response: never the next one's view, and picking a viewer once doesn't activate its plugin on every response after
         if (Kind is BodyKind.Image or BodyKind.Pdf) _lastPreviewView = value;
         else _lastBodyView = value;
     }
