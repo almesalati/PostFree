@@ -1,0 +1,68 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.PluginConsentDialog"
+                  x:DataType="vm:PluginConsentViewModel"
+                  Title="Install plugin" Width="640" Height="700" MinWidth="480" MinHeight="360" CanMinimize="False">
+    <!-- Before a plugin installs: what the package claims and what it means. Install is never the default action; Esc = Cancel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Install" IsEnabled="{Binding CanInstall}" Click="Install_Click" />
+                <Button x:Name="FirstField" Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+        <ScrollViewer>
+            <StackPanel Spacing="{StaticResource Spacing12}" Margin="{DynamicResource DialogPadding}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Name}" TextWrapping="Wrap" />
+                <StackPanel Spacing="2" IsVisible="{Binding HasManifest}">
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Version, StringFormat='Version {0}'}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Update}" IsVisible="{Binding Update, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Publisher, StringFormat='Publisher: {0}'}" />
+                </StackPanel>
+                <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding Description}" TextWrapping="Wrap" IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
+
+                <StackPanel Spacing="2" IsVisible="{Binding HasErrors}">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="This package cannot be installed" />
+                    <ItemsControl ItemsSource="{Binding Errors}" AutomationProperties.Name="Why it cannot be installed">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding}" Margin="{StaticResource Gap4B}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ApiWarning, Converter={StaticResource NullToBool}}"
+                              Title="Made for another version of PostFree" Message="{Binding ApiWarning}" />
+                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding DeclaresRequestHooks}"
+                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{x:Static vm:PluginConsentViewModel.HooksWarning}" />
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding HasManifest}"
+                              Title="{x:Static vm:PluginConsentViewModel.TrustTitle}" Message="{x:Static vm:PluginConsentViewModel.TrustWarning}" />
+
+                <StackPanel Spacing="2" IsVisible="{Binding HasManifest}">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="What it adds" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="It declares nothing in particular, but it still runs with your permissions if it is ever loaded." IsVisible="{Binding HasNoContributions}" />
+                    <ItemsControl ItemsSource="{Binding Contributions}" AutomationProperties.Name="What it adds">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding}" TextWrapping="Wrap" Margin="{StaticResource Gap4B}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <ItemsControl ItemsSource="{Binding Warnings}" AutomationProperties.Name="Warnings">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding}" Margin="{StaticResource Gap4B}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="It takes effect after a restart." IsVisible="{Binding CanInstall}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</views:ToolWindow>

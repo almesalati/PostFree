@@ -24,7 +24,7 @@ public static partial class AppShortcuts
         !shortcut.Fixed && overrides.TryGetValue(shortcut.Action, out var keys) && keys.Length > 0;
 
     /// <summary>Bound on the main window through the shell commands: these fire wherever focus is, so they clash with every area.</summary>
-    public static bool IsWindowLevel(Shortcut shortcut) => Global.Contains(shortcut) || Drafts.Contains(shortcut);
+    public static bool IsWindowLevel(Shortcut shortcut) => Global.Contains(shortcut) || Drafts.Contains(shortcut) || PluginKeys.Contains(shortcut);
 
     static readonly string[] ModifierOrder = ["Ctrl", "Shift", "Alt"];
 

@@ -1,0 +1,110 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.ExtensionsWindow"
+                  x:DataType="vm:ExtensionsViewModel"
+                  Title="Extensions" Width="940" Height="640" MinWidth="680" MinHeight="420">
+    <!-- Installed plugins on the left, the selected one on the right, as Visual Studio's Extension Manager. Changes apply after a restart. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding SafeMode}">
+            <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Safe mode: plugins are off"
+                          Message="The app started with --no-plugins. Plugins are listed so you can manage them, but none of them runs in this session.">
+                <ui:FAInfoBar.ActionButton>
+                    <Button Content="Restart with plugins on" Command="{Binding RestartCommand}" />
+                </ui:FAInfoBar.ActionButton>
+            </ui:FAInfoBar>
+        </StackPanel>
+        <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding ShowRestartBanner}">
+            <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" Title="Restart required"
+                          Message="Your changes take effect the next time the app starts.">
+                <ui:FAInfoBar.ActionButton>
+                    <Button Content="Restart now" Command="{Binding RestartCommand}" />
+                </ui:FAInfoBar.ActionButton>
+            </ui:FAInfoBar>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}">
+            <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="PuzzlePiece" />
+            <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No plugins installed" />
+            <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="Plugins add commands, panes, tabs and more. They come as .pfplugin files; install one from a source you trust." />
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Install from file…" Command="{Binding InstallFromFileCommand}" IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="300,16,*" Margin="{DynamicResource DialogPadding}" IsVisible="{Binding HasPlugins}">
+            <Border Theme="{StaticResource PaneTheme}">
+                <ListBox x:Name="FirstField" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Plugins}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Installed plugins">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PluginRowViewModel">
+                            <Grid ColumnDefinitions="Auto,*" Margin="{StaticResource Space8}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PuzzlePiece" Margin="{StaticResource Gap8R}" VerticalAlignment="Top" />
+                                <StackPanel Grid.Column="1" Spacing="{StaticResource Spacing4}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                    <WrapPanel>
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding VersionText}" VerticalAlignment="Center" Margin="{StaticResource Gap8R}" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding StateText}"
+                                                        Classes.success="{Binding IsOk}" Classes.info="{Binding IsPending}" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <ScrollViewer Grid.Column="2" DataContext="{Binding Selected}" x:DataType="vm:PluginRowViewModel">
+                <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,0,12,0">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding VersionText, StringFormat='Version {0}'}" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Publisher, StringFormat='Publisher: {0}'}" />
+                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Id}" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding Description}" TextWrapping="Wrap" IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
+
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                        <Button Theme="{StaticResource DialogButtonTheme}" Content="Enable" Command="{Binding EnableCommand}" IsVisible="{Binding CanEnable}" />
+                        <Button Theme="{StaticResource DialogButtonTheme}" Content="Disable" Command="{Binding DisableCommand}" IsVisible="{Binding CanDisable}" />
+                        <Button Theme="{StaticResource DialogButtonTheme}" Content="Uninstall" Command="{Binding UninstallCommand}" IsVisible="{Binding CanUninstall}" />
+                        <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel uninstall" Command="{Binding CancelUninstallCommand}" IsVisible="{Binding CanCancelUninstall}" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding RestartNote}" IsVisible="{Binding RestartRequired}" />
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasProblems}">
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Problems" />
+                        <ItemsControl ItemsSource="{Binding Problems}" AutomationProperties.Name="Problems">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding}" Margin="{StaticResource Gap4B}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasContributions}">
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="What it adds" />
+                        <ItemsControl ItemsSource="{Binding Contributions}" AutomationProperties.Name="What it adds">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding}" TextWrapping="Wrap" Margin="{StaticResource Gap4B}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Install from file…" Command="{Binding InstallFromFileCommand}" IsVisible="{Binding HasPlugins}" IsEnabled="{Binding !IsBusy}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />
+                </StackPanel>
+                <TextBlock Theme="{StaticResource ErrorTextTheme}" VerticalAlignment="Center" Margin="{StaticResource Gap8R}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</views:ToolWindow>

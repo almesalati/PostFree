@@ -20,9 +20,14 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\PostFree.Avalonia\PostFree.Avalonia.csproj" />
+    <!-- Built first and packaged by the tests, never referenced: the plugin must reach the host only through a load context. -->
+    <ProjectReference Include="..\PostFree.Plugins.TestPlugin\PostFree.Plugins.TestPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <AssemblyMetadata Include="TestPluginBin" Value="$(MSBuildThisFileDirectory)..\PostFree.Plugins.TestPlugin\bin\$(Configuration)\$(TargetFramework)\" />
   </ItemGroup>
   <ItemGroup>
     <!-- The in-memory host of the SFTP tests, shared with the Core tests. -->
     <Compile Include="..\PostFree.Core.Tests\MemoryRemoteFiles.cs" Link="MemoryRemoteFiles.cs" />
+    <!-- Temp folders, manifests and packages of the real test plugin, shared with the Core tests' plugin suite. -->
+    <Compile Include="..\PostFree.Core.Tests\PluginTestKit.cs" Link="PluginTestKit.cs" />
   </ItemGroup>
 </Project>

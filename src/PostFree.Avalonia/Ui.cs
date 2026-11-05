@@ -22,6 +22,8 @@ namespace PostFree.Desktop;
 
 internal enum UiPriority { Normal, Background, Input }
 
+internal enum UiNotice { Info, Success, Warning, Error }
+
 /// <summary>
 /// The UI seam the linked view-models call (dispatcher, timers, clipboard, dialogs, file pickers); the WPF app has its own.
 /// Everything here is async or posts: nothing blocks the UI thread.
@@ -221,6 +223,8 @@ internal static class Ui
         // Remote hosts: file permissions and command snippets; true = Apply / Save, Esc / Cancel give null.
         [typeof(ChmodDialogViewModel)] = _ => new ChmodDialog(),
         [typeof(SnippetDialogViewModel)] = _ => new SnippetDialog(),
+        // Installing a plugin: true = Install; Esc / Cancel give null.
+        [typeof(PluginConsentViewModel)] = _ => new PluginConsentDialog(),
     };
 
     /// <summary>
@@ -259,6 +263,7 @@ internal static class Ui
         [typeof(PullRequestsViewModel)] = _ => new PullRequestsWindow(),
         [typeof(ExportViewModel)] = _ => new ExportWindow(),
         [typeof(CellViewerViewModel)] = _ => new CellViewerWindow(),
+        [typeof(ExtensionsViewModel)] = _ => new ExtensionsWindow(),
     };
 
     static readonly Dictionary<object, Window> Shown = new(ReferenceEqualityComparer.Instance);
@@ -328,11 +333,77 @@ internal static class Ui
     static WindowNotificationManager? notifications;
 
     /// <summary>Non-blocking error toast at the bottom of the main window.</summary>
-    public static void NotifyError(string title, string message)
+    public static void NotifyError(string title, string message) => Notify(title, message, UiNotice.Error);
+
+    /// <summary>Non-blocking toast at the bottom of the main window.</summary>
+    public static void Notify(string title, string message, UiNotice kind)
     {
+        if (NotifyOverride is { } record)
+        {
+            record(title, message, kind);
+            return;
+        }
         if (MainWindow is not { } window) return;
         notifications ??= new WindowNotificationManager(window) { Position = NotificationPosition.BottomRight, MaxItems = 3 };
-        notifications.Show(new Notification(title, message, NotificationType.Error));
+        notifications.Show(new Notification(title, message, kind switch
+        {
+            UiNotice.Success => NotificationType.Success,
+            UiNotice.Warning => NotificationType.Warning,
+            UiNotice.Error => NotificationType.Error,
+            _ => NotificationType.Information,
+        }));
+    }
+
+    /// <summary>Tests: sees toasts (the headless platform has no desktop lifetime to show them in).</summary>
+    internal static Action<string, string, UiNotice>? NotifyOverride { get; set; }
+
+    /// <summary>Closes the main window, which asks about unsaved work, then starts the app again unless that was cancelled.</summary>
+    public static void Restart()
+    {
+        if (RestartOverride is { } record)
+        {
+            record();
+            return;
+        }
+        Program.RestartRequested = true;
+        CloseMainWindow();
+    }
+
+    /// <summary>Tests: the restart that would end the test process.</summary>
+    internal static Action? RestartOverride { get; set; }
+
+    /// <summary>Keys text a window key binding can take (a plugin's manifest may say anything).</summary>
+    public static bool IsValidShortcut(string keys) => ShortcutKeys.Parse(keys) is not null;
+
+    static Dispatcher? _guarded;
+
+    /// <summary>
+    /// An exception reaching the dispatcher from plugin code (a click handler in a plugin's view, its layout, something it posted) would end the app. With plugins
+    /// active, it becomes a message on that plugin instead. Exceptions on the plugin's own threads, stack overflows and native crashes still end the app: see the trust model.
+    /// </summary>
+    public static void GuardAgainstPluginExceptions()
+    {
+        if (_guarded == Dispatcher.UIThread) return;
+        _guarded = Dispatcher.UIThread;
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (PluginOf(e.Exception) is not { } pluginId) return;
+            e.Handled = true;
+            var name = PluginService.Current?.NameOf(pluginId) ?? pluginId;
+            var message = $"{e.Exception.GetType().Name}: {e.Exception.Message}";
+            PluginHostBridge.Instance.Log(new() { Id = pluginId, Name = name, Version = "", Publisher = "" }, Plugins.PluginLogLevel.Error, "Unhandled exception on the UI thread: " + message, e.Exception);
+            Notify(name, message, UiNotice.Error);
+        };
+    }
+
+    /// <summary>The plugin whose code is on the exception's stack, innermost first.</summary>
+    internal static string? PluginOf(Exception exception)
+    {
+        for (var ex = exception; ex is not null; ex = ex.InnerException)
+            foreach (var frame in new System.Diagnostics.StackTrace(ex, fNeedFileInfo: false).GetFrames())
+                if (frame.GetMethod()?.Module.Assembly is { } assembly && System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(assembly) is Core.Plugins.PluginLoadContext { Name: { } name })
+                    return name["plugin:".Length..];
+        return null;
     }
 
     /// <summary>Decodes an image (any thread); throws <see cref="NotSupportedException"/>, <see cref="FormatException"/> or <see cref="IOException"/> on bad data.</summary>

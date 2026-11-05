@@ -211,7 +211,16 @@ public static class ShellMenu
     /// </summary>
     public static void Bind(Window window, IEnumerable<(Shortcut Shortcut, ICommand Command, object? Parameter)> commands, ICommand goToTab)
     {
+        BindShortcuts(window, commands);
+        for (var i = 1; i <= 9; i++)
+            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D0 + i, ShortcutKeys.CommandModifier), Command = goToTab, CommandParameter = i });
+    }
+
+    /// <summary>Key bindings for these shortcuts at their effective keys, re-added when a shortcut is rebound.</summary>
+    public static void BindShortcuts(Window window, IEnumerable<(Shortcut Shortcut, ICommand Command, object? Parameter)> commands)
+    {
         var pairs = commands.Where(c => !c.Shortcut.Fixed).ToList();
+        if (pairs.Count == 0) return;
         List<KeyBinding> bound = [];
         void Apply()
         {
@@ -225,7 +234,5 @@ public static class ShellMenu
         Apply();
         AppShortcuts.KeysChanged += Apply;
         window.Closed += (_, _) => AppShortcuts.KeysChanged -= Apply;
-        for (var i = 1; i <= 9; i++)
-            window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D0 + i, ShortcutKeys.CommandModifier), Command = goToTab, CommandParameter = i });
     }
 }

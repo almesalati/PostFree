@@ -64,6 +64,12 @@ public static class Perf
         if (Enabled) Write($"{what,-44} {ms.ToString("0.0", CultureInfo.InvariantCulture),9} ms");
     }
 
+    /// <summary>A line of text in the log, with --perf only.</summary>
+    public static void Line(string text)
+    {
+        if (Enabled) Write(text);
+    }
+
     static double SinceProcessStart => (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
 
     static TopLevel? MainWindow => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
