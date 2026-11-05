@@ -157,12 +157,13 @@ public sealed class HostsPerfTests
     }
 
     [Fact(Explicit = true)]
-    public Task Pane_steps() => Sta.Run(() => Run("pf-hostperf.txt", async (_, hosts, timer) =>
+    public Task Pane_steps() => Sta.Run(() => Run("pf-hostperf.txt", async (window, hosts, timer) =>
     {
         var t0 = Stopwatch.GetTimestamp();
         await hosts.ReloadAsync();
         timer.Report.Add($"reload, wall: {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms ({hosts.Hosts.Count} hosts, {hosts.Rows.Count} rows)");
         timer.Time("apply a read tree (UI thread)", () => Apply.Invoke(hosts, [hosts.Tree]));
+        timer.Steps("apply a read tree, with its layout", window, () => Apply.Invoke(hosts, [hosts.Tree]));
 
         var chip = hosts.Chips.First(c => c.Name == "gpu");
         timer.Time("toggle a chip", () => hosts.ToggleChipCommand.Execute(chip));
