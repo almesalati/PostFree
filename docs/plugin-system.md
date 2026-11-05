@@ -259,7 +259,7 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 
 ## End-to-end run
 
-On a real `dotnet publish -c Release -r win-x64` single-file build on Windows 11, with `POSTFREE_APPDATA` under `artifacts/`, driving the real window through Windows UI Automation with real mouse and key input, and a raw TCP listener recording what requests carried. The app was republished after each fix, and the whole list ran again on the last build.
+On a real `dotnet publish -c Release -r win-x64` single-file build on Windows 11, with `POSTFREE_APPDATA` under `artifacts/`, driving the real window through Windows UI Automation with real mouse and key input, and a raw TCP listener recording what requests carried. The app was republished after each fix, and the list ran again on the last build, except the 5 s wait, which ran on the first build. None of the fixes touch that code.
 
 | Step | Seen |
 | --- | --- |
