@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Named like an Avalonia add-on the host does not ship: such a dependency must stay private to the plugin despite the shared-name prefix. -->
+    <AssemblyName>Avalonia.PfTestAddon</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

@@ -16,6 +16,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\PostFree.Core\PostFree.Core.csproj" />
+    <!-- Built first and packaged by the tests, never referenced: the plugin must reach the host only through a load context. -->
+    <ProjectReference Include="..\PostFree.Plugins.TestPlugin\PostFree.Plugins.TestPlugin.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <AssemblyMetadata Include="TestPluginBin" Value="$(MSBuildThisFileDirectory)..\PostFree.Plugins.TestPlugin\bin\$(Configuration)\$(TargetFramework)\" />
   </ItemGroup>
   <ItemGroup>
     <!-- gRPC -->

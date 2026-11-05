@@ -1,10 +1,11 @@
-# Allow-list: the server image only needs the build props and the Core + Server sources.
+# Allow-list: the server image only needs the build props and the Core (with its plugin contract) + Server sources.
 *
 !Directory.Build.props
 !Directory.Packages.props
 !LICENSE
 !THIRD-PARTY-NOTICES.txt
 !src/PostFree.Core/
+!src/PostFree.Plugins.Abstractions/
 !src/PostFree.Server/
 **/bin
 **/obj

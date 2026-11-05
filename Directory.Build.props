@@ -7,5 +7,7 @@
     <Product>PostFree</Product>
     <Authors>Almesalati</Authors>
     <Copyright>Copyright (c) 2026 Almesalati</Copyright>
+    <!-- The plugin contract's XML docs are for plugin authors; a publish ships one executable, not them. -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 </Project>
