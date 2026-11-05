@@ -46,6 +46,54 @@ public static class PluginPackage
         }
     }, ct);
 
+    /// <summary>Zips a build output to <paramref name="packagePath"/>, which must not be inside it, and inspects the result, so a folder is judged as its package will be.
+    /// Empty folders are left out, and a link is refused rather than followed, because the installer refuses links. Never throws for a bad folder.</summary>
+    public static Task<PluginInspection> PackFolderAsync(string folder, string packagePath, PluginPackageLimits? limits = null, CompressionLevel compression = CompressionLevel.Optimal, CancellationToken ct = default) => Task.Run(() =>
+    {
+        var caps = limits ?? new();
+        try
+        {
+            var root = new DirectoryInfo(folder);
+            if (!root.Exists) return Failed($"The folder '{folder}' does not exist.");
+            List<PluginManifestError> links = [];
+            List<(FileInfo File, string Name)> files = [];
+            long total = 0;
+            var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
+            Stack<DirectoryInfo> pending = new([root]);
+            while (pending.TryPop(out var directory))
+                foreach (var item in directory.EnumerateFileSystemInfos("*", options))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var name = Path.GetRelativePath(root.FullName, item.FullName).Replace('\\', '/');
+                    if (item.Attributes.HasFlag(FileAttributes.ReparsePoint)) links.Add(new($"package entry '{name}'", "symbolic links are not allowed."));
+                    else if (item is DirectoryInfo inner) pending.Push(inner);
+                    else if (item is FileInfo file)
+                    {
+                        files.Add((file, name));
+                        total += file.Length;
+                    }
+                }
+            if (links.Count > 0) return new PluginInspection { Errors = links };
+            // Checked before zipping, because a folder this large is a mistake that should not take minutes to report. The messages are the ones Inspect gives a package.
+            if (files.Count > caps.MaxEntries) return Failed($"The package has {files.Count} entries; the limit is {caps.MaxEntries}.");
+            if (total > caps.MaxTotalBytes) return Failed($"It unpacks to {total} bytes; the limit is {caps.MaxTotalBytes}.");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(packagePath))!);
+            using (var zip = ZipFile.Open(packagePath, ZipArchiveMode.Create))
+                foreach (var (file, name) in files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    zip.CreateEntryFromFile(file.FullName, name, compression);
+                }
+            using var written = Open(packagePath, caps, out var problem);
+            return written is null ? Failed(problem!) : Inspect(written, caps);
+        }
+        catch (Exception ex) when (IsBadPackage(ex))
+        {
+            return Failed("Cannot pack the folder: " + ex.Message);
+        }
+    }, ct);
+
     internal static bool IsBadPackage(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException;
 
     internal static PluginInspection Failed(string message) => new() { Errors = [new("package", message)] };
@@ -147,7 +195,7 @@ public static class PluginPackage
     }
 
     /// <summary>Copies at most <paramref name="max"/> bytes and fails on more, whatever the zip's headers declared.</summary>
-    static long CopyCounted(Stream source, Stream output, long max)
+    internal static long CopyCounted(Stream source, Stream output, long max)
     {
         Span<byte> buffer = stackalloc byte[16 * 1024];
         long copied = 0;

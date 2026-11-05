@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- Ansible module catalog (typed parameter schemas for the playbook builder). -->
     <EmbeddedResource Include="Ansible\modules.json" LogicalName="PostFree.Core.Ansible.modules.json" />
+    <!-- The assemblies the app ships, for a plugin's name check. A test compares it with the app's deps file. -->
+    <EmbeddedResource Include="Plugins\host-assemblies.txt" LogicalName="PostFree.Core.Plugins.host-assemblies.txt" />
   </ItemGroup>
   <ItemGroup>
     <!-- gRPC -->

@@ -2,7 +2,98 @@
 
 A plugin is a .NET 10 class library that PostFree loads in its own `AssemblyLoadContext`. It declares what it adds in a manifest, and the app builds its menus and panes from that manifest without running any plugin code. The code loads the first time something is used.
 
-`samples/PostFree.Plugins.Sample` is a working plugin with one of every contribution kind. Copy it to start. For how plugins look to a user, see [Plugins](../user-guide/plugins.md).
+Start from the [template](#start-from-the-template), check your work with [`postfree-plugin`](#check-and-pack-postfree-plugin), and run it from its build folder with [`--plugin-dev`](#run-it-from-its-build-folder). `samples/PostFree.Plugins.Sample` is a working plugin with one of every contribution kind, to read when you need a kind the template doesn't show. For how plugins look to a user, see [Plugins](../user-guide/plugins.md).
+
+## Start from the template
+
+**The template, the tool and the contract aren't on NuGet yet.** Pack them from a checkout of this repository, once, and install what that writes to `artifacts/packages`:
+
+```shell
+dotnet pack templates/PostFree.Plugin.Templates
+dotnet pack src/PostFree.Plugins.Tool
+dotnet new install artifacts/packages/PostFree.Plugin.Templates.1.0.0.nupkg
+dotnet tool install --global PostFree.Plugins.Tool --add-source artifacts/packages
+```
+
+Then, in any folder outside the repository:
+
+```shell
+dotnet new postfree-plugin -n Example.Hello --id com.example.hello --display-name Hello
+cd Example.Hello
+dotnet build
+```
+
+That writes `bin/package/Example.Hello-1.0.0.pfplugin`, which installs from **Tools > Extensions…** as it is. It adds **Tools > Hello > Say hello** and a pane named Hello.
+
+| Option | Meaning |
+| --- | --- |
+| `-n` | The project, assembly and namespace name. Keep it your own: see [Assembly names](#packaging). |
+| `--id` | Required. The plugin's id. The template doesn't check it, so a bad one shows up when you run `postfree-plugin validate`. |
+| `--display-name` | The name users see. The default is the `-n` name. |
+| `--publisher` | The publisher users see. The default is `Example`, so set it before you hand the plugin to anyone. |
+
+The generated project needs no path back to this repository. The template carries the contract package it was packed with, in `contract-package/`, and the project's `nuget.config` adds that folder as a package source. When the contract reaches NuGet, delete both.
+
+To replace an installed copy with a newer pack of the same version, run `dotnet new install` with `--force`, and `dotnet tool uninstall --global PostFree.Plugins.Tool` before installing the tool again.
+
+## Check and pack: postfree-plugin
+
+```shell
+postfree-plugin validate bin/package/Example.Hello-1.0.0.pfplugin
+postfree-plugin validate bin/Debug/net10.0
+postfree-plugin pack bin/Debug/net10.0 -o dist
+```
+
+`validate` takes a folder or a `.pfplugin`. **Its errors are the verdict the app gives at install**, field by field, because it runs the app's own code: `PluginManifest.Parse`, the package inspection and the contract version check are compiled into the tool from the same source files. A folder is zipped to a temporary file first, so it is judged as its package will be, including a link inside it, which is refused rather than followed.
+
+The one thing it doesn't tell you is whether this machine already has that version installed. The app refuses that too.
+
+`pack` writes `<id>-<version>.pfplugin`, into the folder or to the `.pfplugin` file you name with `-o`, or into the current folder. It writes nothing if the app would refuse the result, and the same 5,000 entry, 512 MB and 1 MB manifest limits apply. It refuses to write inside the folder it packs.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The app would install it. There may be warnings. |
+| `1` | The app would refuse it. With `--strict`, warnings count too, and `pack` writes nothing. |
+| `2` | Wrong arguments. |
+
+For CI, `postfree-plugin validate <path> --strict`.
+
+The tool loads and runs none of your code. It reads your assemblies as metadata, and warns about what the app would accept and then fail on:
+
+| Warning | Why it fails later |
+| --- | --- |
+| The entry type is missing, abstract or static, has no public parameterless constructor, or doesn't implement `IPlugin` | Activation fails. |
+| The entry assembly isn't a .NET assembly, or doesn't reference the contract | Activation fails. |
+| The entry assembly references a newer contract than this tool has | It fails to load on an app with this contract. |
+| The entry assembly references a newer contract than `apiVersion` says | An older app accepts it, then fails to load it. |
+| The assembly's name is also one of the app's | `avares://` finds assemblies by simple name, so your XAML and assets can resolve to the app's. |
+| A copy of something the app supplies, such as `Avalonia.Base.dll` | It is never loaded. Use `ExcludeAssets="runtime"`. |
+| No `<entry>.deps.json` | Your private dependencies won't load. Set `EnableDynamicLoading`. |
+| A declared id that appears nowhere in your code's text | It is probably never registered. |
+
+**That last one is a guess, and the tool says so.** Registering happens when your code runs, so it can't be proved without running it. An id built at run time gets a false warning, and an id that appears in your code but is never registered gets none. The Extensions window reports what an activation really left unregistered.
+
+The tool checks against the contract it was packed with, and its first line says which. Pack it from the same checkout as the app you are targeting.
+
+## Run it from its build folder
+
+So that you don't reinstall on every change, start the app with `--plugin-dev` and your build folder. Repeat the flag for more plugins:
+
+```shell
+PostFree --plugin-dev path/to/Example.Hello/bin/Debug/net10.0
+```
+
+From a checkout of this repository, that is `dotnet run --project src/PostFree.Avalonia -- --plugin-dev path/to/Example.Hello/bin/Debug/net10.0`.
+
+- **There's no install prompt**, because you passed the flag. The Extensions window has a **Development mode** banner, and the plugin has a **Development** label. A message at startup says what loaded, or what didn't.
+- **The build folder stays free to rebuild.** The app runs from a copy under its data folder, made at each start. Build while the app runs, then press **Restart** in the banner, which keeps the flag, and it copies the new build. Copies of runs that have ended are removed at the next start, with or without the flag.
+- **It gets the same checks and runs the same way as an installed plugin.** A folder the app would refuse shows as invalid in the Extensions window, with the same per-field errors, and doesn't run. The warnings above are listed under its problems.
+- **Its `DataFolder` is its own**: `plugins-dev/data/<id>` under the app data folder, kept between runs, so your settings survive a restart and a test run can't touch the data of the copy you have installed. Delete it to start clean.
+- **It wins for that run.** With the same id as an installed plugin, the development build runs instead. The installed plugin's files, enabled state and data aren't touched, and it comes back when you start without the flag. The Extensions window has no enable, disable or uninstall buttons for a development plugin.
+- **`--no-plugins` wins over it.** Nothing is copied, and a message says the flag was ignored.
+- **A crash during activation isn't recorded.** The next start with the flag simply tries again.
+
+This is the only way a plugin loads from anywhere but the installed location, so it is deliberately narrow: only the command line can turn it on. It is never saved to settings or any file and never read from a workspace, and the app has no setting for it. Without the flag, the plugin is gone.
 
 ## Trust model
 
@@ -12,6 +103,8 @@ Plugins run in-process with the user's full permissions, and there is no sandbox
 - Keep data in `DataFolder`. It is private to the plugin and local to the machine, and it is never part of a workspace.
 
 ## Get the contract
+
+The template sets all of this up. This section is for a project of your own.
 
 The contract is the `PostFree.Plugins.Abstractions` package. **It isn't on NuGet yet.** Pack it from this repository and reference the local file:
 
@@ -86,7 +179,7 @@ dotnet build samples/PostFree.Plugins.Sample
 
 Then install `artifacts/plugins/PostFree.Plugins.Sample-1.0.0.pfplugin` from **Tools > Extensions…** and restart. **Tools > Sample plugin > Say hello**, or `Ctrl+Alt+Shift+H`, shows the greeting; change it on the plugin's Preferences page. Send a request from a tab, and the [console](../user-guide/console.md) names the header the hook added.
 
-To start your own: copy the folder, change the assembly name and root namespace, change `id`, `name`, `publisher`, `entryAssembly` and `entryType` in `plugin.json`, and point `PluginPackageFolder` somewhere of your own.
+To start from it rather than the template: copy the folder, change the assembly name and root namespace, change `id`, `name`, `publisher`, `entryAssembly` and `entryType` in `plugin.json`, and point `PluginPackageFolder` somewhere of your own.
 
 ## Manifest
 
@@ -169,7 +262,7 @@ The other threads to know about:
 
 ## Packaging
 
-A `.pfplugin` is a zip with `plugin.json` and your entry assembly at its root, plus everything else your build output holds. The sample does it with one target and no extra package:
+A `.pfplugin` is a zip with `plugin.json` and your entry assembly at its root, plus everything else your build output holds. The template and the sample do it with one target and no extra package, and `postfree-plugin pack` does the same from outside a build:
 
 ```xml
 <Target Name="PackPlugin" AfterTargets="Build">
@@ -204,7 +297,7 @@ The token you are handed is cancelled when the budget ends. A budget stops the a
 
 ## Limits
 
-- Enable, disable, install, update and uninstall take effect after a restart. There is no live load or unload.
+- Enable, disable, install, update and uninstall take effect after a restart. There is no live load or unload, for a development plugin either.
 - The contract has no access to the workspace, to secrets as such, or to the app's view-models. A hook sees resolved values only because they are part of the request.
 - A plugin's log lines go to the open workspace's console and the `--perf` log. With no workspace open, only the `--perf` log gets them.
 - Uninstall keeps the plugin's `DataFolder`, so a reinstall finds its settings.

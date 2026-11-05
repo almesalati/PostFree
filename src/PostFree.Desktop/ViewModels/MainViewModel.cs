@@ -57,7 +57,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     /// <summary>Reopens the most recent workspace that still exists.</summary>
     public void OpenLastWorkspace()
     {
-        var last = Environment.GetCommandLineArgs().Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal))
+        var last = PluginService.PositionalArguments(Environment.GetCommandLineArgs()[1..])
             .Concat(settings.RecentWorkspaces).FirstOrDefault(r => File.Exists(Path.Combine(r, WorkspaceStore.WorkspaceFile)));
         if (last is not null) _ = LoadAsync(last);
     }

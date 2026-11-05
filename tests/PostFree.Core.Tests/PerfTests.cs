@@ -215,6 +215,10 @@ public sealed class PerfTests : IDisposable
             for (var i = 0; i < 1000; i++) none.StartupAsync().GetAwaiter().GetResult();
         }), 1000);
         Assert.False(Directory.Exists(none.Root));
+        Report("Plugin startup, what --plugin-dev adds without the flag (x1000)", Time(() =>
+        {
+            for (var i = 0; i < 1000; i++) Core.Plugins.PluginDevelopment.CleanUp(Core.Plugins.PluginDevelopment.RootFor(none.Root));
+        }), 1000);
 
         var root = Path.Combine(_root, "plugins");
         var state = new StringBuilder("""{ "plugins": {""");

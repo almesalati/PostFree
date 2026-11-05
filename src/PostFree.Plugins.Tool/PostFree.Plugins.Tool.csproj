@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dotnet pack src/PostFree.Plugins.Tool: the postfree-plugin command, written to artifacts/packages. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>postfree-plugin</AssemblyName>
+    <RootNamespace>PostFree.Plugins.Tool</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>postfree-plugin</ToolCommandName>
+    <PackageId>PostFree.Plugins.Tool</PackageId>
+    <Version>1.0.0</Version>
+    <Description>Checks a PostFree plugin with the rules the app uses at install, warns about what would fail later, and packs a build output into a .pfplugin.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>postfree;plugin;api-client</PackageTags>
+    <RepositoryUrl>https://github.com/almesalati/PostFree</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/almesalati/PostFree</PackageProjectUrl>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\packages\</PackageOutputPath>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The app's own plugin code compiled in, so the rules cannot differ: Core itself would bring git, database and SSH libraries into a tool that reads zips. -->
+    <Compile Include="..\PostFree.Core\Plugins\*.cs" Link="CorePlugins\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\PostFree.Core\Plugins\host-assemblies.txt" LogicalName="PostFree.Core.Plugins.host-assemblies.txt" />
+    <ProjectReference Include="..\PostFree.Plugins.Abstractions\PostFree.Plugins.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

@@ -20,6 +20,29 @@ public sealed partial class PluginService
     /// <summary>Asks to be started again with plugins on; a restarted app waits for this process (<c>--restarted-from=pid</c>) because its DLLs block an uninstall.</summary>
     public const string SafeModeFlag = "--no-plugins", RestartedFromFlag = "--restarted-from=";
 
+    /// <summary>Loads a plugin from a build folder for this run: <c>--plugin-dev &lt;folder&gt;</c>, repeatable. The command line is the only way in: never settings, a file or a workspace.</summary>
+    public const string DevelopmentFlag = "--plugin-dev";
+
+    /// <summary>The folders after each <see cref="DevelopmentFlag"/>; an empty one when the flag ends the line. Null without the flag, which is every normal start.</summary>
+    internal static List<string>? DevelopmentFolders(IReadOnlyList<string> args)
+    {
+        List<string>? folders = null;
+        for (var i = 0; i < args.Count; i++)
+            if (args[i].Equals(DevelopmentFlag, StringComparison.OrdinalIgnoreCase))
+                (folders ??= []).Add(i + 1 < args.Count ? args[++i] : "");
+        return folders;
+    }
+
+    /// <summary>The arguments that aren't flags or a flag's folder: the workspaces asked for on the command line.</summary>
+    public static IEnumerable<string> PositionalArguments(IReadOnlyList<string> args)
+    {
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i].Equals(DevelopmentFlag, StringComparison.OrdinalIgnoreCase)) i++;
+            else if (!args[i].StartsWith("--", StringComparison.Ordinal)) yield return args[i];
+        }
+    }
+
     readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _shellProblems = new(StringComparer.Ordinal);
 
     /// <summary>Completes when <see cref="Current"/> is set, or plugins failed to start. Awaited after the first frame; it never faults.</summary>
@@ -40,7 +63,10 @@ public sealed partial class PluginService
         try
         {
             await WaitForPreviousRunAsync(args);
-            Current = await StartAsync(root, args.Contains(SafeModeFlag, StringComparer.OrdinalIgnoreCase), PluginHostBridge.Instance);
+            Current = await StartAsync(root, args.Contains(SafeModeFlag, StringComparer.OrdinalIgnoreCase), PluginHostBridge.Instance, DevelopmentFolders(args));
+            foreach (var entry in Current.Startup.Entries)
+                if (entry.Development is { } development)
+                    Perf.Line($"plugins: development plugin {entry.Id} {entry.Version} is {entry.State}, from {development.SourceFolder}, copied to {entry.Directory}, data in {development.DataFolder}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -137,5 +163,12 @@ public sealed partial class PluginService
         if (Startup.SafeMode) Ui.Post(() => Ui.Notify("Plugins are off", "Safe mode: none will run in this session. Manage them in Tools > Extensions.", UiNotice.Info));
         foreach (var id in Startup.CrashedPlugins) Report(id, "The app stopped while this plugin was activating, so it was disabled. Enable it in Tools > Extensions to try again.");
         foreach (var problem in Startup.Problems) Ui.Post(() => Ui.Notify("Plugins", problem, UiNotice.Warning));
+        foreach (var entry in Startup.Entries)
+            if (entry.Development is { } development)
+                Ui.Post(() =>
+                {
+                    if (entry.State == PluginState.Enabled) Ui.Notify("Development plugin loaded", $"{entry.Manifest?.Name} {entry.Version} from {development.SourceFolder}", UiNotice.Warning);
+                    else Ui.Notify("Development plugin not loaded", $"{development.SourceFolder}: {entry.Errors.FirstOrDefault()} See Tools > Extensions.", UiNotice.Error);
+                });
     }
 }

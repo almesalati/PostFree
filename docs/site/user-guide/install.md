@@ -76,13 +76,14 @@ PostFree keeps two kinds of local data.
 | `session.bin` | Your server sign-in (refresh token and profile), protected with the keyring. |
 | `perf.log` | Timing log, written only when started with `--perf`. |
 | `plugins/` | Installed [plugins](plugins.md) and their private data. |
+| `plugins-dev/` | Only if you have used `--plugin-dev`: copies of build folders, removed at a later start, and development plugins' data. |
 
 **Workspace data** lives in the workspace folder you chose. Shared files (collections, environments, monitors, `workspace.json`) are committed to git. Local-only state (current variable values, secrets, cookies, open tabs and drafts, response history) is in the workspace's `.postfree` folder, which is git-ignored. See [Workspace format](../workspace-format/index.md) and [Local state](../workspace-format/local-state.md).
 
 ## Command-line options
 
 ```text
-PostFree [workspace-folder] [--perf] [--no-plugins]
+PostFree [workspace-folder] [--perf] [--no-plugins] [--plugin-dev <folder>]
 ```
 
 | Argument | Effect |
@@ -90,6 +91,7 @@ PostFree [workspace-folder] [--perf] [--no-plugins]
 | `workspace-folder` | Opens this workspace at startup instead of the most recent one. The folder must contain a `workspace.json`; if it doesn't, PostFree falls back to the most recent workspace that still exists. |
 | `--perf` | Writes startup and interaction timings to `perf.log` in the settings folder and logs every UI-thread stall over 200 ms. See [Performance](../developer/performance.md). |
 | `--no-plugins` | Safe mode: plugins stay installed and none of them runs in this session. See [Plugins](plugins.md#safe-mode). |
+| `--plugin-dev <folder>` | For plugin authors: runs a plugin from its build folder for this session, with no install prompt. Repeatable. `--no-plugins` wins over it. See [Writing plugins](../developer/writing-plugins.md#run-it-from-its-build-folder). |
 
 Environment variables:
 

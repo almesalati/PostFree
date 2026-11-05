@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "PostFree",
+  "classifications": ["PostFree", "Plugin"],
+  "identity": "PostFree.Plugin.CSharp",
+  "name": "PostFree plugin",
+  "shortName": "postfree-plugin",
+  "description": "A PostFree plugin with one command and one pane. dotnet build writes the .pfplugin.",
+  "tags": { "language": "C#", "type": "project" },
+  "sourceName": "PostFreePluginTemplate",
+  "preferNameDirectory": true,
+  "symbols": {
+    "id": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "replaces": "plugin-id-value",
+      "description": "The plugin's id: reverse-DNS and lower case, such as com.example.hello."
+    },
+    "displayName": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "The plugin's name as users see it. The default is the project name."
+    },
+    "publisher": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "Example",
+      "replaces": "plugin-publisher-value",
+      "description": "Who publishes the plugin. Users see it, marked as unverified."
+    },
+    "projectName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "identity",
+      "replaces": "plugin-assembly-value"
+    },
+    "displayNameOrProject": {
+      "type": "generated",
+      "generator": "coalesce",
+      "parameters": { "sourceVariableName": "displayName", "fallbackVariableName": "projectName" },
+      "replaces": "plugin-name-value"
+    }
+  },
+  "sources": [{ "modifiers": [{ "copyOnly": ["contract-package/**"] }] }]
+}

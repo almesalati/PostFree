@@ -23,6 +23,8 @@ public sealed record PluginEntry
     public string? Fault { get; init; }
     /// <summary>A pending uninstall also deletes the plugin's data folder.</summary>
     public bool DeletesData { get; init; }
+    /// <summary>Set when this run loaded the plugin from a build folder rather than the installed location.</summary>
+    public PluginDevelopmentInfo? Development { get; init; }
 }
 
 /// <summary>The result of <see cref="PluginCatalog.StartupAsync"/>. Hand it to <see cref="PluginRuntime"/>; it describes this run of the app.</summary>
@@ -111,8 +113,7 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
             if (zip is null) return PluginPackage.Failed(problem!);
             var inspection = PluginPackage.Inspect(zip, _limits);
             if (inspection is not { IsValid: true, Manifest: { } manifest }) return inspection;
-            if (!PluginApiCompatibility.IsCompatible(manifest.ApiVersion, PluginApi.Version))
-                return inspection with { Errors = [new("apiVersion", $"The plugin needs contract version {manifest.ApiVersion}; this app has {PluginApi.Version}.")] };
+            if (PluginApiCompatibility.Problem(manifest.ApiVersion) is { } refused) return inspection with { Errors = [refused] };
 
             var staging = Path.Combine(Root, StagingFolder, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(staging);
@@ -450,7 +451,7 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
         }
     }
 
-    static void TryDelete(string folder)
+    internal static void TryDelete(string folder)
     {
         try
         {
@@ -462,13 +463,13 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
         }
     }
 
-    static long CurrentProcessStartTicks()
+    internal static long CurrentProcessStartTicks()
     {
         using var process = Process.GetCurrentProcess();
         return process.StartTime.ToUniversalTime().Ticks;
     }
 
-    static bool IsProcessRunning(int pid, long? startTicks)
+    internal static bool IsProcessRunning(int pid, long? startTicks)
     {
         try
         {

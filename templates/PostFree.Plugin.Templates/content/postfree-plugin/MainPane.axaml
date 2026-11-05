@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PostFreePluginTemplate.MainPane">
+    <!-- The app's own resources, such as this text brush, are available too. -->
+    <StackPanel Spacing="8" Margin="12">
+        <TextBlock Text="Your pane goes here." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Button Content="Say hello" Click="SayHello_Click" />
+    </StackPanel>
+</UserControl>

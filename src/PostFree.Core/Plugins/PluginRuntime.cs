@@ -121,14 +121,15 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
             return Refused(id, entry.Fault ?? $"The plugin is {entry.State}.");
 
         var identity = new PluginIdentity { Id = manifest.Id, Name = manifest.Name, Version = manifest.Version, Publisher = manifest.Publisher };
-        var context = new PluginContext(manifest, identity, catalog.DataFolder(id), host);
+        var context = new PluginContext(manifest, identity, entry.Development?.DataFolder ?? catalog.DataFolder(id), host);
         using var budget = new CancellationTokenSource(_budget);
         // NOTE: plugins activate concurrently, so a crash during one also disables any other mid-activation at that moment. Activating one at a time would pin
         // the blame, but a hanging plugin would then hold up the rest for a whole budget, and the disable is one click to undo.
         var work = Task.CompletedTask;
         try
         {
-            catalog.MarkActivating(id);
+            // A development plugin is the author's to fix and leaves no trace in the state file: the next run with the flag simply tries again.
+            if (entry.Development is null) catalog.MarkActivating(id);
             work = Task.Run(async () =>
             {
                 Directory.CreateDirectory(context.DataFolder);
@@ -180,6 +181,7 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
 
     void TryClearMarker(string id)
     {
+        if (_entries.TryGetValue(id, out var entry) && entry.Development is not null) return;
         try { catalog.ClearActivating(id); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -194,7 +196,7 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
         return $"{ex.GetType().Name}: {ex.Message}";
     }
 
-    static string KindLabel(PluginContributionKind kind) => kind switch
+    internal static string KindLabel(PluginContributionKind kind) => kind switch
     {
         PluginContributionKind.Command => "Command",
         PluginContributionKind.Pane => "Pane",
