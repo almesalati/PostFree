@@ -91,6 +91,10 @@ public partial class MainWindow : Window
     {
         var t = Perf.Now;
         await Ui.YieldAsync();
+        // Started with the app on the pool, so done by now unless the disk is very slow. Before anything that reads the registries.
+        await PluginService.Ready;
+        ShellMenu.BindShortcuts(this, _viewModel.AddPluginContributions());
+        PluginService.Current?.ReportStartup();
         _viewModel.OpenLastWorkspace();
         // Menu bar and palette view: first-use template and JIT cost (~85 ms) that would otherwise delay the first frame.
         if (OperatingSystem.IsMacOS())
@@ -171,7 +175,11 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (!_closeConfirmed && _viewModel.Workspace is { DirtyCount: > 0 } ws)
         {
-            if (!await ws.ConfirmCloseAsync()) return;
+            if (!await ws.ConfirmCloseAsync())
+            {
+                Program.RestartRequested = false;
+                return;
+            }
         }
         _closeConfirmed = true;
         SavePlacement();

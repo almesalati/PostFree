@@ -63,6 +63,8 @@ public partial class App : Application
     // async void: a startup failure surfaces as an unhandled exception (and in the --perf log) instead of a silent no-window.
     async void StartAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {
+        // Off the UI thread and not awaited here: the window's build-out awaits it after the first frame, before any plugin UI.
+        PluginService.BeginStartup(Path.Combine(Program.AppDataPath, "plugins"), desktop.Args ?? []);
         var settings = await _settings;
         AppSettings.Current = settings;
         Ui.ApplyTheme(settings.Theme);
@@ -71,6 +73,7 @@ public partial class App : Application
         WorkspaceViewModel.RegisterServerActions();
         HostsViewModel.RegisterRemoteDesktop();
         var main = new MainViewModel(settings, new ServerSession(settings));
+        PluginHostBridge.Instance.Main = main;
         var window = new MainWindow(main, settings);
         window.Opened += (_, _) => Perf.OnWindowShown();
         desktop.MainWindow = window;

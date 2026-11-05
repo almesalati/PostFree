@@ -14,7 +14,7 @@ public sealed record ShortcutGroup(string Area, IReadOnlyList<Shortcut> Items);
 public partial class ShellCheatSheetWindow : Window
 {
     static ShellCheatSheetWindow? _open;
-    static readonly Shortcut[] All = [.. AppShortcuts.All];
+    readonly Shortcut[] _all = [.. AppShortcuts.All]; // read per window: plugins' shortcuts are known only after startup
 
     public ShellCheatSheetWindow()
     {
@@ -46,7 +46,7 @@ public partial class ShellCheatSheetWindow : Window
         bool Matches(Shortcut s) => text.Length == 0
             || s.Action.Contains(text, StringComparison.OrdinalIgnoreCase) || s.Area.Contains(text, StringComparison.OrdinalIgnoreCase)
             || ShortcutText.Display(s.Keys).Contains(text, StringComparison.OrdinalIgnoreCase);
-        List<ShortcutGroup> groups = [.. All.Where(Matches).GroupBy(s => s.Area).Select(g => new ShortcutGroup(g.Key, [.. g]))];
+        List<ShortcutGroup> groups = [.. _all.Where(Matches).GroupBy(s => s.Area).Select(g => new ShortcutGroup(g.Key, [.. g]))];
         List.ItemsSource = groups;
         Empty.IsVisible = groups.Count == 0;
     }

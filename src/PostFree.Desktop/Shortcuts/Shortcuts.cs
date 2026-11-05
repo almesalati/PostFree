@@ -18,5 +18,5 @@ public sealed record Shortcut(string DefaultKeys, string Action, string Area)
 /// </summary>
 public static partial class AppShortcuts
 {
-    public static IEnumerable<Shortcut> All => Global.Concat(Sidebar).Concat(Request).Concat(Grpc).Concat(Response).Concat(Drafts).Concat(Diff).Concat(Sql).Concat(Erd).Concat(BrokerKeys).Concat(ScriptKeys).Concat(HostKeys).Concat(TerminalKeys).Concat(Rdp).Concat(AnsibleKeys).Concat(ServerOpsKeys);
+    public static IEnumerable<Shortcut> All => Global.Concat(Sidebar).Concat(Request).Concat(Grpc).Concat(Response).Concat(Drafts).Concat(Diff).Concat(Sql).Concat(Erd).Concat(BrokerKeys).Concat(ScriptKeys).Concat(HostKeys).Concat(TerminalKeys).Concat(Rdp).Concat(AnsibleKeys).Concat(ServerOpsKeys).Concat(PluginKeys);
 }

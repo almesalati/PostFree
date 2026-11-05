@@ -64,6 +64,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(SftpTabViewModel)] = _ => new SftpView(),
         [typeof(RemoteFileTabViewModel)] = _ => new RemoteFileView(),
         [typeof(BroadcastTabViewModel)] = _ => new BroadcastView(),
+        [typeof(PluginDocumentTabViewModel)] = vm => new PluginViewHost((PluginDocumentTabViewModel)vm),
     };
 
     /// <summary>Only view-models with a view: other view-model types (combo box choices, menu entries) keep their ToString.</summary>

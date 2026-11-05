@@ -181,6 +181,7 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     public void Shutdown()
     {
         Workspace?.Close();
+        PluginService.Current?.Runtime.NotifyShutdown(); // an activation cut short by exiting is not a crash
         settings.Flush(); // the process ends next: wait for the write
     }
 

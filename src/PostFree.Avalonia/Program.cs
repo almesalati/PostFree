@@ -1,5 +1,6 @@
 using Avalonia;
 using PostFree.Core.Scripting;
+using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop;
 
@@ -39,12 +40,32 @@ static class Program
     internal static string ResolveAppData(string? custom, string? artifacts) => custom
         ?? (artifacts is null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppDataFolder) : Path.Combine(artifacts, "appdata"));
 
+    /// <summary>The window is closing to restart the app (Extensions); set back if the user cancels the close.</summary>
+    internal static bool RestartRequested { get; set; }
+
     [STAThread]
     public static int Main(string[] args)
     {
         Perf.Init(args);
-        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        var exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        if (RestartRequested) StartAgain(args);
+        return exitCode;
     }
+
+    /// <summary>The same run again, out of safe mode. It waits for this process to go, because a loaded plugin's DLLs block its uninstall.</summary>
+    static void StartAgain(string[] args)
+    {
+        if (Environment.ProcessPath is not { } path) return;
+        var start = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = false };
+        // Started as `dotnet PostFree.dll`, the host needs the dll again; the apphost and a single-file publish do not.
+        if (Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+        foreach (var arg in RestartArguments(args, Environment.ProcessId)) start.ArgumentList.Add(arg);
+        System.Diagnostics.Process.Start(start)?.Dispose();
+    }
+
+    internal static IEnumerable<string> RestartArguments(IEnumerable<string> args, int processId) =>
+        args.Where(a => !a.Equals(PluginService.SafeModeFlag, StringComparison.OrdinalIgnoreCase) && !a.StartsWith(PluginService.RestartedFromFlag, StringComparison.Ordinal))
+            .Append(PluginService.RestartedFromFlag + processId);
 
     // Also used by the XAML previewer.
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont();

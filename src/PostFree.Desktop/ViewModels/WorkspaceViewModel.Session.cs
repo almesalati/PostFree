@@ -41,8 +41,11 @@ public sealed record SessionFile(List<SessionTab> Tabs, int Active, List<Guid> E
 /// <param name="Draft">Unsaved edits as item JSON (dirty tabs only).</param>
 /// <param name="BaseHash">Hash of the saved item the draft was made on: a different saved version on restore means it changed meanwhile.</param>
 /// <param name="Database">Database tabs: the database (PostgreSQL); their connection id is <paramref name="ParentId"/>.</param>
+/// <param name="Plugin">Plugin document tabs ("plugin"): which document, and what to show if the plugin is gone by the time the session is restored. The argument is in <paramref name="Draft"/>.</param>
 public sealed record SessionTab(string Kind, Guid? Id, Guid? ParentId, int SubTab, string? Draft, string? BaseHash, SavedResponse? Response, int? GrpcTimeoutSeconds,
-    string? Database = null);
+    string? Database = null, SessionPluginTab? Plugin = null);
+
+public sealed record SessionPluginTab(string PluginId, string DocumentId, string Title, string? Icon);
 
 public sealed record SavedResponse(int StatusCode, string ReasonPhrase, List<KeyValuePair<string, string>> Headers, byte[] Body,
     double ElapsedMs, double? TimeToFirstByteMs, string? ContentType, List<TestResult> Tests, List<string> Console, string? Error)
@@ -113,6 +116,7 @@ public sealed partial class WorkspaceViewModel
         EnvironmentsTabViewModel e => new("environments", null, null, e.SubTab, null, null, null, null),
         WorkspaceHomeViewModel => new("home", null, null, 0, null, null, null, null),
         ToolsTabViewModel => new("tools", null, null, 0, null, null, null, null),
+        PluginDocumentTabViewModel p => new("plugin", null, null, 0, p.Argument, null, null, null, null, new(p.PluginId, p.DocumentId, p.Title, p.Icon)),
         // Database tabs: the connection by id, the database; a query keeps its unsaved text, data and object tabs their object.
         SqlQueryTabViewModel q => new("sql", q.Saved?.Id ?? q.PendingSavedId, ConnectionIdOf(q), 0, q.IsDirty ? q.Sql : null, null, null, null, q.Database ?? q.RestoredDatabase),
         TableDataTabViewModel t => new("sql-data", null, ConnectionIdOf(t), 0, EncodeObject(t.Table), null, null, null, t.Database),
@@ -225,6 +229,8 @@ public sealed partial class WorkspaceViewModel
         if (saved.Kind.StartsWith("broker", StringComparison.Ordinal)) return RestoreBrokerTab(saved);
         if (saved.Kind == "script") return RestoreScriptTab(saved);
         if (saved.Kind.StartsWith("ansible-", StringComparison.Ordinal)) return RestoreAnsibleTab(saved);
+        // Whether or not the plugin is still here: the tab says so when it is shown, and this run's session keeps it for when the plugin comes back.
+        if (saved.Kind == "plugin") return saved.Plugin is { } p ? new PluginDocumentTabViewModel(this, p.PluginId, p.DocumentId, p.Title, p.Icon, saved.Draft) : null;
         TabViewModel? tab;
         switch (saved.Kind)
         {

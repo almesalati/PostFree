@@ -25,14 +25,43 @@ public partial class PreferencesWindow : ToolWindow
         // The SQL page's grid listens to the app-wide options object: let go of it, or the closed window stays alive with it.
         Closed += (_, _) => SqlOptionsGrid.DataContext = null;
         Nav.SelectedItem = Nav.MenuItems[0];
+        AddPluginEntries();
         Nav.SelectionChanged += (_, e) =>
         {
             if (e.SelectedItem is not FANavigationViewItem { Tag: string tag }) return;
+            ShowPluginPage(tag);
             foreach (var page in Pages.Children) page.IsVisible = Equals(page.Tag, tag);
         };
         // The view-model outlives the window (one per app): subscribe while open only.
         Opened += (_, _) => { if (DataContext is PreferencesViewModel vm) vm.Imported += OnImported; };
         Closed += (_, _) => { if (DataContext is PreferencesViewModel vm) vm.Imported -= OnImported; };
+    }
+
+    // ---- Plugins: one entry per plugin, from its manifest; its pages are built the first time the entry is selected ----
+
+    static string PluginTag(string pluginId) => PluginService.ContributionPrefix + pluginId;
+
+    void AddPluginEntries()
+    {
+        if (PluginService.Current is not { } service) return;
+        foreach (var plugin in service.Active.Where(p => p.Manifest!.Contributions.OptionsPages.Count > 0).OrderBy(p => p.Manifest!.Name, StringComparer.CurrentCultureIgnoreCase))
+            Nav.MenuItems.Add(new FANavigationViewItem { Content = plugin.Manifest!.Name, Tag = PluginTag(plugin.Id), IconSource = new FASymbolIconSource { Symbol = FASymbol.AllApps } });
+    }
+
+    void ShowPluginPage(string tag)
+    {
+        if (!tag.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal) || Pages.Children.Any(p => Equals(p.Tag, tag)) || PluginService.Current is not { } service) return;
+        var id = tag[PluginService.ContributionPrefix.Length..];
+        var pages = service.ManifestOf(id)?.Contributions.OptionsPages ?? [];
+        var column = new StackPanel();
+        foreach (var page in pages)
+        {
+            column.Children.Add(new TextBlock { Text = page.Title, Theme = AppThemes.Get("SettingsSectionTheme") });
+            column.Children.Add(new PluginViewHost(id, $"Preferences page '{page.Id}'", a => a.OptionsPages.GetValueOrDefault(page.Id)));
+        }
+        var scroll = new ScrollViewer { Tag = tag, Content = column, IsVisible = false };
+        scroll.Classes.Add("prefsPage");
+        Pages.Children.Add(scroll);
     }
 
     /// <summary>An import replaced the key overrides too: a fresh Keyboard view-model reads them.</summary>

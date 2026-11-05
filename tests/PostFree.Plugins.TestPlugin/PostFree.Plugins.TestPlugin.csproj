@@ -3,7 +3,11 @@
     <!-- A plugin built the way plugin authors build one: its bin folder holds the entry assembly, its deps file and its private dependencies. -->
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <IsPackable>false</IsPackable>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
   <ItemGroup>
     <!-- Host-provided at run time, so compile against them and ship no copy. -->
     <ProjectReference Include="..\..\src\PostFree.Plugins.Abstractions\PostFree.Plugins.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />

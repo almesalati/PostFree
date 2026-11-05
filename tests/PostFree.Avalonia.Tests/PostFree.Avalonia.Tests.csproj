@@ -27,6 +27,7 @@
   <ItemGroup>
     <!-- The in-memory host of the SFTP tests, shared with the Core tests. -->
     <Compile Include="..\PostFree.Core.Tests\MemoryRemoteFiles.cs" Link="MemoryRemoteFiles.cs" />
+    <!-- Temp folders, manifests and packages of the real test plugin, shared with the Core tests' plugin suite. -->
     <Compile Include="..\PostFree.Core.Tests\PluginTestKit.cs" Link="PluginTestKit.cs" />
   </ItemGroup>
 </Project>

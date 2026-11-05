@@ -57,6 +57,11 @@ public sealed partial class DockShell : UserControl
         (AnsiblePaneId, "Ansible", Symbol.Flowchart),
     ];
 
+    /// <summary><see cref="SidebarPanes"/> and the panes active plugins declare in their manifests. Reading them runs no plugin code.</summary>
+    static IEnumerable<(string Id, string Title, Symbol Icon)> AllPanes => PluginService.Current is { Panes.Count: > 0 } plugins
+        ? SidebarPanes.Concat(plugins.Panes.Select(p => (p.ToolId, p.Title, ShellMenu.Icon(p.Icon) ?? Symbol.PuzzlePiece)))
+        : SidebarPanes;
+
     static readonly string LayoutPath = Path.Combine(Program.AppDataPath, "layout.json");
 
     static readonly DockSerializer Serializer = new();
@@ -76,6 +81,8 @@ public sealed partial class DockShell : UserControl
     /// cost 300-500 ms per tab switch, re-hosting the kept one costs a layout pass. Dropped when the tab closes.
     /// </summary>
     readonly Dictionary<TabViewModel, DocumentChrome> _views = [];
+    /// <summary>Dock tool id → the plugin's pane once it has shown.</summary>
+    readonly Dictionary<string, PluginViewHost> _pluginPanes = [];
     MainViewModel? _main;
     WorkspaceViewModel? _workspace;
     SidebarView? _sidebarView;
@@ -96,6 +103,10 @@ public sealed partial class DockShell : UserControl
     }
 
     IRootDock? Root => _dock.Layout as IRootDock;
+
+    /// <summary>Tests: the live layout.</summary>
+    internal IRootDock? DockRoot => Root;
+    internal IFactory DockFactory => _factory;
 
     // ---- View-model ----
 
@@ -203,7 +214,8 @@ public sealed partial class DockShell : UserControl
         _tabs[doc] = tab;
         if (index >= 0 && index <= (documents.VisibleDockables?.Count ?? 0)) _factory.InsertDockable(documents, doc, index);
         else _factory.AddDockable(documents, doc);
-        QueuePrebuild(tab);
+        // A plugin's tab builds nothing until it shows: building it hidden would activate the plugin.
+        if (tab is not PluginDocumentTabViewModel) QueuePrebuild(tab);
     }
 
     void RemoveDocument(IDockable doc)
@@ -281,6 +293,7 @@ public sealed partial class DockShell : UserControl
             ScriptsPaneId => Host("Workspace.Scripts", ScriptsPaneTemplate),
             HostsPaneId => Host("Workspace.Hosts", HostsPaneTemplate),
             AnsiblePaneId => Host("Workspace.Ansible", AnsiblePaneTemplate),
+            { } id when id.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal) => PluginPane(id),
             _ => null,
         }));
         // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
@@ -330,6 +343,17 @@ public sealed partial class DockShell : UserControl
         return Card(host);
     }
 
+    /// <summary>A plugin's pane. Its view is built once, the first time the pane shows, and moves to whichever host Dock builds next (a floating window, a restored layout):
+    /// a fresh card per template build, as for documents.</summary>
+    ContentControl? PluginPane(string toolId)
+    {
+        if (PluginService.Current?.Panes.FirstOrDefault(p => p.ToolId == toolId) is not { } pane) return null;
+        if (!_pluginPanes.TryGetValue(toolId, out var view))
+            _pluginPanes[toolId] = view = new PluginViewHost(pane.PluginId, $"Pane '{pane.PaneId}'", a => a.Panes.GetValueOrDefault(pane.PaneId));
+        else if (view.Parent is ContentControl previous) previous.Content = null;
+        return Card(new ContentControl { Content = view });
+    }
+
     static T Card<T>(T control) where T : ContentControl
     {
         control.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -362,7 +386,7 @@ public sealed partial class DockShell : UserControl
     /// <summary>A tool pane's tab header: its icon, with the title beside it only while the tab is selected; always as the tooltip.</summary>
     static Control ToolHeader(IDockable? tool)
     {
-        var pane = SidebarPanes.FirstOrDefault(p => p.Id == tool?.Id);
+        var pane = AllPanes.FirstOrDefault(p => p.Id == tool?.Id);
         var title = new TextBlock { Text = tool?.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         if (pane.Id is null) return title; // the console, and any other tool: its title as before
         var icon = new SymbolIcon { Symbol = pane.Icon, Theme = AppThemes.Get("InlineIconTheme") };
@@ -424,6 +448,7 @@ public sealed partial class DockShell : UserControl
             InfraTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },
             ToolsTabViewModel => new SymbolIcon { Symbol = Symbol.Wrench, Theme = AppThemes.Get("TabIconTheme") },
             AssistantTabViewModel => new SymbolIcon { Symbol = Symbol.Sparkle, Theme = AppThemes.Get("TabIconTheme") },
+            PluginDocumentTabViewModel p => new SymbolIcon { Symbol = ShellMenu.Icon(p.Icon) ?? Symbol.PuzzlePiece, Theme = AppThemes.Get("TabIconTheme") },
             NetworkTabViewModel n => new SymbolIcon { Symbol = ShellMenu.Icon(n.Icon) ?? Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
             DbTabViewModel d => new SymbolIcon { Symbol = ShellMenu.Icon(d.Icon) ?? Symbol.Database, Theme = AppThemes.Get("TabIconTheme") },
             BrokerTabBase b => new SymbolIcon { Symbol = ShellMenu.Icon(b.Icon) ?? Symbol.BranchFork, Theme = AppThemes.Get("TabIconTheme") },
@@ -652,10 +677,13 @@ public sealed partial class DockShell : UserControl
         StripDocuments(root);
         _tabs.Clear();
         // A layout saved before a sidebar pane existed: add it as a tab next to the sidebar.
-        foreach (var (id, title, _) in SidebarPanes)
-            if (Find(root, id) is null && Find(root, SidebarId) is { Owner: IDock sidebarDock })
+        // Also a plugin enabled since the layout was saved.
+        foreach (var (id, title, _) in AllPanes)
+            if (Find(root, id) is { } known) known.Title = title; // a plugin update can rename its pane
+            else if (Find(root, SidebarId) is { Owner: IDock sidebarDock })
                 sidebarDock.VisibleDockables?.Add(new Tool { Id = id, Title = title, CanClose = false, Owner = sidebarDock, Factory = _factory });
         _dock.Layout = root;
+        RemoveGonePluginPanes(root);
         if (Find(root, ConsoleId) is { } console)
         {
             // As in WPF, the console starts auto-hidden at the bottom edge.
@@ -687,17 +715,47 @@ public sealed partial class DockShell : UserControl
 
     static bool IsDocument(IDockable dockable) => dockable is IDocument and not ITool;
 
-    static IDockable? Find(IDockable dockable, string id)
+    static IEnumerable<IDockable> ChildrenOf(IDockable dockable)
+    {
+        IEnumerable<IDockable> children = dockable is IDock dock ? dock.VisibleDockables ?? [] : [];
+        return dockable is IRootDock root
+            ? children.Concat(root.HiddenDockables ?? []).Concat(root.BottomPinnedDockables ?? []).Concat(root.LeftPinnedDockables ?? [])
+                .Concat(root.RightPinnedDockables ?? []).Concat(root.TopPinnedDockables ?? [])
+                .Concat(root.Windows?.Select(w => w.Layout).OfType<IDockable>() ?? [])
+            : children;
+    }
+
+    internal static IDockable? Find(IDockable dockable, string id)
     {
         if (dockable.Id == id) return dockable;
-        IEnumerable<IDockable> children = dockable is IDock dock ? dock.VisibleDockables ?? [] : [];
-        if (dockable is IRootDock root)
-            children = children.Concat(root.HiddenDockables ?? []).Concat(root.BottomPinnedDockables ?? []).Concat(root.LeftPinnedDockables ?? [])
-                .Concat(root.RightPinnedDockables ?? []).Concat(root.TopPinnedDockables ?? [])
-                .Concat(root.Windows?.Select(w => w.Layout).OfType<IDockable>() ?? []);
-        foreach (var child in children)
+        foreach (var child in ChildrenOf(dockable))
             if (Find(child, id) is { } found) return found;
         return null;
+    }
+
+    /// <summary>Panes in a saved layout whose plugin is disabled, uninstalled or off in safe mode: they go, and whatever only held them collapses.</summary>
+    // NOTE: the layout saved at exit then no longer mentions them, so a plugin enabled again comes back as a tab next to the sidebar rather than where it was.
+    // Keeping the place would need the layout to hold panes the shell can't host; a side list of gone panes' places would do it.
+    void RemoveGonePluginPanes(IRootDock root)
+    {
+        List<IDockable> gone = [];
+        void Collect(IDockable dockable)
+        {
+            foreach (var child in ChildrenOf(dockable))
+            {
+                if (child.Id?.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal) == true && PluginService.Current?.Panes.Any(p => p.ToolId == child.Id) != true) gone.Add(child);
+                else Collect(child);
+            }
+        }
+        Collect(root);
+        foreach (var pane in gone)
+        {
+            // Hidden and pinned lists have their own removal; everything else is a plain child of a dock.
+            if (root.HiddenDockables?.Remove(pane) == true || root.LeftPinnedDockables?.Remove(pane) == true || root.RightPinnedDockables?.Remove(pane) == true
+                || root.TopPinnedDockables?.Remove(pane) == true || root.BottomPinnedDockables?.Remove(pane) == true) continue;
+            if (pane.Owner is IDock owner && owner.ActiveDockable == pane) owner.ActiveDockable = owner.VisibleDockables?.FirstOrDefault(d => d != pane);
+            _factory.RemoveDockable(pane, collapse: true);
+        }
     }
 
     sealed class ShellDockFactory : Factory
@@ -707,7 +765,7 @@ public sealed partial class DockShell : UserControl
         /// <summary>The built-in layout ("Reset layout"): sidebar | documents over a bottom console dock.</summary>
         public override IRootDock CreateLayout()
         {
-            var panes = SidebarPanes.Select(p => (IDockable)new Tool { Id = p.Id, Title = p.Title, CanClose = false }).ToArray();
+            var panes = AllPanes.Select(p => (IDockable)new Tool { Id = p.Id, Title = p.Title, CanClose = false }).ToArray();
             var console = new Tool { Id = ConsoleId, Title = "Console", CanClose = false };
             var left = new ToolDock
             {
