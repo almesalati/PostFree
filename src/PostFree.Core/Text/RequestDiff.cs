@@ -86,7 +86,7 @@ public static class RequestDiff
     static JsonNode? ToNode<T>(T? value) where T : class => value is null ? null : JsonSerializer.SerializeToNode(value, WorkspaceStore.Json);
 
     /// <summary>Key names whose values are treated as secrets.</summary>
-    static bool LooksSecret(string key) =>
+    public static bool LooksSecret(string key) =>
         key.Contains("auth", StringComparison.OrdinalIgnoreCase) || key.Contains("token", StringComparison.OrdinalIgnoreCase)
         || key.Contains("secret", StringComparison.OrdinalIgnoreCase) || key.Contains("pass", StringComparison.OrdinalIgnoreCase)
         || key.Contains("cookie", StringComparison.OrdinalIgnoreCase) || key.Contains("session", StringComparison.OrdinalIgnoreCase)

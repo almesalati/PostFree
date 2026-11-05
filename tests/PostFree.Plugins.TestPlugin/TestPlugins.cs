@@ -29,6 +29,9 @@ public sealed class FullPlugin : IPlugin
         context.RegisterHostAction("host-action", (_, _) => Task.CompletedTask);
         context.RegisterRequestHook("hook", new HeaderHook());
         context.RegisterImporter("importer", new LineImporter());
+        context.RegisterStatusBarItem("status").SetText("registered");
+        context.RegisterRequestMenuItem("menu", (_, _) => Task.CompletedTask);
+        context.RegisterResponseViewer("viewer", response => response);
         return Task.CompletedTask;
     }
 }

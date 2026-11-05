@@ -11,6 +11,7 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 | Single-file publish | Verified on win-x64 by a real publish, including a plugin's compiled XAML in the real app; Linux and macOS not yet run |
 | Shell: startup, registries, Extensions window, consent dialog, `--no-plugins` flag | Done, with tests |
 | Request hooks in the send path, importers in the import flow | Done, with tests |
+| App state, status bar items, request menu entries, response viewers | Done, with tests |
 | User guide | Not started |
 
 ## The contract
@@ -19,13 +20,13 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 
 - `PluginApi.Version` is major.minor. A plugin is compatible when the major matches and its minor is not above the host's. Additive changes bump the minor, breaking changes the major. Keep `<AssemblyVersion>` in the csproj in step; a test pins this too.
 - `IPlugin.ActivateAsync(IPluginContext, CancellationToken)` is the entry point.
-- `IPluginContext` gives the plugin's identity, a logger, its private data folder, the narrow `IPluginHost` services (show a notice, open a declared document) and one `Register*` method per contribution kind.
+- `IPluginContext` gives the plugin's identity, a logger, its private data folder, the narrow `IPluginHost` services (show a notice, open a declared document, read the app state, subscribe to its changes) and one `Register*` method per contribution kind.
 - `IRequestHook` and `IImporter` take contract DTOs and a cancellation token, so the host can run them under a time budget.
 - View factories return `object`. It must be an Avalonia `Control`, and the host verifies that. Authors reference Avalonia themselves and get the host's copy at run time.
 
 What stays additive:
 
-- Members may be added to `IPluginContext`, `IPluginHost` and `IPluginLogger`, because only the host implements them.
+- Members may be added to `IPluginContext`, `IPluginHost`, `IPluginLogger` and `IPluginStatusBarItem`, because only the host implements them.
 - `IPlugin`, `IRequestHook` and `IImporter` are implemented by plugins, so a new member needs a default implementation.
 - DTOs use `init` properties, not positional records, so adding a property is not a binary break.
 
@@ -52,7 +53,10 @@ Secrets, the workspace store and view-models are deliberately not exposed. A hoo
     "optionsPages": [{ "id": "options", "title": "Hello" }],
     "hostActions": [{ "id": "greet", "title": "Greet host" }],
     "requestHooks": [{ "id": "sign", "title": "Sign requests" }],
-    "importers": [{ "id": "hello-import", "title": "Hello files", "fileExtensions": [".hello"] }]
+    "importers": [{ "id": "hello-import", "title": "Hello files", "fileExtensions": [".hello"] }],
+    "statusBarItems": [{ "id": "state", "title": "Hello", "icon": "Hand", "command": "say" }],
+    "requestMenuItems": [{ "id": "greet-request", "title": "Say hello to this request", "icon": "Hand" }],
+    "responseViewers": [{ "id": "hello-view", "title": "Hello view", "icon": "Hand", "contentTypes": ["application/x-hello", "image/*"] }]
   }
 }
 ```
@@ -71,6 +75,8 @@ Secrets, the workspace store and view-models are deliberately not exposed. A hoo
 | `icon` | Optional FluentIcons symbol name; the shell decides what to do with an unknown one. |
 | `shortcut` | Optional key gesture; the shell parses it. |
 | `fileExtensions` | At least one, each starting with a dot. |
+| `command` (status bar item) | Optional. The id of a command in the same manifest. |
+| `contentTypes` | At least one, each `type/subtype` or `type/*`. Not `*/*`: a viewer offered on every response would be a cost on every response. Matched on the media type alone, ignoring case and parameters. |
 
 ## Packages and install
 
@@ -177,6 +183,9 @@ The app side is `PluginService.Shell.cs`, `PluginHostBridge.cs`, `MainViewModel.
 | Document | `Tools/<plugin name>/<title>`, and `IPluginHost.OpenDocumentAsync`. Same plugin, document and argument selects the open tab | The tab first showing |
 | Options page | One Preferences entry per plugin, its pages stacked, built when first selected | The entry first selected |
 | Host action | `HostActions`, id `plugin:<id>/<action>`, order 1000, with `PluginHostInfo` and no credentials. Never the double-click action | Running it |
+| Status bar item | The right side of the status bar, showing the manifest's title | Clicking it |
+| Request menu entry | A request's right-click menu in the sidebar, under a separator, in a submenu with the plugin's name | Choosing it |
+| Response viewer | A tab after the body's built-in views, on a response whose Content-Type matches | Picking the tab |
 
 **Shortcuts.** A shortcut loses, and is reported on the plugin in the Extensions window, when a built-in or an earlier plugin (id order) has the chord, when it does not parse, or when it has no Ctrl, Alt or function key, because that would take keys from typing. Built-in keys are compared at their effective value, so a user's override counts.
 
@@ -192,7 +201,7 @@ The app side is `PluginService.Shell.cs`, `PluginHostBridge.cs`, `MainViewModel.
 
 **Extensions window.** Tools > Extensions, also in the palette. It lists `catalog.ScanAsync()` and compares each entry's state with the startup report, using `runtime.Plugins` for faults so far. It does not compare against `runtime.Plugins` for "restart required", because an activation failing in this run changes nothing on disk. Restart closes the main window, which asks about unsaved work, and `Program.Main` starts the app again with `--restarted-from=<pid>` and without `--no-plugins`; the new process waits for the old one, up to 10 s, because a loaded plugin's DLLs block its uninstall.
 
-**Consent dialog.** Built on `InspectAsync`. It shows the publisher as unverified, every contribution in plain words, and always the warning that this is not a sandbox. A plugin with `requestHooks` gets a second warning that includes where hooks do not run; the Extensions window repeats that scope on the plugin. Errors or another contract version disable Install, and Install is never the default action.
+**Consent dialog.** Built on `InspectAsync`. It shows the publisher as unverified, every contribution in plain words (`PluginContributionText`, which the Extensions window shares), and always the warning that this is not a sandbox. A plugin with `requestHooks` gets a second warning that includes where hooks do not run; the Extensions window repeats that scope on the plugin. Errors or another contract version disable Install, and Install is never the default action.
 
 ### Plugin XAML
 
@@ -233,6 +242,42 @@ Both are done. The app side is `PluginService.Hooks.cs` and `PluginService.Impor
 - What comes back is copied and checked inside that budget (`PluginImportCheck`), because a plugin's own list type can hang or throw: at most 16 levels and 100,000 items, names non-blank, up to 200 characters, without control or formatting characters and not `.git`, a valid method, URL up to 64 KB, 500 headers without line breaks, a 32 MB body, 512 MB of text in all. A cycle stops at the depth limit, and the same folder listed repeatedly at the item limit.
 - Anything else is a message to the user and nothing is written. On success the tree goes through `WorkspaceStore` under `WriteBatched`, as `ImportDetector` does. The store makes names safe for a path, and `SafeName` now also refuses device names such as `NUL`, for every importer.
 
+### App state, status bar items, request menu entries and response viewers
+
+The app side is `PluginService.Contributions.cs` and `PluginHostBridge.cs` under `src/PostFree.Desktop/ViewModels/Plugins/`, `PluginAppStateFeed.cs` in Core, and `PluginViewerTabs.cs` and `PluginViewHost.cs` under `Views/Plugins/`.
+
+**App state.** `IPluginHost.GetAppStateAsync` returns a `PluginAppState`: workspace name, active environment's name and the selected tab's request as `PluginRequestInfo` (name, method, URL as written, with its unsaved edits). `PluginAppStateReader` is the one place these are filled, and a test pins the DTOs' property names, so a new field can't arrive without someone asking whether a plugin may see it.
+
+- **What is never there.** Secrets, resolved variable values, headers, bodies, tokens and file paths. Variables stay `{{unresolved}}`. A user name or password written into the URL is removed, and a query value under a name that looks secret (the request diff's rule: `token`, `api_key`, `password` and so on) is masked unless it is just a variable. This is a limit of the contract, not a boundary: plugins run with full trust.
+- **The method** is the protocol for a request with none, such as `WS` or `gRPC`.
+- **Reading never blocks the UI thread.** The bridge reads with `Ui.InvokeAsync` and the caller awaits. On the UI thread it answers at once, so a view factory blocking on the task can't deadlock.
+
+**Change notifications.** `IPluginHost.SubscribeAppState` calls back with the new state.
+
+- **Costs nothing with no subscriber.** `PluginRuntime.AppState` is created by the first subscriber, and only then does the bridge install `PluginAppStateWatcher` on the view-models (`PropertyChanged` on the main view-model, the workspace and the selected request tab). It is removed when the last one leaves. There is no call on the typing or tab switching paths.
+- **Coalesced.** A change only sets a flag on the UI thread. A pool task waits 100 ms (`PluginAppStateFeed.Coalesce`), reads the state once and delivers it. A state equal to the last one delivered to that subscriber is skipped.
+- **Off the UI thread, one call at a time per subscriber,** through `runtime.InvokeAsync` with a 2 s budget. A change during a call is delivered after it, as the latest state. A subscriber that throws is logged and called again on the next change. One that never returns gets no more calls, so it can't take a pool thread per change, and nobody else waits for it.
+- **No first call.** Read the current state with `GetAppStateAsync`.
+
+**Status bar items.** The item shows the manifest's title from the moment contributions are added, and the plugin's text once it runs.
+
+Show the title, not nothing: an item that shows nothing until its plugin activates could only appear by activating the plugin at startup, or never, since nothing else would make it appear. Startup costs and crash risk would then grow with each plugin that wants a status item. With the title, the item is there from the manifest and the plugin runs when the user asks for it.
+
+- **The handle.** `RegisterStatusBarItem(id)` returns an `IPluginStatusBarItem`. `SetText` works from any thread. However often it is called, the UI thread gets one job at a time with the latest text, capped at 200 characters. Null goes back to the title.
+- **A click** runs the item's `command`. An item with no command activates the plugin on the first click, so a plugin that only keeps its item up to date has a way to start. It stays on its title until something uses the plugin, which is the cost of not activating at startup.
+- **No items, nothing built.** The status bar holds one `LazyContent` that stays hidden, so the list control isn't created.
+
+**Request menu entries.** Added to the sidebar's shared `RequestMenu` the first time it opens on a request, from manifests. The handler gets the saved request as `PluginRequestInfo`, built on the UI thread when the entry is chosen, and runs through the same `UseAsync` as a command. Entries stay out of the collection and folder menus.
+
+**Response viewers.** `ResponseViewModel.PluginViewers` is read when the Body tab first shows, from manifests, on the UI thread: never while a response is built on the pool. `PluginViewerTabs` adds a `TabItem` per viewer after the built-in views, whose indexes don't change. Only a tab's selection attaches its content, and that is what activates the plugin.
+
+- **Never the next response's view.** Picking a viewer isn't remembered, like Visualize, so an ordinary response afterwards activates nothing. Leaving a response for one without that viewer (a history entry, the original of a transformed response) goes back to a built-in view.
+- **Large bodies.** `ToPluginResponse` wraps the body array without copying or decoding it, so handing over 64 MB costs the same as 64 bytes; a test pins that it is the same array. The factory still runs on the UI thread, where a viewer could read all of it. Past `ResponseViewModel.LargeBody` (2 MB, where the app itself stops formatting), the tab asks first, in place, and neither activates nor builds until "Open anyway". The contract tells authors to return a view at once and read the body off the UI thread; `ByteSummaryView` in the test plugin is the example. "Loading…" paints before the factory runs.
+- **The view** is built once per response and viewer and kept (`IKeepsPluginView`, shared with document tabs), so switching views and rebuilding the pane keep its state.
+- **Failures** show in place of the view through `PluginViewHost`: a throwing factory, an activation fault, a result that isn't a control. A viewer sees the response's headers and body, including `Set-Cookie`, and the consent dialog says so.
+
+**No plugins, no cost.** `ViewersFor` allocates nothing with none declared, a test asserts it, and each shown response costs one empty check. See Measurements.
+
 ## Deliberate limits
 
 Each is marked with a `// NOTE:` in the code, with its upgrade path.
@@ -250,6 +295,11 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 - With no workspace open, a plugin's log lines reach only the `--perf` log. A buffer replayed into the next workspace's console would keep them.
 - `avares://` resolves by simple assembly name, so plugins need distinct assembly names.
 - The first plugin claiming an extension gets its files, with no way to choose. The import flow could ask when several claim one file.
+- A key typed straight into a URL's query under an innocent name, such as `?key=abc`, reaches a plugin reading the app state. Only names that look secret are masked, because telling such a value from any other is guesswork. Secrets belong in variables, which stay unresolved.
+- A status bar item with no command shows its title until something uses the plugin, because nothing activates it at startup. An opt-in activation event in the manifest could start such a plugin at idle, at a cost the consent dialog would have to state.
+- A state subscriber that never returns silently gets no more calls for the rest of the run, with one timeout in the log. Dropping the subscription and saying so in the Extensions window would make it visible.
+- A viewer asks before running on every response over 2 MB, even one built for large bodies. A manifest flag saying a viewer reads its body off the UI thread would skip the question.
+- A viewer is matched on the Content-Type header only, so a response with a wrong or missing header doesn't offer it. Matching the app's sniffed `BodyKind` too would need a way to name kinds in the manifest.
 - Masking a plugin's error text covers the request's header values and query. A plugin that encodes or logs a secret itself is not caught; the contract tells it not to, and it runs with full trust anyway.
 
 ## Measurements

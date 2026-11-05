@@ -67,7 +67,30 @@ public sealed record PluginRequest
     public string? StreamedBody { get; init; }
 }
 
-/// <summary>An HTTP response as seen by a hook.</summary>
+/// <summary>A request as the user wrote it: never resolved, with no headers, body or auth.</summary>
+public sealed record PluginRequestInfo
+{
+    /// <summary>The request's name.</summary>
+    public required string Name { get; init; }
+    /// <summary>The HTTP method, or the protocol for a request that has none, such as <c>WS</c> or <c>gRPC</c>.</summary>
+    public required string Method { get; init; }
+    /// <summary>The URL with its <c>{{variables}}</c> unresolved. A user name and password written into it are removed, and a query value under a name that looks secret, such as
+    /// <c>token</c> or <c>api_key</c>, is masked. The rest is the user's own text.</summary>
+    public required string Url { get; init; }
+}
+
+/// <summary>A snapshot of the app's current state. It holds no secrets, resolved variable values, headers, bodies or file paths.</summary>
+public sealed record PluginAppState
+{
+    /// <summary>The open workspace's name; null when none is open.</summary>
+    public string? WorkspaceName { get; init; }
+    /// <summary>The active environment's name; null when none is active.</summary>
+    public string? EnvironmentName { get; init; }
+    /// <summary>The request in the selected tab, with its unsaved edits; null when the selected tab is not a request.</summary>
+    public PluginRequestInfo? SelectedRequest { get; init; }
+}
+
+/// <summary>An HTTP response as seen by a hook or a response viewer.</summary>
 public sealed record PluginResponse
 {
     /// <summary>The status code.</summary>

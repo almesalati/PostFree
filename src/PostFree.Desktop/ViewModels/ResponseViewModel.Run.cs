@@ -33,9 +33,15 @@ public sealed partial class ResponseViewModel
     void OnShownChanged()
     {
         if (FilterText.Length > 0) _ = RunFilterAsync(FilterText);
-        if (BodyView == VisualizeView && !Shown.HasVisualizer) BodyView = InitialView(Shown.Kind);
+        if ((BodyView == VisualizeView && !Shown.HasVisualizer) || (BodyView >= FirstPluginView && BodyView - FirstPluginView >= Shown.PluginViewers.Count)) BodyView = InitialView(Shown.Kind);
         if (Section == RequestSection && !Shown.HasRequest) Section = BodySection;
     }
+
+    // ---- Plugin viewers ----
+
+    /// <summary>Extra body views for this response's Content-Type, each a tab after <see cref="VisualizeView"/>. Read when the Body tab first shows, from manifests, on the UI thread: never while a response is built,
+    /// and nothing of a plugin runs until its tab is picked.</summary>
+    public IReadOnlyList<PluginViewerChoice> PluginViewers => field ??= PluginService.Current?.ViewersFor(Data) ?? [];
 
     // ---- Request (as sent) ----
 

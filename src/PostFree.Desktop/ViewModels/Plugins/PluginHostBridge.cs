@@ -34,6 +34,42 @@ public sealed class PluginHostBridge : IPluginHostBridge
             workspace.OpenPluginDocument(plugin.Id, documentId, declared?.Title ?? documentId, declared?.Icon, argument);
         }).WaitAsync(ct);
 
+    /// <summary>Reads on the UI thread and waits by awaiting: a caller already there gets its answer at once, so even a view factory that blocks on this can't deadlock.</summary>
+    public async Task<PluginAppState> GetAppStateAsync(CancellationToken ct)
+    {
+        if (Ui.CheckAccess()) return PluginAppStateReader.Read(Main);
+        PluginAppState state = new();
+        await Ui.InvokeAsync(() => state = PluginAppStateReader.Read(Main)).WaitAsync(ct);
+        return state;
+    }
+
+    public IDisposable WatchAppState(Action changed)
+    {
+        var watch = new AppStateWatch(this, changed);
+        Ui.Post(watch.Start);
+        return watch;
+    }
+
+    sealed class AppStateWatch(PluginHostBridge bridge, Action changed) : IDisposable
+    {
+        PluginAppStateWatcher? _watcher;
+        bool _disposed;
+
+        public void Start()
+        {
+            if (!_disposed && bridge.Main is { } main) _watcher = new(main, changed);
+        }
+
+        public void Dispose() => Ui.Post(() =>
+        {
+            _disposed = true;
+            _watcher?.Dispose();
+        });
+    }
+
+    public void SetStatusBarText(PluginIdentity plugin, string itemId, string? text) =>
+        PluginService.Current?.StatusBarItems.FirstOrDefault(i => i.PluginId == plugin.Id && i.ItemId == itemId)?.SetText(text);
+
     /// <summary>Plugin log lines, labelled with the plugin, go to the open workspace's console and the --perf log.</summary>
     // NOTE: with no workspace open a line reaches only the --perf log; a buffer replayed into the next workspace's console would keep them if plugin authors need it.
     public void Log(PluginIdentity plugin, PluginLogLevel level, string message, Exception? exception)

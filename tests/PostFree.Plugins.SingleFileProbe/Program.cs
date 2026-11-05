@@ -108,6 +108,9 @@ sealed class ConsoleBridge : IPluginHostBridge
     public void ShowNotice(PluginIdentity plugin, string message, PluginNoticeKind kind) => Console.WriteLine($"     notice from {plugin.Id}: {message}");
     public Task OpenDocumentAsync(PluginIdentity plugin, string documentId, string? argument, CancellationToken ct) => Task.CompletedTask;
     public void Log(PluginIdentity plugin, PluginLogLevel level, string message, Exception? exception) => Console.WriteLine($"     log from {plugin.Id}: {level}: {message}");
+    public Task<PluginAppState> GetAppStateAsync(CancellationToken ct) => Task.FromResult(new PluginAppState());
+    public IDisposable WatchAppState(Action changed) => new MemoryStream();
+    public void SetStatusBarText(PluginIdentity plugin, string itemId, string? text) { }
 }
 
 /// <summary>Names this assembly in the top-level program.</summary>

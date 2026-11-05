@@ -31,6 +31,7 @@ public partial class SidebarView : UserControl
     SidebarViewModel? _sidebar;
     Window? _window;
     readonly KeyBinding _focusSearch;
+    bool _pluginMenuAdded;
 
     public SidebarView()
     {
@@ -289,10 +290,35 @@ public partial class SidebarView : UserControl
         if (ContainerFrom(e.Source) is { } item && NodeFrom(item) is { } node)
         {
             SelectRow(node);
+            if (node.IsRequest) AddPluginMenuItems();
             OpenMenu(node.Kind switch { "collection" => "CollectionMenu", "folder" => "FolderMenu", _ => "RequestMenu" }, node, item);
         }
         else OpenMenu("TreeMenu", _main, Tree);
         e.Handled = true;
+    }
+
+    /// <summary>Plugins' entries, one submenu per plugin under a separator, added the first time the shared request menu opens. From manifests: the plugin activates only when an entry is chosen.</summary>
+    internal void AddPluginMenuItems()
+    {
+        if (_pluginMenuAdded || PluginService.Current is not { RequestMenuItems.Count: > 0 } service) return;
+        if (!Resources.TryGetResource("RequestMenu", null, out var resource) || resource is not ContextMenu menu) return;
+        _pluginMenuAdded = true;
+        menu.Items.Add(new Separator());
+        foreach (var plugin in service.RequestMenuItems.GroupBy(i => i.PluginId))
+        {
+            var group = new MenuItem { Header = new TextBlock { Text = plugin.First().PluginName }, Icon = ShellMenu.IconControl(MainViewModel.DefaultPluginIcon) };
+            foreach (var entry in plugin)
+                group.Items.Add(new MenuItem
+                {
+                    Header = new TextBlock { Text = entry.Title }, // a TextBlock keeps underscores literal
+                    Icon = ShellMenu.IconControl(entry.Icon),
+                    Command = new RelayCommand(() =>
+                    {
+                        if (menu.DataContext is TreeNodeViewModel { Item: PostFree.Core.Model.RequestItem request }) _ = service.RunRequestMenuItemAsync(entry, request);
+                    }),
+                });
+            menu.Items.Add(group);
+        }
     }
 
     void EnvironmentList_ContextRequested(object? sender, ContextRequestedEventArgs e)

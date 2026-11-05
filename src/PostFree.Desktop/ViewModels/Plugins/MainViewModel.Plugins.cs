@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Plugins;
 using PostFree.Desktop.Shortcuts;
@@ -7,9 +8,16 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>Plugin contributions in the shell's registries, read from manifests: no plugin code runs until one is used.</summary>
 public sealed partial class MainViewModel
 {
-    const string DefaultPluginIcon = "PuzzlePiece";
+    internal const string DefaultPluginIcon = "PuzzlePiece";
 
     bool _pluginsAdded;
+
+    /// <summary>The status bar's plugin items, from manifests. The status bar builds nothing for them while this is empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPluginStatusItems))]
+    public partial IReadOnlyList<PluginStatusItem> PluginStatusItems { get; private set; } = [];
+
+    public bool HasPluginStatusItems => PluginStatusItems.Count > 0;
 
     public ExtensionsViewModel Extensions => field ??= new();
 
@@ -70,6 +78,7 @@ public sealed partial class MainViewModel
         // Ahead of Help, so a plugin's new top-level menu doesn't end up after it.
         var commands = (List<ShellCommand>)Commands;
         commands.InsertRange(commands.FindIndex(c => c.Path.StartsWith("Help/", StringComparison.Ordinal)), added);
+        PluginStatusItems = service.StatusBarItems;
         Perf.Log("plugin contributions added (UI thread)", started);
         return bindings;
     }

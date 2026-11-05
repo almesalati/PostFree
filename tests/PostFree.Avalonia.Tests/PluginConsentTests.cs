@@ -52,6 +52,9 @@ public sealed class PluginConsentTests : IDisposable
         Assert.Contains(vm.Contributions, c => c.StartsWith("Adds the Remote hosts action \"Test action\"", StringComparison.Ordinal));
         Assert.Contains("Runs on the HTTP and GraphQL requests you send from a tab: \"Test hook\"", vm.Contributions);
         Assert.Contains("Imports .lines files: \"Test importer\"", vm.Contributions);
+        Assert.Contains("Adds the status bar item \"Test status\"", vm.Contributions);
+        Assert.Contains(vm.Contributions, c => c.StartsWith("Adds \"Test entry\" to a request's right-click menu", StringComparison.Ordinal) && c.Contains("not its headers, body or secrets", StringComparison.Ordinal));
+        Assert.Contains(vm.Contributions, c => c.StartsWith("Adds the response view \"Test viewer\" for application/x-foo, image/*", StringComparison.Ordinal) && c.Contains("headers and body", StringComparison.Ordinal));
     }
 
     [Fact]
