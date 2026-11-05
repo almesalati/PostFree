@@ -104,7 +104,7 @@ public sealed class HostsPerfTests
             for (var i = 0; i < Count; i++)
                 store.Save(new HostModel
                 {
-                    Name = $"node-{i:0000}", Address = $"10.{i / 65536}.{i / 256 % 256}.{i % 256}", User = "deploy", Seq = i,
+                    Name = $"node-{i:0000}", Address = $"127.{i / 65536}.{i / 256 % 256}.{i % 256 + 1}", User = "deploy", Seq = i, // loopback: the pane probes every host's port
                     Labels = [labels[i % labels.Length], labels[i % 5]], Environment = envs[i % envs.Length],
                 }, groups[i % groups.Count].Path);
         });

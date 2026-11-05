@@ -52,13 +52,13 @@ public sealed class HostsOrganizeTests
         store.Save(alpha, store.HostsPath);
         store.Save(beta, store.HostsPath);
         store.Save(inner, alpha.Path);
-        HostModel a1 = new() { Name = "a1", Address = "10.255.0.1", Seq = 0, Environment = "prod", Labels = ["web"] };
+        HostModel a1 = new() { Name = "a1", Address = "127.255.0.1", Seq = 0, Environment = "prod", Labels = ["web"] };
         store.Save(a1, alpha.Path);
-        store.Save(new HostModel { Name = "a2", Address = "10.255.0.2", Seq = 1, Environment = "dev", Labels = ["web"] }, alpha.Path);
-        store.Save(new HostModel { Name = "a3", Address = "10.255.0.3", Seq = 2, Environment = "prod", Labels = ["db"] }, alpha.Path);
-        store.Save(new HostModel { Name = "i1", Address = "10.255.0.4" }, inner.Path);
-        store.Save(new HostModel { Name = "b1", Address = "10.255.0.5" }, beta.Path);
-        store.Save(new HostModel { Name = "top", Address = "10.255.0.6", JumpHosts = [a1.Id] }, store.HostsPath);
+        store.Save(new HostModel { Name = "a2", Address = "127.255.0.2", Seq = 1, Environment = "dev", Labels = ["web"] }, alpha.Path);
+        store.Save(new HostModel { Name = "a3", Address = "127.255.0.3", Seq = 2, Environment = "prod", Labels = ["db"] }, alpha.Path);
+        store.Save(new HostModel { Name = "i1", Address = "127.255.0.4" }, inner.Path);
+        store.Save(new HostModel { Name = "b1", Address = "127.255.0.5" }, beta.Path);
+        store.Save(new HostModel { Name = "top", Address = "127.255.0.6", JumpHosts = [a1.Id] }, store.HostsPath);
 
         var settings = new AppSettings();
         AppSettings.Current = settings;

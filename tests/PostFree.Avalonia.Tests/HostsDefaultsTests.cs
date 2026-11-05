@@ -39,7 +39,7 @@ public sealed class HostsDefaultsTests
 
         // The user can change them; the host keeps what the dialog shows.
         vm.Name = "fresh";
-        vm.Address = "10.255.0.50";
+        vm.Address = "127.255.0.50";
         vm.User = "me";
         Assert.True(vm.Validate());
         var r = vm.Result();
@@ -185,7 +185,7 @@ public sealed class HostsDefaultsTests
     public Task Apply_sets_what_the_folder_sets_after_saying_what_changes() => Sta.Run(() => HostsOrganizeTests.Run(async (hosts, _, _) =>
     {
         // a1 is prod with web, a2 dev with web, a3 prod with db, Inner / i1 under Alpha, and a Windows box without SSH.
-        await hosts.SaveHostAsync(new HostModel { Name = "win", Address = "10.255.0.8", Protocols = new HostProtocols { Ssh = false, Rdp = new RdpSettings() } }, Folder(hosts, "Alpha"), null, false, null, false);
+        await hosts.SaveHostAsync(new HostModel { Name = "win", Address = "127.255.0.8", Protocols = new HostProtocols { Ssh = false, Rdp = new RdpSettings() } }, Folder(hosts, "Alpha"), null, false, null, false);
         await hosts.SaveDefaultsAsync(Folder(hosts, "Inner"), new HostDefaults { User = "inner" });
         await hosts.SaveDefaultsAsync(Folder(hosts, "Alpha"), new HostDefaults { User = "deploy", Environment = "prod", Labels = ["fleet"] });
         var a3Before = File.ReadAllText(hosts.Tree.Find("b1")!.Path);

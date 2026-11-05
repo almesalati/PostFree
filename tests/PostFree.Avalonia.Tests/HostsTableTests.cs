@@ -73,13 +73,13 @@ public sealed class HostsTableTests
         await Settle();
 
         Assert.Equal(["a1", "a2", "a3", "b1", "i1", "top"], Shown(grid)); // Name ascending to start with
-        Assert.Contains("10.255.0.1", grid.RowName(0)); // the cell's text, as the row reads
+        Assert.Contains("127.255.0.1", grid.RowName(0)); // the cell's text, as the row reads
         Assert.True(grid.Bounds.Height > 0);
         Assert.Equal(13, grid.Columns.Count);
         Assert.All(grid.Columns, c => Assert.True(c.IsVisible && HostsTableRow.Comparers.ContainsKey(c.Id), c.Id));
 
         var top = RowOf(tab, "top");
-        Assert.Equal(("10.255.0.6", "22", "", "Password", "", "SSH", "a1", ""), (top.Address, top.Port, top.Folder, top.SignIn, top.LabelsText, top.Protocols, top.JumpHosts, top.LastUsed));
+        Assert.Equal(("127.255.0.6", "22", "", "Password", "", "SSH", "a1", ""), (top.Address, top.Port, top.Folder, top.SignIn, top.LabelsText, top.Protocols, top.JumpHosts, top.LastUsed));
         Assert.Equal(("Alpha / Inner", "web"), (RowOf(tab, "i1").Folder, RowOf(tab, "a1").LabelsText));
         Assert.Equal("prod", RowOf(tab, "a1").Environment);
     }));
@@ -87,7 +87,7 @@ public sealed class HostsTableTests
     [Fact]
     public Task Sorts_by_any_column_in_natural_order() => Sta.Run(() => Run(async (hosts, tab, _, grid, store) =>
     {
-        await hosts.SaveHostAsync(new HostModel { Name = "a10", Address = "10.255.0.10" }, null, null, false, null, false);
+        await hosts.SaveHostAsync(new HostModel { Name = "a10", Address = "127.255.0.10" }, null, null, false, null, false);
         await Settle(6);
         Assert.Equal(["a1", "a2", "a3", "a10", "b1", "i1", "top"], Shown(grid));
 
@@ -97,7 +97,7 @@ public sealed class HostsTableTests
 
         tab.SortBy("address", descending: true);
         await Settle();
-        Assert.Equal("a10", Shown(grid)[0]); // 10.255.0.10 comes after 10.255.0.6
+        Assert.Equal("a10", Shown(grid)[0]); // 127.255.0.10 comes after 127.255.0.6
 
         tab.SortBy("folder");
         await Settle();
@@ -248,7 +248,7 @@ public sealed class HostsTableTests
     public Task Enter_and_the_row_menu_behave_as_in_the_pane() => Sta.Run(() => Run(async (hosts, tab, view, grid, _) =>
     {
         // Without an action for it (no SSH, no remote desktop), opening a host is its editor.
-        await hosts.SaveHostAsync(new HostModel { Name = "bare", Address = "10.255.0.9", Protocols = new HostProtocols { Ssh = false } }, null, null, false, null, false);
+        await hosts.SaveHostAsync(new HostModel { Name = "bare", Address = "127.255.0.9", Protocols = new HostProtocols { Ssh = false } }, null, null, false, null, false);
         await Settle(6);
         object? opened = null;
         Ui.ShowDialogOverride = w =>
@@ -319,12 +319,12 @@ public sealed class HostsTableTests
         Assert.Equal(ReachState.Down, row.Node.Reach);
 
         // An edit: the same row and selection, the new values.
-        await hosts.UpdateHostsAsync([hosts.Tree.Find("a2")!], h => (h.Address, h.User) = ("10.255.0.22", "ops"), "Edit");
+        await hosts.UpdateHostsAsync([hosts.Tree.Find("a2")!], h => (h.Address, h.User) = ("127.255.0.22", "ops"), "Edit");
         await Settle(6);
         Assert.Same(row, RowOf(tab, "a2"));
-        Assert.Equal(("10.255.0.22", "ops"), (row.Address, row.User));
+        Assert.Equal(("127.255.0.22", "ops"), (row.Address, row.User));
         Assert.Same(row, Assert.Single(tab.Selected));
-        Assert.Contains("10.255.0.22", grid.RowName(Array.IndexOf(Shown(grid), "a2")));
+        Assert.Contains("127.255.0.22", grid.RowName(Array.IndexOf(Shown(grid), "a2")));
 
         // Use: the last-used column.
         hosts.MarkUsed(row.Node.Host!);
@@ -332,7 +332,7 @@ public sealed class HostsTableTests
         Assert.NotEmpty(row.LastUsed);
 
         // A teammate's change, and a pull: files change on disk, the tree is read again.
-        var added = new HostModel { Name = "pulled", Address = "10.255.0.77" };
+        var added = new HostModel { Name = "pulled", Address = "127.255.0.77" };
         store.Save(added, store.HostsPath);
         await hosts.ReloadAsync();
         await Settle(6);
@@ -422,7 +422,7 @@ public sealed class HostsTableTests
         Assert.Equal(["a3", "b1"], SelectedNames(tab));
 
         // Double-click opens the host, as in the pane.
-        await hosts.SaveHostAsync(new HostModel { Name = "bare", Address = "10.255.0.9", Protocols = new HostProtocols { Ssh = false } }, null, null, false, null, false);
+        await hosts.SaveHostAsync(new HostModel { Name = "bare", Address = "127.255.0.9", Protocols = new HostProtocols { Ssh = false } }, null, null, false, null, false);
         await Settle(6);
         object? opened = null;
         Ui.ShowDialogOverride = w =>
@@ -545,7 +545,7 @@ public sealed class HostsTableTests
         var name = first.GetName();
         Assert.StartsWith("Status ", name, StringComparison.Ordinal);
         Assert.Contains("a1", name, StringComparison.Ordinal);
-        Assert.Contains("Address 10.255.0.1", name, StringComparison.Ordinal);
+        Assert.Contains("Address 127.255.0.1", name, StringComparison.Ordinal);
         Assert.Contains("Sign-in Password", name, StringComparison.Ordinal);
         Assert.Contains("Environment prod", name, StringComparison.Ordinal);
         Assert.Contains("Labels web", name, StringComparison.Ordinal);
