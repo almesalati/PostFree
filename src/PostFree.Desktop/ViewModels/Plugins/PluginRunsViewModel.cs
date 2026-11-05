@@ -10,6 +10,8 @@ public sealed class PluginRunsViewModel : ObservableObject
 {
     internal static TimeSpan ShowAfter { get; set; } = TimeSpan.FromMilliseconds(300);
 
+    long _started;
+
     public PluginRunsViewModel() => Items.CollectionChanged += (_, _) =>
     {
         OnPropertyChanged(nameof(Summary));
@@ -27,7 +29,7 @@ public sealed class PluginRunsViewModel : ObservableObject
     /// <summary>Any thread.</summary>
     internal PluginRun Begin(string plugin, string command)
     {
-        var run = new PluginRun(plugin, command);
+        var run = new PluginRun(plugin, command) { Started = Interlocked.Increment(ref _started) };
         _ = ShowLaterAsync(run);
         return run;
     }
@@ -44,7 +46,11 @@ public sealed class PluginRunsViewModel : ObservableObject
         await Task.Delay(ShowAfter).ConfigureAwait(false);
         Ui.Post(() =>
         {
-            if (!run.Ended) Items.Add(run);
+            if (run.Ended) return;
+            // In the order they started: each run's delay ends on its own thread, so two started together can get here in either order.
+            var at = Items.Count;
+            while (at > 0 && Items[at - 1].Started > run.Started) at--;
+            Items.Insert(at, run);
         });
     }
 }
@@ -59,6 +65,7 @@ public sealed partial class PluginRun(string plugin, string command)
     public string CancelName => "Cancel " + Title;
     internal CancellationToken Token => _cancel.Token;
     internal volatile bool Ended;
+    internal long Started { get; init; }
 
     [RelayCommand] void Cancel() => _cancel.Cancel();
 }
