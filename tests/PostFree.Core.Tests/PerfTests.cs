@@ -280,6 +280,39 @@ public sealed class PerfTests : IDisposable
             });
     }
 
+    /// <summary>One send through the engine and through the runner, with no plugin hook: time and bytes allocated per send, against a handler that answers at once.</summary>
+    [Fact(Explicit = true)]
+    public async Task Send_path_per_request()
+    {
+        var col = new Folder { Name = "C" };
+        var request = RealisticRequest(col, 1);
+        request.Scripts = new ScriptSet();
+        col.Requests.Add(request);
+        var vars = new VariableContext { Collection = { ["baseUrl"] = "http://api.test", ["userId"] = "7", ["token"] = "t" } };
+        var engine = new HttpEngine(new CookieContainer(), new FakeHandler());
+        var runner = new RequestRunner(engine);
+        var ct = TestContext.Current.CancellationToken;
+
+        async Task Round(string name, int ops, Func<Task> send)
+        {
+            for (var i = 0; i < 2000; i++) await send();
+            var (best, bytes) = (TimeSpan.MaxValue, long.MaxValue);
+            for (var round = 0; round < 30; round++)
+            {
+                var before = GC.GetTotalAllocatedBytes(precise: true);
+                var sw = Stopwatch.StartNew();
+                for (var i = 0; i < ops; i++) await send();
+                var elapsed = sw.Elapsed;
+                bytes = Math.Min(bytes, (GC.GetTotalAllocatedBytes(precise: true) - before) / ops);
+                if (elapsed < best) best = elapsed;
+            }
+            Report($"{name} (best of 30, {bytes} bytes/op)", best, ops);
+        }
+
+        await Round("HttpEngine.SendAsync", 1000, () => engine.SendAsync(request, vars, ct));
+        await Round("RequestRunner.RunAsync", 500, () => runner.RunAsync(request, vars, ct));
+    }
+
     [Fact(Explicit = true)]
     public async Task Collection_run_with_scripts()
     {

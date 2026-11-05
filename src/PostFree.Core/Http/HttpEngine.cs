@@ -42,6 +42,14 @@ public sealed record OAuth2Token(string Token, DateTimeOffset FetchedAt, DateTim
     public bool Expired => ExpiresAt <= DateTimeOffset.UtcNow;
 }
 
+/// <summary>Sees one outgoing message just before it goes out, with everything resolved (URL, headers, auth, body), and may change it. Whoever sends
+/// passes it for that one send; nothing in Core ever supplies one, so unattended runs and the server have none. The message exists only for this send, so a
+/// change cannot reach the saved request. Anything but cancellation thrown here fails the send, so an implementation running untrusted code keeps its failures to itself.</summary>
+/// <param name="message">The message to send. Replace its <see cref="HttpRequestMessage.Content"/> to change the body; the engine disposes the old one.</param>
+/// <param name="sentBody">What <see cref="ResponseData.SentBody"/> would record: for a body that is not in memory, the only description of it.</param>
+/// <param name="ct">The caller's cancellation of the send. The request's timeout starts after this returns.</param>
+public delegate Task BeforeSendHook(HttpRequestMessage message, string? sentBody, CancellationToken ct);
+
 /// <summary>Sends Http/GraphQL requests. One instance per workspace (owns the cookie jar).</summary>
 public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandler? handler = null)
 {
@@ -109,11 +117,15 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
 
     /// <summary>Applies <see cref="Options"/> with the request's own <see cref="RequestItem.Settings"/>. A timeout throws <see cref="HttpRequestException"/> (inner <see cref="TimeoutException"/>),
     /// so it reads as a request error; cancelling <paramref name="ct"/> still throws <see cref="OperationCanceledException"/>.</summary>
-    public async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
+    public Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, CancellationToken ct = default) => SendAsync(request, vars, null, ct);
+
+    /// <inheritdoc cref="SendAsync(RequestItem, VariableContext, CancellationToken)"/>
+    /// <param name="beforeSend">Null for no hook, which costs one null check.</param>
+    public async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, BeforeSendHook? beforeSend, CancellationToken ct)
     {
         var options = Options.With(request.Settings);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        try { return await SendAsync(request, vars, options, timeout, ct).ConfigureAwait(false); }
+        try { return await SendAsync(request, vars, options, timeout, beforeSend, ct).ConfigureAwait(false); }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included ({(request.Settings?.TimeoutMs is null ? "Preferences → General → Request timeout" : "the request's Settings tab")}).",
@@ -129,7 +141,7 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
     }
 
     /// <param name="timeout">Armed for the OAuth2 token request (after any browser sign-in, which waits on the user), then re-armed for the request.</param>
-    async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, HttpOptions options, CancellationTokenSource timeout, CancellationToken ct)
+    async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, HttpOptions options, CancellationTokenSource timeout, BeforeSendHook? beforeSend, CancellationToken ct)
     {
         var auth = request.EffectiveAuth();
         var resolvedUrl = vars.Resolve(request.Url);
@@ -155,6 +167,18 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
         if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
             msg.Headers.TryAddWithoutValidation(name, val);
         if (!msg.Headers.Contains("User-Agent")) msg.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+        if (beforeSend is not null)
+        {
+            await beforeSend(msg, sentBody, ct).ConfigureAwait(false);
+            sentMethod = msg.Method.Method;
+            if (msg.RequestUri is { } changed && changed.OriginalString != url) resolvedUrl = HideQueryAuth(changed.OriginalString, auth, vars);
+            if (!ReferenceEquals(msg.Content, content))
+            {
+                content?.Dispose();
+                content = msg.Content;
+                sentBody = content is ByteArrayContent ? SentText(await content.ReadAsByteArrayAsync(ct).ConfigureAwait(false)) : null;
+            }
+        }
         if (options.TimeoutMs > 0) timeout.CancelAfter(options.TimeoutMs);
 
         var client = Client(options);
@@ -253,6 +277,23 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
 
     static string? Capped(string text) =>
         text.Length <= MaxSentBody && (text.Length <= MaxSentBody / 3 || Encoding.UTF8.GetByteCount(text) <= MaxSentBody) ? text : null;
+
+    /// <summary>What a hook's replacement body records in <see cref="ResponseData.SentBody"/>.</summary>
+    static string? SentText(byte[] body)
+    {
+        if (body.Length == 0) return null;
+        try { return body.Length <= MaxSentBody ? StrictUtf8.GetString(body) : null; }
+        catch (DecoderFallbackException) { return $"binary, {body.Length:N0} bytes"; }
+    }
+
+    static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
+
+    /// <summary>A query API key is left out of <see cref="ResponseData.RequestUrl"/>, which the console and the history show. A URL a hook rewrote may still hold it, so its value is masked.</summary>
+    static string HideQueryAuth(string url, AuthConfig auth, VariableContext vars)
+    {
+        if (auth.Type != AuthType.ApiKey || !IsQueryApiKey(auth, vars) || vars.Resolve(auth.Get(AuthKeys.Value)) is not { Length: > 0 } value) return url;
+        return url.Replace(Uri.EscapeDataString(value), Prompts.Mask, StringComparison.Ordinal).Replace(value, Prompts.Mask, StringComparison.Ordinal);
+    }
 
     /// <summary>One part per enabled field, in row order; repeat a key for several files under one name.</summary>
     MultipartFormDataContent Multipart(List<KeyValue> form, VariableContext vars)

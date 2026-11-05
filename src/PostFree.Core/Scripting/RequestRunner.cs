@@ -43,15 +43,16 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 
     /// <summary>Scripts run against a clone of <paramref name="request"/>; the saved model is never mutated. Variable changes land in <paramref name="vars"/>.
     /// <c>{{$prompt}}</c> values are asked first (<see cref="Prompt"/>) and answered for this send only, so a collection run asks each time.</summary>
-    public Task<RunResult> RunAsync(RequestItem request, VariableContext vars, CancellationToken ct = default)
+    /// <param name="beforeSend">Applies to the main request only, not a script's <c>pm.sendRequest</c>. Only a request tab passes one; collection runs and monitors don't.</param>
+    public Task<RunResult> RunAsync(RequestItem request, VariableContext vars, CancellationToken ct = default, BeforeSendHook? beforeSend = null)
     {
         if (request.Kind is not (RequestKind.Http or RequestKind.GraphQL))
             return Task.FromResult(new RunResult(request, null, [], [], "Use the WebSocket/gRPC session for this request."));
         var fields = Prompts.Find(request, vars); // allocation-free when nothing mentions $prompt
-        return fields.Count == 0 && vars.Prompts.Count == 0 ? RunCoreAsync(request, vars, [], ct) : RunPromptedAsync(request, vars, fields, ct);
+        return fields.Count == 0 && vars.Prompts.Count == 0 ? RunCoreAsync(request, vars, [], beforeSend, ct) : RunPromptedAsync(request, vars, fields, beforeSend, ct);
     }
 
-    async Task<RunResult> RunPromptedAsync(RequestItem request, VariableContext vars, IReadOnlyList<PromptField> fields, CancellationToken ct)
+    async Task<RunResult> RunPromptedAsync(RequestItem request, VariableContext vars, IReadOnlyList<PromptField> fields, BeforeSendHook? beforeSend, CancellationToken ct)
     {
         if (fields.Count > 0)
         {
@@ -64,14 +65,14 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
         // Answers given by the caller count too; prompts reached through variables are in fields.
         string[] secrets = [.. Prompts.Find(request).Concat(fields).Where(f => f.Secret)
             .Select(f => vars.Prompts.GetValueOrDefault(f.Label) ?? "").Where(s => s.Length > 0).Distinct()];
-        try { return await RunCoreAsync(request, vars, secrets, ct).ConfigureAwait(false); }
+        try { return await RunCoreAsync(request, vars, secrets, beforeSend, ct).ConfigureAwait(false); }
         finally
         {
             foreach (var f in fields) vars.Prompts.Remove(f.Label);
         }
     }
 
-    async Task<RunResult> RunCoreAsync(RequestItem request, VariableContext vars, string[] secrets, CancellationToken ct)
+    async Task<RunResult> RunCoreAsync(RequestItem request, VariableContext vars, string[] secrets, BeforeSendHook? beforeSend, CancellationToken ct)
     {
         var clone = JsonSerializer.Deserialize<RequestItem>(JsonSerializer.SerializeToUtf8Bytes(request, WorkspaceStore.Json), WorkspaceStore.Json)!;
         clone.Parent = request.Parent;
@@ -86,7 +87,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
         {
             try
             {
-                ctx.Response = await engine.SendAsync(clone, vars, ct).ConfigureAwait(false);
+                ctx.Response = await engine.SendAsync(clone, vars, beforeSend, ct).ConfigureAwait(false);
                 error = await Task.Run(() => RunStage(chain, ScriptStage.PostResponse, ctx, ct), ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

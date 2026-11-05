@@ -135,6 +135,18 @@ internal static class Ui
     public static async Task AlertAsync(string title, string message) =>
         await ShowAsync(new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close });
 
+    /// <summary>Returns when <paramref name="work"/> is done. If it takes more than a moment, shows a dialog meanwhile whose Cancel button calls <paramref name="cancel"/>, then keeps waiting for it to end.
+    /// Never throws for a failure of the work: await the work itself for that.</summary>
+    public static async Task OfferCancelAsync(string title, string message, Task work, Action cancel)
+    {
+        if (await Task.WhenAny(work, Task.Delay(300)) == work) return;
+        var dialog = new FAContentDialog { Title = title, Content = message, CloseButtonText = "Cancel", DefaultButton = FAContentDialogButton.Close };
+        var shown = ShowAsync(dialog);
+        if (await Task.WhenAny(work, shown) == work) dialog.Hide();
+        else cancel();
+        await Task.WhenAny(work);
+    }
+
     static Task<FAContentDialogResult> ShowAsync(FAContentDialog dialog) =>
         ContentDialogOverride is { } answer ? answer(dialog) : dialog.ShowAsync(Owner);
 
