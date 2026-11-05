@@ -7,8 +7,8 @@ using PostFree.Plugins;
 
 namespace PostFree.Core.Tests;
 
-/// <summary>The plugin tests zip, unpack and load real assemblies, which is enough disk and CPU to push other classes' timing guards over their limits.
-/// A non-parallel collection runs after the parallel ones, so they never compete.</summary>
+/// <summary>The plugin tests zip, unpack and load real assemblies, and some assert on elapsed time. A non-parallel collection runs after the
+/// parallel ones, so they neither compete with other classes' timing guards nor suffer from them.</summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class PluginTestCollection
 {
