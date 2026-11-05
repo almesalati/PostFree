@@ -83,27 +83,63 @@ public sealed partial class HostNode(HostNodeKind kind, string name, string icon
 /// <summary>The pane: a flat, virtualized list of the visible rows (<see cref="Rows"/>), filters, chips, selection, reachability.</summary>
 public sealed partial class HostsViewModel
 {
+    static readonly string[] SeriesBrushes = [.. Enumerable.Range(0, 9).Select(i => $"ChartSeries{i}Brush")];
+
     readonly HashSet<string> _collapsed = [];
     readonly Dictionary<Guid, List<HostNode>> _nodesByHost = [];
     readonly Dictionary<Guid, (ReachState State, DateTime At, string Endpoint)> _reach = [];
-    List<HostNode> _roots = [];
+    readonly Dictionary<(string Name, bool IsEnvironment), LabelPill> _pills = [];
+    List<HostNode> _sections = [], _folders = [];
     IReadOnlyList<HostNode> _selection = [];
     CancellationTokenSource? _filterDelay, _probe;
+    bool _rowsChanging, _statusQueued, _collapsedChanged;
+    int _shown;
 
-    public ObservableCollection<HostNode> Rows { get; } = [];
+    public RowList<HostNode> Rows { get; } = [];
     public ObservableCollection<FilterChip> Chips { get; } = [];
     [ObservableProperty] public partial bool HasChips { get; private set; }
     [ObservableProperty] public partial HostNode? Selected { get; set; }
     [ObservableProperty] public partial string Filter { get; set; } = "";
-    /// <summary>A filter or chip hides hosts.</summary>
+    /// <summary>A filter, chip or <see cref="OnlyDown"/> hides hosts.</summary>
     [ObservableProperty] public partial bool IsFiltered { get; private set; }
+    /// <summary>Show only the hosts whose last check found no answer.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDown))]
+    public partial bool OnlyDown { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDown))]
+    public partial int DownCount { get; private set; }
+    /// <summary>"12 hosts · 10 up · 2 down", or "3 of 12 hosts" while filtered.</summary>
+    [ObservableProperty] public partial string StatusText { get; private set; } = "";
+    /// <summary>A filter is on and nothing matches it.</summary>
+    [ObservableProperty] public partial bool NoMatches { get; private set; }
+
+    public bool HasDown => DownCount > 0 || OnlyDown;
+
+    /// <summary>The pane is on screen: edits and pulls check their new hosts right away (set by the view).</summary>
+    public bool IsPaneShown { get; set; }
+
+    /// <summary>A rebuild replaced selected rows and several were selected: the row indexes to select again (the view owns the list's selection).</summary>
+    public event Action<IReadOnlyList<int>>? SelectionRestored;
 
     /// <summary>The rows selected in the list (the view keeps it up to date); the bulk actions work on these.</summary>
     public IReadOnlyList<HostNode> Selection
     {
         get => _selection.Count > 0 ? _selection : Selected is { } s ? [s] : [];
-        set => _selection = value;
+        set
+        {
+            if (_rowsChanging) return; // Flatten restores it
+            _selection = value;
+            RefreshCard();
+        }
     }
+
+    partial void OnSelectedChanged(HostNode? value)
+    {
+        if (!_rowsChanging) RefreshCard();
+    }
+
+    partial void OnOnlyDownChanged(bool value) => Flatten();
 
     /// <summary>The hosts of the selection, a folder's ones included, once each.</summary>
     public IReadOnlyList<HostModel> SelectedHosts() =>
@@ -113,7 +149,7 @@ public sealed partial class HostsViewModel
     {
         HostOs.Windows or HostOs.MacOs => "Desktop",
         HostOs.Network => "Router",
-        _ => "Server",
+        _ => !h.Protocols.Ssh ? "Desktop" : "Server",
     };
 
     /// <summary>The labels and environments of every host, as chips (active ones stay active).</summary>
@@ -128,7 +164,7 @@ public sealed partial class HostsViewModel
         HasChips = Chips.Count > 0;
     }
 
-    string LabelBrush(string label) => $"ChartSeries{Tree.ColorOf(label)}Brush";
+    string LabelBrush(string label) => SeriesBrushes[Tree.ColorOf(label)];
 
     /// <summary>prod is critical, staging cautious, dev and test calm; others take a palette colour.</summary>
     static string EnvBrush(string env) => env.ToLowerInvariant() switch
@@ -136,7 +172,7 @@ public sealed partial class HostsViewModel
         "prod" or "production" or "live" => "SystemFillColorCriticalBrush",
         "staging" or "stage" or "uat" or "preprod" => "SystemFillColorCautionBrush",
         "dev" or "development" or "test" or "qa" or "local" => "SystemFillColorSuccessBrush",
-        _ => $"ChartSeries{HostTree.DefaultColor(env)}Brush",
+        _ => SeriesBrushes[HostTree.DefaultColor(env)],
     };
 
     static int EnvOrder(string env) => EnvBrush(env) switch
@@ -147,20 +183,35 @@ public sealed partial class HostsViewModel
         _ => 3,
     };
 
-    /// <summary>Rebuilds the nodes from the tree, the marks and the chips, then the visible rows.</summary>
+    /// <summary>One pill per label and environment name, shared by the rows.</summary>
+    LabelPill Pill(string name, bool isEnvironment)
+    {
+        if (!_pills.TryGetValue((name, isEnvironment), out var pill))
+            _pills[(name, isEnvironment)] = pill = new LabelPill(name, isEnvironment ? EnvBrush(name) : LabelBrush(name));
+        return pill;
+    }
+
+    /// <summary>Rebuilds the nodes from the tree (it was read again), then the sections and the visible rows.</summary>
     void RebuildRows()
     {
-        RebuildChips();
         _nodesByHost.Clear();
-        _roots = [];
+        _sections = [];
+        _folders = Children(Tree.Root, null);
+        RebuildSections();
+    }
+
+    /// <summary>Favourites and Recent changed: only their nodes are new, so the folders' rows keep their containers.</summary>
+    void RebuildSections()
+    {
+        foreach (var c in _sections.SelectMany(s => s.Children)) _nodesByHost.GetValueOrDefault(c.Host!.Id)?.Remove(c);
+        _sections = [];
         if (Hosts.Count > 0)
         {
             var favorites = Hosts.Where(IsFavorite).ToList();
-            if (favorites.Count > 0) _roots.Add(Section("favorites", "Favourites", "Star", favorites));
+            if (favorites.Count > 0) _sections.Add(Section("favorites", "Favourites", "Star", favorites));
             var recent = Recent().ToList();
-            if (recent.Count > 0) _roots.Add(Section("recent", "Recent", "History", recent));
+            if (recent.Count > 0) _sections.Add(Section("recent", "Recent", "History", recent));
         }
-        _roots.AddRange(Children(Tree.Root, null));
         Flatten();
     }
 
@@ -174,7 +225,7 @@ public sealed partial class HostsViewModel
 
     List<HostNode> Children(HostGroup group, HostNode? parent)
     {
-        List<HostNode> list = [];
+        List<HostNode> list = new(group.Groups.Count + group.Hosts.Count);
         foreach (var g in group.Groups)
         {
             var node = new HostNode(HostNodeKind.Group, g.Name, "Folder", parent) { Group = g, Detail = AllIn(g).Count() is var n and > 0 ? n.ToString(System.Globalization.CultureInfo.CurrentCulture) : null };
@@ -191,70 +242,129 @@ public sealed partial class HostsViewModel
         var node = new HostNode(HostNodeKind.Host, h.Name, IconOf(h), parent)
         {
             Host = h, Section = section, Detail = h.Summary,
-            Labels = [.. h.Labels.Select(l => new LabelPill(l, LabelBrush(l)))],
-            Environment = string.IsNullOrWhiteSpace(h.Environment) ? null : new LabelPill(h.Environment, EnvBrush(h.Environment)),
+            Labels = h.Labels.Count == 0 ? [] : [.. h.Labels.Select(l => Pill(l, false))],
+            Environment = string.IsNullOrWhiteSpace(h.Environment) ? null : Pill(h.Environment, true),
             IsFavorite = IsFavorite(h),
-            Reach = h.JumpHosts.Count > 0 ? ReachState.ViaJump : _reach.TryGetValue(h.Id, out var r) ? r.State : ReachState.Unknown,
+            Reach = ReachFor(h),
         };
         (_nodesByHost.TryGetValue(h.Id, out var nodes) ? nodes : _nodesByHost[h.Id] = []).Add(node);
         return node;
     }
 
-    bool Matches(HostModel h, string filter, HashSet<string> labels, HashSet<string> envs)
+    ReachState ReachFor(HostModel h) => h.JumpHosts.Count > 0 ? ReachState.ViaJump : _reach.TryGetValue(h.Id, out var r) ? r.State : ReachState.Unknown;
+
+    bool Matches(HostModel h, string[] words, HashSet<string> labels, HashSet<string> envs, out int score)
     {
+        score = 0;
         if (envs.Count > 0 && (h.Environment is null || !envs.Contains(h.Environment))) return false;
         if (labels.Count > 0 && !h.Labels.Any(labels.Contains)) return false;
-        return filter.Length == 0 || Score(h, filter) >= 0;
+        if (OnlyDown && ReachFor(h) != ReachState.Down) return false;
+        foreach (var word in words)
+        {
+            var s = Score(h, word);
+            if (s < 0) return false;
+            score += s;
+        }
+        return true;
     }
 
-    /// <summary>Fuzzy score of the filter against the host's name, address, user, labels and description (best of them).</summary>
-    static int Score(HostModel h, string filter)
+    /// <summary>Fuzzy score of one search word against the host's name, address, user, labels, environment, folder and description (best of them).</summary>
+    static int Score(HostModel h, string word)
     {
-        var best = FuzzyMatch.Score(filter, h.Name);
-        best = Math.Max(best, FuzzyMatch.Score(filter, h.Summary) - 10);
-        foreach (var l in h.Labels) best = Math.Max(best, FuzzyMatch.Score(filter, l) - 10);
-        if (h.Description is { } d) best = Math.Max(best, d.Contains(filter, StringComparison.OrdinalIgnoreCase) ? 0 : -1);
+        var best = FuzzyMatch.Score(word, h.Name);
+        best = Math.Max(best, FuzzyMatch.Score(word, h.Summary) - 10);
+        foreach (var l in h.Labels) best = Math.Max(best, FuzzyMatch.Score(word, l) - 10);
+        if (h.Environment is { } env) best = Math.Max(best, FuzzyMatch.Score(word, env) - 10);
+        if (h.Group is { } g) best = Math.Max(best, FuzzyMatch.Score(word, g.Name) - 10);
+        if (h.Description is { } d) best = Math.Max(best, d.Contains(word, StringComparison.OrdinalIgnoreCase) ? 0 : -1);
         return best;
     }
 
-    /// <summary>Rows = expanded nodes depth-first; filtered: matching hosts (best first) with their folders, no sections.</summary>
+    /// <summary>Rows = expanded nodes depth-first; filtered: matching hosts (best first) with their folders, no sections. The selection survives.</summary>
     void Flatten()
     {
-        var filter = Filter.Trim();
+        var words = Filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var labels = Chips.Where(c => c.IsActive && !c.IsEnvironment).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var envs = Chips.Where(c => c.IsActive && c.IsEnvironment).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        IsFiltered = filter.Length > 0 || labels.Count > 0 || envs.Count > 0;
-        List<HostNode> rows = [];
+        IsFiltered = words.Length > 0 || labels.Count > 0 || envs.Count > 0 || OnlyDown;
+        List<HostNode> rows = new(Rows.Count);
+        var shown = 0;
         void Add(HostNode n)
         {
             rows.Add(n);
             if (n.IsExpanded) foreach (var c in n.Children) Add(c);
         }
-        bool AddMatching(HostNode n)
+        bool AddMatching(List<HostNode> nodes)
         {
-            if (n.Kind == HostNodeKind.Host)
-            {
-                if (!Matches(n.Host!, filter, labels, envs)) return false;
-                rows.Add(n);
-                return true;
-            }
-            var at = rows.Count;
-            rows.Add(n);
             var any = false;
-            var children = filter.Length == 0 ? n.Children : [.. n.Children.OrderByDescending(c => c.Host is { } h ? Score(h, filter) : int.MaxValue)];
-            foreach (var c in children) any |= AddMatching(c);
-            if (!any) rows.RemoveRange(at, rows.Count - at);
-            return any;
+            List<(HostNode Node, int Score)> hits = [];
+            foreach (var n in nodes)
+            {
+                if (n.Kind == HostNodeKind.Host)
+                {
+                    if (Matches(n.Host!, words, labels, envs, out var score)) hits.Add((n, score));
+                    continue;
+                }
+                var at = rows.Count;
+                rows.Add(n);
+                if (AddMatching(n.Children)) any = true;
+                else rows.RemoveRange(at, rows.Count - at);
+            }
+            rows.AddRange((words.Length > 0 ? hits.OrderByDescending(h => h.Score) : hits.AsEnumerable()).Select(h => h.Node));
+            shown += hits.Count;
+            return any || hits.Count > 0;
         }
-        foreach (var r in _roots)
+        if (IsFiltered) AddMatching(_folders);
+        else
         {
-            if (!IsFiltered) Add(r);
-            else if (r.Kind != HostNodeKind.Section) AddMatching(r);
+            foreach (var r in _sections) Add(r);
+            foreach (var r in _folders) Add(r);
+            shown = Hosts.Count;
         }
-        var selected = Selected?.Key;
-        Rows.Clear();
-        foreach (var r in rows) Rows.Add(r);
-        if (selected is not null) Selected = rows.FirstOrDefault(r => r.Key == selected);
+        _shown = shown;
+
+        var selected = Selection.Count > 0 ? Selection.Select(n => n.Key).ToHashSet() : null;
+        _rowsChanging = true;
+        try { Rows.Update(rows); }
+        finally { _rowsChanging = false; }
+        if (selected is not null)
+        {
+            List<HostNode> kept = [];
+            List<int> indexes = [];
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (!selected.Contains(rows[i].Key)) continue;
+                kept.Add(rows[i]);
+                indexes.Add(i);
+            }
+            _selection = kept;
+            _rowsChanging = true;
+            try { Selected = kept.FirstOrDefault(); }
+            finally { _rowsChanging = false; }
+            if (kept.Count > 1) SelectionRestored?.Invoke(indexes);
+        }
+        RefreshCard();
+        UpdateStatus();
+    }
+
+    void UpdateStatus()
+    {
+        int up = 0, down = 0, checking = 0;
+        foreach (var h in Hosts)
+        {
+            switch (ReachFor(h))
+            {
+                case ReachState.Up: up++; break;
+                case ReachState.Down: down++; break;
+                case ReachState.Checking: checking++; break;
+            }
+        }
+        DownCount = down;
+        NoMatches = IsFiltered && _shown == 0;
+        var total = $"{Hosts.Count} host{(Hosts.Count == 1 ? "" : "s")}";
+        StatusText = IsFiltered ? $"{_shown} of {total}"
+            : checking > 0 ? $"{total} · checking {checking}…"
+            : total + (up > 0 ? $" · {up} up" : "") + (down > 0 ? $" · {down} down" : "");
     }
 
     partial void OnFilterChanged(string value)
@@ -276,6 +386,7 @@ public sealed partial class HostsViewModel
     void ClearFilters()
     {
         foreach (var c in Chips) c.IsActive = false;
+        if (OnlyDown) OnlyDown = false; // flattens
         if (Filter.Length > 0) Filter = "";
         else Flatten();
     }
@@ -287,17 +398,52 @@ public sealed partial class HostsViewModel
         node.IsExpanded = !node.IsExpanded;
         if (node.IsExpanded) _collapsed.Remove(node.Key);
         else _collapsed.Add(node.Key);
+        KeepCollapsed();
         var at = Rows.IndexOf(node);
         if (at < 0 || IsFiltered) return; // filtered rows show every match, expanded or not
-        while (at + 1 < Rows.Count && Rows[at + 1].Depth > node.Depth) Rows.RemoveAt(at + 1);
+        var end = at + 1;
+        while (end < Rows.Count && Rows[end].Depth > node.Depth) end++;
+        Rows.RemoveRange(at + 1, end - at - 1);
         if (!node.IsExpanded) return;
-        var i = at + 1;
-        void Insert(HostNode n)
+        List<HostNode> shown = [];
+        void Add(HostNode n)
         {
-            Rows.Insert(i++, n);
-            if (n.IsExpanded) foreach (var c in n.Children) Insert(c);
+            shown.Add(n);
+            if (n.IsExpanded) foreach (var c in n.Children) Add(c);
         }
-        foreach (var c in node.Children) Insert(c);
+        foreach (var c in node.Children) Add(c);
+        Rows.InsertRange(at + 1, shown);
+    }
+
+    /// <summary>Collapses every folder and section, or expands them all when all are collapsed.</summary>
+    [RelayCommand]
+    void ToggleAllFolders()
+    {
+        List<HostNode> all = [];
+        void Collect(HostNode n)
+        {
+            if (!n.CanExpand) return;
+            all.Add(n);
+            foreach (var c in n.Children) Collect(c);
+        }
+        foreach (var r in _sections.Concat(_folders)) Collect(r);
+        var expand = !all.Any(n => n.IsExpanded);
+        foreach (var n in all)
+        {
+            n.IsExpanded = expand;
+            if (expand) _collapsed.Remove(n.Key);
+            else _collapsed.Add(n.Key);
+        }
+        KeepCollapsed();
+        Flatten();
+    }
+
+    /// <summary>In memory: opening a folder shouldn't write a file. <see cref="CloseAsync"/> saves it, and so does any save of the state before that.</summary>
+    void KeepCollapsed()
+    {
+        if (_collapsed.Count == 0) Owner.State.Remove(PaneScope, CollapsedKey);
+        else Owner.State.Set(PaneScope, CollapsedKey, string.Join('|', _collapsed));
+        _collapsedChanged = true;
     }
 
     // ---- Reachability ----
@@ -306,8 +452,9 @@ public sealed partial class HostsViewModel
     public static readonly TimeSpan ReachTtl = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// TCP-checks the hosts whose last result is older than <see cref="ReachTtl"/> (all with <paramref name="force"/>): 16 at a time,
-    /// 2 s each, on the pool; each result lands on its rows. The pane calls this when it is shown, and Refresh forces it.
+    /// TCP-checks the hosts whose last result is older than <see cref="ReachTtl"/> or was for another address (all with
+    /// <paramref name="force"/>): 16 at a time, 2 s each, on the pool; each result lands on its rows. The pane calls this when it is
+    /// shown and after the tree changes, and Refresh forces it. A host whose address still holds an unresolved variable isn't checked.
     /// </summary>
     public void CheckReachability(bool force = false)
     {
@@ -321,14 +468,20 @@ public sealed partial class HostsViewModel
             var address = vars.Resolve(h.Address).Trim();
             var port = h.Protocols.Ssh ? h.SshPort : h.Protocols.Rdp!.Port ?? 3389;
             var endpoint = $"{address}:{port}";
-            if (address.Length == 0 || !force && _reach.TryGetValue(h.Id, out var r) && r.Endpoint == endpoint && now - r.At < ReachTtl) continue;
+            if (address.Length == 0 || address.Contains("{{", StringComparison.Ordinal)
+                || !force && _reach.TryGetValue(h.Id, out var r) && r.Endpoint == endpoint && now - r.At < ReachTtl) continue;
             todo.Add((h.Id, address, port, endpoint));
             SetReach(h.Id, ReachState.Checking, endpoint, now);
         }
         if (todo.Count == 0) return;
-        _probe?.Cancel();
-        var cts = _probe = new CancellationTokenSource();
-        var ct = cts.Token;
+        // Only a forced check replaces the one running (it covers all its hosts); a smaller one runs next to it, or hosts of the
+        // running one would stay at Checking until the result expires.
+        if (force || _probe is null)
+        {
+            _probe?.Cancel();
+            _probe = new CancellationTokenSource();
+        }
+        var ct = _probe.Token;
         _ = Task.Run(async () =>
         {
             using var gate = new SemaphoreSlim(16);
@@ -349,9 +502,51 @@ public sealed partial class HostsViewModel
     {
         _reach[id] = (state, at, endpoint);
         foreach (var n in _nodesByHost.GetValueOrDefault(id) ?? []) n.Reach = state;
+        if (_statusQueued) return;
+        _statusQueued = true; // once per batch of results
+        Ui.Post(() =>
+        {
+            _statusQueued = false;
+            if (OnlyDown) Flatten();
+            else UpdateStatus();
+        });
     }
 
-    public ReachState ReachOf(HostModel h) => _nodesByHost.GetValueOrDefault(h.Id)?.FirstOrDefault()?.Reach ?? ReachState.Unknown;
+    // ---- The selection card ----
+
+    /// <summary>What the selection is, under the list: one host (its facts and actions), or a folder or several rows (their hosts).</summary>
+    [ObservableProperty] public partial string CardTitle { get; private set; } = "";
+    [ObservableProperty] public partial string CardDetail { get; private set; } = "";
+    [ObservableProperty] public partial bool HasCard { get; private set; }
+    [ObservableProperty] public partial bool IsHostCard { get; private set; }
+    [ObservableProperty] public partial bool IsBulkCard { get; private set; }
+    [ObservableProperty] public partial IReadOnlyList<HostActionRef> CardActions { get; private set; } = [];
+
+    void RefreshCard()
+    {
+        var nodes = Selection;
+        var hosts = SelectedHosts();
+        var host = hosts.Count == 1 && nodes.All(n => n.Host is not null) ? hosts[0] : null;
+        var folder = nodes.Count == 1 ? nodes[0].Group : null;
+        IsHostCard = host is not null;
+        IsBulkCard = host is null && hosts.Count > 0;
+        HasCard = host is not null || folder is not null || hosts.Count > 0;
+        CardActions = host is null ? [] : [.. HostActions.For(host).Select(a => new HostActionRef(a, host))];
+        CardTitle = host?.Name ?? folder?.Name ?? $"{nodes.Count} selected";
+        CardDetail = host is not null ? Describe(host) : hosts.Count == 0 ? "No hosts in this folder yet" : $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")}";
+    }
+
+    string Describe(HostModel h)
+    {
+        List<string> facts = [h.Summary];
+        if (h.JumpHosts.Count > 0) facts.Add("via " + string.Join(" → ", h.JumpHosts.Select(id => Tree.Find(id)?.Name ?? "a missing host")));
+        if (Real(h.Group) is { } g) facts.Add("in " + g.DisplayPath);
+        if (h.Os is { } os) facts.Add(os == HostOs.MacOs ? "macOS" : os.ToString());
+        if (h.Protocols.Rdp is not null) facts.Add(h.Protocols.Ssh ? "SSH and remote desktop" : "remote desktop only");
+        if (h.Tunnels.Count > 0) facts.Add($"{h.Tunnels.Count} tunnel{(h.Tunnels.Count == 1 ? "" : "s")}");
+        var text = string.Join(" · ", facts);
+        return h.Description is { } d ? $"{text}\n{d}" : text;
+    }
 
     // ---- Commands (toolbar, context menu, keys) ----
 
@@ -374,7 +569,7 @@ public sealed partial class HostsViewModel
 
     [RelayCommand] Task NewHost(HostNode? node) => EditHostAsync(null, GroupOf(node));
 
-    [RelayCommand] Task NewGroup(HostNode? node) => NewGroupAsync(node?.Kind == HostNodeKind.Group ? node.Group : null);
+    [RelayCommand] Task NewGroup(HostNode? node) => NewGroupAsync(GroupOf(node));
 
     [RelayCommand] Task Edit(HostNode? node) => node?.Host is { } h ? EditHostAsync(h, Real(h.Group)) : node?.Kind == HostNodeKind.Group ? RenameAsync(node) : Task.CompletedTask;
 
@@ -442,57 +637,4 @@ public sealed partial class HostsViewModel
     {
         if (active is not null) StopTunnel(active);
     }
-
-    // ---- Bulk edits (the selection) ----
-
-    [RelayCommand]
-    async Task AddLabel()
-    {
-        var hosts = SelectedHosts();
-        if (hosts.Count == 0) return;
-        if (await Ui.InputAsync("Add labels", $"Labels for {Count(hosts)} (comma-separated).", "web, nginx") is not { Length: > 0 } text) return;
-        var labels = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        await UpdateHostsAsync(hosts, h => h.Labels = [.. h.Labels.Union(labels, StringComparer.OrdinalIgnoreCase)], $"Label {Count(hosts)}");
-    }
-
-    [RelayCommand]
-    Task RemoveLabel(string? label)
-    {
-        var hosts = SelectedHosts().Where(h => h.Labels.Contains(label ?? "", StringComparer.OrdinalIgnoreCase)).ToList();
-        return label is null ? Task.CompletedTask
-            : UpdateHostsAsync(hosts, h => h.Labels.RemoveAll(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase)), $"Unlabel {Count(hosts)}");
-    }
-
-    /// <summary>Sets the environment of the selection; empty clears it, null asks for a name.</summary>
-    [RelayCommand]
-    async Task SetEnvironment(string? env)
-    {
-        var hosts = SelectedHosts();
-        if (hosts.Count == 0) return;
-        env ??= await Ui.InputAsync("Environment", $"Environment for {Count(hosts)}.", "prod, staging, dev");
-        if (env is null) return;
-        var value = string.IsNullOrWhiteSpace(env) ? null : env.Trim();
-        await UpdateHostsAsync(hosts, h => h.Environment = value, $"Environment of {Count(hosts)}");
-    }
-
-    /// <summary>Moves the selected hosts and folders into <paramref name="target"/> (null: the top level).</summary>
-    [RelayCommand]
-    Task MoveTo(HostGroup? target) => MoveAsync(Selection, Real(target));
-
-    /// <summary>Drag and drop: onto a folder (or a host in one) moves there; onto a section or empty space, to the top level.</summary>
-    public Task DropOnto(IReadOnlyList<HostNode> dragged, HostNode? target) => MoveAsync(dragged, target switch
-    {
-        { Kind: HostNodeKind.Group } => target.Group,
-        { Kind: HostNodeKind.Host, Section: null } => Real(target.Host!.Group),
-        _ => null,
-    });
-
-    async Task MoveAsync(IReadOnlyList<HostNode> nodes, HostGroup? target)
-    {
-        var hosts = nodes.Where(n => n.Host is not null && Real(n.Host.Group)?.Id != target?.Id).Select(n => n.Host!).DistinctBy(h => h.Id).ToList();
-        if (hosts.Count > 0) await UpdateHostsAsync(hosts, _ => { }, $"Move {Count(hosts)}", target, move: true);
-        foreach (var g in nodes.Where(n => n.Group is not null).Select(n => n.Group!).Distinct()) await MoveGroupAsync(g, target);
-    }
-
-    static string Count(IReadOnlyCollection<HostModel> hosts) => hosts.Count == 1 ? hosts.First().Name : $"{hosts.Count} hosts";
 }

@@ -82,8 +82,8 @@
                                                                          its lines are drawn by DiffLines with the same tokens), merge
                                                                          hunk bars, blame; changed-file rows are drawn by ChangedFileList
                      Button: SidebarButtonTheme (filtered class), ToggleButton: SectionToggleTheme, Thumb: SectionGripTheme,
-                     Border: SectionDividerTheme, ListBox: SidebarListTheme (rows SidebarListItemTheme; items .dropBefore /
-                     .dropInto), TextBox: RenameBoxTheme, TextBlock: CountTextTheme   sidebar
+                     Border: SectionDividerTheme, ListBox: SidebarListTheme (rows SidebarListItemTheme, or SidebarTallListItemTheme
+                     for rows of two lines; items .dropBefore / .dropInto), TextBox: RenameBoxTheme, TextBlock: CountTextTheme   sidebar
                      Button: ActionCardTheme (icon ActionCardIconTheme) / RecentCardTheme / WorkspaceCardTheme (open, missing classes)   start page and workspaces home cards
                      Border: PipelineRuleTheme                           script pipeline
                      Border: ConflictPillTheme / DeletedConflictPillTheme around ConflictPillTextTheme / DeletedConflictPillTextTheme
@@ -154,6 +154,23 @@
                     <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                 </Style>
+            </ControlTheme>
+            <!-- The same row, growing past RowHeight with its content (two lines: the Remote hosts pane). -->
+            <ControlTheme x:Key="SidebarTallListItemTheme" TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItemTheme}">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel MinHeight="{DynamicResource RowHeight}" Background="Transparent">
+                            <Border Name="Fill" CornerRadius="{StaticResource RadiusSmall}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" />
+                            <Rectangle Name="Pill" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                                       Fill="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                            <Border Name="DropLine" Height="2" VerticalAlignment="Top" CornerRadius="1"
+                                    Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="False" />
+                            <ContentPresenter Name="Presenter" Margin="6,0,12,0" VerticalAlignment="Center"
+                                              HorizontalContentAlignment="Stretch"
+                                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
             </ControlTheme>
 
             <!-- ===== Default themes: density and focus ring =====

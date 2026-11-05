@@ -53,13 +53,14 @@ public sealed partial class HostDialogViewModel : ObservableObject
         (_existing, _duplicate) = (existing, duplicate);
         _id = existing is null || duplicate ? Guid.NewGuid() : existing.Id;
         Title = existing is null ? "New host" : duplicate ? $"Duplicate {existing.Name}" : $"Edit {existing.Name}";
-        GroupChoices = [new(null, "(top level)"), .. owner.Tree.AllGroups().Select(g => new HostChoice<HostGroup>(g, PathOf(g)))];
+        GroupChoices = [new(null, "(top level)"), .. owner.Tree.AllGroups().Select(g => new HostChoice<HostGroup>(g, g.DisplayPath))];
         SelectedGroup = GroupChoices.FirstOrDefault(c => c.Value?.Id == group?.Id) ?? GroupChoices[0];
         JumpChoices = [.. owner.Hosts.Where(h => h.Id != _id).Select(h => new JumpChoice(h, $"{h.Name} ({h.Summary})"))];
         OsChoices = [new(null, "(not set)"), .. Enum.GetValues<HostOs>().Select(o => new HostChoice<HostOs?>(o, o == HostOs.MacOs ? "macOS" : o.ToString()))];
         InfraChoices = [new(null, "(none)"), .. owner.Owner.Infra.Inventory.Items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
             .Select(i => new HostChoice<Guid?>(i.Id, $"{i.Name} · {i.KindName}"))];
-        EnvironmentSuggestions = [.. new[] { "prod", "staging", "dev" }.Concat(owner.Hosts.Select(h => h.Environment).OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase)];
+        EnvironmentSuggestions = owner.EnvironmentNames;
+        LabelSuggestions = [.. owner.Chips.Where(c => !c.IsEnvironment).Select(c => c.Name)];
         SelectedOs = OsChoices[0];
         SelectedInfra = InfraChoices[0];
         var rdpNow = existing is null ? null : Core.Rdp.RdpHost.Settings(existing);
@@ -105,15 +106,30 @@ public sealed partial class HostDialogViewModel : ObservableObject
         return candidate;
     }
 
-    static string PathOf(HostGroup g) => g.Parent is { Name.Length: > 0 } p ? PathOf(p) + " / " + g.Name : g.Name;
-
     public string Title { get; }
-    public IReadOnlyList<SshAuthKind> AuthKinds { get; } = Enum.GetValues<SshAuthKind>();
+
+    /// <summary>The sign-in kinds as the dialogs name them.</summary>
+    public static IReadOnlyList<HostChoice<SshAuthKind>> AuthChoices { get; } =
+    [
+        new(SshAuthKind.Password, "Password"),
+        new(SshAuthKind.PrivateKey, "Private key file"),
+        new(SshAuthKind.DefaultKeys, "My default keys (~/.ssh)"),
+        new(SshAuthKind.KeyboardInteractive, "The server asks (one-time codes)"),
+    ];
+
+    public HostChoice<SshAuthKind> SelectedAuth
+    {
+        get => AuthChoices.First(c => c.Value == Auth);
+        set { if (value is not null) Auth = value.Value; }
+    }
+
     public IReadOnlyList<HostChoice<HostGroup>> GroupChoices { get; }
     public IReadOnlyList<JumpChoice> JumpChoices { get; }
     public IReadOnlyList<HostChoice<HostOs?>> OsChoices { get; }
     public IReadOnlyList<HostChoice<Guid?>> InfraChoices { get; }
     public IReadOnlyList<string> EnvironmentSuggestions { get; }
+    /// <summary>The labels other hosts use: the Labels box completes its last word from these, so one label keeps one spelling.</summary>
+    public IReadOnlyList<string> LabelSuggestions { get; }
     public HostGroup? Group => SelectedGroup?.Value;
 
     [ObservableProperty] public partial HostChoice<HostGroup>? SelectedGroup { get; set; }
@@ -124,7 +140,7 @@ public sealed partial class HostDialogViewModel : ObservableObject
     [ObservableProperty] public partial string Port { get; set; } = "";
     [ObservableProperty] public partial string User { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UsesPassword), nameof(UsesKey), nameof(IsPrivateKey))]
+    [NotifyPropertyChangedFor(nameof(UsesPassword), nameof(UsesKey), nameof(IsPrivateKey), nameof(SelectedAuth))]
     public partial SshAuthKind Auth { get; set; } = SshAuthKind.Password;
     [ObservableProperty] public partial string KeyPath { get; set; } = "";
     [ObservableProperty] public partial string Password { get; set; } = "";
@@ -147,6 +163,9 @@ public sealed partial class HostDialogViewModel : ObservableObject
     [ObservableProperty] public partial bool RdpAdmin { get; set; }
     /// <summary>The Protocols section starts open for a host with remote desktop or without SSH (read once, when the window opens).</summary>
     public bool ShowProtocols => Rdp || !Ssh;
+    /// <summary>The Jump hosts and Tunnels sections start open when they hold something (read once, when the window opens).</summary>
+    public bool ShowJumps => Jumps.Count > 0;
+    public bool ShowTunnels => Tunnels.Count > 0;
     public IReadOnlyList<string> RdpDisplays { get; }
     public bool RdpPasswordChanged => RdpPassword != _originalRdpPassword;
     [ObservableProperty] public partial JumpChoice? JumpToAdd { get; set; }
@@ -155,13 +174,35 @@ public sealed partial class HostDialogViewModel : ObservableObject
     public ObservableCollection<TunnelRow> Tunnels { get; } = [];
 
     [ObservableProperty] public partial bool IsTesting { get; private set; }
-    [ObservableProperty] public partial string TestResult { get; private set; } = "";
-    [ObservableProperty] public partial bool TestFailed { get; private set; }
-    [ObservableProperty] public partial string? Error { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMessage), nameof(HasTestPassed))]
+    public partial string TestResult { get; private set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestPassed))]
+    public partial bool TestFailed { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMessage))]
+    public partial string? Error { get; private set; }
+    /// <summary>A test result or a refused Save to show above the buttons.</summary>
+    public bool HasMessage => TestResult.Length > 0 || Error is not null;
+    public bool HasTestPassed => TestResult.Length > 0 && !TestFailed;
 
     public bool UsesPassword => Auth is SshAuthKind.Password or SshAuthKind.KeyboardInteractive;
     public bool UsesKey => Auth is SshAuthKind.PrivateKey or SshAuthKind.DefaultKeys;
     public bool IsPrivateKey => Auth == SshAuthKind.PrivateKey;
+
+    static string LastLabel(string? text) => text is null ? "" : text[(text.LastIndexOf(',') + 1)..].TrimStart();
+
+    /// <summary>The Labels box's filter: <paramref name="item"/> completes the word being typed after the last comma.</summary>
+    public static bool MatchesLastLabel(string? text, object? item) =>
+        LastLabel(text) is { Length: > 0 } word && item is string label && label.StartsWith(word, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The Labels box's text with <paramref name="label"/> in place of the word being typed.</summary>
+    public static string CompleteLastLabel(string? text, string? label)
+    {
+        var comma = text?.LastIndexOf(',') ?? -1;
+        return comma < 0 ? label ?? "" : $"{text![..(comma + 1)]} {label}";
+    }
 
     [RelayCommand]
     void AddJump()

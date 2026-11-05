@@ -114,6 +114,31 @@ public sealed class RowList<T> : ObservableCollection<T>
         Changed(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, (IList)removed, 0));
     }
 
+    public void RemoveRange(int index, int count)
+    {
+        if (count <= 0) return;
+        CheckReentrancy();
+        var removed = List.GetRange(index, count);
+        List.RemoveRange(index, count);
+        Changed(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, (IList)removed, index));
+    }
+
+    /// <summary>Shows <paramref name="items"/>, changing only the run that differs: the rows around it keep their containers and selection.</summary>
+    public void Update(List<T> items)
+    {
+        var (list, comparer, max) = (List, EqualityComparer<T>.Default, Math.Min(List.Count, items.Count));
+        int start = 0, end = 0;
+        while (start < max && comparer.Equals(list[start], items[start])) start++;
+        while (end < max - start && comparer.Equals(list[^(end + 1)], items[^(end + 1)])) end++;
+        if (start == 0 && end == 0)
+        {
+            ReplaceAll(items);
+            return;
+        }
+        RemoveRange(start, list.Count - start - end);
+        InsertRange(start, items.GetRange(start, items.Count - start - end));
+    }
+
     public void ReplaceAll(IEnumerable<T> items)
     {
         CheckReentrancy();

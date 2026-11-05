@@ -9,6 +9,8 @@ public partial class HostDialog : ToolWindow
     public HostDialog()
     {
         InitializeComponent();
+        LabelsBox.ItemFilter = HostDialogViewModel.MatchesLastLabel;
+        LabelsBox.TextSelector = HostDialogViewModel.CompleteLastLabel;
         // Sized to its content up to most of the screen: with the expanders open, the body scrolls and Save / Cancel stay in view.
         Opened += (_, _) =>
         {

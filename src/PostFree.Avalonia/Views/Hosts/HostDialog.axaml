@@ -11,11 +11,31 @@
     <!-- New / Edit / Duplicate host. Enter = Save (when valid), Esc = Cancel. Address, port and user accept {{variables}}. -->
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
-            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
-                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" IsDefault="True" Click="Save_Click" />
-                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <Button Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
+                            <TextBlock Text="Test connection" />
+                        </StackPanel>
+                    </Button>
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsTesting}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" IsDefault="True" Click="Save_Click" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+                </StackPanel>
+            </Grid>
         </Border>
+        <!-- Above the footer, not in the scrolling body: a failed test or a refused Save stays in view with the sections open. -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="{DynamicResource DialogPadding}" Spacing="4"
+                    IsVisible="{Binding HasMessage}">
+            <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding TestResult}" TextWrapping="Wrap" MaxLines="5"
+                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding HasTestPassed}" />
+            <SelectableTextBlock Text="{Binding TestResult}" TextWrapping="Wrap" MaxLines="5" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                 IsVisible="{Binding TestFailed}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
@@ -46,8 +66,8 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Sign in with" />
-                    <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding AuthKinds}" SelectedItem="{Binding Auth}" AutomationProperties.Name="Sign in with"
-                              ToolTip.Tip="Password · PrivateKey: a key file · KeyboardInteractive: the server asks (one-time codes) · DefaultKeys: ~/.ssh/id_ed25519, id_ecdsa, id_rsa" />
+                    <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:HostDialogViewModel.AuthChoices}" SelectedItem="{Binding SelectedAuth}" AutomationProperties.Name="Sign in with"
+                              ToolTip.Tip="My default keys: ~/.ssh/id_ed25519, id_ecdsa, id_rsa" />
                 </StackPanel>
             </Grid>
             <StackPanel Spacing="2" IsVisible="{Binding UsesPassword}">
@@ -70,29 +90,11 @@
             </StackPanel>
             </StackPanel>
 
-            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Jump hosts (ProxyJump, first one first)" />
-            <ItemsControl ItemsSource="{Binding Jumps}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:JumpChoice">
-                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove jump host"
-                                    Command="{Binding $parent[Window].((vm:HostDialogViewModel)DataContext).RemoveJumpCommand}" CommandParameter="{Binding}">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
-                            </Button>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
-                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding JumpChoices}" SelectedItem="{Binding JumpToAdd}" PlaceholderText="Add a jump host" AutomationProperties.Name="Add a jump host" />
-                <Button Grid.Column="1" Content="Add" Command="{Binding AddJumpCommand}" />
-            </Grid>
-
             <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
                 <StackPanel Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Labels (comma-separated)" />
-                    <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Labels}" AutomationProperties.Name="Labels" PlaceholderText="web, nginx" />
+                    <AutoCompleteBox x:Name="LabelsBox" Margin="{StaticResource Gap8B}" Text="{Binding Labels}" ItemsSource="{Binding LabelSuggestions}" FilterMode="Custom"
+                                     MinimumPrefixLength="1" AutomationProperties.Name="Labels" PlaceholderText="web, nginx" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environment" />
@@ -112,6 +114,29 @@
             </Grid>
             <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Description" />
             <TextBox Margin="{StaticResource Gap8B}" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MaxLines="4" AutomationProperties.Name="Description" />
+
+            <Expander Header="{Binding Jumps.Count, StringFormat='Jump hosts ({0})'}" HorizontalAlignment="Stretch" Margin="0,4,0,0" AutomationProperties.Name="Jump hosts" IsExpanded="{Binding ShowJumps, Mode=OneTime}">
+                <StackPanel Spacing="4">
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Hosts to go through on the way to this one, first one first (OpenSSH's ProxyJump)." />
+                    <ItemsControl ItemsSource="{Binding Jumps}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:JumpChoice">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove jump host"
+                                            Command="{Binding $parent[Window].((vm:HostDialogViewModel)DataContext).RemoveJumpCommand}" CommandParameter="{Binding}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}">
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding JumpChoices}" SelectedItem="{Binding JumpToAdd}" PlaceholderText="Add a jump host" AutomationProperties.Name="Add a jump host" />
+                        <Button Grid.Column="1" Content="Add" Command="{Binding AddJumpCommand}" />
+                    </Grid>
+                </StackPanel>
+            </Expander>
 
             <Expander Header="Protocols" HorizontalAlignment="Stretch" Margin="0,4,0,0" AutomationProperties.Name="Protocols" IsExpanded="{Binding ShowProtocols, Mode=OneTime}">
                 <StackPanel Spacing="2">
@@ -161,7 +186,7 @@
                 </StackPanel>
             </Expander>
 
-            <Expander Header="Tunnels" HorizontalAlignment="Stretch" Margin="0,4,0,0" AutomationProperties.Name="Tunnels">
+            <Expander Header="{Binding Tunnels.Count, StringFormat='Tunnels ({0})'}" HorizontalAlignment="Stretch" Margin="0,4,0,0" AutomationProperties.Name="Tunnels" IsExpanded="{Binding ShowTunnels, Mode=OneTime}">
                 <StackPanel Spacing="4">
                     <TextBlock Theme="{StaticResource HintTextTheme}"
                                Text="Local: a port here reaches target:port from the server. Remote: a port on the server reaches target:port from here. Dynamic: a SOCKS proxy here. Start them from the host's menu in the pane." />
@@ -193,21 +218,6 @@
 
             <TextBlock Theme="{StaticResource HintTextTheme}" Margin="0,8,0,0"
                        Text="Host settings are shared through the workspace; passwords, passphrases and trusted host keys stay on this computer." />
-            <StackPanel Theme="{StaticResource IconLabelTheme}" Margin="0,8,0,0">
-                <Button Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}">
-                    <StackPanel Theme="{StaticResource IconLabelTheme}">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" />
-                        <TextBlock Text="Test connection" />
-                    </StackPanel>
-                </Button>
-                <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsTesting}" />
-            </StackPanel>
-            <SelectableTextBlock Theme="{StaticResource SelectableStateTextTheme}" Text="{Binding TestResult}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding !TestFailed}" />
-            <SelectableTextBlock Text="{Binding TestResult}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                                 IsVisible="{Binding TestFailed}" />
-            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" Margin="{DynamicResource Gap4B}"
-                       IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
         </StackPanel>
         </ScrollViewer>
     </DockPanel>

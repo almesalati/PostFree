@@ -26,10 +26,10 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 | Folder | Where it goes (folders nest). |
 | Address, SSH port | Host name or IP; the port defaults to 22. Both may hold `{{variables}}` of the active environment. |
 | User | The SSH user; empty is your local user name. |
-| Sign in with | **Password**, **PrivateKey** (a key file, `~/` for your home folder, with its passphrase if it is encrypted), **KeyboardInteractive** (the server asks; one-time codes are asked in a dialog) or **DefaultKeys** (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then a password prompt if the server offers one). |
+| Sign in with | **Password**, **Private key file** (`~/` for your home folder, with its passphrase if it is encrypted), **My default keys** (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then a password prompt if the server offers one) or **The server asks** (keyboard-interactive; one-time codes are asked in a dialog). |
 | Password, key passphrase | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files. |
 | Jump hosts | Other hosts to go through, first one first (OpenSSH's `ProxyJump`). The first hop uses its own jump hosts too. |
-| Labels | Comma-separated; each gets a colour. |
+| Labels | Comma-separated; each gets a colour. The box completes the labels other hosts use, so one label keeps one spelling. |
 | Environment | Free text; `prod`, `staging` and `dev` are suggested and coloured red, amber and green. |
 | Operating system | A hint for icons and for the features that open sessions. |
 | Inventory item | Links the host to an item of the [infrastructure inventory](infrastructure.md). |
@@ -37,17 +37,20 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 | Protocols | **SSH**, and **Enable remote desktop (RDP)** with its port, user, domain, password and display options (see [Remote desktop](remote-desktop.md#from-a-saved-host)). Turn SSH off for a machine you reach only by remote desktop (a Windows box without SSH): the SSH fields hide and aren't required. |
 | Tunnels | Saved port forwards (see below). |
 
-**Test connection** connects once and shows the server's version, or why it failed (for a host with remote desktop only, whether its RDP port answers). **Duplicate** (`Ctrl+D`) opens a copy in the dialog, secrets included.
+**Test connection** connects once and shows the server's version, or why it failed (for a host with remote desktop only, whether its RDP port answers). It stays at the bottom of the dialog with its result and any error, whichever sections are open. **Duplicate** (`Ctrl+D`) opens a copy in the dialog, secrets included.
 
 ## The pane
 
-- **Favourites** and **Recent** (the last five hosts you connected to, tunnelled through or opened) come first, then your folders. Both are kept on this computer only.
-- **Search** is fuzzy over name, address, user, labels and description: `wfr` finds `web-frontend`.
+- **Favourites** and **Recent** (the last five hosts you connected to, tunnelled through or opened) come first, then your folders. Both are kept on this computer only, and so is which folders are collapsed. The toolbar's last button collapses or expands them all.
+- Each host's row shows its name, environment and state over its address and labels.
+- **Search** is fuzzy over name, address, user, labels, environment and folder (`wfr` finds `web-frontend`), and finds text in the description. With several words all must match: `prod web`.
 - The **chips** under the search filter by environment and label; several chips of one kind show hosts with any of them. Right-click a label chip to pick its colour (saved in `hosts/labels.json`, so teammates see it too).
-- The **dot** on each row is the last TCP check of the host's SSH port (or remote desktop port): green answers, red doesn't, grey not checked or behind a jump host. The pane checks when it is shown (results are reused for two minutes); the refresh button checks again now.
-- **Ctrl+click** and **Shift+click** select several rows; right-click for **Add labels…**, **Remove label**, **Environment** and **Move to** on all of them (a selected folder counts its hosts), and **Run playbook on these hosts…**: an [Ansible run](ansible.md#running-a-playbook) on the saved hosts, limited to the selection.
-- Drag hosts or folders onto a folder to move them; onto empty space for the top level.
-- Right-click a host for **Test connection**, favourites, **Copy address**, **Copy ssh command** (the equivalent `ssh -J … -p … user@host`), **Forget host key**, **Edit…**, **Duplicate**, **Rename…** (`F2`) and **Delete…** (`Delete`). Features that open a session on a host (a terminal, a file browser, **Remote desktop**) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor. A Windows host without remote desktop offers **Enable remote desktop…**. **Open terminal**, **Files (SFTP)**, command snippets and **Run a command…** on many hosts are described in [SSH terminal, files and commands](ssh-sessions.md).
+- The **dot** on each row is the last TCP check of the host's SSH port (or remote desktop port): green answers, red doesn't, grey not checked, behind a jump host, or an address whose variable the active environment doesn't set. The pane checks when it is shown and when a host is added or its address changes (results are reused for two minutes); the refresh button checks again now.
+- The **status line** counts the hosts and how many answered. **Down** shows only the ones that didn't. While a filter is on it says how many match, and **Clear** removes the search and every filter.
+- The **card under the list** says what is selected. For a host: its address, jump hosts, folder and description, with a button for each thing you can do on it. For a folder or several rows: how many hosts, with **Terminals**, **Run…** and **Organize**.
+- **Ctrl+click** and **Shift+click** select several rows, and they stay selected after a change, so you can make the next one straight away. **Organize** (on the card, or in the right-click menu) applies to all of them, a selected folder's hosts included: **Add labels…**, **Remove label**, **Environment**, **Move to** (with **New folder…**) and **Sign-in and jump host…**, which sets the user, sign-in, key file, password and jump host of many hosts at once and changes only what you fill in. Right-click also has **Run playbook on these hosts…**: an [Ansible run](ansible.md#running-a-playbook) on the saved hosts, limited to the selection.
+- **Drag** hosts or folders onto a folder to move them there; onto a host, or the top edge of a folder, to place them in front of it; onto empty space for the top level; onto **Favourites** to add them to favourites. A line or an outline shows where they will land. Right-click a folder (or empty space, for the top level) for **Sort by name**. Only the files whose position changed are rewritten, so a move stays small in the workspace's git history.
+- Right-click a host for what you can do on it, then **Edit…**, **Duplicate**, **Test connection**, favourites, **Run a command…**, **Organize**, **Copy** (the address, or the equivalent `ssh -J … -p … user@host`), **Rename…** (`F2`), **Forget host key** and **Delete…** (`Delete`). Deleting a host others jump through names them first. Features that open a session on a host (a terminal, a file browser, **Remote desktop**) add their entries at the top of this menu, and double-click or `Enter` runs the first of them; without one, double-click opens the editor. A Windows host without remote desktop offers **Enable remote desktop…**. **Open terminal**, **Files (SFTP)**, command snippets and **Run a command…** on many hosts are described in [SSH terminal, files and commands](ssh-sessions.md).
 
 ## Host keys
 
@@ -101,5 +104,5 @@ The saved hosts are an Ansible inventory too: pick **Saved hosts (Remote hosts)*
 
 ## Limits
 
-- No ssh-agent: use a key file, or **DefaultKeys** for unencrypted keys in `~/.ssh`.
+- No ssh-agent: use a key file, or **My default keys** for unencrypted keys in `~/.ssh`.
 - `~/.ssh/known_hosts` is not read: a host you already trust in OpenSSH is asked about once more here.

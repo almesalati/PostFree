@@ -73,7 +73,13 @@ public sealed partial class HostsViewModel
 
     [RelayCommand] void OpenTerminalsForSelection() => OpenTerminals(SelectedHosts());
 
-    [RelayCommand] void BroadcastToSelection(HostSnippet? snippet) => OpenBroadcast(SelectedHosts(), snippet?.Command);
+    /// <summary>A broadcast on the selection's SSH hosts; with none (remote desktop only), no empty tab.</summary>
+    [RelayCommand]
+    void BroadcastToSelection(HostSnippet? snippet)
+    {
+        var hosts = SelectedHosts();
+        if (hosts.Any(h => h.Protocols.Ssh)) OpenBroadcast(hosts, snippet?.Command);
+    }
 
     /// <summary>Every host with a label or in an environment (a chip's menu).</summary>
     [RelayCommand]

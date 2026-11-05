@@ -151,8 +151,12 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         IsEmpty = Hosts.Count == 0 && !tree.AllGroups().Any();
         if (tree.Notices.Count > 0) Owner.Notice = $"Hosts: {string.Join(" ", tree.Notices)}";
         LoadLocalMarks();
+        _pills.Clear(); // a label's colour may have changed
+        RebuildChips();
         RebuildRows();
         TreeChanged?.Invoke();
+        // New hosts and changed addresses; the others keep their recent result. A step of its own: it reads every address.
+        Ui.Post(() => { if (IsPaneShown) CheckReachability(); });
     }
 
     /// <summary>A remote change (realtime) to a file under hosts/: put it on disk as given, then re-read.</summary>
@@ -177,12 +181,14 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         return g.Groups.Select(x => x.Seq).Concat(g.Hosts.Select(h => h.Seq)).DefaultIfEmpty(-1).Max() + 1;
     }
 
-    public async Task NewGroupAsync(HostGroup? parent)
+    /// <summary>Asks for a name and adds a folder; its id, or null when cancelled.</summary>
+    public async Task<Guid?> NewGroupAsync(HostGroup? parent)
     {
-        if (await Ui.InputAsync("New folder", "A folder for hosts, such as Production or Customer A.", "Folder name", "New folder", "Create") is not { Length: > 0 } name) return;
+        if (await Ui.InputAsync("New folder", "A folder for hosts, such as Production or Customer A.", "Folder name", "New folder", "Create") is not { Length: > 0 } name) return null;
         var dir = DirOf(parent);
         var group = new HostGroup { Name = name.Trim(), Seq = NextSeq(parent) };
         await Track(Locked(() => Task.Run(() => Owner.Store.Save(group, dir)), $"Add host folder {name}"));
+        return group.Id;
     }
 
     /// <summary>Saves a host (a copy the dialog edited) into <paramref name="group"/>; secrets go to local state only.</summary>
@@ -195,34 +201,16 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         return Track(Locked(() => Task.Run(() => Owner.Store.Save(host, dir)), $"Save host {host.Name}"));
     }
 
-    /// <summary>Changes several hosts at once (bulk labels, environment, folder) in one write and one commit.</summary>
-    public Task UpdateHostsAsync(IReadOnlyList<HostModel> hosts, Action<HostModel> change, string commit, HostGroup? moveTo = null, bool move = false)
+    /// <summary>Changes several hosts at once (bulk labels, environment, sign-in) in one write and one commit.</summary>
+    public Task UpdateHostsAsync(IReadOnlyList<HostModel> hosts, Action<HostModel> change, string commit)
     {
         if (hosts.Count == 0) return Task.CompletedTask;
         var copies = hosts.Select(Clone).ToList();
         foreach (var c in copies) change(c);
-        var target = move ? DirOf(moveTo) : null;
-        var seq = move ? NextSeq(moveTo) : 0;
         return Track(Locked(() => Task.Run(() => Owner.Store.WriteBatched(() =>
         {
-            foreach (var c in copies)
-            {
-                var dir = target ?? Path.GetDirectoryName(c.Path)!;
-                if (target is not null && Path.GetDirectoryName(c.Path) != target) c.Seq = seq++;
-                Owner.Store.Save(c, dir);
-            }
+            foreach (var c in copies) Owner.Store.Save(c, Path.GetDirectoryName(c.Path)!);
         })), commit));
-    }
-
-    /// <summary>Moves a folder into another (null: the top level); refused into itself or one of its own folders.</summary>
-    public Task MoveGroupAsync(HostGroup group, HostGroup? target)
-    {
-        for (var g = target; g is not null; g = g.Parent)
-            if (g.Id == group.Id) return Task.CompletedTask;
-        if (Real(group.Parent)?.Id == Real(target)?.Id) return Task.CompletedTask;
-        var copy = new HostGroup { Id = group.Id, Name = group.Name, Seq = NextSeq(target), Path = group.Path };
-        var dir = DirOf(target);
-        return Track(Locked(() => Task.Run(() => Owner.Store.Save(copy, dir)), $"Move host folder {group.Name}"));
     }
 
     public async Task RenameAsync(HostNode node)
@@ -248,24 +236,45 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         }
     }
 
-    /// <summary>Deletes hosts and folders (asks first); a deleted host's secrets and local marks go too.</summary>
+    /// <summary>Deletes hosts and folders (asks first, naming the hosts that jump through them); a deleted host's secrets and local marks go too.</summary>
     public async Task DeleteAsync(IReadOnlyList<HostNode> nodes)
     {
-        var items = nodes.Where(n => n.Kind != HostNodeKind.Section).DistinctBy(n => n.Group?.Id ?? n.Host!.Id).ToList();
-        if (items.Count == 0) return;
-        var what = items.Count == 1
-            ? items[0].Group is { } g ? $"the folder \"{g.Name}\" and every host in it" : $"\"{items[0].Host!.Name}\""
-            : $"{items.Count} items";
-        if (!await Ui.ConfirmAsync("Delete", $"Delete {what} from the workspace? The machines themselves are not touched.", "Delete", danger: true)) return;
-        var paths = items.Select(n => n.Group?.Path ?? n.Host!.Path).ToList();
-        foreach (var h in items.SelectMany(n => n.Host is { } host ? [host] : AllIn(n.Group!)))
+        var (hosts, groups) = Outermost(nodes);
+        if (hosts.Count + groups.Count == 0) return;
+        var what = (hosts.Count, groups.Count) switch
+        {
+            (0, 1) => $"the folder \"{groups[0].Name}\" and every host in it",
+            (1, 0) => $"\"{hosts[0].Name}\"",
+            _ => $"{hosts.Count + groups.Count} items",
+        };
+        List<HostModel> gone = [.. hosts.Concat(groups.SelectMany(AllIn))];
+        var ids = gone.Select(h => h.Id).ToHashSet();
+        var jumpers = Hosts.Where(h => !ids.Contains(h.Id) && h.JumpHosts.Any(ids.Contains)).Select(h => h.Name).ToList();
+        var warning = jumpers.Count == 0 ? "" : $"\n\n{string.Join(", ", jumpers.Take(5))}{(jumpers.Count > 5 ? ", …" : "")} {(jumpers.Count == 1 ? "jumps" : "jump")} through this and won't connect until that is changed.";
+        if (!await Ui.ConfirmAsync("Delete", $"Delete {what} from the workspace? The machines themselves are not touched.{warning}", "Delete", danger: true)) return;
+        List<string> paths = [.. hosts.Select(h => h.Path).Concat(groups.Select(g => g.Path))];
+        foreach (var h in gone)
         {
             foreach (var key in (string[])[PasswordKey, PassphraseKey, RdpPasswordKey, FavoriteKey, LastUsedKey]) Owner.State.Remove(h.Id, key);
             foreach (var t in Tunnels.Where(t => t.Host.Id == h.Id).ToList()) StopTunnel(t);
         }
         Owner.SaveState();
         await Track(Locked(() => Task.Run(() => { foreach (var p in paths) Owner.Store.DeleteHostItem(p); }),
-            items.Count == 1 ? $"Delete {items[0].Name}" : $"Delete {items.Count} hosts"));
+            paths.Count == 1 ? $"Delete {hosts.FirstOrDefault()?.Name ?? groups[0].Name}" : $"Delete {paths.Count} hosts and folders"));
+    }
+
+    /// <summary>The hosts and folders of a selection, once each, without what is inside a selected folder (it goes along with the folder).</summary>
+    static (List<HostModel> Hosts, List<HostGroup> Groups) Outermost(IReadOnlyList<HostNode> nodes)
+    {
+        var groups = nodes.Select(n => n.Group).OfType<HostGroup>().DistinctBy(g => g.Id).ToList();
+        var ids = groups.Select(g => g.Id).ToHashSet();
+        bool Inside(HostGroup? g)
+        {
+            for (; g is not null; g = g.Parent)
+                if (ids.Contains(g.Id)) return true;
+            return false;
+        }
+        return ([.. nodes.Select(n => n.Host).OfType<HostModel>().DistinctBy(h => h.Id).Where(h => !Inside(h.Group))], [.. groups.Where(g => !Inside(g.Parent))]);
     }
 
     static IEnumerable<HostModel> AllIn(HostGroup g) => g.Hosts.Concat(g.Groups.SelectMany(AllIn));
@@ -348,17 +357,21 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
                 Owner.Store.Save(h, dir);
             }
         })), $"Import {hosts.Count} hosts from the {from}"));
+        Owner.Notice = $"Imported {hosts.Count} host{(hosts.Count == 1 ? "" : "s")} into the {existing?.Name ?? folder.Name} folder.";
     }
 
     // ---- Secrets, favourites and recents (local state) ----
 
-    internal const string PasswordKey = "password", PassphraseKey = "passphrase", FavoriteKey = "favorite", LastUsedKey = "lastUsed";
+    internal const string PasswordKey = "password", PassphraseKey = "passphrase", FavoriteKey = "favorite", LastUsedKey = "lastUsed", CollapsedKey = "collapsed";
 
-    public string? Password(HostModel h) => Owner.State.CurrentValues(h.Id).GetValueOrDefault(PasswordKey);
-    public string? Passphrase(HostModel h) => Owner.State.CurrentValues(h.Id).GetValueOrDefault(PassphraseKey);
+    /// <summary>Local state of the pane itself (not of one host): which folders are collapsed.</summary>
+    static readonly Guid PaneScope = new("6f0e3a52-8a41-4f6e-9d27-2b7c1e5d9a10");
+
+    public string? Password(HostModel h) => Owner.State.CurrentValue(h.Id, PasswordKey);
+    public string? Passphrase(HostModel h) => Owner.State.CurrentValue(h.Id, PassphraseKey);
 
     /// <summary>A host secret in local state (never in the workspace files): <c>password</c>, <c>passphrase</c>, or a feature's own key (RDP).</summary>
-    public string? Secret(HostModel h, string key) => Owner.State.CurrentValues(h.Id).GetValueOrDefault(key);
+    public string? Secret(HostModel h, string key) => Owner.State.CurrentValue(h.Id, key);
 
     public void SetSecret(Guid id, string key, string? value)
     {
@@ -376,10 +389,11 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         _lastUsed.Clear();
         foreach (var h in Hosts)
         {
-            var values = Owner.State.CurrentValues(h.Id);
-            if (values.ContainsKey(FavoriteKey)) _favorites.Add(h.Id);
-            if (values.GetValueOrDefault(LastUsedKey) is { } at && DateTime.TryParse(at, null, System.Globalization.DateTimeStyles.RoundtripKind, out var t)) _lastUsed[h.Id] = t;
+            if (Owner.State.CurrentValue(h.Id, FavoriteKey) is not null) _favorites.Add(h.Id);
+            if (Owner.State.CurrentValue(h.Id, LastUsedKey) is { } at && DateTime.TryParse(at, null, System.Globalization.DateTimeStyles.RoundtripKind, out var t)) _lastUsed[h.Id] = t;
         }
+        _collapsed.Clear();
+        if (Owner.State.CurrentValue(PaneScope, CollapsedKey) is { } collapsed) _collapsed.UnionWith(collapsed.Split('|'));
     }
 
     public bool IsFavorite(HostModel h) => _favorites.Contains(h.Id);
@@ -390,7 +404,8 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         if (favorite) Owner.State.Set(h.Id, FavoriteKey, "1");
         else Owner.State.Remove(h.Id, FavoriteKey);
         Owner.SaveState();
-        RebuildRows();
+        foreach (var n in _nodesByHost.GetValueOrDefault(h.Id) ?? []) n.IsFavorite = favorite;
+        RebuildSections();
     }
 
     /// <summary>The host was just used (connected, a tunnel, an action): it goes to the top of Recent.</summary>
@@ -400,7 +415,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         _lastUsed[h.Id] = now;
         Owner.State.Set(h.Id, LastUsedKey, now.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
         Owner.SaveState();
-        RebuildRows();
+        RebuildSections();
     }
 
     /// <summary>How many hosts Recent shows.</summary>
@@ -491,6 +506,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _probe?.Cancel();
+        if (_collapsedChanged) Owner.SaveState();
         var tunnels = Tunnels.ToList();
         Tunnels.Clear();
         foreach (var t in tunnels) t.Cancel.Cancel();

@@ -32,6 +32,9 @@ public sealed class HostGroup
     [JsonIgnore] public HostGroup? Parent { get; set; }
     [JsonIgnore] public List<HostGroup> Groups { get; } = [];
     [JsonIgnore] public List<HostModel> Hosts { get; } = [];
+
+    /// <summary>"Production / Web", for pickers and menus.</summary>
+    [JsonIgnore] public string DisplayPath => Parent is { Name.Length: > 0 } p ? p.DisplayPath + " / " + Name : Name;
 }
 
 /// <summary>A remote machine. Address, port and user may hold <c>{{variables}}</c> resolved against the active environment.</summary>

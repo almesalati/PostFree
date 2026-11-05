@@ -116,7 +116,8 @@ public sealed class LocalState
 
     public bool IsScriptSet(Guid envId, string key) => _scriptSet.GetValueOrDefault(envId)?.Contains(key) == true;
 
-    string? CurrentValue(Guid envId, string key) =>
+    /// <summary>One current value (a secret's decrypted), without building the whole set as <see cref="CurrentValues"/> does.</summary>
+    public string? CurrentValue(Guid envId, string key) =>
         _secrets.GetValueOrDefault(envId)?.GetValueOrDefault(key) is { } secret ? secret.Value : _values.GetValueOrDefault(envId)?.GetValueOrDefault(key);
 
     void SetValue(Guid envId, string key, string value, bool secret)

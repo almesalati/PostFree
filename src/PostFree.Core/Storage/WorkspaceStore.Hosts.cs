@@ -60,11 +60,23 @@ public sealed partial class WorkspaceStore
             group.Groups.Add(sub);
             LoadHostGroup(sub, tree, ids);
         }
-        foreach (var file in Directory.EnumerateFiles(group.Path, "*" + HostExt).Order(StringComparer.Ordinal))
+        // The tree is read again after every write: the files in parallel, then their results in order (ids and notices stay deterministic).
+        var files = Directory.EnumerateFiles(group.Path, "*" + HostExt).Order(StringComparer.Ordinal).ToArray();
+        var read = new (HostModel? Host, string? Error)[files.Length];
+        Parallel.For(0, files.Length, i =>
         {
-            if (TryRead(file, tree.Notices, ids, (HostModel h) => h.Id) is not { } host) continue;
-            (host.Path, host.Group) = (file, group);
-            group.Hosts.Add(host);
+            try { read[i] = (Read<HostModel>(files[i]), null); }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException or InvalidDataException) { read[i] = (null, ex.Message); }
+        });
+        for (var i = 0; i < files.Length; i++)
+        {
+            if (read[i] is not { Host: { } host }) tree.Notices.Add($"{Rel(files[i])}: {read[i].Error}");
+            else if (!ids.Add(host.Id)) tree.Notices.Add($"{Rel(files[i])}: duplicate id {host.Id}, skipped.");
+            else
+            {
+                (host.Path, host.Group) = (files[i], group);
+                group.Hosts.Add(host);
+            }
         }
         group.Groups.Sort((a, b) => BySeq(a.Seq, a.Name, b.Seq, b.Name));
         group.Hosts.Sort((a, b) => BySeq(a.Seq, a.Name, b.Seq, b.Name));
