@@ -57,8 +57,14 @@ public abstract class DrawnRowList : Control, IDrawnRows
     /// <summary>The items were replaced or reset.</summary>
     protected void ItemsReset()
     {
-        _hover = -1;
         ClearTexts();
+        RowsReplaced();
+    }
+
+    /// <summary>Other rows, or the rows in another order, with the shaped text still good (it is keyed by text, not by row).</summary>
+    protected void RowsReplaced()
+    {
+        _hover = -1;
         InvalidateMeasure();
         InvalidateVisual();
         _peer?.RowsChanged(reset: true);
@@ -79,6 +85,22 @@ public abstract class DrawnRowList : Control, IDrawnRows
         InvalidateVisual();
         _peer?.SelectionChanged(old, now);
     }
+
+    /// <summary>Several rows came into or left the selection.</summary>
+    protected void SelectionReplaced()
+    {
+        InvalidateVisual();
+        _peer?.SelectionReplaced();
+    }
+
+    /// <summary>Is the row selected? One at a time here; a list that selects several says so through <see cref="IDrawnRows"/>.</summary>
+    public virtual bool IsRowSelected(int index) => index == SelectedRow;
+
+    /// <summary>The left button went down on a row, the list focused: selects it. A list that selects several reads the modifiers.</summary>
+    protected virtual void RowPressed(int index, PointerPressedEventArgs e) => SelectRow(index);
+
+    protected ScrollViewer? Scroller => _scroller;
+    protected double RowExtent => _row;
 
     // ---- Automation ----
 
@@ -116,7 +138,7 @@ public abstract class DrawnRowList : Control, IDrawnRows
     (double Top, double Bottom) Viewport() => _scroller is { } s ? (s.Offset.Y, s.Offset.Y + s.Viewport.Height) : (0, Bounds.Height);
 
     /// <summary>Scrolls by the least amount that shows the whole row.</summary>
-    void ScrollIntoView(int index)
+    protected void ScrollIntoView(int index)
     {
         if (_scroller is not { } s) return;
         var (y, top, height) = (index * _row, s.Offset.Y, s.Viewport.Height);
@@ -124,7 +146,7 @@ public abstract class DrawnRowList : Control, IDrawnRows
         else if (y + _row > top + height) s.Offset = s.Offset.WithY(y + _row - height);
     }
 
-    int RowAt(double y) => y >= 0 && (int)(y / _row) is var i && i < Count ? i : -1;
+    protected int RowAt(double y) => y >= 0 && (int)(y / _row) is var i && i < Count ? i : -1;
 
     // ---- Input ----
 
@@ -133,7 +155,7 @@ public abstract class DrawnRowList : Control, IDrawnRows
         base.OnPointerPressed(e);
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || RowAt(e.GetPosition(this).Y) is not (var i and >= 0)) return;
         Focus(NavigationMethod.Pointer);
-        SelectRow(i);
+        RowPressed(i, e);
         e.Handled = true;
     }
 
@@ -160,10 +182,18 @@ public abstract class DrawnRowList : Control, IDrawnRows
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (Count == 0 || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.KeyModifiers != KeyModifiers.None || MoveTarget(e.Key) is not { } index) return;
+        SelectRow(index);
+        e.Handled = true;
+    }
+
+    /// <summary>The row a movement key goes to from the selected one; null for another key or an empty list.</summary>
+    protected int? MoveTarget(Key key)
+    {
+        if (Count == 0) return null;
         var page = Math.Max(1, (int)((_scroller?.Viewport.Height ?? Bounds.Height) / _row) - 1);
         var at = SelectedRow;
-        int? to = e.Key switch
+        int? to = key switch
         {
             Key.Down => at + 1,
             Key.Up => at < 0 ? 0 : at - 1,
@@ -173,9 +203,7 @@ public abstract class DrawnRowList : Control, IDrawnRows
             Key.PageUp => at - page,
             _ => null,
         };
-        if (to is not { } index) return;
-        SelectRow(Math.Clamp(index, 0, Count - 1));
-        e.Handled = true;
+        return to is { } index ? Math.Clamp(index, 0, Count - 1) : null;
     }
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
@@ -224,8 +252,9 @@ public abstract class DrawnRowList : Control, IDrawnRows
         for (var i = Math.Max(0, (int)(top / _row)); i <= last; i++)
         {
             var box = new Rect(0, i * _row, Bounds.Width, _row);
-            if ((i == selected || i == _hover) && fill is not null) context.DrawRectangle(fill, null, box, 4, 4);
-            if (i == selected && pill is not null) context.DrawRectangle(pill, null, new Rect(0, box.Y + (_row - PillHeight) / 2, 3, PillHeight), 1.5, 1.5);
+            var chosen = IsRowSelected(i);
+            if ((chosen || i == _hover) && fill is not null) context.DrawRectangle(fill, null, box, 4, 4);
+            if (chosen && pill is not null) context.DrawRectangle(pill, null, new Rect(0, box.Y + (_row - PillHeight) / 2, 3, PillHeight), 1.5, 1.5);
             if (i == selected && focus is not null && IsFocused) context.DrawRectangle(null, new Pen(focus, 1), box.Deflate(0.5), 4, 4);
             RenderRow(context, i, box);
         }
@@ -247,6 +276,40 @@ public interface IDrawnRows
     void SelectRow(int index);
     /// <summary>A row that is a real control (merge hunk bar), else null.</summary>
     Control? RowControl(int index);
+    /// <summary>A list that selects several rows overrides these four.</summary>
+    bool CanSelectMultiple => false;
+    bool IsRowSelected(int index) => SelectedRow == index;
+    void AddRowToSelection(int index) => SelectRow(index);
+    void RemoveRowFromSelection(int index) { }
+}
+
+/// <summary>Drawn columns' geometry: left edges and hit tests over them, for the drawn grids (<see cref="SqlGrid"/>, <see cref="HostsTableGrid"/>).</summary>
+public static class DrawnColumns
+{
+    public const double MinWidth = 48, ResizeGrip = 4;
+
+    /// <summary>The left edge of each column, then the right edge of the last.</summary>
+    public static double[] Lefts(IReadOnlyList<double> widths)
+    {
+        var lefts = new double[widths.Count + 1];
+        for (var c = 0; c < widths.Count; c++) lefts[c + 1] = lefts[c] + widths[c];
+        return lefts;
+    }
+
+    /// <summary>The column at <paramref name="x"/>; past the end, the last one.</summary>
+    public static int At(double[] lefts, double x)
+    {
+        var c = Array.BinarySearch(lefts, x);
+        return Math.Min(c >= 0 ? c : ~c - 1, Math.Max(lefts.Length - 2, -1));
+    }
+
+    /// <summary>The column whose right edge is at <paramref name="x"/>, or -1.</summary>
+    public static int EdgeAt(double[] lefts, double x)
+    {
+        for (var c = 0; c < lefts.Length - 1; c++)
+            if (Math.Abs(lefts[c + 1] - x) <= ResizeGrip) return c;
+        return -1;
+    }
 }
 
 /// <summary>
@@ -288,16 +351,35 @@ public sealed class DrawnRowsPeer(Control owner, IDrawnRows rows) : ControlAutom
 
     public void SelectionChanged(int old, int @new)
     {
-        if (_peers.TryGetValue(old, out var was)) was.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
+        if (!rows.IsRowSelected(old) && _peers.TryGetValue(old, out var was)) was.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
         if (_peers.TryGetValue(@new, out var now)) now.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
         RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
     }
 
-    bool ISelectionProvider.CanSelectMultiple => false;
+    /// <summary>Several rows came into or left the selection: the rows with peers say what they are now.</summary>
+    public void SelectionReplaced()
+    {
+        foreach (var (index, peer) in _peers)
+        {
+            var now = rows.IsRowSelected(index);
+            peer.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !now, now);
+        }
+        RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
+    }
+
+    bool ISelectionProvider.CanSelectMultiple => rows.CanSelectMultiple;
     bool ISelectionProvider.IsSelectionRequired => false;
 
-    IReadOnlyList<AutomationPeer> ISelectionProvider.GetSelection() =>
-        rows.SelectedRow is var i and >= 0 && rows.RowControl(i) is null ? [Row(i)] : [];
+    /// <summary>The selected rows in view, like the rows themselves (a selection of thousands isn't listed), else the current one wherever it is.</summary>
+    IReadOnlyList<AutomationPeer> ISelectionProvider.GetSelection()
+    {
+        var (first, last) = rows.VisibleRows();
+        List<AutomationPeer> selected = [];
+        for (var i = first; i <= last; i++)
+            if (rows.IsRowSelected(i) && rows.RowControl(i) is null) selected.Add(Row(i));
+        if (selected.Count == 0 && rows.SelectedRow is var at and >= 0 && rows.IsRowSelected(at) && rows.RowControl(at) is null) selected.Add(Row(at));
+        return selected;
+    }
 
     /// <summary>One drawn row.</summary>
     sealed class RowPeer(DrawnRowsPeer list, int index) : UnrealizedElementAutomationPeer, ISelectionItemProvider
@@ -329,10 +411,10 @@ public sealed class DrawnRowsPeer(Control owner, IDrawnRows rows) : ControlAutom
                 ? list.Rows.RowBounds(index).TransformToAABB(transform)
                 : default;
 
-        public bool IsSelected => list.Rows.SelectedRow == index;
+        public bool IsSelected => list.Rows.IsRowSelected(index);
         public ISelectionProvider SelectionContainer => list;
         public void Select() => list.Rows.SelectRow(index);
-        public void AddToSelection() => Select();
-        public void RemoveFromSelection() { } // single selection: there is always at most one, nothing to drop alone
+        public void AddToSelection() => list.Rows.AddRowToSelection(index);
+        public void RemoveFromSelection() => list.Rows.RemoveRowFromSelection(index);
     }
 }

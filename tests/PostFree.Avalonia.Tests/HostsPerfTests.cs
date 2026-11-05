@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
@@ -221,16 +220,9 @@ public sealed class HostsPerfTests
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs(DispatcherPriority.Render);
             var render = Lap();
-            // The rows' steps run one after the other here: the time between layout passes is what each took.
-            var shown = window.GetVisualDescendants().OfType<HostsTableView>().Single(v => v.IsEffectivelyVisible);
-            List<double> steps = [];
-            void Passed(object? sender, EventArgs e) => steps.Add(Lap());
-            shown.LayoutUpdated += Passed;
-            Lap();
             Dispatcher.UIThread.RunJobs();
-            shown.LayoutUpdated -= Passed;
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            report.Add($"{what}: call {call:0.0}, posted {posted:0.0}, layout {layout:0.0}, render {render:0.0}, then {steps.Count} passes for the rows: {string.Join(", ", steps.Select(ms => ms.ToString("0.0")))} ms");
+            report.Add($"{what}: call {call:0.0}, posted {posted:0.0}, layout {layout:0.0}, render {render:0.0}, the rest {Lap():0.0} ms");
             return opened;
         }
 
@@ -244,9 +236,8 @@ public sealed class HostsPerfTests
         var tab = OpenSteps("open, cold");
         await Settle();
         var view = window.GetVisualDescendants().OfType<HostsTableView>().Single(v => v.IsEffectivelyVisible);
-        var table = view.GetVisualDescendants().OfType<DataGrid>().Single();
-        report.Add($"table: {tab.Rows.Count} rows, {table.GetVisualDescendants().OfType<DataGridRow>().Count()} row controls");
-        DataGridColumn Column(string id) => table.Columns.First(c => Equals(c.Tag, id));
+        var table = view.GetVisualDescendants().OfType<HostsTableGrid>().Single();
+        report.Add($"table: {tab.Rows.Count} rows");
 
         timer.Time("open, apply a read tree (pane's step)", () => Apply.Invoke(hosts, [hosts.Tree]));
         timer.Steps("open, apply a read tree", window, () => Apply.Invoke(hosts, [hosts.Tree]));
@@ -268,19 +259,35 @@ public sealed class HostsPerfTests
         await Task.Delay(50);
         await Settle();
 
+        // The same with the pane hidden: what is left is the table's own, the rest above is the pane's list.
+        var main = (MainViewModel)window.DataContext!;
+        main.TogglePanelCommand.Execute(MainViewModel.HostsPanel);
+        await Settle();
+        timer.Steps("open, pane hidden, toggle a chip", window, () => hosts.ToggleChipCommand.Execute(Chip()));
+        Untoggle();
+        timer.Steps("open, pane hidden, search, fuzzy", window, () =>
+        {
+            hosts.Filter = searches[turn++ % 2];
+            Flatten.Invoke(hosts, null);
+        });
+        await Task.Delay(300);
+        hosts.Filter = "";
+        await Task.Delay(50);
+        await Settle();
+        main.TogglePanelCommand.Execute(MainViewModel.HostsPanel);
+        await Settle();
+
         foreach (var id in (string[])["name", "address", "folder", "labels", "status"])
         {
             var descending = false;
-            timer.Steps($"sort by {id}", window, () => Column(id).Sort((descending = !descending) ? ListSortDirection.Descending : ListSortDirection.Ascending));
+            timer.Steps($"sort by {id}", window, () => tab.SortBy(id, descending = !descending));
         }
-        Column("name").Sort(ListSortDirection.Ascending);
+        tab.SortBy("name", false);
         await Settle();
 
         var at = 0;
-        var sorted = (Avalonia.Collections.DataGridCollectionView)table.CollectionView!;
-        timer.Steps("sort again, the grid's view alone", window, sorted.Refresh);
-        timer.Steps("scroll a screen", window, () => table.ScrollIntoView(sorted[at += 40], null));
-        timer.Steps("scroll far away", window, () => table.ScrollIntoView(sorted[at = (at + 1200) % sorted.Count], null));
+        timer.Steps("scroll a screen", window, () => table.ShowRow(tab.Rows[at += 40]));
+        timer.Steps("scroll far away", window, () => table.ShowRow(tab.Rows[at = (at + 1200) % tab.Rows.Count]));
 
         timer.Steps("reachability, 100 results", window, () =>
         {
@@ -290,15 +297,16 @@ public sealed class HostsPerfTests
 
         timer.Steps("select all", window, () =>
         {
-            table.SelectedItems.Clear();
+            table.SelectRows([]);
             table.SelectAll();
         });
-        report.Add($"selected: {tab.Selected.Count}");
-        timer.Steps("all selected, sort by address", window, () => Column("address").Sort(ListSortDirection.Ascending));
+        report.Add($"selected: {tab.SelectedCount}");
+        var byAddress = false;
+        timer.Steps("all selected, sort by address", window, () => tab.SortBy("address", byAddress = !byAddress));
         timer.Steps("all selected, apply a read tree", window, () => Apply.Invoke(hosts, [hosts.Tree]));
         timer.Steps("all selected, toggle a chip", window, () => hosts.ToggleChipCommand.Execute(Chip()));
         Untoggle();
-        table.SelectedItems.Clear();
+        table.SelectRows([]);
         await Settle();
 
         var workspace = hosts.Owner;

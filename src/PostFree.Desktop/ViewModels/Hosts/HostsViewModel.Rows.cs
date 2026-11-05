@@ -530,6 +530,7 @@ public sealed partial class HostsViewModel
             _statusQueued = false;
             if (OnlyDown) Flatten();
             else UpdateStatus();
+            ReachChanged?.Invoke();
         });
     }
 

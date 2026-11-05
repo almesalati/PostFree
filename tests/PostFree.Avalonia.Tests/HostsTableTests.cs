@@ -1,8 +1,13 @@
-using System.ComponentModel;
 using System.Reflection;
-using Avalonia.Collections;
+using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using PostFree.Core.Ssh;
@@ -21,26 +26,38 @@ public sealed class HostsTableTests
 {
     static Task Settle(int frames = 3) => HostsOrganizeTests.Settle(frames);
 
-    static Task Run(Func<HostsViewModel, HostsTableTabViewModel, HostsTableView, DataGrid, WorkspaceStore, Task> test) => HostsOrganizeTests.Run(async (hosts, pane, store) =>
+    static Task Run(Func<HostsViewModel, HostsTableTabViewModel, HostsTableView, HostsTableGrid, WorkspaceStore, Task> test) => HostsOrganizeTests.Run(async (hosts, pane, store) =>
     {
         var tab = hosts.OpenTableTab();
         await Settle(6);
         var view = TopLevel.GetTopLevel(pane)!.GetVisualDescendants().OfType<HostsTableView>().Single(v => v.IsEffectivelyVisible);
-        await test(hosts, tab, view, view.GetVisualDescendants().OfType<DataGrid>().Single(), store);
+        await test(hosts, tab, view, view.GetVisualDescendants().OfType<HostsTableGrid>().Single(), store);
     });
 
-    static DataGridColumn Column(DataGrid grid, string id) => grid.Columns.First(c => Equals(c.Tag, id));
+    static HostsTableColumn Column(HostsTableGrid grid, string id) => grid.Columns.First(c => c.Id == id);
 
     /// <summary>The rows as the grid shows them: sorted, and only what matches.</summary>
-    static string[] Shown(DataGrid grid) => [.. ((DataGridCollectionView)grid.CollectionView!).Cast<HostsTableRow>().Select(r => r.Name)];
+    static string[] Shown(HostsTableGrid grid) => [.. Enumerable.Range(0, grid.Tab!.Rows.Count).Select(i => grid.Tab.Rows[i].Name)];
 
     static HostsTableRow RowOf(HostsTableTabViewModel tab, string name) => tab.Rows.First(r => r.Name == name);
 
-    static void Select(DataGrid grid, HostsTableTabViewModel tab, params string[] names)
+    static void Select(HostsTableGrid grid, HostsTableTabViewModel tab, params string[] names) => grid.SelectRows([.. names.Select(n => RowOf(tab, n))]);
+
+    /// <summary>A point of the grid in the window, in the middle of a row's cell of the column.</summary>
+    static Point CellPoint(HostsTableGrid grid, TopLevel window, int row, string column = "name")
     {
-        grid.SelectedItems.Clear();
-        foreach (var n in names) grid.SelectedItems.Add(RowOf(tab, n));
+        var c = grid.Shown.ToList().FindIndex(x => x.Id == column);
+        return grid.TranslatePoint(new Point(grid.Lefts[c] + 10, (row + 0.5) * grid.RowHeightShown), window)!.Value;
     }
+
+    static void Click(TopLevel window, Point at, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        window.MouseMove(at, modifiers);
+        window.MouseDown(at, MouseButton.Left, modifiers);
+        window.MouseUp(at, MouseButton.Left, modifiers);
+    }
+
+    static string[] SelectedNames(HostsTableTabViewModel tab) => [.. tab.Selected.Select(r => r.Name)];
 
     static MenuItem Entry(IEnumerable<object?> items, string header) => items.OfType<MenuItem>().First(i => Equals(i.Header, header));
 
@@ -56,10 +73,10 @@ public sealed class HostsTableTests
         await Settle();
 
         Assert.Equal(["a1", "a2", "a3", "b1", "i1", "top"], Shown(grid)); // Name ascending to start with
-        Assert.NotEmpty(grid.GetVisualDescendants().OfType<DataGridRow>());
-        Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "10.255.0.1");
+        Assert.Contains("10.255.0.1", grid.RowName(0)); // the cell's text, as the row reads
+        Assert.True(grid.Bounds.Height > 0);
         Assert.Equal(13, grid.Columns.Count);
-        Assert.All(grid.Columns, c => Assert.True(c.CanUserSort && c.CanUserResize && c.IsVisible, $"{c.Tag}"));
+        Assert.All(grid.Columns, c => Assert.True(c.IsVisible && HostsTableRow.Comparers.ContainsKey(c.Id), c.Id));
 
         var top = RowOf(tab, "top");
         Assert.Equal(("10.255.0.6", "22", "", "Password", "", "SSH", "a1", ""), (top.Address, top.Port, top.Folder, top.SignIn, top.LabelsText, top.Protocols, top.JumpHosts, top.LastUsed));
@@ -74,27 +91,27 @@ public sealed class HostsTableTests
         await Settle(6);
         Assert.Equal(["a1", "a2", "a3", "a10", "b1", "i1", "top"], Shown(grid));
 
-        Column(grid, "name").Sort(ListSortDirection.Descending);
+        tab.SortBy("name");
         await Settle();
         Assert.Equal(["top", "i1", "b1", "a10", "a3", "a2", "a1"], Shown(grid));
 
-        Column(grid, "address").Sort(ListSortDirection.Descending);
+        tab.SortBy("address", descending: true);
         await Settle();
         Assert.Equal("a10", Shown(grid)[0]); // 10.255.0.10 comes after 10.255.0.6
 
-        Column(grid, "folder").Sort(ListSortDirection.Ascending);
+        tab.SortBy("folder");
         await Settle();
         Assert.Equal(["a10", "top"], Shown(grid).Take(2).Order());
         Assert.Equal(["i1", "b1"], Shown(grid)[^2..]); // Alpha / Inner, Beta
         Assert.False(tab.HasSelection); // no sort or reload selects a row by itself
 
         // An edit that changes the sorted column's order moves the row; the column's arrow stays.
-        Column(grid, "name").Sort(ListSortDirection.Ascending);
+        tab.SortBy("name", descending: false);
         await Settle();
         await hosts.UpdateHostsAsync([hosts.Tree.Find("a2")!], h => h.Name = "z2", "Rename");
         await Settle(6);
         Assert.Equal(["a1", "a3", "a10", "b1", "i1", "top", "z2"], Shown(grid));
-        Column(grid, "name").Sort(ListSortDirection.Descending);
+        tab.SortBy("name", descending: true);
         await Settle();
         await hosts.UpdateHostsAsync([hosts.Tree.Find("z2")!], h => h.Name = "a2", "Rename");
         await Settle(6);
@@ -128,7 +145,7 @@ public sealed class HostsTableTests
         await Settle();
         Select(grid, tab, "a1", "b1");
         await Settle();
-        Assert.Equal(2, tab.Selected.Count);
+        Assert.Equal(2, tab.SelectedCount);
         hosts.Filter = "b1";
         await HostsOrganizeTests.Until(() => Shown(grid).Length == 1, "the search");
         Assert.Equal(["b1"], tab.SelectedNodes.Select(n => n.Name));
@@ -307,7 +324,7 @@ public sealed class HostsTableTests
         Assert.Same(row, RowOf(tab, "a2"));
         Assert.Equal(("10.255.0.22", "ops"), (row.Address, row.User));
         Assert.Same(row, Assert.Single(tab.Selected));
-        Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "10.255.0.22");
+        Assert.Contains("10.255.0.22", grid.RowName(Array.IndexOf(Shown(grid), "a2")));
 
         // Use: the last-used column.
         hosts.MarkUsed(row.Node.Host!);
@@ -336,10 +353,13 @@ public sealed class HostsTableTests
         });
         await hosts.ReloadAsync();
         await Settle(6);
-        var far = RowOf(tab, "m200");
-        grid.ScrollIntoView(far, null);
+        grid.ShowRow(RowOf(tab, "m200"));
         await Settle(6);
-        string[] Visible() => [.. grid.GetVisualDescendants().OfType<DataGridRow>().Where(r => r.IsVisible).Select(r => r.DataContext).OfType<HostsTableRow>().Select(r => r.Name)];
+        string[] Visible()
+        {
+            var (first, last) = ((IDrawnRows)grid).VisibleRows();
+            return [.. Enumerable.Range(first, last - first + 1).Select(i => tab.Rows[i].Name)];
+        }
         Assert.Contains("m200", Visible());
 
         // Nothing moved: not touched. A row that moves in the sort, a host added: still around where it was.
@@ -356,13 +376,212 @@ public sealed class HostsTableTests
     }));
 
     [Fact]
+    public Task Clicks_select_rows() => Sta.Run(() => Run(async (hosts, tab, _, grid, _) =>
+    {
+        var window = TopLevel.GetTopLevel(grid)!;
+        Point At(int row) => CellPoint(grid, window, row);
+
+        Click(window, At(1));
+        await Settle();
+        Assert.Equal(["a2"], SelectedNames(tab));
+        Assert.Same(RowOf(tab, "a2"), grid.CurrentRow);
+
+        // Ctrl: in and out, the others staying.
+        Click(window, At(3), RawInputModifiers.Control);
+        await Settle();
+        Assert.Equal(["a2", "b1"], SelectedNames(tab));
+        Click(window, At(1), RawInputModifiers.Control);
+        await Settle();
+        Assert.Equal(["b1"], SelectedNames(tab));
+
+        // Shift: from the last plain or Ctrl click, either way, and only those.
+        Click(window, At(0));
+        Click(window, At(2), RawInputModifiers.Shift);
+        await Settle();
+        Assert.Equal(["a1", "a2", "a3"], SelectedNames(tab));
+        Click(window, At(1), RawInputModifiers.Shift);
+        await Settle();
+        Assert.Equal(["a1", "a2"], SelectedNames(tab));
+
+        // A plain click: only that one.
+        Click(window, At(4));
+        await Settle();
+        Assert.Equal(["i1"], SelectedNames(tab));
+
+        // Below the last row: nothing happens to the selection.
+        Click(window, CellPoint(grid, window, tab.Rows.Count + 3));
+        await Settle();
+        Assert.Equal(["i1"], SelectedNames(tab));
+
+        // The keys.
+        grid.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.A, KeyModifiers = ShortcutKeys.CommandModifier });
+        Assert.Equal(tab.Rows.Count, tab.SelectedCount);
+        grid.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Up });
+        Assert.Equal(["b1"], SelectedNames(tab));
+        grid.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Up, KeyModifiers = KeyModifiers.Shift });
+        Assert.Equal(["a3", "b1"], SelectedNames(tab));
+
+        // Double-click opens the host, as in the pane.
+        await hosts.SaveHostAsync(new HostModel { Name = "bare", Address = "10.255.0.9", Protocols = new HostProtocols { Ssh = false } }, null, null, false, null, false);
+        await Settle(6);
+        object? opened = null;
+        Ui.ShowDialogOverride = w =>
+        {
+            opened = w.DataContext;
+            return Task.FromResult<bool?>(null);
+        };
+        var bare = CellPoint(grid, window, Array.IndexOf(Shown(grid), "bare"));
+        window.MouseDown(bare, MouseButton.Left);
+        window.MouseUp(bare, MouseButton.Left);
+        window.MouseDown(bare, MouseButton.Left);
+        window.MouseUp(bare, MouseButton.Left);
+        await HostsOrganizeTests.Until(() => opened is HostDialogViewModel, "the editor");
+        Ui.ShowDialogOverride = null;
+
+        // A click on another column's cell of the row is the same row.
+        Click(window, CellPoint(grid, window, 0, "address"));
+        await Settle();
+        Assert.Equal(["a1"], SelectedNames(tab));
+    }));
+
+    [Fact]
+    public Task The_headers_sort_resize_and_move_columns() => Sta.Run(() => Run(async (_, tab, view, grid, _) =>
+    {
+        var window = TopLevel.GetTopLevel(grid)!;
+        var header = view.GetVisualDescendants().OfType<HostsTableHeader>().Single();
+        Point Head(string id, double fromLeft = 12)
+        {
+            var c = grid.Shown.ToList().FindIndex(x => x.Id == id);
+            return header.TranslatePoint(new Point(grid.Lefts[c] + fromLeft, header.Bounds.Height / 2), window)!.Value;
+        }
+
+        // A click sorts by the column; again, the other way round.
+        Click(window, Head("address"));
+        await Settle();
+        Assert.Equal(("address", false, "a1"), (tab.SortColumn, tab.SortDescending, Shown(grid)[0]));
+        Click(window, Head("address"));
+        await Settle();
+        Assert.Equal(("address", true, "top"), (tab.SortColumn, tab.SortDescending, Shown(grid)[0]));
+        Assert.Equal("Address ▼", header.Title(Column(grid, "address")));
+
+        // Dragging an edge resizes that column, and no click sorts.
+        var width = Column(grid, "port").Width;
+        var edge = Head("port", width);
+        window.MouseMove(edge);
+        window.MouseDown(edge, MouseButton.Left);
+        window.MouseMove(edge + new Point(40, 0));
+        window.MouseUp(edge + new Point(40, 0), MouseButton.Left);
+        await Settle();
+        Assert.Equal(width + 40, Column(grid, "port").Width);
+        Assert.Equal("address", tab.SortColumn);
+        Assert.Equal(grid.Columns.Sum(c => c.Width), grid.Lefts[^1]);
+
+        // Never narrower than a column can be.
+        var far = Head("port", Column(grid, "port").Width);
+        window.MouseDown(far, MouseButton.Left);
+        window.MouseMove(far - new Point(500, 0));
+        window.MouseUp(far - new Point(500, 0), MouseButton.Left);
+        await Settle();
+        Assert.Equal(DrawnColumns.MinWidth, Column(grid, "port").Width);
+
+        // A header dragged onto another column's place moves there, without sorting.
+        var user = Head("user");
+        window.MouseMove(user);
+        window.MouseDown(user, MouseButton.Left);
+        window.MouseMove(Head("address"));
+        window.MouseUp(Head("address"), MouseButton.Left);
+        await Settle();
+        var order = grid.Columns.Select(c => c.Id).ToList();
+        Assert.True(order.IndexOf("user") < order.IndexOf("port"), string.Join(",", order));
+        Assert.Equal("address", tab.SortColumn);
+    }));
+
+    /// <summary>A pixel of what the window shows now.</summary>
+    static int Pixel(TopLevel window, Point at)
+    {
+        using var frame = window.CaptureRenderedFrame()!;
+        var pixel = System.Runtime.InteropServices.Marshal.AllocHGlobal(4);
+        try
+        {
+            frame.CopyPixels(new PixelRect((int)at.X, (int)at.Y, 1, 1), pixel, 4, 4);
+            return System.Runtime.InteropServices.Marshal.ReadInt32(pixel);
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(pixel); }
+    }
+
+    [Fact]
+    public Task Reachability_shows_without_moving_the_rows() => Sta.Run(() => Run(async (hosts, tab, _, grid, _) =>
+    {
+        var window = TopLevel.GetTopLevel(grid)!;
+        await Settle();
+        tab.SortBy("status", descending: false);
+        await Settle();
+        var order = Shown(grid);
+        var row = tab.Rows[1];
+        var dot = grid.TranslatePoint(new Point(grid.Shown[0].Width / 2, 1.5 * grid.RowHeightShown), window)!.Value;
+        var setReach = typeof(HostsViewModel).GetMethod("SetReach", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var id = row.Node.Host!.Id;
+        setReach.Invoke(hosts, [id, ReachState.Up, "x", DateTime.UtcNow]);
+        await Settle();
+        var up = Pixel(window, dot);
+        setReach.Invoke(hosts, [id, ReachState.Down, "x", DateTime.UtcNow]);
+        await Settle();
+        Assert.NotEqual(up, Pixel(window, dot)); // repainted, with nothing else telling it to
+        Assert.Equal(order, Shown(grid));
+    }));
+
+    [Fact]
+    public Task A_screen_reader_gets_rows_with_their_values_and_the_selection() => Sta.Run(() => Run(async (_, tab, view, grid, _) =>
+    {
+        Select(grid, tab, "a1", "a2");
+        await Settle();
+        var list = ControlAutomationPeer.CreatePeerForElement(grid);
+        Assert.Equal(AutomationControlType.List, list.GetAutomationControlType());
+        Assert.Equal("Hosts", list.GetName());
+        var children = list.GetChildren();
+        Assert.Equal(tab.Rows.Count, children.Count);
+        var first = children[0];
+        Assert.Equal(AutomationControlType.ListItem, first.GetAutomationControlType());
+        var name = first.GetName();
+        Assert.StartsWith("Status ", name, StringComparison.Ordinal);
+        Assert.Contains("a1", name, StringComparison.Ordinal);
+        Assert.Contains("Address 10.255.0.1", name, StringComparison.Ordinal);
+        Assert.Contains("Sign-in Password", name, StringComparison.Ordinal);
+        Assert.Contains("Environment prod", name, StringComparison.Ordinal);
+        Assert.Contains("Labels web", name, StringComparison.Ordinal);
+        Assert.Contains("Folder Alpha", name, StringComparison.Ordinal);
+
+        var selection = Assert.IsAssignableFrom<ISelectionProvider>(list);
+        Assert.True(selection.CanSelectMultiple);
+        Assert.Equal(2, selection.GetSelection().Count);
+        var third = Assert.IsAssignableFrom<ISelectionItemProvider>(children[2]);
+        Assert.False(third.IsSelected);
+        third.AddToSelection();
+        Assert.Equal(["a1", "a2", "a3"], SelectedNames(tab));
+        third.RemoveFromSelection();
+        Assert.Equal(["a1", "a2"], SelectedNames(tab));
+        third.Select();
+        Assert.Equal(["a3"], SelectedNames(tab));
+
+        // The headers: each named, with the sort, and invoked to sort.
+        var header = ControlAutomationPeer.CreatePeerForElement(view.GetVisualDescendants().OfType<HostsTableHeader>().Single());
+        var columns = header.GetChildren();
+        Assert.Equal(13, columns.Count);
+        Assert.Equal("Name, sorted ascending", columns[1].GetName());
+        Assert.IsAssignableFrom<IInvokeProvider>(columns[2]).Invoke();
+        Assert.Equal("address", tab.SortColumn);
+    }));
+
+    [Fact]
     public Task Chosen_columns_are_remembered() => Sta.Run(() => Run(async (hosts, _, view, grid, _) =>
     {
         view.SetColumnVisible(Column(grid, "os"), false);
         await Settle();
         Assert.False(Column(grid, "os").IsVisible);
+        Assert.DoesNotContain(grid.Shown, c => c.Id == "os");
+        Assert.Equal(12, grid.Lefts.Length - 1);
         Assert.Equal(["os"], AppSettings.Current!.HostsTableHidden);
-        Assert.False(Column(new HostsTableView().FindControl<DataGrid>("Table")!, "os").IsVisible);
+        Assert.False(Column(new HostsTableView().FindControl<HostsTableGrid>("Table")!, "os").IsVisible);
         view.SetColumnVisible(Column(grid, "os"), true);
         Assert.Empty(AppSettings.Current.HostsTableHidden);
     }));
