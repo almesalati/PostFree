@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:PostFree.Plugins.Sample"
+             x:Class="PostFree.Plugins.Sample.SampleOptions"
+             x:DataType="local:SampleSettings">
+    <StackPanel Spacing="8">
+        <TextBlock Text="Greeting" />
+        <TextBox Text="{Binding Greeting}" AutomationProperties.Name="Greeting" />
+        <Button Content="Save greeting" Click="Save_Click" />
+    </StackPanel>
+</UserControl>

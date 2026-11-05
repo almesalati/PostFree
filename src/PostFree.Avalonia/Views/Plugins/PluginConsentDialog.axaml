@@ -38,9 +38,11 @@
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ApiWarning, Converter={StaticResource NullToBool}}"
                               Title="Made for another version of PostFree" Message="{Binding ApiWarning}" />
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding DeclaresRequestHooks}"
-                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{x:Static vm:PluginConsentViewModel.HooksWarning}" />
+                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{x:Static vm:PluginConsentViewModel.HooksWarning}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.HooksTitle}" AutomationProperties.HelpText="{x:Static vm:PluginConsentViewModel.HooksWarning}" />
                 <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding HasManifest}"
-                              Title="{x:Static vm:PluginConsentViewModel.TrustTitle}" Message="{x:Static vm:PluginConsentViewModel.TrustWarning}" />
+                              Title="{x:Static vm:PluginConsentViewModel.TrustTitle}" Message="{x:Static vm:PluginConsentViewModel.TrustWarning}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.TrustTitle}" AutomationProperties.HelpText="{x:Static vm:PluginConsentViewModel.TrustWarning}" />
 
                 <StackPanel Spacing="2" IsVisible="{Binding HasManifest}">
                     <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="What it adds" />

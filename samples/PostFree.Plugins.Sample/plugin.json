@@ -1,0 +1,19 @@
+{
+  "id": "com.example.sample",
+  "name": "Sample plugin",
+  "version": "1.0.0",
+  "publisher": "PostFree samples",
+  "description": "Shows every kind of contribution a plugin can make. Copy it to start your own.",
+  "apiVersion": "1.0",
+  "entryAssembly": "PostFree.Plugins.Sample.dll",
+  "entryType": "PostFree.Plugins.Sample.SamplePlugin",
+  "contributions": {
+    "commands": [{ "id": "say-hello", "title": "Tools/Sample plugin/Say hello", "icon": "Chat", "shortcut": "Ctrl+Alt+Shift+H" }],
+    "panes": [{ "id": "pane", "title": "Sample", "icon": "Beaker" }],
+    "documents": [{ "id": "tab", "title": "Sample tab" }],
+    "optionsPages": [{ "id": "options", "title": "Sample plugin" }],
+    "hostActions": [{ "id": "greet-host", "title": "Greet this host" }],
+    "requestHooks": [{ "id": "add-header", "title": "Add X-PostFree-Sample" }],
+    "importers": [{ "id": "request-list", "title": "Sample request list", "fileExtensions": [".pfsample"] }]
+  }
+}

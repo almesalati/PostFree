@@ -125,6 +125,8 @@ public sealed partial class PluginRowViewModel(ExtensionsViewModel owner, Plugin
 {
     public string Id => entry.Id;
     public string Name => entry.Manifest?.Name ?? entry.Id;
+    /// <summary>What a screen reader says for the row.</summary>
+    public override string ToString() => $"{Name} {VersionText}, {StateText}";
     public string? Version => entry.Version;
     public string VersionText => entry.PendingVersion is { } pending && pending != entry.Version ? $"{entry.Version} → {pending}" : entry.Version ?? "";
     public string Publisher => entry.Manifest is { } m ? $"{m.Publisher} (unverified)" : "Unknown publisher";
