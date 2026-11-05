@@ -64,6 +64,16 @@ public sealed class ScriptFilesTests : IDisposable
     }
 
     [Fact]
+    public void The_apps_data_folder_is_never_readable_wherever_it_is()
+    {
+        var secret = Path.Combine(_outside, "secret.txt");
+        Assert.Equal(secret, Resolve(secret, allowOutside: true), ignoreCase: OperatingSystem.IsWindows());
+        ScriptFiles.AppDataFolder = _outside;
+        try { Assert.Contains("protected folder", Refused(secret, allowOutside: true)); }
+        finally { ScriptFiles.AppDataFolder = null; }
+    }
+
+    [Fact]
     public void Windows_spellings_of_a_protected_folder_are_refused()
     {
         if (!OperatingSystem.IsWindows()) Assert.Skip("Windows path forms.");

@@ -48,7 +48,7 @@ One test class per feature area, for example:
 These tests run the real `App` (themes and resources included) on Avalonia's headless platform, rendering through Skia, so they need no display.
 
 - `Sta.Run(async () => ...)` runs a test body on the UI thread of the headless app, with a fresh app and dispatcher per test. `Sta.Idle()` lets queued dispatcher work (bindings, layout, posted continuations) run.
-- A module initializer points `POSTFREE_APPDATA` at a temporary folder, so settings, layout and session writes from tests never touch your real app data.
+- A module initializer points `POSTFREE_APPDATA` at a throwaway folder under the repo's `artifacts`, so settings, layout and session writes from tests never touch your real app data.
 - Tests that share static state (`AppSettings.Current`) are in the same xUnit collection so they don't run in parallel.
 
 `CollaborationTests` drive collaboration end to end through the view-models against the server stack at `http://localhost:8080`, started with `docker compose -f docker/compose.yaml up -d --build` and an admin account. They use `admin@postfree.test` / `Admin-Pass-123!` unless `POSTFREE_TEST_ADMIN_EMAIL` and `POSTFREE_TEST_ADMIN_PASSWORD` are set; set the same values as `Admin__Email` and `Admin__Password` for the server. When no server answers on `/health`, these tests are skipped. They also fail any UI-thread step longer than 50 ms.

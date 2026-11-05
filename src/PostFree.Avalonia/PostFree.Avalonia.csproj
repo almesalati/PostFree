@@ -13,6 +13,8 @@
          (extracted once to ~/.net or %TEMP%/.net on first run). -->
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
     <PublishSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
+    <!-- Not a publish: local data goes to the repo's artifacts folder (Program.cs), not the OS's user folders. -->
+    <DefineConstants Condition="'$(RuntimeIdentifier)' == ''">$(DefineConstants);POSTFREE_DEV</DefineConstants>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType Condition="'$(RuntimeIdentifier)' != ''">embedded</DebugType>
     <ApplicationIcon>..\PostFree.Desktop\Assets\PostFree.ico</ApplicationIcon>

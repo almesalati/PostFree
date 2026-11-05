@@ -11,6 +11,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Core is a library: every `await` uses `ConfigureAwait(false)` (CA2007 is an error in `src/PostFree.Core/.editorconfig`). No `.Result`/`.Wait()` on the UI path.
 - Workspace files are the git-diffed contract: write them only through `WorkspaceStore` (System.Text.Json source-gen context, LF line endings, atomic temp+rename writes, unchanged bytes skipped). The on-disk format is pinned by a test.
 - Secrets, cookies, drafts, response history and other local state live only in `<workspace>/.postfree/` (gitignored) or `ApplicationData/PostFree.Avalonia/`. Never commit them; never send secrets to the server.
+- In dev (run from the repo) never use OS special folders for local data: it goes in the git-ignored `artifacts/` folder at the repo root (`DevPaths.Artifacts`; app data in `artifacts/appdata`). Published builds use `ApplicationData/PostFree.Avalonia/`. Reading the user's own files (`~/.ssh`) and locating system tools are not local data.
 - Git repos (client and server) use branch `main`.
 - Commit only when asked; plain descriptive commit messages.
 - Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog: Added / Changed / Fixed / Removed); a release renames that section to the version.

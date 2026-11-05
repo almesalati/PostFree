@@ -50,6 +50,8 @@ Environment variables:
 | `POSTFREE_APPDATA` | Replaces the app data folder (settings, dock layout, server sign-in, perf log). Useful for side-by-side runs that must not touch your real settings. |
 | `POSTFREE_PERF_LOG` | Writes the perf log to this file instead, so concurrent measurement runs don't interleave. |
 
+A build run from the repo keeps its local data in the git-ignored `artifacts` folder at the repo root, not in your user folders: settings, dock layout, server sign-in and perf log in `artifacts/appdata`, new local copies of server workspaces in `artifacts/workspaces`. It never touches an installed app's data. `POSTFREE_APPDATA` still takes precedence. A publish (`dotnet publish -r <rid>`) uses the user folders, wherever it runs.
+
 A Release publish (`dotnet publish -c Release -r <rid>`) compiles ReadyToRun code, so the window shows faster at the cost of a larger download. Debug builds and plain `dotnet build` are not affected.
 
 ## Run the server stack

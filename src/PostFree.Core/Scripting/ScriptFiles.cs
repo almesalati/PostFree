@@ -58,6 +58,9 @@ public static class ScriptFiles
 
     static InvalidOperationException Outside(string api, string src) => Fail(api, src, "is outside the workspace; allow it in Preferences → Scripting");
 
+    /// <summary>The folder the running app keeps its settings and session in, when the app tells (a dev build's isn't one of the usual ones).</summary>
+    public static string? AppDataFolder { get; set; }
+
     /// <summary>The app's own folders (settings, session): the retired WPF app's, the current one's, and a POSTFREE_APPDATA override.</summary>
     static IEnumerable<string> AppDataFolders()
     {
@@ -68,6 +71,7 @@ public static class ScriptFiles
             yield return Path.Combine(appData, "PostFree.Avalonia");
         }
         if (Environment.GetEnvironmentVariable("POSTFREE_APPDATA") is { Length: > 0 } custom) yield return custom;
+        if (AppDataFolder is { Length: > 0 } current) yield return current;
     }
 
     static bool Under(string path, string dir) =>

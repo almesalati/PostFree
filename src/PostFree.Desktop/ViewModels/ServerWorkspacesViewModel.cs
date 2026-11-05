@@ -14,7 +14,7 @@ namespace PostFree.Desktop.ViewModels;
 public sealed partial class ServerWorkspacesViewModel(MainViewModel main, ServerSession session, AppSettings settings) : ObservableObject, ICloseable
 {
     /// <summary>Where Open and Create put new local copies (settable so tests never write to the user's profile).</summary>
-    internal static string DefaultParent { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PostFree");
+    internal static string DefaultParent { get; set; } = Ui.WorkspacesPath;
 
     PostFreeClient Client => session.Client ?? throw new InvalidOperationException("Sign in first.");
 
