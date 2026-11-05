@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Proves the plugin load path in the app's real publish shape, because a normal test run cannot: assemblies come from a single-file bundle there and
+       Assembly.Location is empty. Outside PostFree.slnx; published and run by PluginSingleFileTests. The publish settings below mirror PostFree.Avalonia.csproj. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TieredPGO>true</TieredPGO>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <PublishSingleFile Condition="'$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType Condition="'$(RuntimeIdentifier)' != ''">embedded</DebugType>
+    <!-- Reading Assembly.Location in a bundle is the point: an empty one proves this really is a single-file run. -->
+    <NoWarn>$(NoWarn);IL3000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PostFree.Core\PostFree.Core.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="FluentIcons.Avalonia" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

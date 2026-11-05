@@ -22,6 +22,7 @@
     <PackageReference Include="SSH.NET" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\PostFree.Plugins.Abstractions\PostFree.Plugins.Abstractions.csproj" />
     <InternalsVisibleTo Include="PostFree.Core.Tests" />
   </ItemGroup>
   <ItemGroup>

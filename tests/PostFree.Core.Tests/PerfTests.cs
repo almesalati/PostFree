@@ -204,6 +204,40 @@ public sealed class PerfTests : IDisposable
         Assert.Equal(File.ReadAllBytes(one.Path), File.ReadAllBytes(Path.Combine(clone, Path.GetRelativePath(ws, one.Path))));
     }
 
+    /// <summary>The plugin catalog at app start: with nothing installed it must cost next to nothing, and 50 manifests must stay well under a frame.</summary>
+    [Fact(Explicit = true)]
+    public void Plugin_startup_scan()
+    {
+        var none = new Core.Plugins.PluginCatalog(Path.Combine(_root, "none"));
+        Report("Plugin startup, no plugins folder, first call", Time(() => none.StartupAsync().GetAwaiter().GetResult()));
+        Report("Plugin startup, no plugins folder (x1000)", Time(() =>
+        {
+            for (var i = 0; i < 1000; i++) none.StartupAsync().GetAwaiter().GetResult();
+        }), 1000);
+        Assert.False(Directory.Exists(none.Root));
+
+        var root = Path.Combine(_root, "plugins");
+        var state = new StringBuilder("""{ "plugins": {""");
+        for (var i = 0; i < 50; i++)
+        {
+            var id = $"com.example.plugin{i}";
+            var folder = Path.Combine(root, id, "1.0.0");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "plugin.json"), PluginTestKit.Manifest(id: id, contributions: PluginTestKit.AllContributions));
+            File.WriteAllText(Path.Combine(folder, "PostFree.Plugins.TestPlugin.dll"), "stub");
+            state.Append(i == 0 ? "" : ",").Append($$"""  "{{id}}": { "enabled": true, "activeVersion": "1.0.0" }""");
+        }
+        File.WriteAllText(Path.Combine(root, "state.json"), state.Append("} }").ToString());
+
+        var catalog = new Core.Plugins.PluginCatalog(root);
+        IReadOnlyList<Core.Plugins.PluginEntry> entries = [];
+        Report("Plugin startup, 50 manifests, first call (cold)", Time(() => entries = catalog.StartupAsync().GetAwaiter().GetResult().Entries));
+        Assert.Equal(50, entries.Count);
+        Assert.All(entries, e => Assert.Equal(Core.Plugins.PluginState.Enabled, e.State));
+        Report("Plugin startup, 50 manifests (warm, best of 20)", Enumerable.Range(0, 20).Min(_ => Time(() => catalog.StartupAsync().GetAwaiter().GetResult())));
+        Report("Plugin scan only, 50 manifests (warm, best of 20)", Enumerable.Range(0, 20).Min(_ => Time(() => catalog.ScanAsync().GetAwaiter().GetResult())));
+    }
+
     /// <summary>Switching between branches that differ in 340 of 2,000 requests (300 changed, 20 deleted, 20 added).</summary>
     [Fact(Explicit = true)]
     public void Git_branch_switch_2000()

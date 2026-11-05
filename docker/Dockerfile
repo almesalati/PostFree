@@ -28,10 +28,12 @@ WORKDIR /src
 # Restore layer: only project/props files, so source edits don't bust the NuGet cache.
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/PostFree.Core/PostFree.Core.csproj src/PostFree.Core/
+COPY src/PostFree.Plugins.Abstractions/PostFree.Plugins.Abstractions.csproj src/PostFree.Plugins.Abstractions/
 COPY src/PostFree.Server/PostFree.Server.csproj src/PostFree.Server/
 RUN dotnet restore src/PostFree.Server/PostFree.Server.csproj -p:Configuration=Release
 
 COPY src/PostFree.Core/ src/PostFree.Core/
+COPY src/PostFree.Plugins.Abstractions/ src/PostFree.Plugins.Abstractions/
 COPY src/PostFree.Server/ src/PostFree.Server/
 RUN dotnet publish src/PostFree.Server/PostFree.Server.csproj -c Release -o /app --no-restore /p:UseAppHost=false
 

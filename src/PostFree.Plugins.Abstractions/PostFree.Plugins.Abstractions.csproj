@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>PostFree.Plugins</RootNamespace>
+    <!-- Keep in step with PluginApi.Version: major.minor.0.0. A test pins this. -->
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <!-- Plugin authors read these docs in their editor; every public member needs one. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Symbols inside the DLL: no extra file beside the app's single executable. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+</Project>

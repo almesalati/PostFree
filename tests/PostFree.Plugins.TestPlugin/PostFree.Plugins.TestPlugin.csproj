@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- A plugin built the way plugin authors build one: its bin folder holds the entry assembly, its deps file and its private dependencies. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Host-provided at run time, so compile against them and ship no copy. -->
+    <ProjectReference Include="..\..\src\PostFree.Plugins.Abstractions\PostFree.Plugins.Abstractions.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="Avalonia" ExcludeAssets="runtime" />
+    <PackageReference Include="FluentIcons.Avalonia" ExcludeAssets="runtime" />
+    <PackageReference Include="CommunityToolkit.Mvvm" ExcludeAssets="runtime" />
+    <!-- Private: a managed assembly and a native library that resolve from the plugin's folder through its deps file. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="..\PostFree.Plugins.TestAddon\PostFree.Plugins.TestAddon.csproj" />
+  </ItemGroup>
+</Project>
