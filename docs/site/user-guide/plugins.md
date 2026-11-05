@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferences pages, Remote hosts actions, importers for other file formats, and hooks that see and change the requests you send. A plugin comes as one `.pfplugin` file. You install it from a file on your computer; PostFree has no plugin gallery and never downloads one.
+A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferences pages, status bar items, right-click entries on requests, response viewers, Remote hosts actions, importers for other file formats, and hooks that see and change the requests you send. A plugin comes as one `.pfplugin` file. You install it from a file on your computer; PostFree has no plugin gallery and never downloads one.
 
 ## Trust: there is no sandbox
 
@@ -8,6 +8,7 @@ A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferen
 
 - **Plugins aren't signed.** The publisher shown for a plugin is only what its package says, so it is marked as unverified.
 - **A plugin with request hooks can read and change your requests**, including `Authorization` headers, tokens and other secrets.
+- **Any plugin can ask what you are working on**: the workspace's and environment's names, and the selected request's name, method and URL. The app removes passwords from that URL and masks query values with secret-looking names, but a secret under an ordinary name, such as `?key=abc`, still reaches the plugin. It doesn't say so at install, because no plugin has to declare this.
 - **A plugin can crash the app.** See [After a crash](#after-a-crash).
 - **Plugins never come from a workspace.** They are installed per user on this computer, so cloning a workspace can't run a teammate's code. Nothing about your plugins is sent to the server.
 
@@ -22,17 +23,17 @@ The prompt shows what the package claims to be and everything it declares, in pl
 
 No code of the plugin runs during the install, and none runs until you first use something it added.
 
-**Updating:** install a newer version's file. The running version stays until the restart, and the plugin stays enabled or disabled as it was. To install the same version again, uninstall it and restart first.
+**Updating:** install a newer version's file. The prompt reads *Update Hello from 1.0.0 to 1.1.0* and lists what is new and what is gone. **If the new version adds request hooks, you get the same warning as a new install**, so an update can't quietly gain access to your requests. Installing an older version is allowed, with a warning, as the way back from a bad update. The running version stays until the restart, and the plugin stays enabled or disabled as it was. To install the same version again, uninstall it and restart first.
 
 ## Enable, disable, uninstall
 
-Select a plugin in the Extensions window to see its version, publisher, what it adds and any problems. Each of these takes effect after a restart:
+Search the list by name or publisher, or filter it by state (Enabled, Disabled, Problems). Select a plugin in the Extensions window to see its version, publisher, what it adds and any problems. Each of these takes effect after a restart:
 
 | Button | Effect |
 | --- | --- |
 | **Disable** | The plugin stays installed, and at the next start nothing of it appears or runs. It keeps running until then. |
 | **Enable** | The plugin starts at the next start. For a plugin that failed, this also means trying it again. |
-| **Uninstall** | The plugin's folder is removed at the next start. Its private data folder is kept, so a later reinstall finds its settings. |
+| **Uninstall** | The plugin's folder is removed at the next start. Its private data folder is kept, so a later reinstall finds its settings, unless you tick the box to delete it too, which can't be undone. |
 | **Cancel uninstall** | Keeps it after all, until the restart that would have removed it. |
 
 **Restart now** closes the main window, which asks about unsaved work as usual, then starts the app again. If you cancel at that question, nothing restarts.
@@ -51,12 +52,17 @@ Everything is read from the plugin's manifest. A plugin's code loads the first t
 | Tabs | **Tools > *plugin name***. A tab stays in your session; if its plugin is gone, the tab says so, and it works again when the plugin returns |
 | Preferences pages | One entry per plugin in **Preferences** |
 | Remote hosts actions | A host's actions in [Remote hosts](remote-hosts.md). They get the host's name and address, never its credentials |
-| Importers | [Import](import-export.md): the open dialog lists the extensions they claim |
+| Importers | [Import](import-export.md): the open dialog shows their files under **All supported files** |
+| Status bar items | The status bar, on the right. They show the plugin's chosen title until it first runs |
+| Request entries | Right-click a request in the sidebar, under the plugin's name |
+| Response viewers | An extra choice beside **Tree** on responses of the types they handle. Bodies over 2 MB ask first |
 | Request hooks | Nothing to click: see below |
 
 A plugin's shortcut is not bound if a built-in shortcut or an earlier plugin has the keys, or if it has no `Ctrl`, `Alt` or function key, because it would take keys from typing. The Extensions window lists this under the plugin's problems.
 
 For `.json`, `.yaml`, `.yml` and `.txt` files, a built-in format that matches the content wins over a plugin that claims the extension.
+
+**Long-running commands** show in the status bar with **Cancel** once they have taken over a moment, so you can always see what a plugin is doing. Cancel stops the app waiting and asks the plugin to stop. A plugin that ignores it keeps working in the background until you close the app.
 
 ## Request hooks
 

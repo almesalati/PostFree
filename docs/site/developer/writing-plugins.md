@@ -171,6 +171,8 @@ NuGet caches a package by its version, so after packing changed contract code un
 | `SampleRequestHook.cs` | A hook that adds the header `X-PostFree-Sample`. |
 | `SampleImporter.cs` | An importer for a made-up `.pfsample` format, one `METHOD URL` per line. |
 
+`SamplePlugin.cs` also registers a right-click entry on requests, a response viewer for `text/plain`, and a status bar item that follows the active environment through `SubscribeAppState`.
+
 Build and try it:
 
 ```shell
@@ -202,7 +204,10 @@ To start from it rather than the template: copy the folder, change the assembly 
     "optionsPages": [{ "id": "options", "title": "Hello" }],
     "hostActions": [{ "id": "greet", "title": "Greet host" }],
     "requestHooks": [{ "id": "sign", "title": "Sign requests" }],
-    "importers": [{ "id": "hello-import", "title": "Hello files", "fileExtensions": [".hello"] }]
+    "importers": [{ "id": "hello-import", "title": "Hello files", "fileExtensions": [".hello"] }],
+    "statusBarItems": [{ "id": "state", "title": "Hello", "icon": "Beaker", "command": "say" }],
+    "requestMenuItems": [{ "id": "inspect", "title": "Inspect with Hello" }],
+    "responseViewers": [{ "id": "foo", "title": "Foo", "contentTypes": ["application/x-foo", "image/*"] }]
   }
 }
 ```
@@ -221,6 +226,8 @@ To start from it rather than the template: copy the folder, change the assembly 
 | `icon` | Optional. A [FluentIcons](https://github.com/davidxuang/FluentIcons) symbol name. The default is a puzzle piece. |
 | `shortcut` | Optional, on commands. A key gesture such as `Ctrl+Alt+Shift+H`. See [Contribution kinds](#contribution-kinds). |
 | `fileExtensions` | Required on importers. At least one, each starting with a dot. |
+| `command` | Optional, on status bar items. The id of a command in the same manifest, run on click. |
+| `contentTypes` | Required on response viewers. At least one, `type/subtype` or `type/*`. `*/*` is rejected. |
 
 ## Contribution kinds
 
@@ -228,11 +235,14 @@ Everything declared must be registered in `ActivateAsync`, by id. Registering an
 
 | Kind | Register with | Runs on | Budget | First use |
 | --- | --- | --- | --- | --- |
-| Command | `RegisterCommand` | Off the UI thread | 5 minutes | Running it |
+| Command | `RegisterCommand` | Off the UI thread | None: the user can cancel it | Running it |
 | Sidebar pane | `RegisterPane` | Factory on the UI thread | Must be quick | The pane first showing |
 | Document tab | `RegisterDocument` | Factory on the UI thread | Must be quick | The tab first showing |
 | Options page | `RegisterOptionsPage` | Factory on the UI thread | Must be quick | The plugin's Preferences entry first selected |
-| Host action | `RegisterHostAction` | Off the UI thread, once per selected host | 5 minutes | Running it |
+| Host action | `RegisterHostAction` | Off the UI thread, once per selected host | None: the user can cancel it | Running it |
+| Request menu entry | `RegisterRequestMenuItem` | Off the UI thread | None: the user can cancel it | Running it |
+| Status bar item | `RegisterStatusBarItem` | `SetText` from any thread | | Its command, or the first click if it has none |
+| Response viewer | `RegisterResponseViewer` | Factory on the UI thread | Must be quick | Choosing its tab on a matching response |
 | Request hook | `RegisterRequestHook` | Off the UI thread, possibly concurrently | 2 seconds per call | The first send after the app starts |
 | Importer | `RegisterImporter` | Off the UI thread | 5 minutes | Importing a file it claims |
 
@@ -246,6 +256,14 @@ The other threads to know about:
 **Views.** A factory must return an Avalonia `Control` that isn't a `TopLevel`; anything else shows an error in its place. A document's factory runs once per tab, and a pane's once per run. Tabs are restored with the session, so `PluginDocumentRequest.Argument` is null when the user opened the tab. It holds what you passed to `IPluginHost.OpenDocumentAsync` otherwise; the same plugin, document and argument selects the tab already open. Opening a document needs an open workspace, and throws otherwise.
 
 **Compiled XAML** works as in any Avalonia project, because `.axaml` files compile by default and the `Avalonia` reference keeps its build tasks with `ExcludeAssets="runtime"`. Add `<AvaloniaResource Include="Assets\**" />` for images and other assets. The app's resources, such as `TextFillColorSecondaryBrush`, are available to your views through `DynamicResource`.
+
+**Reading the app's state.** `IPluginHost.GetAppStateAsync` returns a snapshot: the workspace's name, the active environment's name, and the selected request's name, method and URL. `SubscribeAppState` tells you when it changes, off the UI thread, one call at a time; a callback that never returns gets no more calls. The URL is as written, with `{{variables}}` unresolved, a user name and password removed, and query values under secret-looking names masked. A secret under an innocent name, such as `?key=abc`, can't be told apart and still reaches you. Headers, bodies, tokens and resolved values never do. "Selected" means the request in the selected tab, with unsaved edits; a request menu entry gets the saved request.
+
+**Status bar items** show the manifest's `title` from app start, because showing anything else would mean activating your plugin at startup. `IPluginStatusBarItem.SetText` replaces it once you have activated, and null goes back to the title. An item with no `command` activates your plugin on its first click, so a plugin that only keeps its item up to date has a way to start.
+
+**Response viewers** appear as extra view choices on matching responses and are created only when chosen, so ordinary responses cost nothing and activate nothing. A viewer's factory gets a `PluginResponse`. Over 2 MB the user is asked first, because the factory runs on the UI thread. A viewer is never remembered as the next response's view.
+
+**Running commands.** A command, host action or menu entry still going after 300 ms shows in the status bar with **Cancel**, which cancels your token. There is no way to report progress yet.
 
 **Request hooks** get the request resolved, including secrets, and return a changed copy made with `with`, or null to leave it unchanged. A change affects that one send, and the saved request is out of reach. Hooks run only on a request tab's own HTTP or GraphQL send, not in collection runs, monitors, `pm.sendRequest`, OAuth2 token requests or other session types. If your hook signs requests, tell your users that the same request goes out unsigned from those.
 
@@ -289,17 +307,17 @@ Plugins are unsigned, so every package gets the unverified publisher warning.
 | What | Budget | Past it |
 | --- | --- | --- |
 | `ActivateAsync` | 10 seconds | The plugin is marked as failed for this run, and the next start tries again |
-| Commands, host actions | 5 minutes | A message on the plugin. There is no cancel button, so the budget is what ends a stuck one |
+| Commands, host actions, request menu entries | None | It stays in the status bar until it ends or the user chooses **Cancel** |
 | `BeforeSendAsync`, `AfterResponseAsync` | 2 seconds, per call | The request goes out without that hook's change, with an error in the console |
 | Importers | 5 minutes | A message to the user, and nothing is written. After 300 ms a dialog offers Cancel |
 
-The token you are handed is cancelled when the budget ends. A budget stops the app waiting; it doesn't stop your code. Code that ignores the token keeps its thread until it returns or the app exits. A hook that always hangs costs its 2 seconds on every send, and it stays on, because silently skipping a signing hook is worse than a slow send. So honour the token.
+The token you are handed is cancelled when the budget ends or the user cancels. Either stops the app waiting; neither stops your code. Code that ignores the token keeps its thread until it returns or the app exits. A hook that always hangs costs its 2 seconds on every send, and it stays on, because silently skipping a signing hook is worse than a slow send. So honour the token.
 
 ## Limits
 
 - Enable, disable, install, update and uninstall take effect after a restart. There is no live load or unload, for a development plugin either.
-- The contract has no access to the workspace, to secrets as such, or to the app's view-models. A hook sees resolved values only because they are part of the request.
+- The contract has no access to the workspace's files, to secrets as such, or to the app's view-models. `GetAppStateAsync` gives names and a masked URL. A hook sees resolved values only because they are part of the request.
 - A plugin's log lines go to the open workspace's console and the `--perf` log. With no workspace open, only the `--perf` log gets them.
-- Uninstall keeps the plugin's `DataFolder`, so a reinstall finds its settings.
+- Uninstall keeps the plugin's `DataFolder` unless the user asks to delete it, so a reinstall finds its settings.
 - If the app stops during your activation, your plugin is disabled at the next start. The guard covers activation only: a crash later on isn't attributed to any plugin.
 - The app checks your package's files and manifest, but it can't check what your code does.

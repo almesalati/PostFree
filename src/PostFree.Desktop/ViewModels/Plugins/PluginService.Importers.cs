@@ -46,7 +46,11 @@ public sealed partial class PluginService
             var patterns = string.Join(';', i.FileExtensions.Select(e => "*" + e));
             return $"{i.Title.Replace('|', '/')} ({patterns})|{patterns}|";
         }));
-        return builtIn.Insert(builtIn.LastIndexOf("All files|", StringComparison.Ordinal), plugins);
+        // First, because the dialog opens on it: a plugin's files show without the user having to change the filter.
+        var parts = builtIn.Split('|');
+        var known = parts.Where((part, i) => i % 2 == 1 && part != "*.*").Concat(Importers.SelectMany(i => i.FileExtensions.Select(e => "*" + e))).Distinct(StringComparer.OrdinalIgnoreCase);
+        var patterns = string.Join(';', known);
+        return $"All supported files ({patterns})|{patterns}|" + builtIn.Insert(builtIn.LastIndexOf("All files|", StringComparison.Ordinal), plugins);
     }
 
     /// <summary>Imports the file with its plugin importer and writes the result through <paramref name="store"/>. Null when a built-in format should read it instead. Runs off the UI thread.

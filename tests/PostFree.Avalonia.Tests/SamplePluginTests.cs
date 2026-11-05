@@ -31,7 +31,7 @@ public sealed class SamplePluginTests : IDisposable
         var inspection = await PluginPackage.InspectAsync(Package(), ct: ct);
         Assert.True(inspection.IsValid, string.Join("; ", inspection.Errors));
         var declared = inspection.Manifest!.Contributions;
-        Assert.All<int>([declared.Commands.Count, declared.Panes.Count, declared.Documents.Count, declared.OptionsPages.Count, declared.HostActions.Count, declared.RequestHooks.Count, declared.Importers.Count], count => Assert.Equal(1, count));
+        Assert.All<int>([declared.StatusBarItems.Count, declared.RequestMenuItems.Count, declared.ResponseViewers.Count, declared.Commands.Count, declared.Panes.Count, declared.Documents.Count, declared.OptionsPages.Count, declared.HostActions.Count, declared.RequestHooks.Count, declared.Importers.Count], count => Assert.Equal(1, count));
 
         var installed = await new PluginCatalog(_kit.Root).InstallAsync(Package(), ct);
         Assert.True(installed.IsValid, string.Join("; ", installed.Errors));

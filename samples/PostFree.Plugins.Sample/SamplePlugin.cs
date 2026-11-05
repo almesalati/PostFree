@@ -31,5 +31,23 @@ public sealed class SamplePlugin : IPlugin
 
         context.RegisterRequestHook("add-header", new SampleRequestHook());
         context.RegisterImporter("request-list", new SampleImporter());
+
+        // The right-click entry gets the request's name, method and URL, never its headers, body or secrets.
+        context.RegisterRequestMenuItem("show-request", (request, _) =>
+        {
+            context.Host.ShowNotice($"{request.Name}: {request.Method} {request.Url}");
+            return Task.CompletedTask;
+        });
+
+        // Only shown for matching responses, and created only when the user picks it.
+        context.RegisterResponseViewer("size", response => new TextBlock { Margin = new(16), Text = $"{response.StatusCode}, {response.Body.Length:N0} bytes" });
+
+        // The item shows its manifest title until activation, then what the plugin sets. The subscription lasts for the run, so it isn't disposed.
+        var status = context.RegisterStatusBarItem("environment");
+        _ = context.Host.SubscribeAppState((state, _) =>
+        {
+            status.SetText(state.EnvironmentName ?? "No environment");
+            return Task.CompletedTask;
+        });
     }
 }

@@ -74,7 +74,7 @@ public sealed class PluginImportersTests : IDisposable
         Assert.Equal(_id, service.ImporterFor("C:/x/file.MODES")!.PluginId);
         Assert.NotNull(service.ImporterFor("file.md.txt"));
         Assert.Null(service.ImporterFor("file.txt"));
-        Assert.Equal("Postman (*.json)|*.json|Modes/files (*.modes;*.md.txt)|*.modes;*.md.txt|All files|*.*", service.ImportFilter("Postman (*.json)|*.json|All files|*.*"));
+        Assert.Equal("All supported files (*.json;*.modes;*.md.txt)|*.json;*.modes;*.md.txt|Postman (*.json)|*.json|Modes/files (*.modes;*.md.txt)|*.modes;*.md.txt|All files|*.*", service.ImportFilter("Postman (*.json)|*.json|All files|*.*"));
         Assert.DoesNotContain(AssemblyLoadContext.All, c => c.Name == "plugin:" + _id);
     }
 
