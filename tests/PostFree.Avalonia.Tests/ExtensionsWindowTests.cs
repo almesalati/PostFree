@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using PostFree.Core.Plugins;
@@ -72,6 +73,75 @@ public sealed class ExtensionsWindowTests : IDisposable
         vm = await Open();
         Assert.Empty(vm.Plugins);
         Assert.True(vm.IsEmpty);
+    });
+
+    /// <summary>The checkbox in the uninstall confirmation: off by default, plain about what it deletes, and nothing is deleted until the next start.</summary>
+    [Fact]
+    public Task Uninstall_offers_to_delete_the_data_off_by_default() => Sta.Run(async () =>
+    {
+        var id = PluginShellKit.NewId();
+        var service = await _kit.InstallAndStartAsync(id);
+        var data = service.Catalog.DataFolder(id);
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "settings.json"), "{}");
+        var vm = await Open();
+
+        CheckBox? box = null;
+        Ui.ContentDialogOverride = dialog =>
+        {
+            box = ((StackPanel)dialog.Content!).Children.OfType<CheckBox>().Single();
+            return Task.FromResult(FAContentDialogResult.Primary);
+        };
+        await Row(vm, id).UninstallCommand.ExecuteAsync(null);
+
+        Assert.NotNull(box);
+        Assert.NotEqual(true, box.IsChecked);
+        var said = Assert.IsType<TextBlock>(box.Content).Text!;
+        Assert.Contains("everything it saved", said);
+        Assert.Contains(data, said);
+        Assert.Contains("cannot be undone", said);
+        Assert.Contains("kept for a later reinstall", Row(vm, id).RestartNote);
+
+        // Unticked: the next start keeps the data.
+        await _kit.StartAsync();
+        Assert.True(File.Exists(Path.Combine(data, "settings.json")));
+
+        // Ticked: nothing goes yet, and the next start deletes it.
+        var again = PluginShellKit.NewId();
+        service = await _kit.InstallAndStartAsync(again);
+        var dataAgain = service.Catalog.DataFolder(again);
+        Directory.CreateDirectory(dataAgain);
+        File.WriteAllText(Path.Combine(dataAgain, "settings.json"), "{}");
+        vm = await Open();
+        Ui.ContentDialogOverride = dialog =>
+        {
+            ((StackPanel)dialog.Content!).Children.OfType<CheckBox>().Single().IsChecked = true;
+            return Task.FromResult(FAContentDialogResult.Primary);
+        };
+        await Row(vm, again).UninstallCommand.ExecuteAsync(null);
+        Assert.Contains("deleted", Row(vm, again).RestartNote);
+        Assert.True(File.Exists(Path.Combine(dataAgain, "settings.json")));
+
+        await _kit.StartAsync();
+        Assert.False(Directory.Exists(dataAgain));
+    });
+
+    [Fact]
+    public Task Declining_the_uninstall_ignores_the_checkbox() => Sta.Run(async () =>
+    {
+        var id = PluginShellKit.NewId();
+        await _kit.InstallAndStartAsync(id);
+        var vm = await Open();
+
+        Ui.ContentDialogOverride = dialog =>
+        {
+            ((StackPanel)dialog.Content!).Children.OfType<CheckBox>().Single().IsChecked = true;
+            return Task.FromResult(FAContentDialogResult.None);
+        };
+        await Row(vm, id).UninstallCommand.ExecuteAsync(null);
+
+        Assert.True(Row(vm, id).IsOk);
+        Assert.False(vm.RestartRequired);
     });
 
     [Fact]

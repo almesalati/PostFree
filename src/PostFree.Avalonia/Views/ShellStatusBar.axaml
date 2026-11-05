@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
              xmlns:sc="using:PostFree.Desktop.Shortcuts"
@@ -59,8 +60,43 @@
     </UserControl.Styles>
     <Border Classes="statusBar">
         <DockPanel>
-            <!-- Right: unsaved drafts, zoom, environment. -->
+            <!-- Right: running plugin commands, unsaved drafts, zoom, environment. -->
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <!-- Null while no plugin command runs, so idle this builds nothing and no ring animates. -->
+                <ContentControl Content="{Binding RunningPlugins}" VerticalAlignment="Center">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="vm:PluginRunsViewModel">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Classes="statusItem" ToolTip.Tip="Plugin commands running; click to see them and cancel" AutomationProperties.Name="{Binding Summary}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}" Margin="{StaticResource Gap4R}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Summary}" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <Flyout Placement="TopEdgeAlignedRight">
+                                            <ItemsControl ItemsSource="{Binding Items}" AutomationProperties.Name="Plugin commands running" MaxWidth="480">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PluginRun">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="{StaticResource Gap4B}">
+                                                            <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                                            <Button Grid.Column="1" Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Command="{Binding CancelCommand}" AutomationProperties.Name="{Binding CancelName}"
+                                                                    ToolTip.Tip="Stops waiting for it and asks it to stop. A plugin that ignores this keeps working in the background until the app closes." />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                                <Button Classes="statusItem" Command="{Binding Only.CancelCommand, FallbackValue={x:Null}}" IsVisible="{Binding Only, Converter={StaticResource NullToBool}}"
+                                        AutomationProperties.Name="{Binding Only.CancelName, FallbackValue=''}"
+                                        ToolTip.Tip="Cancel: stops waiting for it and asks it to stop. A plugin that ignores this keeps working in the background until the app closes.">
+                                    <ic:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                                </Button>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
                 <Button Classes="statusItem caution" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ShowUnsaved}, Label='Unsaved changes'}" Command="{Binding ShowUnsavedChangesCommand}"
                         IsVisible="{Binding Workspace.DirtyCount, Converter={x:Static views:ShellStatusBar.NonZero}, FallbackValue=False}">
                     <StackPanel Orientation="Horizontal">

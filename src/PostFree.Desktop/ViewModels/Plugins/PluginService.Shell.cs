@@ -28,9 +28,11 @@ public sealed partial class PluginService
     /// <summary>Why <see cref="Current"/> stayed null in this run, if startup failed.</summary>
     public static string? StartupFailure { get; private set; }
 
-    /// <summary>How long a command or host action may run. The host stops waiting then; the code may carry on.</summary>
-    // NOTE: the shell has no cancel button for a running command, so this budget is what ends a stuck one, and a long-running job has to fit in it. A status-bar entry with Cancel would allow an infinite budget.
-    internal static TimeSpan HandlerBudget { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>How long a command or host action may run. No limit by default: the user started it, and the status bar shows it with Cancel.</summary>
+    internal static TimeSpan HandlerBudget { get; set; } = Timeout.InfiniteTimeSpan;
+
+    /// <summary>The commands and host actions running now.</summary>
+    public PluginRunsViewModel Runs { get; } = new();
 
     /// <summary>Runs <see cref="StartAsync"/> off the UI thread. The caller does not wait: the window shows first, and its build-out awaits <see cref="Ready"/>.</summary>
     public static void BeginStartup(string root, IReadOnlyList<string> args) => Ready = Task.Run(async () =>
@@ -85,32 +87,45 @@ public sealed partial class PluginService
 
     /// <summary>Activates on first use and runs a command. A failure is shown to the user; nothing is thrown.</summary>
     public Task RunCommandAsync(string pluginId, string commandId) =>
-        UseAsync(pluginId, $"Command '{commandId}'", a => a.Commands.GetValueOrDefault(commandId), (handler, ct) => handler(ct));
+        UseAsync(pluginId, $"Command '{commandId}'", ManifestOf(pluginId)?.Contributions.Commands.FirstOrDefault(c => c.Id == commandId)?.TitlePath[^1] ?? commandId,
+            a => a.Commands.GetValueOrDefault(commandId), (handler, ct) => handler(ct));
 
     /// <summary>Activates on first use and runs a host action with the host's public details, never its credentials.</summary>
     public Task RunHostActionAsync(string pluginId, string actionId, HostModel host) =>
-        UseAsync(pluginId, $"Host action '{actionId}'", a => a.HostActions.GetValueOrDefault(actionId), (handler, ct) => handler(ToPluginHost(host), ct));
+        UseAsync(pluginId, $"Host action '{actionId}'", $"{ManifestOf(pluginId)?.Contributions.HostActions.FirstOrDefault(a => a.Id == actionId)?.Title ?? actionId} on {host.Name}",
+            a => a.HostActions.GetValueOrDefault(actionId), (handler, ct) => handler(ToPluginHost(host), ct));
 
     internal static PluginHostInfo ToPluginHost(HostModel host) => new()
     {
         Id = host.Id, Name = host.Name, Address = host.Address, Port = host.SshPort, User = host.User, Environment = host.Environment, Labels = [.. host.Labels],
     };
 
-    async Task UseAsync<T>(string pluginId, string what, Func<PluginActivation, T?> find, Func<T, CancellationToken, Task> call) where T : class
+    /// <summary>Cancel ends the wait at once, during activation too.</summary>
+    // NOTE: a plugin that ignores its token carries on with nothing showing it, as the trust model says. The runtime could keep the entry as "stopping" until the work really ends.
+    async Task UseAsync<T>(string pluginId, string what, string title, Func<PluginActivation, T?> find, Func<T, CancellationToken, Task> call) where T : class
     {
-        var activation = await Runtime.ActivateAsync(pluginId);
-        if (!activation.Succeeded)
+        var run = Runs.Begin(NameOf(pluginId), title);
+        try
         {
-            Report(pluginId, activation.Fault!);
-            return;
+            var activation = await Runtime.ActivateAsync(pluginId, run.Token);
+            if (!activation.Succeeded)
+            {
+                Report(pluginId, activation.Fault!);
+                return;
+            }
+            if (find(activation) is not { } handler)
+            {
+                Report(pluginId, $"{what} is declared in {PluginManifest.FileName} but was not registered.");
+                return;
+            }
+            var result = await Runtime.InvokeAsync(pluginId, what, HandlerBudget, ct => call(handler, ct), run.Token);
+            if (result is { Succeeded: false, Status: not PluginCallStatus.Canceled }) Report(pluginId, result.Error!);
         }
-        if (find(activation) is not { } handler)
+        catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
         {
-            Report(pluginId, $"{what} is declared in {PluginManifest.FileName} but was not registered.");
-            return;
+            // Cancelled while activating: the user asked, so there is nothing to report.
         }
-        var result = await Runtime.InvokeAsync(pluginId, what, HandlerBudget, ct => call(handler, ct));
-        if (result is { Succeeded: false, Status: not PluginCallStatus.Canceled }) Report(pluginId, result.Error!);
+        finally { Runs.End(run); }
     }
 
     /// <summary>A plugin failure, as a message that doesn't block anything. Any thread.</summary>

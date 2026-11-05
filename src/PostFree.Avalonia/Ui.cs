@@ -77,12 +77,24 @@ internal static class Ui
         Owner.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
 
     /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.</summary>
-    public static async Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false)
+    public static Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false) =>
+        ConfirmContentAsync(title, message, primary, close, danger);
+
+    /// <summary><see cref="ConfirmAsync"/> with a checkbox, off to begin with. Null when the user did not pick <paramref name="primary"/>, else whether the box was ticked.</summary>
+    public static async Task<bool?> ConfirmWithOptionAsync(string title, string message, string option, string primary, bool danger = false)
+    {
+        var box = new CheckBox { Content = new TextBlock { Text = option, TextWrapping = TextWrapping.Wrap } };
+        AutomationProperties.SetName(box, option);
+        var content = new StackPanel { Spacing = 12, MaxWidth = 460, Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, box } };
+        return await ConfirmContentAsync(title, content, primary, "Cancel", danger) ? box.IsChecked == true : null;
+    }
+
+    static async Task<bool> ConfirmContentAsync(string title, object content, string primary, string close, bool danger)
     {
         var dialog = new FAContentDialog
         {
             Title = title,
-            Content = message,
+            Content = content,
             PrimaryButtonText = primary,
             CloseButtonText = close,
             // Destructive: Enter picks Cancel, and the primary button is red (DangerButtonTheme).

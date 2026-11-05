@@ -244,6 +244,23 @@ public sealed class SlowHookPlugin : IPlugin
     }
 }
 
+/// <summary>Commands and a host action that run until cancelled, one that doesn't care about its token, and one that ends at once, for the status bar's running list.</summary>
+public sealed class RunsPlugin : IPlugin
+{
+    public Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
+    {
+        context.RegisterCommand("quick", _ => Task.CompletedTask);
+        context.RegisterCommand("wait", async ct =>
+        {
+            using var told = ct.Register(() => context.Host.ShowNotice("token cancelled"));
+            await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+        });
+        context.RegisterCommand("ignore", _ => Task.Delay(Timeout.Infinite, CancellationToken.None));
+        context.RegisterHostAction("wait-host", (_, ct) => Task.Delay(Timeout.Infinite, ct));
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>One importer that does what the first line of the file says.</summary>
 public sealed class ImporterModesPlugin : IPlugin
 {
