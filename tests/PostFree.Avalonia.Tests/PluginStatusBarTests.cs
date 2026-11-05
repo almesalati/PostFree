@@ -26,8 +26,8 @@ public sealed class PluginStatusBarTests : IDisposable
         await _kit.StartAsync();
         var (main, window) = await PluginShellKit.OpenWindowAsync();
 
-        Assert.False(main.HasPluginStatusItems);
-        Assert.Empty(Bar(window).GetVisualDescendants().OfType<ItemsControl>());
+        Assert.Empty(main.PluginStatusItems);
+        Assert.Empty(Bar(window).GetVisualDescendants().OfType<PluginStatusItemsView>());
         window.Close();
     });
 
@@ -117,7 +117,8 @@ public sealed class PluginStatusBarTests : IDisposable
             await new Core.Plugins.PluginCatalog(_kit.Root).InstallAsync(_kit.Package(PluginShellKit.NewId(), "ExtensionPointsPlugin", PluginShellKit.ExtensionPoints));
             await _kit.StartAsync(safeMode: true);
             var (main, window) = await PluginShellKit.OpenWindowAsync();
-            Assert.False(main.HasPluginStatusItems);
+            Assert.Empty(main.PluginStatusItems);
+            Assert.Empty(Bar(window).GetVisualDescendants().OfType<PluginStatusItemsView>());
             window.Close();
         });
     }

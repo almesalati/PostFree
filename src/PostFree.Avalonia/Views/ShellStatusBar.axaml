@@ -60,29 +60,7 @@
     <Border Classes="statusBar">
         <DockPanel>
             <!-- Right: unsaved drafts, zoom, environment. -->
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <!-- Plugins' items, from their manifests: nothing is built without any, and showing them activates nothing. -->
-                <views:LazyContent IsVisible="{Binding HasPluginStatusItems}">
-                    <DataTemplate x:DataType="vm:MainViewModel">
-                        <ItemsControl ItemsSource="{Binding PluginStatusItems}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:PluginStatusItem">
-                                    <Button Classes="statusItem" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding ToolTip}" Command="{Binding ClickCommand}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <ic:SymbolIcon Symbol="{Binding Icon, Converter={x:Static views:PaletteConverters.IconSymbol}}" Classes="statusIcon" />
-                                            <TextBlock Text="{Binding Text}" MaxWidth="240" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </DataTemplate>
-                </views:LazyContent>
+            <StackPanel x:Name="RightItems" DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Classes="statusItem caution" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ShowUnsaved}, Label='Unsaved changes'}" Command="{Binding ShowUnsavedChangesCommand}"
                         IsVisible="{Binding Workspace.DirtyCount, Converter={x:Static views:ShellStatusBar.NonZero}, FallbackValue=False}">
                     <StackPanel Orientation="Horizontal">

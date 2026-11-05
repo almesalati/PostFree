@@ -265,7 +265,7 @@ Show the title, not nothing: an item that shows nothing until its plugin activat
 
 - **The handle.** `RegisterStatusBarItem(id)` returns an `IPluginStatusBarItem`. `SetText` works from any thread. However often it is called, the UI thread gets one job at a time with the latest text, capped at 200 characters. Null goes back to the title.
 - **A click** runs the item's `command`. An item with no command activates the plugin on the first click, so a plugin that only keeps its item up to date has a way to start. It stays on its title until something uses the plugin, which is the cost of not activating at startup.
-- **No items, nothing built.** The status bar holds one `LazyContent` that stays hidden, so the list control isn't created.
+- **No items, nothing built.** `PluginStatusItemsView` is added from code only when a plugin declares an item, so with none it isn't parsed on the first frame.
 
 **Request menu entries.** Added to the sidebar's shared `RequestMenu` the first time it opens on a request, from manifests. The handler gets the saved request as `PluginRequestInfo`, built on the UI thread when the entry is chosen, and runs through the same `UseAsync` as a command. Entries stay out of the collection and folder menus.
 
@@ -339,3 +339,25 @@ Shell startup and paths with zero plugins, against the commit before the shell w
 | Open workspace | 513, 613, 632 ms | 540, 567, 589 ms |
 
 With 20 plugins that each declare a pane, a document, an options page, a host action and two commands with a shortcut: `AddPluginContributions` is one 7 ms step on the UI thread, and the window shows at a median of 1,301 ms.
+
+App state, status bar items, request menu entries and response viewers, with zero plugins, against the commit before them. Release, other builds running on the machine throughout. Run order matters here: whichever set ran second in a pair was slower, so the tables use balanced order.
+
+The real app, `--perf`, a workspace of 2,000 requests, 12 pairs with each set first in half of them and a warm-up pair dropped. Pair differences ran from -592 to +305 ms, so this shows no measurable cost, not a gain.
+
+| Case | Before, median | After, median | Paired difference, median |
+| --- | --- | --- | --- |
+| Process start to window shown | 1,266 ms | 1,219 ms | -11 ms |
+| Process start to workspace interactive | 2,288 ms | 2,254 ms | -29 ms |
+
+An earlier version kept a hidden `LazyContent` in the status bar's XAML and showed +49 and +72 ms to window shown, in both orders, so the items view is now added from code only when there are items.
+
+Six runs each in ABBA order, the median of 150 samples per run, each sample being the action plus 6 rendered frames. Headless, 4 open tabs of a 2,000-request workspace. Sorted medians of the runs:
+
+| Case | Before | After |
+| --- | --- | --- |
+| Idle, 6 frames (the control) | 26.5, 28.7, 29.6, 32.1, 35.0, 44.5 ms | 25.7, 27.3, 27.6, 28.3, 28.4, 29.4 ms |
+| Tab switch, no response | 31.2, 31.9, 32.9, 33.8, 39.8, 40.5 ms | 29.4, 30.1, 30.9, 31.0, 33.3, 43.0 ms |
+| Tab switch, with responses | 28.9, 31.4, 31.8, 32.0, 32.3, 40.0 ms | 27.7, 29.6, 29.8, 34.5, 35.1, 36.9 ms |
+| Show a new response | 31.8, 35.5, 37.5, 37.9, 41.0, 44.9 ms | 31.7, 33.1, 33.9, 34.4, 35.5, 40.9 ms |
+
+`Ui_paths_on_2000_requests`, eight runs each, half in each order: send round trip medians of 52 and 55 ms before, 56 and 53 ms after. Its repeat tab switch, one sample per run with 20 tabs open, averaged 61 ms before and 81 ms after across the orders, with overlapping ranges. The samples above don't reproduce that, but they have only 4 tabs, so that one case is not fully settled.

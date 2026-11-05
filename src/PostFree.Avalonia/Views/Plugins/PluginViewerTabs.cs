@@ -32,8 +32,9 @@ public static class PluginViewerTabs
     {
         const int first = ResponseViewModel.FirstPluginView;
         IReadOnlyList<PluginViewerChoice> viewers = GetResponse(tabs)?.PluginViewers ?? [];
-        // A tab about to go must not be the selected one: removing that clears the selection, which the two-way binding would write back.
-        if (tabs.SelectedIndex >= first + viewers.Count) tabs.SelectedIndex = ResponseViewModel.PrettyView;
+        // A tab about to go must not be the selected one: removing that clears the selection, which the two-way binding would write back. This can run before the selection's own binding has moved on, so go where it is going.
+        if (tabs.SelectedIndex >= first + viewers.Count)
+            tabs.SelectedIndex = tabs.DataContext is RequestTabViewModel { Response.BodyView: var wanted } && wanted < first + viewers.Count ? wanted : ResponseViewModel.PrettyView;
         while (tabs.ItemCount > first + viewers.Count) tabs.Items.RemoveAt(tabs.ItemCount - 1);
         for (var i = 0; i < viewers.Count; i++)
         {

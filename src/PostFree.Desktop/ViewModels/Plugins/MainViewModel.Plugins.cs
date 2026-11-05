@@ -1,4 +1,3 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Plugins;
 using PostFree.Desktop.Shortcuts;
@@ -12,12 +11,8 @@ public sealed partial class MainViewModel
 
     bool _pluginsAdded;
 
-    /// <summary>The status bar's plugin items, from manifests. The status bar builds nothing for them while this is empty.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPluginStatusItems))]
-    public partial IReadOnlyList<PluginStatusItem> PluginStatusItems { get; private set; } = [];
-
-    public bool HasPluginStatusItems => PluginStatusItems.Count > 0;
+    /// <summary>The status bar's plugin items, from manifests. Set once, before the status bar asks for them; it builds nothing while this is empty.</summary>
+    public IReadOnlyList<PluginStatusItem> PluginStatusItems { get; private set; } = [];
 
     public ExtensionsViewModel Extensions => field ??= new();
 

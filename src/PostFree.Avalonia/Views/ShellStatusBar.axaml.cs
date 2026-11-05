@@ -42,6 +42,12 @@ public partial class ShellStatusBar : UserControl
 
     MainViewModel? Main => DataContext as MainViewModel;
 
+    /// <summary>Called once, after plugin contributions are added. With no item this adds nothing to the bar.</summary>
+    public void AddPluginItems()
+    {
+        if (Main is { PluginStatusItems.Count: > 0 }) RightItems.Children.Insert(0, new PluginStatusItemsView());
+    }
+
     /// <summary>Local only: Server workspaces (to publish it); otherwise sync now (conflicts open the conflict window).</summary>
     void Sync_Click(object? sender, RoutedEventArgs e)
     {

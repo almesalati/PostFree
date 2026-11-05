@@ -103,7 +103,7 @@ public sealed class PluginResponseViewerTests : IDisposable
     public Task Picking_it_activates_once_and_builds_the_view_once_with_the_body_read_off_the_ui_thread() => Sta.Run(async () =>
     {
         var id = PluginShellKit.NewId();
-        var (_, window, tab, _) = await Show(Data("image/png", 1000), id: id);
+        var (_, window, tab, _) = await Show(Data("application/x-foo", 1000), id: id);
 
         tab.Response!.BodyView = ResponseViewModel.FirstPluginView;
         await PluginShellKit.Until(() => PluginShellKit.Texts(window).Contains("200: 1,000 bytes, sum 1000"), "the viewer's text");
@@ -114,13 +114,14 @@ public sealed class PluginResponseViewerTests : IDisposable
         tab.Response.BodyView = ResponseViewModel.FirstPluginView;
         await PluginShellKit.Until(() => PluginShellKit.Texts(window).Contains("200: 1,000 bytes, sum 1000"), "the same view again");
         Assert.Single(_kit.Notices, n => n.Message == "viewer built");
+        tab.Response.BodyView = ResponseViewModel.PrettyView; // the last picked view is static
         window.Close();
     });
 
     [Fact]
     public Task A_viewer_is_not_the_next_responses_view() => Sta.Run(async () =>
     {
-        var (_, window, tab, tabs) = await Show(Data("image/png"));
+        var (_, window, tab, tabs) = await Show(Data("application/x-foo"));
         tab.Response!.BodyView = ResponseViewModel.RawView;
         tab.Response.BodyView = ResponseViewModel.FirstPluginView;
         await PluginShellKit.Until(() => _kit.Notices.Any(n => n.Message == "viewer built"), "the viewer");
@@ -129,8 +130,9 @@ public sealed class PluginResponseViewerTests : IDisposable
         await PluginShellKit.Settle(3);
 
         Assert.Empty(Viewers(tabs));
-        Assert.Equal(tab.Response.BodyView, tabs.SelectedIndex);
-        Assert.InRange(tab.Response.BodyView, ResponseViewModel.PrettyView, ResponseViewModel.VisualizeView - 1);
+        Assert.Equal(ResponseViewModel.RawView, tab.Response.BodyView); // the last built-in view picked
+        Assert.Equal(ResponseViewModel.RawView, tabs.SelectedIndex);
+        tab.Response.BodyView = ResponseViewModel.PrettyView; // the last picked view is static, and the next test starts from it
         window.Close();
     });
 
@@ -142,7 +144,7 @@ public sealed class PluginResponseViewerTests : IDisposable
         tab.Response!.BodyView = ResponseViewModel.FirstPluginView + 1;
         await PluginShellKit.Until(() => window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(t => t.Text?.Contains("viewer exploded", StringComparison.Ordinal) == true), "the error in place of the view");
 
-        tab.Response.BodyView = ResponseViewModel.RawView;
+        tab.Response.BodyView = ResponseViewModel.PrettyView;
         await PluginShellKit.Settle(3);
         Assert.True(window.IsVisible);
         window.Close();
