@@ -92,6 +92,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding HooksScope}" IsVisible="{Binding HooksScope, Converter={StaticResource NullToBool}}" />
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

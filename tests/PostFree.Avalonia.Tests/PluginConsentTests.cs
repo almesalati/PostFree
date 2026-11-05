@@ -65,6 +65,20 @@ public sealed class PluginConsentTests : IDisposable
     }
 
     [Fact]
+    public async Task The_hooks_warning_says_where_hooks_do_not_run()
+    {
+        Assert.Contains(PluginConsentViewModel.HooksScope, PluginConsentViewModel.HooksWarning);
+        foreach (var where in (string[])["only when you send an HTTP or GraphQL request from its tab", "Collection runs", "monitors", "scripts", "OAuth2", "WebSocket", "gRPC", "SSE", "Socket.IO", "MQTT"])
+            Assert.Contains(where, PluginConsentViewModel.HooksScope);
+
+        // The Extensions window says the same on a plugin with hooks, and nothing on one without.
+        var row = new PluginRowViewModel(new ExtensionsViewModel(), new PluginEntry { Id = "com.example.a", State = PluginState.Enabled, Manifest = (await Inspect(PluginTestKit.StubPackage(_folder.Path, PluginTestKit.Manifest(contributions: Hooks)))).Manifest }, null, null, []);
+        Assert.Equal(PluginConsentViewModel.HooksScope, row.HooksScope);
+        var plain = new PluginRowViewModel(new ExtensionsViewModel(), new PluginEntry { Id = "com.example.b", State = PluginState.Enabled, Manifest = (await Inspect(PluginTestKit.StubPackage(_folder.Path, PluginTestKit.Manifest()))).Manifest }, null, null, []);
+        Assert.Null(plain.HooksScope);
+    }
+
+    [Fact]
     public async Task Validation_errors_block_the_install()
     {
         var bad = await Consent(PluginTestKit.Manifest(id: "not a valid id"));

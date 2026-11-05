@@ -58,8 +58,7 @@ static class Program
         if (Environment.ProcessPath is not { } path) return;
         var start = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = false };
         // Started as `dotnet PostFree.dll`, the host needs the dll again; the apphost and a single-file publish do not.
-        if (Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase) && System.Reflection.Assembly.GetEntryAssembly()?.Location is { Length: > 0 } dll)
-            start.ArgumentList.Add(dll);
+        if (Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
         foreach (var arg in RestartArguments(args, Environment.ProcessId)) start.ArgumentList.Add(arg);
         System.Diagnostics.Process.Start(start)?.Dispose();
     }
