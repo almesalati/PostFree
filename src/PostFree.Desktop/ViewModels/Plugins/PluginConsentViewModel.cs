@@ -19,7 +19,9 @@ public static class PluginContributionText
 }
 
 /// <summary>The consent dialog's content: what a package says it is and what installing it means. Reads the inspection only: no plugin code runs and nothing is written.</summary>
-public sealed class PluginConsentViewModel(PluginInspection inspection, string? installedVersion = null)
+/// <param name="inspection">The package.</param>
+/// <param name="installed">The installed plugin with this id, if any: what an update is compared with. With an update pending, that is still the version in place, so nothing the user would run for the first time goes unmentioned.</param>
+public sealed class PluginConsentViewModel(PluginInspection inspection, PluginEntry? installed = null)
 {
     public const string TrustTitle = "This is a warning, not a sandbox";
     public const string TrustWarning = "Plugins run inside PostFree with your full permissions. This one will be able to read any file you can, use the network and reach into the app itself. Install it only if you trust where it came from.";
@@ -28,17 +30,68 @@ public sealed class PluginConsentViewModel(PluginInspection inspection, string? 
     /// <summary>Where hooks run, in both the consent dialog and the Extensions window: a request signed in one place and not another is a surprise otherwise.</summary>
     public const string HooksScope = "They run only when you send an HTTP or GraphQL request from its tab. Collection runs, monitors, scripts, OAuth2 token requests and WebSocket, gRPC, SSE, Socket.IO and MQTT sessions send without them, so a request they sign or change from its tab goes out unchanged from those.";
 
+    public const string NewTitle = "New in this version";
+    public const string DowngradeTitle = "This is an older version";
+    public const string RefusalTitle = "Nothing to install";
+
     public string Name => Manifest?.Name ?? "Unknown plugin";
     public string Version => Manifest?.Version ?? "";
     /// <summary>There is no signing, so the name is only what the package says.</summary>
     public string Publisher => Manifest is { } m ? $"{m.Publisher} (unverified: a package can claim any name)" : "";
     public string? Description => Manifest?.Description;
-    public string? Update => installedVersion is { } v && v != Manifest?.Version ? $"Replaces version {v}, which stays until the app restarts." : null;
+    /// <summary>The version in place. Null for a first install, which also covers a broken install with no folder for its version.</summary>
+    string? From => installed is { Directory: not null } && Manifest is not null ? installed.Version : null;
+    int Order => From is { } from ? PluginVersion.Compare(Manifest!.Version, from) : 0;
+    bool IsUpdate => From is not null && Order > 0;
+    public bool IsDowngrade => From is not null && Order < 0;
+    public bool ChangesVersion => IsUpdate || IsDowngrade;
+
+    /// <summary>The dialog's heading, and with <see cref="ActionText"/> what it is asking.</summary>
+    public string Heading => ChangesVersion ? $"{ActionText} {Name} from {From} to {Version}" : Name;
+    public string ActionText => IsUpdate ? "Update" : IsDowngrade ? "Downgrade" : "Install";
+    public string WindowTitle => $"{ActionText} plugin";
+
+    public string? Update => !ChangesVersion ? null
+        : installed!.PendingVersion is { } pending && pending != From ? $"Version {From} stays until the app restarts, then this replaces it. This also replaces the waiting update to {pending}."
+        : $"Version {From} stays until the app restarts, then this replaces it.";
+
+    public string? DowngradeWarning => IsDowngrade ? $"Version {From} is installed, and this one is older. Its data folder is kept, and data saved by the newer version may not suit it." : null;
+
+    /// <summary>Why this package has nothing to do here. Said up front, rather than as a refusal after the user agreed.</summary>
+    public string? Refusal => Manifest is not { } m || installed is null ? null
+        : installed.State == PluginState.PendingUninstall ? $"{m.Name} is being uninstalled. Restart the app, then install it again."
+        : installed.PendingVersion == m.Version && installed.Version != m.Version ? $"{m.Name} {m.Version} is already waiting to install. Restart the app to apply it."
+        : From is not null && Order == 0 ? $"{m.Name} {From} is already installed. To reinstall it, uninstall it and restart first, or use a package with a new version number."
+        : null;
+
     public IReadOnlyList<string> Contributions { get; } = inspection.Manifest is { } manifest ? PluginContributionText.Describe(manifest.Contributions) : [];
     public bool HasNoContributions => Manifest is not null && Contributions.Count == 0;
 
+    IReadOnlyList<string> Before => field ??= installed?.Manifest is { } before ? PluginContributionText.Describe(before.Contributions) : [];
+
+    /// <summary>What this version does that the one in place doesn't, in the same words as <see cref="Contributions"/>. Compared as text, so a new shortcut or file type counts, and so does every kind of contribution.</summary>
+    public IReadOnlyList<string> NewContributions => field ??= ChangesVersion ? [.. Contributions.Except(Before)] : [];
+
+    public IReadOnlyList<string> RemovedContributions => field ??= ChangesVersion ? [.. Before.Except(Contributions)] : [];
+
+    /// <summary>The prominent callout for <see cref="NewContributions"/>; an update must not quietly gain anything.</summary>
+    public string? NewWarning => NewContributions.Count == 0 ? null
+        : $"Version {From} did not do any of this:\n" + string.Join('\n', NewContributions.Select(c => "• " + c));
+
+    public string? UnchangedNote => ChangesVersion && NewContributions.Count == 0 && RemovedContributions.Count == 0 ? $"It adds the same things as version {From}." : null;
+
+    /// <summary>A hook the version in place doesn't declare: access to requests and secrets it doesn't have now.</summary>
+    public bool GainsRequestHooks => ChangesVersion && Manifest!.Contributions.RequestHooks.Any(h => installed?.Manifest?.Contributions.RequestHooks.Any(old => old.Id == h.Id) != true);
+
+    /// <summary>The same warning a fresh install gets; for an update that gains hooks, it starts by saying they are new.</summary>
+    public string HooksMessage => GainsRequestHooks ? $"New in this version: {From} has no such access. {HooksWarning}" : HooksWarning;
+
     public bool HasManifest => Manifest is not null;
     public bool DeclaresRequestHooks => Manifest?.Contributions.RequestHooks.Count > 0;
+
+    /// <summary>With nothing to install there is nothing to warn about: the warnings only bury the reason.</summary>
+    public bool ShowsTrustWarning => HasManifest && Refusal is null;
+    public bool ShowsHooksWarning => DeclaresRequestHooks && Refusal is null;
 
     /// <summary>The app's contract does not fit; installing would be refused.</summary>
     public string? ApiWarning => Manifest is { } m && !PluginApiCompatibility.IsCompatible(m.ApiVersion, PluginApi.Version)
@@ -51,7 +104,7 @@ public sealed class PluginConsentViewModel(PluginInspection inspection, string? 
     /// <summary>The package's own warnings, the unsigned one above all.</summary>
     public IReadOnlyList<string> Warnings { get; } = inspection.Warnings;
 
-    public bool CanInstall => inspection.IsValid && Manifest is not null && ApiWarning is null;
+    public bool CanInstall => inspection.IsValid && Manifest is not null && ApiWarning is null && Refusal is null;
 
     PluginManifest? Manifest => inspection.Manifest;
 }

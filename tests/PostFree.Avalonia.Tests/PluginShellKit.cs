@@ -36,7 +36,7 @@ internal sealed class PluginShellKit : IDisposable
         """;
 
     readonly PluginTestFolder _folder = new();
-    readonly TimeSpan _budget = PluginService.HandlerBudget;
+    readonly TimeSpan _budget = PluginService.HandlerBudget, _showAfter = PluginRunsViewModel.ShowAfter;
 
     public PluginShellKit() => Ui.NotifyOverride = (title, message, kind) => Notices.Add((title, message, kind));
 
@@ -121,6 +121,7 @@ internal sealed class PluginShellKit : IDisposable
         PluginService.Current = null;
         PluginService.Ready = Task.CompletedTask;
         PluginService.HandlerBudget = _budget;
+        PluginRunsViewModel.ShowAfter = _showAfter;
         PluginHostBridge.Instance.Main = null;
         AppShortcuts.SetPluginKeys([]);
         foreach (var action in HostActions.All.Where(a => a.Id.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal)).ToList()) HostActions.Unregister(action.Id);

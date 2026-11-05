@@ -5,20 +5,20 @@
                   xmlns:vm="using:PostFree.Desktop.ViewModels"
                   x:Class="PostFree.Desktop.Views.PluginConsentDialog"
                   x:DataType="vm:PluginConsentViewModel"
-                  Title="Install plugin" Width="640" Height="700" MinWidth="480" MinHeight="360" CanMinimize="False">
+                  Title="{Binding WindowTitle}" Width="640" Height="700" MinWidth="480" MinHeight="360" CanMinimize="False">
     <!-- Before a plugin installs: what the package claims and what it means. Install is never the default action; Esc = Cancel. -->
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
             <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
-                <Button Theme="{StaticResource DialogButtonTheme}" Content="Install" IsEnabled="{Binding CanInstall}" Click="Install_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="{Binding ActionText}" IsEnabled="{Binding CanInstall}" Click="Install_Click" />
                 <Button x:Name="FirstField" Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
             </StackPanel>
         </Border>
         <ScrollViewer>
             <StackPanel Spacing="{StaticResource Spacing12}" Margin="{DynamicResource DialogPadding}">
-                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Name}" TextWrapping="Wrap" />
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Heading}" TextWrapping="Wrap" />
                 <StackPanel Spacing="2" IsVisible="{Binding HasManifest}">
-                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Version, StringFormat='Version {0}'}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Version, StringFormat='Version {0}'}" IsVisible="{Binding !ChangesVersion}" />
                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Update}" IsVisible="{Binding Update, Converter={StaticResource NullToBool}}" />
                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Publisher, StringFormat='Publisher: {0}'}" />
                 </StackPanel>
@@ -37,9 +37,15 @@
 
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ApiWarning, Converter={StaticResource NullToBool}}"
                               Title="Made for another version of PostFree" Message="{Binding ApiWarning}" />
-                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding DeclaresRequestHooks}"
-                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{x:Static vm:PluginConsentViewModel.HooksWarning}" />
-                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding HasManifest}"
+                <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" IsVisible="{Binding Refusal, Converter={StaticResource NullToBool}}"
+                              Title="{x:Static vm:PluginConsentViewModel.RefusalTitle}" Message="{Binding Refusal}" />
+                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ShowsHooksWarning}"
+                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{Binding HooksMessage}" />
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding NewWarning, Converter={StaticResource NullToBool}}"
+                              Title="{x:Static vm:PluginConsentViewModel.NewTitle}" Message="{Binding NewWarning}" />
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding IsDowngrade}"
+                              Title="{x:Static vm:PluginConsentViewModel.DowngradeTitle}" Message="{Binding DowngradeWarning}" />
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding ShowsTrustWarning}"
                               Title="{x:Static vm:PluginConsentViewModel.TrustTitle}" Message="{x:Static vm:PluginConsentViewModel.TrustWarning}" />
 
                 <StackPanel Spacing="2" IsVisible="{Binding HasManifest}">
@@ -53,6 +59,18 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
+
+                <StackPanel Spacing="2" IsVisible="{Binding !!RemovedContributions.Count}">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="No longer in this version" />
+                    <ItemsControl ItemsSource="{Binding RemovedContributions}" AutomationProperties.Name="No longer in this version">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding}" TextWrapping="Wrap" Margin="{StaticResource Gap4B}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding UnchangedNote}" IsVisible="{Binding UnchangedNote, Converter={StaticResource NullToBool}}" />
 
                 <ItemsControl ItemsSource="{Binding Warnings}" AutomationProperties.Name="Warnings">
                     <ItemsControl.ItemTemplate>

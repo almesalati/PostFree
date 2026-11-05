@@ -88,7 +88,7 @@ Plugins install under `<app data root>/plugins/<id>/<version>/`. The app data ro
 ```text
 <root>/state.json            enabled state, pending operations, crash bookkeeping
 <root>/<id>/<version>/       an installed plugin
-<root>/.data/<id>/           the plugin's private data, kept across updates and uninstall
+<root>/.data/<id>/           the plugin's private data, kept across updates, and across an uninstall unless the user asks to delete it
 <root>/.staging/             temp folders and folders on their way out, emptied at startup
 ```
 
@@ -110,6 +110,10 @@ Plugins install under `<app data root>/plugins/<id>/<version>/`. The app data ro
 A missing or corrupt state file reads as empty, so plugins show as disabled, the safe way to be wrong. Ids and versions read back from it are re-validated, because the file decides what gets deleted.
 
 Uninstall and update are deferred because DLLs are locked on Windows. A pending operation is recorded and applied by `StartupAsync` before any load. Removal renames the folder into `.staging` first, so a locked plugin stays whole: it stays pending, is reported in `Problems`, and is retried at the next start. An update keeps the enabled state and clears a recorded fault.
+
+**Deleting data.** `UninstallAsync(id, deleteData: true)` records `deleteData` beside `pendingUninstall`, and nothing is touched until the next start, because a running plugin may hold its data open. `StartupAsync` retires the plugin's folder first, then `.data/<id>` the same way, before any load. If the data folder won't move, the record stays, the problem is reported, and it is retried at the next start, by which time the plugin itself is gone. An install of that id is refused until a start has finished the job. The flag means nothing without `pendingUninstall`, and `CancelUninstallAsync` clears both. The id comes through the same validation as every other name in `state.json`, so a tampered id is dropped and can only ever name a folder directly under `.data`. A link there is removed as a link; what it points at stays.
+
+**Versions.** `PluginVersion.Compare` orders versions by semantic versioning's rules, including prereleases, and has no limit on how large a number is.
 
 ## Activation lifecycle
 
@@ -188,11 +192,30 @@ The app side is `PluginService.Shell.cs`, `PluginHostBridge.cs`, `MainViewModel.
 
 **Exceptions on the UI thread.** With a plugin active, `Ui.GuardAgainstPluginExceptions` handles a dispatcher exception whose stack has a frame from a plugin's load context: a toast and a log line on that plugin, and the app carries on. That covers click handlers, layout and anything a plugin posts. A plugin's own thread, a stack overflow and native crashes still end the app, as the trust model says.
 
-**Commands and host actions** run through `Runtime.InvokeAsync` with a 5 minute budget, and any failure is a toast.
+**Commands and host actions** run through `Runtime.InvokeAsync` with no time limit, because the user started them and can cancel them. Any failure is a toast.
+
+**Running commands.** `PluginService.Runs` lists what is running, and the status bar shows it on the right: the plugin and command, such as `Hello: Rebuild index`, with a ring and a Cancel button. With several it says `3 plugin commands running`, and clicking it lists each with its own Cancel. A run shows only after 300 ms, so a quick command shows nothing. Cancel cancels the token passed to `InvokeAsync` and ends the host's wait at once, during activation too. It isn't a failure, so no toast. A plugin that ignores the token keeps running in the background until the app closes, and the Cancel button's tooltip says so.
+
+`MainViewModel.RunningPlugins` is null while nothing runs, so idle the status bar holds one empty `ContentControl`: no view, no binding to a list, no ring, no timer. With no active plugin nothing subscribes to it either. `Ui.OfferCancelAsync` stays with importers: it is a modal dialog, which suits a one-off import the user is waiting on and not a command that may run for an hour.
 
 **Extensions window.** Tools > Extensions, also in the palette. It lists `catalog.ScanAsync()` and compares each entry's state with the startup report, using `runtime.Plugins` for faults so far. It does not compare against `runtime.Plugins` for "restart required", because an activation failing in this run changes nothing on disk. Restart closes the main window, which asks about unsaved work, and `Program.Main` starts the app again with `--restarted-from=<pid>` and without `--no-plugins`; the new process waits for the old one, up to 10 s, because a loaded plugin's DLLs block its uninstall.
 
+The list has a search box and a state filter (All, Enabled, Disabled, Problems). Search is `FuzzyMatch` over the name and publisher, with every word having to match; a description has to contain the word, because scattered letters over 2,000 characters would match anything. A plugin waiting for a restart counts as what it is in this run. When nothing matches, the window says so and offers to clear both. Installing a plugin the filter would hide clears the filter.
+
+Uninstall's confirmation has a checkbox to delete the plugin's data too, off by default, naming the folder and saying it can't be undone.
+
 **Consent dialog.** Built on `InspectAsync`. It shows the publisher as unverified, every contribution in plain words, and always the warning that this is not a sandbox. A plugin with `requestHooks` gets a second warning that includes where hooks do not run; the Extensions window repeats that scope on the plugin. Errors or another contract version disable Install, and Install is never the default action.
+
+**Updates.** `InstallFileAsync` scans the catalog and gives the dialog the installed entry, so it compares with what is on disk and not with a list that may be old.
+
+| Package | The dialog says | Button |
+| --- | --- | --- |
+| Newer | `Update Hello from 1.0.0 to 1.1.0`, and that 1.0.0 stays until the restart | Update |
+| Older | `Downgrade Hello from 1.1.0 to 1.0.0`, with a warning that the kept data may not suit it | Downgrade |
+| The installed version, or the update already waiting | `Nothing to install`, and why | Install, disabled |
+| Any version, with an uninstall pending | `Nothing to install`: restart first | Install, disabled |
+
+The owner's rule: **an update must not quietly gain access to requests and secrets.** An update or downgrade that declares a request hook the version in place lacks gets the same error bar as a fresh install of a hook plugin, with the same warning, opening with `New in this version`. Anything else it didn't have goes in a `New in this version` warning bar above the trust warning. Contributions are compared by their plain-words text, so a new shortcut or file type counts, and new contribution kinds need no change here. With an update already waiting, the comparison is still with the version in place, so what the next start would newly run is never left out. An unreadable installed manifest counts as declaring nothing, so everything shows as new. What it drops is listed under `No longer in this version`.
 
 ### Plugin XAML
 
@@ -239,14 +262,15 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 
 - `state.json` is read-modify-write under an in-process lock only, so two running instances can lose one edit in a window of milliseconds. Each write is atomic, so the file is never torn. A lock file would close it.
 - Plugins activate concurrently, so a crash during one also disables any other mid-activation at that moment. Serial activation would pin the blame, but one hanging plugin would then hold up the rest for a whole budget.
-- Uninstall keeps `.data/<id>`, so a reinstall finds its settings. The Extensions window could offer to delete it.
-- Installing the version already installed is refused. Uninstall and restart first, or bump the version.
+- Uninstall keeps `.data/<id>` unless the user ticks the box, so a reinstall finds its settings.
+- Installing the version already installed is refused, and the consent dialog says so first. Uninstall and restart first, or bump the version.
 - Every package gets the unsigned warning. There is no signing.
 - A hook can't read a file or multipart body, so it can't sign one. A contract method to open the body as a stream would add that without changing what hooks see by default.
 - Hooks run on a request tab's own send only, so a request a hook signs there goes out unsigned in a collection run or monitor. The Extensions window and the install prompt say so. Running plugin code unattended is a bigger decision; a per-hook opt-in in the manifest would add it.
 - A hook that always hangs adds its 2 s budget to every send, and is never switched off, because silently skipping a signing hook is worse than a slow send. A way to turn it off for the session, reported in the console, would address it.
 - A pane of a disabled plugin leaves the saved layout, so enabling it again brings it back beside the sidebar rather than where it was. A side list of gone panes' places would keep it.
-- The shell has no cancel button for a running command, so the 5 minute budget is what ends a stuck one, and a long job must fit in it. A status-bar entry with Cancel would allow an infinite budget.
+- The status bar shows that a command is running, not how far along it is, because the contract has no way to report progress. An `IProgress` passed to a handler would add it.
+- After Cancel, a plugin that ignores its token keeps running and nothing shows it. The runtime could keep the entry as "stopping" until the work really ends.
 - With no workspace open, a plugin's log lines reach only the `--perf` log. A buffer replayed into the next workspace's console would keep them.
 - `avares://` resolves by simple assembly name, so plugins need distinct assembly names.
 - The first plugin claiming an extension gets its files, with no way to choose. The import flow could ask when several claim one file.
@@ -287,5 +311,16 @@ Shell startup and paths with zero plugins, against the commit before the shell w
 | Tab switch, repeat | 54, 58, 68 ms | 40, 51, 67 ms |
 | Send round trip median, 16 KB JSON, localhost | 51.2, 52.6, 55.1 ms | 49.2, 50.3, 51.5 ms |
 | Open workspace | 513, 613, 632 ms | 540, 567, 589 ms |
+
+The plugin manager, against the commit before it. `Ui_paths_on_2000_requests`, Release, headless, three alternating runs each, on a machine also running other agents' builds and tests. The ranges overlap on every line, so it shows no measurable change, and could not show a small one.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Window built and shown | 2,054 to 2,640 ms | 2,250 to 2,448 ms |
+| Open workspace | 596 to 890 ms | 653 to 705 ms |
+| Tab switch, first show of a background tab | 119 to 138 ms | 125 to 141 ms |
+| Tab switch, repeat | 60 to 81 ms | 57 to 71 ms |
+
+One run, same conditions: a search keystroke on 200 plugins with 1,750-character descriptions, in the shown window, has a median of 0.44 ms and a worst of 28 ms over 55. Beginning and ending a tracked command costs 4.9 us and 728 bytes, on top of the handler's own call.
 
 With 20 plugins that each declare a pane, a document, an options page, a host action and two commands with a shortcut: `AddPluginContributions` is one 7 ms step on the UI thread, and the window shows at a median of 1,301 ms.

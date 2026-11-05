@@ -21,6 +21,8 @@ public sealed record PluginEntry
     public IReadOnlyList<string> Errors { get; init; } = [];
     /// <summary>Why the plugin is faulted.</summary>
     public string? Fault { get; init; }
+    /// <summary>A pending uninstall also deletes the plugin's data folder.</summary>
+    public bool DeletesData { get; init; }
 }
 
 /// <summary>The result of <see cref="PluginCatalog.StartupAsync"/>. Hand it to <see cref="PluginRuntime"/>; it describes this run of the app.</summary>
@@ -46,6 +48,8 @@ internal sealed class PluginStateRecord
     public string? ActiveVersion { get; set; }
     public string? PendingVersion { get; set; }
     public bool PendingUninstall { get; set; }
+    /// <summary>Read only with <see cref="PendingUninstall"/>: the uninstall also deletes the plugin's data folder.</summary>
+    public bool DeleteData { get; set; }
     public string? Fault { get; set; }
     /// <summary>The crash guard: set by the process that is activating this plugin.</summary>
     public int? ActivatingPid { get; set; }
@@ -58,7 +62,7 @@ internal sealed class PluginStateRecord
 /// <code>
 /// root/state.json            enabled state, pending operations, crash bookkeeping
 /// root/&lt;id&gt;/&lt;version&gt;/       an installed plugin
-/// root/.data/&lt;id&gt;/           the plugin's private data, kept across updates
+/// root/.data/&lt;id&gt;/           the plugin's private data, kept across updates, and across an uninstall unless asked otherwise
 /// root/.staging/             temp folders for installs and folders on their way out, emptied at startup
 /// </code></summary>
 public sealed class PluginCatalog(string root, PluginPackageLimits? limits = null)
@@ -150,12 +154,22 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
         }
     }, ct);
 
-    /// <summary>Removes the plugin at the next start (its DLLs may be loaded and locked now). Its data folder stays.</summary>
-    // NOTE: uninstall keeps root/.data/<id> so a reinstall finds its settings; offer "also delete data" in the Extensions window if users want it.
-    public Task UninstallAsync(string id, CancellationToken ct = default) => Task.Run(() => Mutate(id, record => record.PendingUninstall = true), ct);
+    /// <summary>Removes the plugin at the next start (its DLLs may be loaded and locked now). Its data folder stays, so a reinstall finds its settings.</summary>
+    public Task UninstallAsync(string id, CancellationToken ct = default) => UninstallAsync(id, deleteData: false, ct);
 
-    /// <summary>Takes back a pending uninstall.</summary>
-    public Task CancelUninstallAsync(string id, CancellationToken ct = default) => Task.Run(() => Mutate(id, record => record.PendingUninstall = false), ct);
+    /// <summary>Removes the plugin at the next start and, with <paramref name="deleteData"/>, its data folder too. Both wait for that start, before any plugin loads, because a running plugin may hold its data open.</summary>
+    public Task UninstallAsync(string id, bool deleteData, CancellationToken ct = default) => Task.Run(() => Mutate(id, record =>
+    {
+        record.PendingUninstall = true;
+        record.DeleteData = deleteData;
+    }), ct);
+
+    /// <summary>Takes back a pending uninstall, and the data deletion with it.</summary>
+    public Task CancelUninstallAsync(string id, CancellationToken ct = default) => Task.Run(() => Mutate(id, record =>
+    {
+        record.PendingUninstall = false;
+        record.DeleteData = false;
+    }), ct);
 
     /// <summary>Takes effect at the next start. Either way a recorded fault is cleared: enabling is how the user retries after a crash.</summary>
     public Task SetEnabledAsync(string id, bool enabled, CancellationToken ct = default) => Task.Run(() => Mutate(id, record =>
@@ -198,6 +212,14 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
             if (Directory.Exists(folder) && !TryRetire(folder, out var why))
             {
                 problems.Add($"Cannot uninstall {id} yet: {why}");
+                return false;
+            }
+            // The id was validated when the state file was read, so this is a folder directly under .data. The plugin goes first: a data folder that won't
+            // move keeps the record, and with it the deletion, for the next start, while the plugin is already gone. A link moves as a link: its target is not touched.
+            var data = DataFolder(id);
+            if (record.DeleteData && Directory.Exists(data) && !TryRetire(data, out why))
+            {
+                problems.Add($"Cannot delete the data of {id} yet: {why}");
                 return false;
             }
             state.Plugins.Remove(id);
@@ -314,6 +336,7 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
             Manifest = manifest,
             Errors = errors,
             Fault = record?.Fault,
+            DeletesData = record is { PendingUninstall: true, DeleteData: true },
             State = (record, manifest, errors.Count) switch
             {
                 ({ PendingUninstall: true }, _, _) => PluginState.PendingUninstall,
@@ -331,12 +354,9 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
     static string? HighestVersion(DirectoryInfo folder)
     {
         string? best = null;
-        Version? bestCore = null;
         foreach (var directory in folder.EnumerateDirectories())
-            if (PluginManifestValidator.IsValidVersion(directory.Name)
-                && Version.TryParse(directory.Name.Split('-')[0], out var core)
-                && (bestCore is null || core > bestCore))
-                (best, bestCore) = (directory.Name, core);
+            if (PluginManifestValidator.IsValidVersion(directory.Name) && (best is null || PluginVersion.Compare(directory.Name, best) > 0))
+                best = directory.Name;
         return best;
     }
 
@@ -459,5 +479,40 @@ public sealed class PluginCatalog(string root, PluginPackageLimits? limits = nul
         {
             return false;
         }
+    }
+}
+
+/// <summary>Orders the versions a manifest allows: major.minor.patch with an optional -prerelease, by semantic versioning's rules.</summary>
+public static class PluginVersion
+{
+    /// <summary>Below, at or above zero as <paramref name="a"/> is older than, the same as or newer than <paramref name="b"/>. A prerelease comes before its release.</summary>
+    public static int Compare(string a, string b)
+    {
+        var (coreA, preA) = Split(a);
+        var (coreB, preB) = Split(b);
+        for (int i = 0, n = Math.Max(coreA.Length, coreB.Length); i < n; i++)
+            if (CompareNumbers(i < coreA.Length ? coreA[i] : "0", i < coreB.Length ? coreB[i] : "0") is var c and not 0) return c;
+        if (preA is null || preB is null) return (preA is null ? 1 : 0) - (preB is null ? 1 : 0);
+        for (var i = 0; i < preA.Length && i < preB.Length; i++)
+        {
+            var (x, y) = (preA[i], preB[i]);
+            var (xNumber, yNumber) = (x.All(char.IsAsciiDigit), y.All(char.IsAsciiDigit));
+            var c = xNumber && yNumber ? CompareNumbers(x, y) : xNumber ? -1 : yNumber ? 1 : string.CompareOrdinal(x, y);
+            if (c != 0) return c;
+        }
+        return preA.Length.CompareTo(preB.Length);
+    }
+
+    static (string[] Core, string[]? Prerelease) Split(string version)
+    {
+        var dash = version.IndexOf('-', StringComparison.Ordinal);
+        return dash < 0 ? (version.Split('.'), null) : (version[..dash].Split('.'), version[(dash + 1)..].Split('.'));
+    }
+
+    /// <summary>By digits, because the manifest puts no limit on how large a number is.</summary>
+    static int CompareNumbers(string a, string b)
+    {
+        var (x, y) = (a.TrimStart('0'), b.TrimStart('0'));
+        return x.Length != y.Length ? x.Length.CompareTo(y.Length) : string.CompareOrdinal(x, y);
     }
 }

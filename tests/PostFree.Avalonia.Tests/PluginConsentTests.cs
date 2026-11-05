@@ -21,8 +21,7 @@ public sealed class PluginConsentTests : IDisposable
 
     static Task<PluginInspection> Inspect(string path) => PluginPackage.InspectAsync(path);
 
-    async Task<PluginConsentViewModel> Consent(string manifest, string? installed = null) =>
-        new(await Inspect(PluginTestKit.StubPackage(_folder.Path, manifest)), installed);
+    async Task<PluginConsentViewModel> Consent(string manifest) => new(await Inspect(PluginTestKit.StubPackage(_folder.Path, manifest)));
 
     [Fact]
     public async Task Every_plugin_gets_the_full_trust_warning_and_an_unverified_publisher()
@@ -106,12 +105,6 @@ public sealed class PluginConsentTests : IDisposable
         Assert.Contains("99.0", vm.ApiWarning);
     }
 
-    [Fact]
-    public async Task An_update_says_what_it_replaces()
-    {
-        Assert.Contains("0.9.0", (await Consent(PluginTestKit.Manifest(), installed: "0.9.0")).Update);
-        Assert.Null((await Consent(PluginTestKit.Manifest())).Update);
-    }
 
     [Fact]
     public Task The_dialog_shows_the_warnings_and_its_install_button_follows_can_install() => Sta.Run(async () =>

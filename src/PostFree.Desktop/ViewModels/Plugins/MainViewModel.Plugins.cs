@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Plugins;
 using PostFree.Desktop.Shortcuts;
@@ -12,6 +13,9 @@ public sealed partial class MainViewModel
     bool _pluginsAdded;
 
     public ExtensionsViewModel Extensions => field ??= new();
+
+    /// <summary>The status bar's plugin commands; null while none is running, so idle there is nothing to show, bind or animate.</summary>
+    [ObservableProperty] public partial PluginRunsViewModel? RunningPlugins { get; private set; }
 
     /// <summary>The Extensions window (modeless, one instance): Tools menu and palette.</summary>
     [RelayCommand]
@@ -31,6 +35,7 @@ public sealed partial class MainViewModel
         if (active.Count == 0) return [];
         var started = Perf.Now;
 
+        service.Runs.Items.CollectionChanged += (_, _) => RunningPlugins = service.Runs.Items.Count > 0 ? service.Runs : null;
         Ui.GuardAgainstPluginExceptions();
         List<ShellCommand> added = [];
         List<Shortcut> keys = [];

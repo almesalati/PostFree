@@ -34,8 +34,14 @@
         </StackPanel>
 
         <Grid Grid.Row="1" ColumnDefinitions="300,16,*" Margin="{DynamicResource DialogPadding}" IsVisible="{Binding HasPlugins}">
-            <Border Theme="{StaticResource PaneTheme}">
-                <ListBox x:Name="FirstField" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Plugins}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Installed plugins">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
+                <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" PlaceholderText="Search plugins" AutomationProperties.Name="Search plugins"
+                         ToolTip.Tip="Fuzzy search over name and publisher, and words in the description. Several words: all must match" />
+                <ComboBox Grid.Column="1" MinWidth="110" ItemsSource="{Binding StateFilters}" SelectedItem="{Binding StateFilter}" AutomationProperties.Name="Show plugins by state" ToolTip.Tip="Show plugins by state" />
+              </Grid>
+              <Border Theme="{StaticResource PaneTheme}">
+                <ListBox x:Name="FirstField" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Installed plugins">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:PluginRowViewModel">
                             <Grid ColumnDefinitions="Auto,*" Margin="{StaticResource Space8}">
@@ -52,9 +58,18 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-            </Border>
+              </Border>
+            </DockPanel>
 
-            <ScrollViewer Grid.Column="2" DataContext="{Binding Selected}" x:DataType="vm:PluginRowViewModel">
+            <StackPanel Grid.Column="2" Theme="{StaticResource EmptyStateTheme}" VerticalAlignment="Center" IsVisible="{Binding NoMatches}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Search" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No plugins match" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="Nothing installed fits this search and filter." />
+                <Button Theme="{StaticResource DialogButtonTheme}" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Clear search and filter" Command="{Binding ClearFilterCommand}" />
+            </StackPanel>
+
+            <Panel Grid.Column="2" IsVisible="{Binding !NoMatches}">
+            <ScrollViewer DataContext="{Binding Selected}" x:DataType="vm:PluginRowViewModel">
                 <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,0,12,0">
                     <StackPanel Spacing="2">
                         <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Name}" TextWrapping="Wrap" />
@@ -96,6 +111,7 @@
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+            </Panel>
         </Grid>
 
         <Border Grid.Row="2" Theme="{StaticResource DialogFooterTheme}">
