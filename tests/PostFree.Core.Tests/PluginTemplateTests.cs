@@ -59,13 +59,20 @@ public sealed class PluginTemplateTests
     {
         var repo = RepoRoot();
         var ct = TestContext.Current.CancellationToken;
-        var check = Path.Combine(repo, "artifacts", "template-check");
+        var check = Path.Combine(repo, "artifacts", "plugin-template-check");
         if (Directory.Exists(check)) Directory.Delete(check, recursive: true);
         var work = Path.Combine(check, "work");
         Directory.CreateDirectory(work);
         foreach (var file in new[] { "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props" })
             await File.WriteAllTextAsync(Path.Combine(work, file), "<Project />", ct);
-        Dictionary<string, string> environment = new() { ["NUGET_PACKAGES"] = Path.Combine(check, "nuget") };
+        // No build node or Avalonia's telemetry process stays behind holding files open in this package folder, which would stop the next run deleting it.
+        Dictionary<string, string> environment = new()
+        {
+            ["NUGET_PACKAGES"] = Path.Combine(check, "nuget"),
+            ["MSBUILDDISABLENODEREUSE"] = "1",
+            ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
+            ["AVALONIA_TELEMETRY_OPTOUT"] = "1",
+        };
         var hive = Path.Combine(check, "hive");
         var packages = Path.Combine(repo, "artifacts", "packages");
 

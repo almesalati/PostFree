@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Text.Json;
 using PostFree.Core.Plugins;
 using PostFree.Plugins;
 
@@ -166,6 +167,30 @@ public sealed class PluginToolTests : IDisposable
         var output = Tool("validate", Good(contributions: contributions)).Output;
         Assert.Contains("Pane 'never-in-the-code' is declared", output, StringComparison.Ordinal);
         Assert.DoesNotContain("'say'", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>The tool has no list of fields or kinds: it goes through the manifest model, so what the model gains, the tool checks.</summary>
+    [Fact]
+    public async Task Every_kind_the_manifest_has_gets_both_checks()
+    {
+        var kinds = typeof(PluginContributions).GetProperties().Where(p => p.PropertyType.IsGenericType).Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name)).ToList();
+        Assert.True(kinds.Count >= 10, string.Join(", ", kinds));
+        foreach (var kind in kinds)
+        {
+            // A contribution with a bad id is refused in the installer's words.
+            var bad = PluginTestKit.StubPackage(_folder.Path, PluginTestKit.Manifest(contributions: $$"""{ "{{kind}}": [{ "id": "bad id", "title": "x", "fileExtensions": [".x"], "contentTypes": ["text/plain"] }] }"""));
+            var installed = await new PluginCatalog(_folder.Root).InstallAsync(bad, _ct);
+            Assert.Contains(installed.Errors, e => e.Field == $"contributions.{kind}[0].id");
+            var (exit, output) = Tool("validate", bad);
+            Assert.Equal(1, exit);
+            Assert.All(installed.Errors, error => Assert.Contains("error: " + error, output, StringComparison.Ordinal));
+
+            // A good one that the code never mentions is reported.
+            var absent = Good(contributions: $$"""{ "{{kind}}": [{ "id": "never-in-the-code", "title": "Tools/x", "fileExtensions": [".x"], "contentTypes": ["text/plain"] }] }""");
+            var warned = Tool("validate", absent).Output;
+            Assert.DoesNotContain("error:", warned, StringComparison.Ordinal);
+            Assert.Contains("'never-in-the-code' is declared", warned, StringComparison.Ordinal);
+        }
     }
 
     [Theory]

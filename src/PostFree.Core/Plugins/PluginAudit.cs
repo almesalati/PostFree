@@ -79,7 +79,8 @@ public static class PluginAudit
                 }
                 CheckName(metadata, name, path, isEntry, warnings);
             }
-            catch (BadImageFormatException)
+            // Malformed metadata surfaces as any of these. The installer doesn't read assemblies, so this stays a warning and the verdict stays the installer's.
+            catch (Exception ex) when (ex is BadImageFormatException or ArgumentException or InvalidOperationException)
             {
                 if (isEntry) warnings.Add($"entryAssembly: '{path}' is not a .NET assembly, so activation will fail.");
             }

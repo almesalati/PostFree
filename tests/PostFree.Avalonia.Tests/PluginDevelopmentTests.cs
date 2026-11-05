@@ -335,7 +335,7 @@ public sealed class PluginDevelopmentTests : IDisposable
     [Fact(Explicit = true)]
     public Task The_template_plugin_runs_from_its_build_folder() => Sta.Run(async () =>
     {
-        var build = Path.Combine(DevPaths.Artifacts!, "template-check", "work", "Example.Hello", "bin", "Debug", "net10.0");
+        var build = Path.Combine(DevPaths.Artifacts!, "plugin-template-check", "work", "Example.Hello", "bin", "Debug", "net10.0");
         Assert.SkipUnless(Directory.Exists(build), "Run the explicit PluginTemplateTests first.");
         var service = await StartAsync(false, build);
         Assert.Equal("Hello", Assert.Single(service.Active).Manifest!.Name);
