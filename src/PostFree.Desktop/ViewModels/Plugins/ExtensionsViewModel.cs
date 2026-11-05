@@ -110,6 +110,7 @@ public sealed partial class ExtensionsViewModel : ObservableObject
             var selected = Selected?.Id;
             var running = service.Runtime.Plugins;
             // A development plugin takes the row of an installed one with its id for this run. The catalog never hears of it.
+            // NOTE: so an update installed meanwhile for that id doesn't show until a start without the flag. A second row for the installed one would show it, at the cost of two rows with one id.
             var development = service.Startup.Entries.Where(e => e.Development is not null).ToList();
             List<PluginRowViewModel> rows =
             [

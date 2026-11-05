@@ -98,6 +98,7 @@ public static class PluginAudit
     }
 
     /// <summary>Every string literal: a registration call has its id here, whichever helper or assembly of the plugin makes the call.</summary>
+    // NOTE: a text match, so an id built at run time warns falsely and an id present but never registered doesn't warn. Following the IL to the Register* calls would narrow it, not close it; only an activation can prove it.
     static void CollectText(MetadataReader metadata, HashSet<string> text)
     {
         for (var handle = metadata.GetNextHandle(default(UserStringHandle)); !handle.IsNil; handle = metadata.GetNextHandle(handle))

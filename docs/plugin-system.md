@@ -293,6 +293,8 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 
 - The template carries the contract package because it isn't on NuGet. Publishing it would remove `contract-package/`, `nuget.config` and the target that bundles it.
 - The host's assembly list is a file a test keeps honest, not something the tool can read from the app. An app package adding an assembly fails that test until the name is added.
+- The tool's registration check is a text match against the code's string literals, so it can warn falsely and can miss. Following the IL to the `Register*` calls would narrow that, but only an activation proves it.
+- A development plugin hides the row of an installed plugin of that id, so an update installed for it during that run doesn't show until a start without the flag. A second row would show it.
 
 - With a second instance running, an uninstall can delete a plugin's files that instance has not loaded yet, so a lazily loaded dependency of that plugin fails there until it restarts. A lock file naming the instances using a plugin would hold the removal back.
 - `state.json` is read-modify-write under an in-process lock only, so two running instances can lose one edit in a window of milliseconds. Each write is atomic, so the file is never torn. A lock file would close it.

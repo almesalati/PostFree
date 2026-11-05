@@ -331,6 +331,26 @@ public sealed class PluginDevelopmentTests : IDisposable
         Assert.False(Assert.Single(extensions.Plugins).IsDevelopment);
     });
 
+    /// <summary>What the template generates, through this flag, with its compiled XAML in a real view. Needs the build the explicit PluginTemplateTests leaves under artifacts/.</summary>
+    [Fact(Explicit = true)]
+    public Task The_template_plugin_runs_from_its_build_folder() => Sta.Run(async () =>
+    {
+        var build = Path.Combine(DevPaths.Artifacts!, "template-check", "work", "Example.Hello", "bin", "Debug", "net10.0");
+        Assert.SkipUnless(Directory.Exists(build), "Run the explicit PluginTemplateTests first.");
+        var service = await StartAsync(false, build);
+        Assert.Equal("Hello", Assert.Single(service.Active).Manifest!.Name);
+        Assert.Empty(service.Active.Single().Errors);
+
+        var activation = await service.Runtime.ActivateAsync("com.example.hello", TestContext.Current.CancellationToken);
+        Assert.True(activation.Succeeded, activation.Fault);
+        Assert.Empty(activation.Errors);
+        var window = new Window { Content = Assert.IsAssignableFrom<Control>(activation.Panes["pane"]()) };
+        window.Show();
+        await PluginShellKit.Settle();
+        Assert.Contains("Your pane goes here.", PluginShellKit.Texts(window));
+        window.Close();
+    });
+
     /// <summary>The host's list of its own assemblies, which the plugin tool can't ask the app for, against what the app really ships.</summary>
     [Fact]
     public void The_list_of_host_assemblies_is_complete()

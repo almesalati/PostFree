@@ -12,6 +12,8 @@ The solution file is `PostFree.slnx`.
 | `src/PostFree.Avalonia` | Desktop app (`PostFree.exe` / `PostFree`) | `PostFree.Core` | The cross-platform desktop app: Avalonia 12, FluentAvaloniaUI, FluentIcons, AvaloniaEdit, Dock.Avalonia, CommunityToolkit.Mvvm; Avalonia.HtmlRenderer (MIT) and PDFtoImage (MIT, PDFium Apache-2.0) for the response Preview. |
 | `src/PostFree.Server` | ASP.NET Core web app | `PostFree.Core` | The optional collaboration server. |
 | `src/PostFree.Plugins.Abstractions` | Class library, packable | (none) | The plugin contract. See [Writing plugins](writing-plugins.md). |
+| `src/PostFree.Plugins.Tool` | `dotnet tool`, packable | Contract, and Core's plugin source files compiled in | The `postfree-plugin` command for plugin authors. Not part of the app's packages. |
+| `templates/PostFree.Plugin.Templates` | Template package, packable | (none) | `dotnet new postfree-plugin`, carrying the contract package. Not part of the app's packages. |
 | `samples/PostFree.Plugins.Sample` | Plugin | Contract | A sample plugin with every contribution kind. Not part of the app's packages. |
 | `tests/PostFree.Core.Tests` | xUnit v3 | `PostFree.Core` | Library tests and benchmarks. |
 | `tests/PostFree.Avalonia.Tests` | xUnit v3, Avalonia headless | `PostFree.Avalonia` | App, view-model and UI performance tests. |

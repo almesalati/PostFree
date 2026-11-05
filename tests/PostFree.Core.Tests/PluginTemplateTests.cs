@@ -89,6 +89,15 @@ public sealed class PluginTemplateTests
         Assert.True(inspection.IsValid, string.Join("; ", inspection.Errors));
         Assert.Equal("Hello", inspection.Manifest!.Name);
         Assert.Equal("com.example.hello", inspection.Manifest.Id);
-        Assert.True((await new PluginCatalog(Path.Combine(check, "root")).InstallAsync(package, ct)).IsValid);
+
+        var catalog = new PluginCatalog(Path.Combine(check, "root"));
+        Assert.True((await catalog.InstallAsync(package, ct)).IsValid);
+        var bridge = new RecordingBridge();
+        var runtime = new PluginRuntime(catalog, await catalog.StartupAsync(ct: ct), bridge);
+        var activation = await runtime.ActivateAsync("com.example.hello", ct);
+        Assert.True(activation.Succeeded, activation.Fault);
+        Assert.Empty(activation.Errors);
+        await activation.Commands["say-hello"](ct);
+        Assert.Contains("com.example.hello: Success: Hello from Hello", bridge.Notices);
     }
 }
