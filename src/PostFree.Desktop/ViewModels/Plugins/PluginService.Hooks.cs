@@ -38,7 +38,12 @@ public sealed record DeclaredHook(string PluginId, string PluginName, string Id,
 public sealed class RequestHookSend
 {
     /// <summary>A hook's time adds directly to the send, so this is short. Budgets add up across hooks.</summary>
+    // NOTE: a hook that always hangs adds its budget to every send: it is never switched off, because silently skipping a signing hook is worse
+    // than a slow send. If that proves a problem, the upgrade path is to offer the user a way to turn it off for the session, and say so in the console.
     internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
+
+    // NOTE: hooks run on a request tab's own send only, so a request a hook signs here goes out unsigned in a collection run or monitor. The Extensions window
+    // and the install prompt say so. Running plugin code unattended is a bigger decision; the upgrade path is a per-hook opt-in declared in the manifest.
 
     readonly PluginRuntime _runtime;
     readonly DeclaredHook[] _hooks;

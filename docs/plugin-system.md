@@ -223,6 +223,8 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 - Installing the version already installed is refused. Uninstall and restart first, or bump the version.
 - Every package gets the unsigned warning. There is no signing.
 - A hook can't read a file or multipart body, so it can't sign one. A contract method to open the body as a stream would add that without changing what hooks see by default.
+- Hooks run on a request tab's own send only, so a request a hook signs there goes out unsigned in a collection run or monitor. The Extensions window and the install prompt say so. Running plugin code unattended is a bigger decision; a per-hook opt-in in the manifest would add it.
+- A hook that always hangs adds its 2 s budget to every send, and is never switched off, because silently skipping a signing hook is worse than a slow send. A way to turn it off for the session, reported in the console, would address it.
 - The first plugin claiming an extension gets its files, with no way to choose. The import flow could ask when several claim one file.
 - Masking a plugin's error text covers the request's header values and query. A plugin that encodes or logs a secret itself is not caught; the contract tells it not to, and it runs with full trust anyway.
 
