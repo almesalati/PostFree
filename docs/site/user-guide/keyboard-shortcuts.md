@@ -297,6 +297,10 @@ In server tabs and log views ([Server management and logs](server-management.md)
 | `End` | Log view: follow new lines again (in the list), fixed |
 | `Enter` | Log view: jump to the time typed in **Jump to**, fixed |
 
+## Plugins
+
+A [plugin](plugins.md) can give its commands default shortcuts. PostFree ships no plugin shortcuts of its own. They appear in the cheat sheet and in Preferences > Keyboard under the plugin's name, and you can rebind them like any other. A built-in shortcut always wins: a plugin's shortcut that clashes with one, or with an earlier plugin's, isn't bound, and the Extensions window says so on that plugin. The [sample plugin](../developer/writing-plugins.md) uses `Ctrl+Alt+Shift+H` for its **Say hello** command.
+
 ## Other keys
 
 These are not in the registry and can't be rebound:

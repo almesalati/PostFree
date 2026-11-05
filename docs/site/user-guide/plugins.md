@@ -1,0 +1,102 @@
+# Plugins
+
+A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferences pages, Remote hosts actions, importers for other file formats, and hooks that see and change the requests you send. A plugin comes as one `.pfplugin` file. You install it from a file on your computer; PostFree has no plugin gallery and never downloads one.
+
+## Trust: there is no sandbox
+
+**A plugin runs inside PostFree with your full permissions, and there is no sandbox.** It can read any file you can read, use the network and reach into the app itself. Install a plugin only if you trust where it came from.
+
+- **Plugins aren't signed.** The publisher shown for a plugin is only what its package says, so it is marked as unverified.
+- **A plugin with request hooks can read and change your requests**, including `Authorization` headers, tokens and other secrets.
+- **A plugin can crash the app.** See [After a crash](#after-a-crash).
+- **Plugins never come from a workspace.** They are installed per user on this computer, so cloning a workspace can't run a teammate's code. Nothing about your plugins is sent to the server.
+
+## Install a plugin
+
+1. Open **Tools > Extensions…** (or type `extensions` in the [command palette](command-palette.md)).
+2. Choose **Install from file…** and pick the `.pfplugin` file.
+3. Read the consent prompt, then choose **Install**. **Cancel** is the safe choice and nothing is written.
+4. Choose **Restart now** in the banner at the top of the Extensions window, or restart whenever you like.
+
+The prompt shows what the package claims to be and everything it declares, in plain words. It always warns that this isn't a sandbox, and it warns again if the plugin declares request hooks. Install is unavailable when the package is damaged or was made for another contract version.
+
+No code of the plugin runs during the install, and none runs until you first use something it added.
+
+**Updating:** install a newer version's file. The running version stays until the restart, and the plugin stays enabled or disabled as it was. To install the same version again, uninstall it and restart first.
+
+## Enable, disable, uninstall
+
+Select a plugin in the Extensions window to see its version, publisher, what it adds and any problems. Each of these takes effect after a restart:
+
+| Button | Effect |
+| --- | --- |
+| **Disable** | The plugin stays installed, and at the next start nothing of it appears or runs. It keeps running until then. |
+| **Enable** | The plugin starts at the next start. For a plugin that failed, this also means trying it again. |
+| **Uninstall** | The plugin's folder is removed at the next start. Its private data folder is kept, so a later reinstall finds its settings. |
+| **Cancel uninstall** | Keeps it after all, until the restart that would have removed it. |
+
+**Restart now** closes the main window, which asks about unsaved work as usual, then starts the app again. If you cancel at that question, nothing restarts.
+
+If a plugin's folder can't be moved aside at startup, the uninstall stays pending, the app tells you, and it tries again at the next start. Another running copy of PostFree that has already loaded the plugin keeps using it until that copy closes; any files left behind are cleared at a later start.
+
+## What a plugin adds
+
+Everything is read from the plugin's manifest. A plugin's code loads the first time you use one of these, so an installed plugin you don't use costs next to nothing.
+
+| It adds | Where you find it |
+| --- | --- |
+| Commands | The menu it names, usually under **Tools**, and the command palette |
+| Shortcuts | On those commands, in the cheat sheet (`F1`) and in **Preferences > Keyboard**, under the plugin's name |
+| Sidebar panes | The sidebar's tab strip and **View > Panels** |
+| Tabs | **Tools > *plugin name***. A tab stays in your session; if its plugin is gone, the tab says so, and it works again when the plugin returns |
+| Preferences pages | One entry per plugin in **Preferences** |
+| Remote hosts actions | A host's actions in [Remote hosts](remote-hosts.md). They get the host's name and address, never its credentials |
+| Importers | [Import](import-export.md): the open dialog lists the extensions they claim |
+| Request hooks | Nothing to click: see below |
+
+A plugin's shortcut is not bound if a built-in shortcut or an earlier plugin has the keys, or if it has no `Ctrl`, `Alt` or function key, because it would take keys from typing. The Extensions window lists this under the plugin's problems.
+
+For `.json`, `.yaml`, `.yml` and `.txt` files, a built-in format that matches the content wins over a plugin that claims the extension.
+
+## Request hooks
+
+A hook runs just before a request goes out and can change it, and it runs again when the response arrives. The change applies to that one send. It never reaches the saved request or the workspace file.
+
+**Hooks run only on a request tab's own HTTP or GraphQL send.** That includes **Send and download**. They don't run in collection runs, monitors, scripts (`pm.sendRequest`), OAuth2 token requests, or WebSocket, gRPC, SSE, Socket.IO and MQTT sessions. So **a request a hook signs from its tab goes out unsigned from those.**
+
+The [console](console.md) shows what happened, ahead of the request's own row. It names the plugin, the hook and which parts changed, and shows no values:
+
+```text
+Plugin "Sample plugin", hook "Add X-PostFree-Sample" changed the request: the header X-PostFree-Sample.
+```
+
+The console row and the response pane's Request section show what was really sent.
+
+- **The first send** after the app starts waits for the plugin to load, up to 10 seconds. **Cancel** works during the wait.
+- **Each hook has 2 seconds.** A hook that fails or overruns is skipped for that send, the request goes out as it was, and the console has an error naming the plugin and hook.
+- **File and multipart bodies** stream from disk and hooks can't read them, so a hook can't sign one.
+- Hooks don't see cookies from the jar or Digest and NTLM credentials, which are added later.
+
+## Safe mode
+
+Start the app with `--no-plugins` to turn plugins off for one session:
+
+```text
+PostFree --no-plugins
+```
+
+Nothing of any plugin loads, and none of their commands, panes or tabs appear. **Tools > Extensions…** shows a banner saying so and still lists your plugins, so you can disable or uninstall the one causing trouble. **Restart with plugins on** in that banner starts the app normally again.
+
+## After a crash
+
+**If the app stops while a plugin is loading**, the next start disables that plugin and tells you. Its row in the Extensions window shows **Failed** with the reason. Choose **Enable** to try it again, or **Uninstall** to remove it. Plugins load at the same time, so another plugin loading at that moment is disabled too; enable it again.
+
+**If a plugin fails to load without stopping the app**, by throwing an error or taking more than 10 seconds, its row shows **Failed** for this session, and the next start tries it again.
+
+**If an error comes from a plugin's button or view**, the app shows it as a message on that plugin and carries on.
+
+**If the app keeps crashing later on**, the app can't tell which plugin was responsible, so nothing is disabled for you. Start with `--no-plugins`, disable your plugins in the Extensions window, then enable them one at a time and restart after each.
+
+## Where plugins are kept
+
+Under `plugins` in the [settings folder](install.md#where-postfree-keeps-its-files): on Windows, `%APPDATA%\PostFree.Avalonia\plugins`. See [Local state](../workspace-format/local-state.md#application-data). To write your own, see [Writing plugins](../developer/writing-plugins.md).

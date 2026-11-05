@@ -19,6 +19,7 @@ The menu bar sits in the title bar on Windows and Linux. On macOS the same comma
 | View | **Command palette…**, **Quick open…**, panels, theme, density, **Request beside response**, zoom, **Reset layout** |
 | Request | **Send**, **Duplicate**, **Copy URL**, **Reveal in sidebar**, **Pin tab**, **Run collection…**, **Request history…**, **Compare with…**, **Blame** |
 | Workspace | Environment and collection switching, **Environments**, **Cookies…**, **Mocks…**, **Monitors…**, **Sync**, **History…**, branches, pull requests, server workspaces, sign in and out |
+| Tools | **Developer tools**, **Assistant**, **Network**, **New terminal**, **Remote desktop…**, **Extensions…** ([plugins](plugins.md)), and the commands plugins add |
 | Help | **Keyboard shortcuts**, **About PostFree** |
 
 Every menu command is also in the command palette (Ctrl+Shift+P). See [Command palette and quick open](command-palette.md).

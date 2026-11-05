@@ -170,6 +170,7 @@ Preferences → Data shows the folder, with a button to open it. The Windows uni
 | `layout.json` | Dock layout of the tool panes. Open documents are restored from each workspace's `session.json` instead. |
 | `session.bin` | The server sign-in: server URL, refresh token and last known profile, as one [protected token](#how-secrets-are-encrypted). Deleted on sign-out. |
 | `perf.log` | Timing log, written only with `--perf` (and stall lines in debug builds). See [Performance](../developer/performance.md). `POSTFREE_PERF_LOG` redirects it. |
+| `plugins/` | Installed [plugins](../user-guide/plugins.md): `plugins/<id>/<version>/` each plugin, `plugins/.data/<id>/` its private data (kept across updates and uninstall), `plugins/state.json` enabled state and pending operations, `plugins/.staging/` folders on their way in or out. Created by the first install. Plugins are never loaded from a workspace. |
 
 ### settings.json
 

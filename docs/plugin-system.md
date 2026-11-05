@@ -11,7 +11,9 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 | Single-file publish | Verified on win-x64 by a real publish, including a plugin's compiled XAML in the real app; Linux and macOS not yet run |
 | Shell: startup, registries, Extensions window, consent dialog, `--no-plugins` flag | Done, with tests |
 | Request hooks in the send path, importers in the import flow | Done, with tests |
-| User guide | Not started |
+| Sample plugin (`samples/PostFree.Plugins.Sample`), packable contract | Done. The contract is not on NuGet yet |
+| End-to-end on a real win-x64 published build | Run with the real app driven through Windows UI Automation and real key input; see End-to-end run |
+| User guide, developer guide (`docs/site/user-guide/plugins.md`, `docs/site/developer/writing-plugins.md`) | Done |
 
 ## The contract
 
@@ -109,7 +111,9 @@ Plugins install under `<app data root>/plugins/<id>/<version>/`. The app data ro
 
 A missing or corrupt state file reads as empty, so plugins show as disabled, the safe way to be wrong. Ids and versions read back from it are re-validated, because the file decides what gets deleted.
 
-Uninstall and update are deferred because DLLs are locked on Windows. A pending operation is recorded and applied by `StartupAsync` before any load. Removal renames the folder into `.staging` first, so a locked plugin stays whole: it stays pending, is reported in `Problems`, and is retried at the next start. An update keeps the enabled state and clears a recorded fault.
+Uninstall and update are deferred because DLLs are locked on Windows. A pending operation is recorded and applied by `StartupAsync` before any load. Removal renames the folder into `.staging` first, so a plugin whose folder can't be renamed stays whole: it stays pending, is reported in `Problems`, and is retried at the next start. An update keeps the enabled state and clears a recorded fault.
+
+An open file with no sharing blocks that rename, but a DLL loaded by another running instance does not (seen on Windows 11): the rename succeeds, the state record goes, what can be deleted is deleted, the loaded DLL stays in `.staging`, and a later start clears it. That instance keeps running what it has loaded.
 
 ## Activation lifecycle
 
@@ -143,7 +147,7 @@ The guard covers activation only. A crash in a handler later is not attributed t
 dotnet test --project tests/PostFree.Core.Tests -- --explicit only --filter-class *PluginSingleFileTests
 ```
 
-**Building a plugin.** Set `<EnableDynamicLoading>true</EnableDynamicLoading>`, and reference the contract, Avalonia, FluentIcons and CommunityToolkit.Mvvm with `ExcludeAssets="runtime"` (plus `Private="false"` on project references). Use versions the host satisfies. Zip the build output with `plugin.json`. `tests/PostFree.Plugins.TestPlugin` is a working example.
+**Building a plugin.** Set `<EnableDynamicLoading>true</EnableDynamicLoading>`, and reference the contract, Avalonia, FluentIcons and CommunityToolkit.Mvvm with `ExcludeAssets="runtime"` (plus `Private="false"` on project references). Use versions the host satisfies. Zip the build output with `plugin.json`. `samples/PostFree.Plugins.Sample` is the example to copy; `docs/site/developer/writing-plugins.md` walks through it.
 
 ## Trust model
 
@@ -237,6 +241,7 @@ Both are done. The app side is `PluginService.Hooks.cs` and `PluginService.Impor
 
 Each is marked with a `// NOTE:` in the code, with its upgrade path.
 
+- With a second instance running, an uninstall can delete a plugin's files that instance has not loaded yet, so a lazily loaded dependency of that plugin fails there until it restarts. A lock file naming the instances using a plugin would hold the removal back.
 - `state.json` is read-modify-write under an in-process lock only, so two running instances can lose one edit in a window of milliseconds. Each write is atomic, so the file is never torn. A lock file would close it.
 - Plugins activate concurrently, so a crash during one also disables any other mid-activation at that moment. Serial activation would pin the blame, but one hanging plugin would then hold up the rest for a whole budget.
 - Uninstall keeps `.data/<id>`, so a reinstall finds its settings. The Extensions window could offer to delete it.
@@ -251,6 +256,28 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 - `avares://` resolves by simple assembly name, so plugins need distinct assembly names.
 - The first plugin claiming an extension gets its files, with no way to choose. The import flow could ask when several claim one file.
 - Masking a plugin's error text covers the request's header values and query. A plugin that encodes or logs a secret itself is not caught; the contract tells it not to, and it runs with full trust anyway.
+
+## End-to-end run
+
+On a real `dotnet publish -c Release -r win-x64` single-file build on Windows 11, with `POSTFREE_APPDATA` under `artifacts/`, driving the real window through Windows UI Automation with real mouse and key input, and a raw TCP listener recording what requests carried. The app was republished after each fix, and the whole list ran again on the last build.
+
+| Step | Seen |
+| --- | --- |
+| Install through Extensions | Native file dialog, consent dialog with both warnings and Cancel focused, then "Installs at restart" |
+| **Restart now** | The old process goes in about 0.3 s, the new one runs with `--restarted-from=<old pid>` and its other arguments, and the workspace reopens |
+| With unsaved work | The Unsaved changes dialog appears. Cancel leaves the same process running, and Don't save restarts and keeps the draft |
+| `--restarted-from` wait | With that process holding the DLL open for 5 s, the uninstall ran at 4.9 s, when it exited. With 22 s, the wait gave up at 10 s, the uninstall stayed pending with a message, and the next start finished it |
+| Command, shortcut, pane, tab, options, host action | All work after the restart, including `Ctrl+Alt+Shift+H` from real key input. The DLL is not loaded until first use |
+| Hook | A send from the tab carries `X-PostFree-Sample: 1` at the listener, the console names the plugin, and the request file is unchanged |
+| Collection run | The same request, no header |
+| Importer | `.pfsample` writes a collection with two requests |
+| Disable and restart | Pane, menu, shortcut and hook are gone, the DLL is not loaded, and a restored tab says the plugin is not active |
+| Uninstall and restart, DLL loaded | The folder is gone, `.staging` is empty, and `.data` is kept |
+| `--no-plugins` | Toast and banner, no contributions, no header on a send, DLL not loaded. **Restart with plugins on** drops the flag |
+| Crash in activation (`Environment.FailFast`) | The process dies, and the next start disables the plugin and shows the message |
+| A copy built outside the repo from the packed contract | Installs and runs, compiled XAML included |
+
+Not run: Linux and macOS, which can't be run here. `tests/PostFree.Plugins.SingleFileProbe` is the same check of the load path for those when a machine is available; the shell's restart has only run on Windows.
 
 ## Measurements
 

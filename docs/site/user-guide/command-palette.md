@@ -120,6 +120,7 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | Workspace | Server administration… | (administrators only) |
 | Workspace | Sign in… | |
 | Workspace | Sign out | |
+| Tools | Extensions… | |
 | Help | Keyboard shortcuts | `F1`, `Ctrl+/` |
 | Help | About PostFree | |
 
