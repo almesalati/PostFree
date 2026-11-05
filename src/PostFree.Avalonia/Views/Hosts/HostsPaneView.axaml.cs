@@ -1,4 +1,3 @@
-using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -6,7 +5,6 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
-using PostFree.Core.Ssh;
 using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
@@ -44,18 +42,14 @@ public partial class HostsPaneView : UserControl
         List.AddHandler(DragDrop.DragOverEvent, List_DragOver);
         List.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowDrop(null, into: false));
         List.AddHandler(DragDrop.DropEvent, List_Drop);
-        SnippetsMenu.Opening += (_, _) => FillSnippets();
-        OrganizeMenu.Opening += (_, _) => FillOrganize();
+        HostMenus.FillOnOpening(SnippetsButton, SnippetEntries);
+        HostMenus.FillOnOpening(OrganizeButton, () => Vm is { } vm ? HostMenus.OrganizeItems(vm, vm.SelectedHosts()) : []);
         DataContextChanged += (_, _) => Bind();
         AttachedToVisualTree += (_, _) => { _attached = true; Bind(); };
         DetachedFromVisualTree += (_, _) => { _attached = false; Bind(); };
     }
 
     HostsViewModel? Vm => DataContext as HostsViewModel;
-
-    MenuFlyout SnippetsMenu => (MenuFlyout)SnippetsButton.Flyout!;
-
-    MenuFlyout OrganizeMenu => (MenuFlyout)OrganizeButton.Flyout!;
 
     /// <summary>The view-model of the pane on screen: checks reachability once shown, and hands the selection back after a rebuild.</summary>
     void Bind()
@@ -106,188 +100,33 @@ public partial class HostsPaneView : UserControl
 
     // ---- Menus ----
 
-    static SymbolIcon Icon(Symbol symbol) => new() { Symbol = symbol, FontSize = 16 };
-
-    static MenuItem Item(string header, string icon, ICommand command, object? parameter) => new()
-    {
-        Header = header, Command = command, CommandParameter = parameter,
-        Icon = Icon(Enum.TryParse<Symbol>(icon, out var s) ? s : Symbol.Circle),
-    };
-
-    static void AddSeparator(ItemCollection items)
-    {
-        if (items.Count > 0 && items[^1] is not Separator) items.Add(new Separator());
-    }
-
     void List_ContextRequested(object? sender, ContextRequestedEventArgs e)
     {
         if (Vm is not { } vm) return;
         var node = Node(e.Source);
         if (node is not null && !List.SelectedItems!.Contains(node)) vm.Selected = node;
-        var menu = new ContextMenu();
-        var items = menu.Items;
-        void Add(string header, string icon, ICommand command, object? parameter = null) => items.Add(Item(header, icon, command, parameter ?? node));
-
-        var hosts = node is null ? [] : vm.SelectedHosts();
-        var several = vm.Selection.Count > 1;
-        if (node?.Host is { } host && hosts.Count <= 1)
-        {
-            // First what you do with the host (registered by the features that open sessions), then the host itself, then where it goes.
-            foreach (var action in HostActions.For(host)) Add(action.Title, action.Icon, vm.RunActionCommand, new HostActionRef(action, host));
-            if (host.Tunnels.Count > 0) items.Add(TunnelsMenu(vm, host));
-            AddSeparator(items);
-            Add("Edit…", "Edit", vm.EditCommand);
-            Add("Duplicate", "DocumentCopy", vm.DuplicateCommand);
-            Add("Test connection", "PlugConnected", vm.TestCommand);
-            Add(vm.IsFavorite(host) ? "Remove from favourites" : "Add to favourites", "Star", vm.ToggleFavoriteCommand);
-            AddSeparator(items);
-            if (host.Protocols.Ssh)
-            {
-                Add("Run a command…", "ServerMultiple", vm.BroadcastToSelectionCommand, null);
-                Add("Run playbook on this host…", "Play", vm.RunPlaybookCommand, null);
-            }
-            items.Add(OrganizeSubmenu(vm, hosts));
-            var copy = new MenuItem { Header = "Copy", Icon = Icon(Symbol.Copy) };
-            copy.Items.Add(Item("Address", "Copy", vm.CopyAddressCommand, node));
-            copy.Items.Add(Item("ssh command", "WindowConsole", vm.CopySshCommandCommand, node));
-            items.Add(copy);
-            AddSeparator(items);
-            Add("Rename…", "Rename", vm.RenameCommand);
-            Add("Forget host key", "Key", vm.ForgetHostKeyCommand);
-            Add("Delete…", "Delete", vm.DeleteCommand);
-            menu.Open(List);
-            e.Handled = true;
-            return;
-        }
-        if (!several && node?.Kind != HostNodeKind.Host)
-        {
-            Add(node?.Kind == HostNodeKind.Group ? "New host here…" : "New host…", "Add", vm.NewHostCommand);
-            Add(node?.Kind == HostNodeKind.Group ? "New folder here…" : "New folder…", "FolderAdd", vm.NewGroupCommand);
-            if (node?.Kind != HostNodeKind.Section) Add("Sort by name", "ArrowSort", vm.SortFolderCommand);
-        }
-        if (hosts.Count > 0)
-        {
-            AddSeparator(items);
-            var count = $" ({hosts.Count} hosts)";
-            if (hosts.Count > 1) Add("Open terminals" + count, "WindowConsole", vm.OpenTerminalsForSelectionCommand, null);
-            if (hosts.Any(h => h.Protocols.Ssh))
-            {
-                Add("Run a command…" + (hosts.Count > 1 ? count : ""), "ServerMultiple", vm.BroadcastToSelectionCommand, null);
-                Add("Run playbook on these hosts…", "Play", vm.RunPlaybookCommand, null);
-            }
-            items.Add(OrganizeSubmenu(vm, hosts));
-        }
-        if (node?.IsEditable == true)
-        {
-            AddSeparator(items);
-            if (!several) Add("Rename…", "Rename", vm.RenameCommand);
-            Add(several ? $"Delete {vm.Selection.Count} items…" : "Delete…", "Delete", vm.DeleteCommand);
-        }
-        menu.Open(List);
+        HostMenus.Context(vm, node, node is null ? [] : vm.SelectedHosts(), vm.Selection.Count > 1).Open(List);
         e.Handled = true;
-    }
-
-    static MenuItem TunnelsMenu(HostsViewModel vm, HostModel host)
-    {
-        var tunnels = new MenuItem { Header = "Tunnels", Icon = Icon(Symbol.ArrowSwap) };
-        foreach (var t in host.Tunnels)
-        {
-            var running = vm.Running(host, t) is not null;
-            tunnels.Items.Add(new MenuItem
-            {
-                Header = (running ? "Stop " : "Start ") + (t.Name is { } n ? $"{n} ({t.Summary})" : t.Summary),
-                Command = vm.ToggleTunnelCommand, CommandParameter = new HostTunnelRef(host, t),
-                Icon = Icon(running ? Symbol.Stop : Symbol.Play),
-            });
-        }
-        return tunnels;
-    }
-
-    static MenuItem OrganizeSubmenu(HostsViewModel vm, IReadOnlyList<HostModel> hosts)
-    {
-        var organize = new MenuItem { Header = "Organize", Icon = Icon(Symbol.Tag) };
-        foreach (var item in OrganizeItems(vm, hosts)) organize.Items.Add(item);
-        return organize;
-    }
-
-    /// <summary>What applies to many hosts at once: labels, environment, folder, sign-in (the row's submenu, the card's button).</summary>
-    static IEnumerable<MenuItem> OrganizeItems(HostsViewModel vm, IReadOnlyList<HostModel> hosts)
-    {
-        yield return Item("Add labels…", "Tag", vm.AddLabelCommand, null);
-        var labels = hosts.SelectMany(h => h.Labels).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
-        if (labels.Count > 0)
-        {
-            var remove = new MenuItem { Header = "Remove label", Icon = Icon(Symbol.TagDismiss) };
-            foreach (var l in labels) remove.Items.Add(new MenuItem { Header = l, Command = vm.RemoveLabelCommand, CommandParameter = l });
-            yield return remove;
-        }
-        var env = new MenuItem { Header = "Environment", Icon = Icon(Symbol.Globe) };
-        foreach (var name in vm.EnvironmentNames) env.Items.Add(new MenuItem { Header = name, Command = vm.SetEnvironmentCommand, CommandParameter = name });
-        env.Items.Add(new Separator());
-        env.Items.Add(new MenuItem { Header = "Other…", Command = vm.SetEnvironmentCommand, CommandParameter = null });
-        env.Items.Add(new MenuItem { Header = "None", Command = vm.SetEnvironmentCommand, CommandParameter = "" });
-        yield return env;
-        var move = new MenuItem { Header = "Move to", Icon = Icon(Symbol.FolderOpen) };
-        move.Items.Add(new MenuItem { Header = "New folder…", Command = vm.MoveToNewFolderCommand, Icon = Icon(Symbol.FolderAdd) });
-        move.Items.Add(new Separator());
-        move.Items.Add(new MenuItem { Header = "(top level)", Command = vm.MoveToCommand, CommandParameter = null });
-        foreach (var g in vm.Tree.AllGroups()) move.Items.Add(new MenuItem { Header = g.DisplayPath, Command = vm.MoveToCommand, CommandParameter = g });
-        yield return move;
-        if (hosts.Any(h => h.Protocols.Ssh)) yield return Item("Sign-in and jump host…", "Key", vm.EditSignInCommand, null);
-    }
-
-    void FillOrganize()
-    {
-        if (Vm is not { } vm) return;
-        OrganizeMenu.Items.Clear();
-        foreach (var item in OrganizeItems(vm, vm.SelectedHosts())) OrganizeMenu.Items.Add(item);
     }
 
     /// <summary>The Snippets button's menu: each snippet (run in the active terminal, on the selection, edit, delete), then New.</summary>
-    void FillSnippets()
+    IEnumerable<Control> SnippetEntries()
     {
-        if (Vm is not { } vm) return;
-        SnippetsMenu.Items.Clear();
+        if (Vm is not { } vm) yield break;
         var hosts = vm.SelectedHosts().Count;
         foreach (var s in vm.Snippets)
         {
-            var item = new MenuItem { Header = s.Name, Icon = Icon(Symbol.CodeBlock) };
-            ToolTip.SetTip(item, s.Description is { } d ? $"{s.Command}\n\n{d}" : s.Command);
-            item.Items.Add(Item("Run in the active terminal", "WindowConsole", vm.RunSnippetCommand, s));
-            if (hosts > 0) item.Items.Add(Item(hosts == 1 ? "Run on the selected host…" : $"Run on the {hosts} selected hosts…", "ServerMultiple", vm.BroadcastToSelectionCommand, s));
+            var item = new MenuItem { Header = s.Name, Icon = HostMenus.Icon(Symbol.CodeBlock) };
+            ToolTip.SetTip(item, s.Description is { } d ? s.Command + "\n\n" + d : s.Command);
+            item.Items.Add(HostMenus.Item("Run in the active terminal", "WindowConsole", vm.RunSnippetCommand, s));
+            if (hosts > 0) item.Items.Add(HostMenus.Item(hosts == 1 ? "Run on the selected host…" : $"Run on the {hosts} selected hosts…", "ServerMultiple", vm.BroadcastToSelectionCommand, s));
             item.Items.Add(new Separator());
-            item.Items.Add(Item("Edit…", "Edit", vm.EditSnippetCommand, s));
-            item.Items.Add(Item("Delete…", "Delete", vm.DeleteSnippetCommand, s));
-            SnippetsMenu.Items.Add(item);
+            item.Items.Add(HostMenus.Item("Edit…", "Edit", vm.EditSnippetCommand, s));
+            item.Items.Add(HostMenus.Item("Delete…", "Delete", vm.DeleteSnippetCommand, s));
+            yield return item;
         }
-        if (SnippetsMenu.Items.Count > 0) SnippetsMenu.Items.Add(new Separator());
-        SnippetsMenu.Items.Add(Item("New snippet…", "Add", vm.NewSnippetCommand, null));
-    }
-
-    /// <summary>A label chip's colour (one of the eight palette slots), saved in hosts/labels.json.</summary>
-    void Chip_ContextRequested(object? sender, ContextRequestedEventArgs e)
-    {
-        if (Vm is not { } vm || (sender as Control)?.DataContext is not FilterChip chip) return;
-        var menu = new ContextMenu();
-        menu.Items.Add(Item($"Run a command on the {chip.Count} host{(chip.Count == 1 ? "" : "s")} {(chip.IsEnvironment ? "in" : "labelled")} {chip.Name}…", "ServerMultiple", vm.BroadcastToChipCommand, chip));
-        if (chip.IsEnvironment)
-        {
-            menu.Open(sender as Control);
-            e.Handled = true;
-            return;
-        }
-        menu.Items.Add(new Separator());
-        for (var slot = 1; slot <= 8; slot++)
-        {
-            var dot = new TextBlock { Text = "●", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-            Converters.ThemeBrush.SetForeground(dot, $"ChartSeries{slot}Brush");
-            var s = slot;
-            var item = new MenuItem { Header = $"Colour {slot}", Icon = dot };
-            item.Click += (_, _) => _ = vm.SetLabelColorAsync(chip.Name, s);
-            menu.Items.Add(item);
-        }
-        menu.Open(sender as Control);
-        e.Handled = true;
+        if (vm.Snippets.Count > 0) yield return new Separator();
+        yield return HostMenus.Item("New snippet…", "Add", vm.NewSnippetCommand, null);
     }
 
     // ---- Drag hosts and folders onto a folder, or in front of a row ----

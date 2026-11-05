@@ -31,7 +31,7 @@ public sealed partial class HostsViewModel
         var dir = DirOf(target);
         return Track(Locked(() => Task.Run(() => Owner.Store.WriteBatched(() =>
         {
-            Renumber(groupOrder, g => g.Id, g => g.Seq, moved, (g, seq) => Owner.Store.Save(new HostGroup { Id = g.Id, Name = g.Name, Seq = seq, Path = g.Path }, dir));
+            Renumber(groupOrder, g => g.Id, g => g.Seq, moved, (g, seq) => SaveAt(g, seq, dir));
             Renumber(hostOrder, h => h.Id, h => h.Seq, moved, (h, seq) => SaveAt(h, seq, dir));
         })), $"Move {hosts.Count + groups.Count} host item{(hosts.Count + groups.Count == 1 ? "" : "s")}"));
     }
@@ -39,6 +39,13 @@ public sealed partial class HostsViewModel
     void SaveAt(HostModel host, int seq, string dir)
     {
         var copy = Clone(host);
+        copy.Seq = seq;
+        Owner.Store.Save(copy, dir);
+    }
+
+    void SaveAt(HostGroup group, int seq, string dir)
+    {
+        var copy = group.Copy();
         copy.Seq = seq;
         Owner.Store.Save(copy, dir);
     }
@@ -82,7 +89,7 @@ public sealed partial class HostsViewModel
         List<HostModel> hosts = [.. parent.Hosts.OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)];
         return Track(Locked(() => Task.Run(() => Owner.Store.WriteBatched(() =>
         {
-            Renumber(groups, g => g.Id, g => g.Seq, [], (g, seq) => Owner.Store.Save(new HostGroup { Id = g.Id, Name = g.Name, Seq = seq, Path = g.Path }, dir));
+            Renumber(groups, g => g.Id, g => g.Seq, [], (g, seq) => SaveAt(g, seq, dir));
             Renumber(hosts, h => h.Id, h => h.Seq, [], (h, seq) => SaveAt(h, seq, dir));
         })), $"Sort {(group is null ? "hosts" : group.Name)}"));
     }

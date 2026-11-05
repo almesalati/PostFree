@@ -48,6 +48,9 @@
                     <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding GroupChoices}" SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Folder" />
                 </StackPanel>
             </Grid>
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}" IsVisible="{Binding IsPrefilled}"
+                       Text="Filled in from the folder's defaults. Change anything: this host keeps what you see here." />
+
             <Grid ColumnDefinitions="*,100" ColumnSpacing="{StaticResource Spacing12}">
                 <StackPanel Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Address" />

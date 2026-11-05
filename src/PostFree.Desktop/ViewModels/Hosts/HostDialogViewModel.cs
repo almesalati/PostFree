@@ -66,7 +66,12 @@ public sealed partial class HostDialogViewModel : ObservableObject
         var rdpNow = existing is null ? null : Core.Rdp.RdpHost.Settings(existing);
         RdpDisplays = MainViewModel.DisplayChoices(rdpNow is null ? [] : [rdpNow]);
         RdpDisplay = rdpNow is null ? RdpDisplays[0] : MainViewModel.DisplayLabel(rdpNow);
-        if (existing is null) return;
+        if (existing is null)
+        {
+            Prefill(SelectedGroup.Value);
+            _prefills = true;
+            return;
+        }
         Name = duplicate ? UniqueName(existing.Name + " copy") : existing.Name;
         Address = existing.Address;
         Port = existing.Port?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -98,6 +103,39 @@ public sealed partial class HostDialogViewModel : ObservableObject
         RdpPassword = _originalRdpPassword = owner.Secret(existing, HostsViewModel.RdpPasswordKey) ?? "";
         if (duplicate) (_originalPassword, _originalPassphrase, _originalRdpPassword) = ("", "", ""); // the copy gets its own copy of the secrets
     }
+
+    bool _prefills;
+    (string User, string Port, SshAuthKind Auth, string KeyPath, string Environment, string Labels, List<JumpChoice> Jumps) _prefilled = ("", "", SshAuthKind.Password, "", "", "", []);
+
+    /// <summary>A new host starts with its folder's defaults (the nearest folder that sets each field). Another folder picked here replaces what is still as it was filled in, not what was typed.</summary>
+    void Prefill(HostGroup? group)
+    {
+        var d = HostDefaults.For(group);
+        List<JumpChoice> jumps = [.. (d.JumpHosts ?? []).Select(id => JumpChoices.FirstOrDefault(c => c.Host.Id == id)).OfType<JumpChoice>()]; // a host deleted since is dropped
+        (string User, string Port, SshAuthKind Auth, string KeyPath, string Environment, string Labels, List<JumpChoice> Jumps) now =
+            (d.User ?? "", d.Port?.ToString(CultureInfo.InvariantCulture) ?? "", d.Auth ?? SshAuthKind.Password, d.KeyPath ?? "", d.Environment ?? "", string.Join(", ", d.Labels ?? []), jumps);
+        if (User == _prefilled.User) User = now.User;
+        if (Port == _prefilled.Port) Port = now.Port;
+        if (Auth == _prefilled.Auth) Auth = now.Auth;
+        if (KeyPath == _prefilled.KeyPath) KeyPath = now.KeyPath;
+        if (Environment == _prefilled.Environment) Environment = now.Environment;
+        if (Labels == _prefilled.Labels) Labels = now.Labels;
+        if (Jumps.SequenceEqual(_prefilled.Jumps))
+        {
+            Jumps.Clear();
+            foreach (var j in jumps) Jumps.Add(j);
+        }
+        _prefilled = now;
+        IsPrefilled = !d.IsEmpty;
+    }
+
+    partial void OnSelectedGroupChanged(HostChoice<HostGroup>? value)
+    {
+        if (_prefills) Prefill(value?.Value);
+    }
+
+    /// <summary>Some fields came from the folder's defaults (a hint in the dialog).</summary>
+    [ObservableProperty] public partial bool IsPrefilled { get; private set; }
 
     string UniqueName(string name)
     {

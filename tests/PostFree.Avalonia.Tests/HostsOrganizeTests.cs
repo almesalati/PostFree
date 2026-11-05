@@ -20,7 +20,7 @@ namespace PostFree.Desktop.Tests;
 [Collection(nameof(HostsTests))] // the static AppSettings.Current and Ui overrides
 public sealed class HostsOrganizeTests
 {
-    static async Task Settle(int frames = 3)
+    internal static async Task Settle(int frames = 3)
     {
         for (var i = 0; i < frames; i++)
         {
@@ -30,7 +30,7 @@ public sealed class HostsOrganizeTests
         }
     }
 
-    static async Task Until(Func<bool> done, string what)
+    internal static async Task Until(Func<bool> done, string what)
     {
         var until = DateTime.UtcNow.AddSeconds(15);
         while (!done())
@@ -43,7 +43,7 @@ public sealed class HostsOrganizeTests
     }
 
     /// <summary>A shown pane on: Alpha { a1, a2, a3, Inner { i1 } }, Beta { b1 }, top (jumps through a1).</summary>
-    static async Task Run(Func<HostsViewModel, HostsPaneView, WorkspaceStore, Task> test)
+    internal static async Task Run(Func<HostsViewModel, HostsPaneView, WorkspaceStore, Task> test)
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-hostorg-" + Guid.NewGuid().ToString("N"));
         WorkspaceStore.Create(root, "Organize");
@@ -90,11 +90,11 @@ public sealed class HostsOrganizeTests
         }
     }
 
-    static HostNode Row(HostsViewModel hosts, string name) => hosts.Rows.First(r => r.Name == name && r.Section is null);
+    internal static HostNode Row(HostsViewModel hosts, string name) => hosts.Rows.First(r => r.Name == name && r.Section is null);
 
     static string[] HostsOf(HostGroup group) => [.. group.Hosts.Select(h => h.Name)];
 
-    static HostGroup Folder(HostsViewModel hosts, string name) => hosts.Tree.AllGroups().Single(g => g.Name == name);
+    internal static HostGroup Folder(HostsViewModel hosts, string name) => hosts.Tree.AllGroups().Single(g => g.Name == name);
 
     [Fact]
     public Task Drag_places_hosts_and_folders() => Sta.Run(() => Run(async (hosts, _, _) =>

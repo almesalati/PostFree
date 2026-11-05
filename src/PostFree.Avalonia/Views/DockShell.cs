@@ -462,6 +462,7 @@ public sealed partial class DockShell : UserControl
             SftpTabViewModel => new SymbolIcon { Symbol = Symbol.FolderOpen, Theme = AppThemes.Get("TabIconTheme") },
             RemoteFileTabViewModel => new SymbolIcon { Symbol = Symbol.DocumentEdit, Theme = AppThemes.Get("TabIconTheme") },
             BroadcastTabViewModel => new SymbolIcon { Symbol = Symbol.ServerMultiple, Theme = AppThemes.Get("TabIconTheme") },
+            HostsTableTabViewModel => new SymbolIcon { Symbol = Symbol.Table, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

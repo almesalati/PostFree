@@ -84,6 +84,7 @@ public sealed class HostsTests
                 await Settle(6);
             }
             var pane = Assert.IsType<HostsPaneView>(Shown());
+            await Settle(6); // already showing from an earlier test, the loop above didn't wait for the new rows
             Assert.False(hosts.IsEmpty);
             Assert.Equal(["Production", "bastion", "web-frontend", "devbox"], hosts.Rows.Select(r => r.Name));
             Assert.Equal(["prod", "dev", "edge", "nginx", "web"], hosts.Chips.Select(c => c.Name));
