@@ -19,6 +19,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - **Remote hosts are faster with many hosts** (measured with 3,000): the pane updates about 3.5 times sooner after an edit (about 1,050 ms to 290 ms), and adding a favourite or opening a host takes a third of the UI-thread time or less.
 
 ### Fixed
+- Saving no longer fails with "Access to the path is denied" and loses the change when a virus scanner, the search indexer or git has the file open for a moment (Windows). Applies to workspace files, settings and local state.
 - **Remote hosts**: a multi-selection is kept after a bulk edit instead of being lost. Selecting a folder and a host inside it no longer moves them apart. Dragging a row that isn't selected moves that row. A host added or edited while the pane shows gets its reachability dot without a refresh; a newer check no longer leaves other hosts stuck on "Checking…"; an address with an unset variable is no longer reported as down. Dropping a host on Favourites or Recent no longer moves it to the top level. Deleting a host others jump through names them first. **Run a command…** is no longer offered for a host with remote desktop only.
 
 ## [0.4.0] - 2026-11-04

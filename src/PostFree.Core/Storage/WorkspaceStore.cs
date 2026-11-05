@@ -357,8 +357,25 @@ public sealed partial class WorkspaceStore(string root)
         if (existing.Exists && existing.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return false;
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, bytes);
-        File.Move(tmp, path, overwrite: true);
-        return true;
+        for (var wait = 10; ; wait *= 2)
+        {
+            try
+            {
+                File.Move(tmp, path, overwrite: true);
+                return true;
+            }
+            // On Windows a file can't be replaced while something has it open, and a virus scanner, the search indexer or git often
+            // does for a moment just after it was written. Retrying rides that out; a file that stays locked fails after about 0.6 s.
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                if (wait > 320)
+                {
+                    File.Delete(tmp);
+                    throw;
+                }
+                Thread.Sleep(wait);
+            }
+        }
     }
 }
 
