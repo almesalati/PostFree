@@ -15,6 +15,7 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 | End-to-end on a real win-x64 published build | Run with the real app driven through Windows UI Automation and real key input; see End-to-end run |
 | User guide, developer guide (`docs/site/user-guide/plugins.md`, `docs/site/developer/writing-plugins.md`) | Done |
 | App state, status bar items, request menu entries, response viewers | Done, with tests |
+| Author tools: `dotnet new` template, `postfree-plugin` tool, `--plugin-dev` | Done, with tests. See Author tools. Nothing is published |
 
 ## The contract
 
@@ -100,7 +101,7 @@ Plugins install under `<app data root>/plugins/<id>/<version>/`. The app data ro
 <root>/.staging/             temp folders and folders on their way out, emptied at startup
 ```
 
-**Plugins are never discovered from or loaded out of a workspace.** A workspace is a git repo, so that would run a teammate's code on clone. The catalog has no workspace input, and a plugin or version folder that is a link is reported invalid, so a link cannot point it at one.
+**Plugins are never discovered from or loaded out of a workspace.** A workspace is a git repo, so that would run a teammate's code on clone. The catalog has no workspace input, and a plugin or version folder that is a link is reported invalid, so a link cannot point it at one. The one exception to "installed location only" is `--plugin-dev`, which only the command line can turn on; see Author tools.
 
 ## States
 
@@ -305,9 +306,40 @@ Show the title, not nothing: an item that shows nothing until its plugin activat
 
 **No plugins, no cost.** `ViewersFor` allocates nothing with none declared, a test asserts it, and each shown response costs one empty check. See Measurements.
 
+## Author tools
+
+`docs/site/developer/writing-plugins.md` has the commands. This is how they fit together.
+
+**Template.** `templates/PostFree.Plugin.Templates`, the sample's shape cut to one command and one pane, with the same packaging target. `dotnet pack` on it also packs the contract, and puts that `.nupkg` in the template, so a generated project restores from its own `contract-package/` through its own `nuget.config` and needs no path back to the repo. That goes when the contract is on NuGet. `PluginTemplateTests` pins the versions the generated project asks for, and an explicit test there runs the newcomer's commands.
+
+**Tool.** `src/PostFree.Plugins.Tool`, a `dotnet tool` with the command `postfree-plugin`, because authors already have the SDK that installs it, a CI job gets it in one line, and it stays out of the app's packages and out of Core. It compiles `src/PostFree.Core/Plugins/*.cs` in, rather than referencing Core. So the rules are one set of source files, and a new contribution kind or manifest field needs no change here, because everything goes through `PluginManifest.Parse` and `PluginContributions.Declared()`. Referencing Core would bring git, database and SSH libraries into a 150 KB tool that reads zips. So code in `Core/Plugins` can't use the rest of Core, and the tool's build fails if it does.
+
+`PluginAudit` is the verdict plus warnings. It runs `Open`, `Inspect` and the contract check as `InstallAsync` does (`PluginApiCompatibility.Problem` is shared), then reads assemblies with `System.Reflection.Metadata`, so no plugin code is loaded. `PluginPackage.PackFolderAsync` zips a folder and inspects the result, which is how a folder gets the verdict of its package; it refuses a link rather than following it. A test runs the installer and the tool on the same bad packages and compares the words.
+
+Whether a contribution is registered can't be known without running plugin code. The tool looks for each declared id among the string literals of the package's assemblies, says plainly that this is a guess, and the Extensions window has the real answer after activation.
+
+`host-assemblies.txt` lists what the app ships, for the name clash check, because a tool can't ask an app it doesn't depend on. A test compares it with the app's deps file and fails, naming the assembly, when a package adds one.
+
+**`--plugin-dev <folder>`, repeatable.** `PluginService.BeginStartup` reads it from the process's arguments and passes the folders to `StartAsync`. That is the only route: `App.StartAsync` passes `desktop.Args`, and a test pins that these are the only callers. Nothing is saved: no setting, no file, no state record. The app has no other way to start itself with arguments except `Program.StartAgain`, which repeats its own command line.
+
+`PluginDevelopment` runs `PackFolderAsync` and `PluginAudit`, then `Extract`, for each folder, which is an install's path with a different destination. The copy goes to `<app data>/plugins-dev/runs/<pid>-<start ticks>-<unique>/<id>/<version>/`, and the entries replace any of the same id in the startup report, so `PluginRuntime`, the shell and the Extensions window treat them like any other plugin.
+
+- **Locks.** Only the copy is loaded, so the build folder is never locked. A copy is removed at a later start, with or without the flag, once that process has gone. Without the flag and with nothing to remove, that is one `Directory.Exists` on the pool.
+- **Data.** `<app data>/plugins-dev/data/<id>/`, kept between runs and apart from `.data/<id>`, because a development build must not read or change the data of the copy the author has installed.
+- **State.** `PluginEntry.Development` makes the runtime skip the crash marker, so `state.json` is not written, or even created. A crash during activation isn't remembered, and the next start with the flag tries again.
+- **Shadowing.** The installed plugin's files, state and data aren't touched. `ExtensionsViewModel` shows the development entry in its place, with no buttons, because each would act on the installed one.
+- **`--no-plugins` wins.** No copy is made, and `Startup.Problems` says the flag was ignored. **Restart with plugins on** keeps the flag and so loads the plugin.
+- **Restart.** `Program.RestartArguments` keeps the flag and its folder. A relative folder still works, because the new process inherits the working directory. `PositionalArguments` stops a build folder being taken for a workspace.
+- **A bad folder** is an `Invalid` entry with the same per-field errors, keyed by the plugin's id when the manifest was readable, so a broken build doesn't quietly fall back to the installed copy. It's keyed by the folder's path otherwise.
+
 ## Deliberate limits
 
 Each is marked with a `// NOTE:` in the code, with its upgrade path.
+
+- The template carries the contract package because it isn't on NuGet. Publishing it would remove `contract-package/`, `nuget.config` and the target that bundles it.
+- The host's assembly list is a file a test keeps honest, not something the tool can read from the app. An app package adding an assembly fails that test until the name is added.
+- The tool's registration check is a text match against the code's string literals, so it can warn falsely and can miss. Following the IL to the `Register*` calls would narrow that, but only an activation proves it.
+- A development plugin hides the row of an installed plugin of that id, so an update installed for it during that run doesn't show until a start without the flag. A second row would show it.
 
 - With a second instance running, an uninstall can delete a plugin's files that instance has not loaded yet, so a lazily loaded dependency of that plugin fails there until it restarts. A lock file naming the instances using a plugin would hold the removal back.
 - `state.json` is read-modify-write under an in-process lock only, so two running instances can lose one edit in a window of milliseconds. Each write is atomic, so the file is never torn. A lock file would close it.

@@ -138,6 +138,11 @@ public static class PluginApiCompatibility
         TryParse(pluginApiVersion, out var plugin) && TryParse(hostApiVersion, out var host)
         && plugin.Major == host.Major && plugin.Minor <= host.Minor;
 
+    /// <summary>Why an install refuses this contract version, or null.</summary>
+    internal static PluginManifestError? Problem(string pluginApiVersion) => IsCompatible(pluginApiVersion, PostFree.Plugins.PluginApi.Version)
+        ? null
+        : new("apiVersion", $"The plugin needs contract version {pluginApiVersion}; this app has {PostFree.Plugins.PluginApi.Version}.");
+
     internal static bool TryParse(string? value, out (int Major, int Minor) version)
     {
         version = default;

@@ -9,21 +9,31 @@
                   Title="Extensions" Width="940" Height="640" MinWidth="680" MinHeight="420">
     <!-- Installed plugins on the left, the selected one on the right, as Visual Studio's Extension Manager. Changes apply after a restart. -->
     <Grid RowDefinitions="Auto,*,Auto">
-        <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding SafeMode}">
-            <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Safe mode: plugins are off" AutomationProperties.Name="Safe mode: plugins are off"
-                          Message="The app started with --no-plugins. Plugins are listed so you can manage them, but none of them runs in this session.">
-                <ui:FAInfoBar.ActionButton>
-                    <Button Content="Restart with plugins on" Command="{Binding RestartCommand}" />
-                </ui:FAInfoBar.ActionButton>
-            </ui:FAInfoBar>
-        </StackPanel>
-        <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding ShowRestartBanner}">
-            <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" Title="Restart required" AutomationProperties.Name="Restart required"
-                          Message="Your changes take effect the next time the app starts.">
-                <ui:FAInfoBar.ActionButton>
-                    <Button Content="Restart now" Command="{Binding RestartCommand}" />
-                </ui:FAInfoBar.ActionButton>
-            </ui:FAInfoBar>
+        <StackPanel>
+            <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding SafeMode}">
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Safe mode: plugins are off" AutomationProperties.Name="Safe mode: plugins are off"
+                              Message="The app started with --no-plugins. Plugins are listed so you can manage them, but none of them runs in this session.">
+                    <ui:FAInfoBar.ActionButton>
+                        <Button Content="Restart with plugins on" Command="{Binding RestartCommand}" />
+                    </ui:FAInfoBar.ActionButton>
+                </ui:FAInfoBar>
+            </StackPanel>
+            <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding DevelopmentBanner, Converter={StaticResource NullToBool}}">
+                <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" Title="Development mode" AutomationProperties.Name="Development mode"
+                              Message="{Binding DevelopmentBanner}">
+                    <ui:FAInfoBar.ActionButton>
+                        <Button Content="Restart" Command="{Binding RestartCommand}" ToolTip.Tip="Restarts with the same command line, which copies the build folder again" />
+                    </ui:FAInfoBar.ActionButton>
+                </ui:FAInfoBar>
+            </StackPanel>
+            <StackPanel Spacing="{StaticResource Spacing6}" Margin="{StaticResource Space12}" IsVisible="{Binding ShowRestartBanner}">
+                <ui:FAInfoBar Severity="Informational" IsClosable="False" IsOpen="True" Title="Restart required" AutomationProperties.Name="Restart required"
+                              Message="Your changes take effect the next time the app starts.">
+                    <ui:FAInfoBar.ActionButton>
+                        <Button Content="Restart now" Command="{Binding RestartCommand}" />
+                    </ui:FAInfoBar.ActionButton>
+                </ui:FAInfoBar>
+            </StackPanel>
         </StackPanel>
 
         <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}">
@@ -50,8 +60,9 @@
                                     <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                     <WrapPanel>
                                         <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding VersionText}" VerticalAlignment="Center" Margin="{StaticResource Gap8R}" />
-                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding StateText}"
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding StateText}" Margin="{StaticResource Gap8R}"
                                                         Classes.success="{Binding IsOk}" Classes.info="{Binding IsPending}" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="Development" IsVisible="{Binding IsDevelopment}" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Grid>
@@ -78,6 +89,7 @@
                         <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Id}" />
                     </StackPanel>
                     <TextBlock Theme="{StaticResource BodyTextTheme}" Text="{Binding Description}" TextWrapping="Wrap" IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding DevelopmentNote}" TextWrapping="Wrap" IsVisible="{Binding IsDevelopment}" />
 
                     <StackPanel Theme="{StaticResource ButtonRowTheme}">
                         <Button Theme="{StaticResource DialogButtonTheme}" Content="Enable" Command="{Binding EnableCommand}" IsVisible="{Binding CanEnable}" />

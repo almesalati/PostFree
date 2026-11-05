@@ -1,0 +1,13 @@
+{
+  "id": "plugin-id-value",
+  "name": "plugin-name-value",
+  "version": "1.0.0",
+  "publisher": "plugin-publisher-value",
+  "apiVersion": "1.0",
+  "entryAssembly": "plugin-assembly-value.dll",
+  "entryType": "PostFreePluginTemplate.MainPlugin",
+  "contributions": {
+    "commands": [{ "id": "say-hello", "title": "Tools/plugin-name-value/Say hello", "icon": "Chat" }],
+    "panes": [{ "id": "pane", "title": "plugin-name-value", "icon": "Beaker" }]
+  }
+}

@@ -87,6 +87,10 @@ PostFree --no-plugins
 
 Nothing of any plugin loads, and none of their commands, panes or tabs appear. **Tools > Extensions…** shows a banner saying so and still lists your plugins, so you can disable or uninstall the one causing trouble. **Restart with plugins on** in that banner starts the app normally again.
 
+## Development mode
+
+A **Development mode** banner in the Extensions window, and a plugin labelled **Development**, mean the app was started with `--plugin-dev <folder>`, which plugin authors use to [run a plugin from its build folder](../developer/writing-plugins.md#run-it-from-its-build-folder). That plugin runs for this session only, without the install prompt, and with your full permissions, like any other. Only the command line can do this: not a setting, and not a workspace. If you didn't start the app that way, check the shortcut you started it from.
+
 ## After a crash
 
 **If the app stops while a plugin is loading**, the next start disables that plugin and tells you. Its row in the Extensions window shows **Failed** with the reason. Choose **Enable** to try it again, or **Uninstall** to remove it. Plugins load at the same time, so another plugin loading at that moment is disabled too; enable it again.

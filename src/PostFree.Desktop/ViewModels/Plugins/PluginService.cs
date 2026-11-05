@@ -26,10 +26,20 @@ public sealed partial class PluginService
     /// <param name="root">The plugins folder under the app's data folder.</param>
     /// <param name="safeMode">--no-plugins: plugins are listed but none activates.</param>
     /// <param name="bridge">How plugins reach the app.</param>
-    public static async Task<PluginService> StartAsync(string root, bool safeMode, IPluginHostBridge bridge, CancellationToken ct = default)
+    /// <param name="developmentFolders">--plugin-dev: build folders to load for this run only. Only <see cref="BeginStartup"/> passes these, and only from the command line.</param>
+    /// <param name="ct">Cancels the scan.</param>
+    public static async Task<PluginService> StartAsync(string root, bool safeMode, IPluginHostBridge bridge, IReadOnlyList<string>? developmentFolders = null, CancellationToken ct = default)
     {
         var catalog = new PluginCatalog(root);
         var startup = await catalog.StartupAsync(safeMode, ct);
+        var developmentRoot = PluginDevelopment.RootFor(root);
+        PluginDevelopment.CleanUp(developmentRoot);
+        if (developmentFolders is { Count: > 0 })
+        {
+            startup = safeMode
+                ? startup with { Problems = [.. startup.Problems, $"{DevelopmentFlag} was ignored, because {SafeModeFlag} wins."] }
+                : PluginDevelopment.Apply(startup, await PluginDevelopment.LoadAsync(developmentRoot, developmentFolders, ct: ct));
+        }
         return new(catalog, startup, new PluginRuntime(catalog, startup, bridge));
     }
 }

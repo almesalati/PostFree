@@ -42,6 +42,22 @@ public sealed partial class ExtensionsViewModel : ObservableObject
     public bool SafeMode => PluginService.Current?.Startup.SafeMode == true;
     public bool ShowRestartBanner => RestartRequired && !SafeMode;
 
+    /// <summary>--plugin-dev in this run. Never persisted, and nothing here can turn it on: this only says it is on, and restarts with the flag kept.</summary>
+    public string? DevelopmentBanner
+    {
+        get
+        {
+            if (PluginService.Current?.Startup.Entries.Where(e => e.Development is not null).ToList() is not { Count: > 0 } entries) return null;
+            var loaded = string.Join(", ", entries.Where(e => e.State == PluginState.Enabled).Select(e => e.Manifest?.Name ?? e.Id));
+            var broken = entries.Count(e => e.State != PluginState.Enabled);
+            return string.Join(" ",
+                $"The app started with {PluginService.DevelopmentFlag}.",
+                loaded.Length > 0 ? $"Loaded from a copy of its build folder, with no install prompt and your full permissions: {loaded}." : "",
+                broken > 0 ? $"{broken} could not load: see its problems below." : "",
+                "Rebuild, then restart to load the new build. Without the flag this is all gone.");
+        }
+    }
+
     partial void OnIsLoadedChanged(bool value) => OnPropertyChanged(nameof(IsEmpty));
     partial void OnFilterChanged(string value) => ApplyFilter(Selected?.Id);
     partial void OnStateFilterChanged(PluginStateFilter value) => ApplyFilter(Selected?.Id);
@@ -93,9 +109,12 @@ public sealed partial class ExtensionsViewModel : ObservableObject
             var scanned = await service.Catalog.ScanAsync();
             var selected = Selected?.Id;
             var running = service.Runtime.Plugins;
+            // A development plugin takes the row of an installed one with its id for this run. The catalog never hears of it.
+            // NOTE: so an update installed meanwhile for that id doesn't show until a start without the flag. A second row for the installed one would show it, at the cost of two rows with one id.
+            var development = service.Startup.Entries.Where(e => e.Development is not null).ToList();
             List<PluginRowViewModel> rows =
             [
-                .. scanned
+                .. scanned.Where(e => development.All(d => d.Id != e.Id)).Concat(development)
                     .Select(entry => new PluginRowViewModel(this, entry, service.Startup.Entries.FirstOrDefault(e => e.Id == entry.Id), running.FirstOrDefault(e => e.Id == entry.Id), service.ShellProblems(entry.Id)))
                     .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase),
             ];
@@ -180,7 +199,18 @@ public sealed partial class PluginRowViewModel(ExtensionsViewModel owner, Plugin
     public string Id => entry.Id;
     public string Name => entry.Manifest?.Name ?? entry.Id;
     /// <summary>What a screen reader says for the row.</summary>
-    public override string ToString() => $"{Name} {VersionText}, {StateText}";
+    public override string ToString() => $"{Name} {VersionText}, {StateText}{(IsDevelopment ? ", development" : "")}";
+
+    /// <summary>Loaded from a build folder for this run. It isn't installed, so there is nothing to enable, disable or uninstall.</summary>
+    public bool IsDevelopment => entry.Development is not null;
+
+    public string? DevelopmentNote => entry.Development is not { } development ? null : string.Join("\n", new[]
+    {
+        development.SourceFolder.Length > 0 ? $"Development build from {development.SourceFolder}." : null,
+        entry.Directory is { } copy ? $"Running from a copy in {copy}, so the build folder stays free to rebuild." : null,
+        development.DataFolder.Length > 0 ? $"Its data folder here is {development.DataFolder}, kept between runs and apart from an installed plugin's." : null,
+        development.ReplacesInstalledVersion is { } installed ? $"It stands in for the installed version {installed} in this run. That version's files, state and data are untouched." : null,
+    }.OfType<string>());
     public string? Version => entry.Version;
     public string VersionText => entry.PendingVersion is { } pending && pending != entry.Version ? $"{entry.Version} → {pending}" : entry.Version ?? "";
     public string Publisher => entry.Manifest is { } m ? $"{m.Publisher} (unverified)" : "Unknown publisher";
@@ -236,10 +266,10 @@ public sealed partial class PluginRowViewModel(ExtensionsViewModel owner, Plugin
         _ => "Changes after a restart.",
     };
 
-    public bool CanEnable => entry.State is PluginState.Disabled or PluginState.Faulted;
-    public bool CanDisable => entry.State == PluginState.Enabled;
-    public bool CanUninstall => entry.State != PluginState.PendingUninstall;
-    public bool CanCancelUninstall => entry.State == PluginState.PendingUninstall;
+    public bool CanEnable => !IsDevelopment && entry.State is PluginState.Disabled or PluginState.Faulted;
+    public bool CanDisable => !IsDevelopment && entry.State == PluginState.Enabled;
+    public bool CanUninstall => !IsDevelopment && entry.State != PluginState.PendingUninstall;
+    public bool CanCancelUninstall => !IsDevelopment && entry.State == PluginState.PendingUninstall;
 
     /// <summary>Best of the name, then the publisher, then the description. That one has to contain the word: spread over 2,000 characters, a fuzzy match would match anything.</summary>
     internal int Score(string word)
