@@ -10,6 +10,8 @@ public sealed partial class MainViewModel
 
     [RelayCommand] Task NewHost() => Workspace?.Hosts.EditHostAsync(null, null) ?? Task.CompletedTask;
 
+    [RelayCommand] void OpenHostsTable() => Workspace?.Hosts.OpenTableTab();
+
     [RelayCommand] Task NewHostFolder() => Workspace?.Hosts.NewGroupAsync(null) ?? Task.CompletedTask;
 
     [RelayCommand] Task ImportSshConfig() => Workspace?.Hosts.ImportSshConfigAsync() ?? Task.CompletedTask;

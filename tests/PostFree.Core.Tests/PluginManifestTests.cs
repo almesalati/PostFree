@@ -22,6 +22,30 @@ public sealed class PluginManifestTests
         Assert.Equal("Ctrl+Alt+H", m.Contributions.Commands[0].Shortcut);
         Assert.Equal("Box", m.Contributions.Panes[0].Icon);
         Assert.Equal([".lines"], m.Contributions.Importers[0].FileExtensions);
+        Assert.Equal("say", m.Contributions.StatusBarItems[0].Command);
+        Assert.Equal("Box", m.Contributions.StatusBarItems[0].Icon);
+        Assert.Equal("Test entry", m.Contributions.RequestMenuItems[0].Title);
+        Assert.Equal(["application/x-foo", "image/*"], m.Contributions.ResponseViewers[0].ContentTypes);
+    }
+
+    [Theory]
+    [InlineData("application/x-foo", true)]
+    [InlineData("APPLICATION/X-Foo", true)]
+    [InlineData("application/x-foo; charset=utf-8", true)]
+    [InlineData("  application/x-foo  ;v=1", true)]
+    [InlineData("image/png", true)]
+    [InlineData("IMAGE/svg+xml", true)]
+    [InlineData("image/", true)]
+    [InlineData("application/x-foobar", false)]
+    [InlineData("application/json", false)]
+    [InlineData("imagery/png", false)]
+    [InlineData("image", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_viewer_matches_on_the_media_type_alone(string? contentType, bool expected)
+    {
+        var viewer = new PluginResponseViewerContribution { ContentTypes = ["application/x-foo", "image/*"] };
+        Assert.Equal(expected, viewer.Matches(contentType));
     }
 
     [Fact]
@@ -109,6 +133,17 @@ public sealed class PluginManifestTests
     [InlineData("""{ "requestHooks": [{ "title": "A" }] }""", "contributions.requestHooks[0].id")]
     [InlineData("""{ "importers": [{ "id": "a", "title": "A" }] }""", "contributions.importers[0].fileExtensions")]
     [InlineData("""{ "importers": [{ "id": "a", "title": "A", "fileExtensions": [".ok", "har"] }] }""", "contributions.importers[0].fileExtensions[1]")]
+    [InlineData("""{ "statusBarItems": [{ "title": "A" }] }""", "contributions.statusBarItems[0].id")]
+    [InlineData("""{ "statusBarItems": [{ "id": "a" }] }""", "contributions.statusBarItems[0].title")]
+    [InlineData("""{ "statusBarItems": [{ "id": "a", "title": "A", "command": "nope" }] }""", "contributions.statusBarItems[0].command")]
+    [InlineData("""{ "requestMenuItems": [{ "title": "A" }] }""", "contributions.requestMenuItems[0].id")]
+    [InlineData("""{ "requestMenuItems": [{ "id": "a", "title": "A" }, { "id": "a", "title": "B" }] }""", "contributions.requestMenuItems[1].id")]
+    [InlineData("""{ "responseViewers": [{ "id": "a", "title": "A" }] }""", "contributions.responseViewers[0].contentTypes")]
+    [InlineData("""{ "responseViewers": [{ "id": "a", "title": "A", "contentTypes": [] }] }""", "contributions.responseViewers[0].contentTypes")]
+    [InlineData("""{ "responseViewers": [{ "id": "a", "title": "A", "contentTypes": ["*/*"] }] }""", "contributions.responseViewers[0].contentTypes[0]")]
+    [InlineData("""{ "responseViewers": [{ "id": "a", "title": "A", "contentTypes": ["image/png", "json"] }] }""", "contributions.responseViewers[0].contentTypes[1]")]
+    [InlineData("""{ "responseViewers": [{ "id": "a", "title": "A", "contentTypes": ["image/*; q=1"] }] }""", "contributions.responseViewers[0].contentTypes[0]")]
+    [InlineData("""{ "responseViewers": [{ "id": "a", "title": "A", "contentTypes": [null] }] }""", "contributions.responseViewers[0].contentTypes[0]")]
     [InlineData("""{ "panes": null }""", "contributions.panes")]
     [InlineData("""{ "panes": [null] }""", "contributions.panes[0]")]
     public void Contribution_errors_name_the_field(string contributions, string field) =>

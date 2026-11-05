@@ -156,7 +156,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         RebuildRows();
         TreeChanged?.Invoke();
         // New hosts and changed addresses; the others keep their recent result. A step of its own: it reads every address.
-        Ui.Post(() => { if (IsPaneShown) CheckReachability(); });
+        Ui.Post(() => { if (IsPaneShown || IsTableShown) CheckReachability(); });
     }
 
     /// <summary>A remote change (realtime) to a file under hosts/: put it on disk as given, then re-read.</summary>
@@ -205,12 +205,15 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
     public Task UpdateHostsAsync(IReadOnlyList<HostModel> hosts, Action<HostModel> change, string commit)
     {
         if (hosts.Count == 0) return Task.CompletedTask;
-        var copies = hosts.Select(Clone).ToList();
-        foreach (var c in copies) change(c);
-        return Track(Locked(() => Task.Run(() => Owner.Store.WriteBatched(() =>
+        return Track(Locked(() => Task.Run(() => // on the pool too: a copy per host adds up with thousands selected
         {
-            foreach (var c in copies) Owner.Store.Save(c, Path.GetDirectoryName(c.Path)!);
-        })), commit));
+            var copies = hosts.Select(Clone).ToList();
+            foreach (var c in copies) change(c);
+            Owner.Store.WriteBatched(() =>
+            {
+                foreach (var c in copies) Owner.Store.Save(c, Path.GetDirectoryName(c.Path)!);
+            });
+        }), commit));
     }
 
     public async Task RenameAsync(HostNode node)
@@ -221,7 +224,8 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         name = name.Trim();
         if (node.Group is { } g)
         {
-            var copy = new HostGroup { Id = g.Id, Name = name, Seq = g.Seq, Path = g.Path };
+            var copy = g.Copy();
+            copy.Name = name;
             var parent = Path.GetDirectoryName(g.Path)!;
             await Track(Locked(() => Task.Run(() => Owner.Store.Save(copy, parent)), $"Rename host folder {name}"));
         }
@@ -251,6 +255,7 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         var ids = gone.Select(h => h.Id).ToHashSet();
         var jumpers = Hosts.Where(h => !ids.Contains(h.Id) && h.JumpHosts.Any(ids.Contains)).Select(h => h.Name).ToList();
         var warning = jumpers.Count == 0 ? "" : $"\n\n{string.Join(", ", jumpers.Take(5))}{(jumpers.Count > 5 ? ", …" : "")} {(jumpers.Count == 1 ? "jumps" : "jump")} through this and won't connect until that is changed.";
+        warning += FoldersJumpingThrough(ids, groups);
         if (!await Ui.ConfirmAsync("Delete", $"Delete {what} from the workspace? The machines themselves are not touched.{warning}", "Delete", danger: true)) return;
         List<string> paths = [.. hosts.Select(h => h.Path).Concat(groups.Select(g => g.Path))];
         foreach (var h in gone)

@@ -79,6 +79,38 @@ public interface IPluginContext
     /// <exception cref="ArgumentException">The manifest does not declare this id, or it is already registered.</exception>
     /// <exception cref="InvalidOperationException">Activation has ended.</exception>
     void RegisterImporter(string id, IImporter importer);
+
+    /// <summary>Takes the handle of a declared status bar item. The item shows the manifest's title from app start, before the plugin has activated, because showing it must not
+    /// run plugin code; use the handle to change its text once the plugin is running.</summary>
+    /// <param name="id">The contribution id from <c>contributions.statusBarItems</c>.</param>
+    /// <returns>The handle. It can be kept and used from any thread for the life of the app.</returns>
+    /// <exception cref="ArgumentException">The manifest does not declare this id, or it is already registered.</exception>
+    /// <exception cref="InvalidOperationException">Activation has ended.</exception>
+    IPluginStatusBarItem RegisterStatusBarItem(string id);
+
+    /// <summary>Registers the handler of a declared entry in a request's right-click menu in the sidebar. The handler runs off the UI thread.</summary>
+    /// <param name="id">The contribution id from <c>contributions.requestMenuItems</c>.</param>
+    /// <param name="handler">Runs when the entry is chosen, with the request it was chosen on.</param>
+    /// <exception cref="ArgumentException">The manifest does not declare this id, or it is already registered.</exception>
+    /// <exception cref="InvalidOperationException">Activation has ended.</exception>
+    void RegisterRequestMenuItem(string id, Func<PluginRequestInfo, CancellationToken, Task> handler);
+
+    /// <summary>Registers the view factory of a declared response viewer. It runs on the UI thread when the user first picks the viewer on a matching response, and its result must be an
+    /// Avalonia <c>Control</c>, like <see cref="RegisterPane"/>. The body can be large and the factory must stay quick: return a view at once and read
+    /// <see cref="PluginResponse.Body"/> off the UI thread. An exception shows an error in place of the view.</summary>
+    /// <param name="id">The contribution id from <c>contributions.responseViewers</c>.</param>
+    /// <param name="createView">Creates the view for one response. The response is read-only.</param>
+    /// <exception cref="ArgumentException">The manifest does not declare this id, or it is already registered.</exception>
+    /// <exception cref="InvalidOperationException">Activation has ended.</exception>
+    void RegisterResponseViewer(string id, Func<PluginResponse, object> createView);
+}
+
+/// <summary>A status bar item this plugin registered. Callable from any thread. Implemented by the host only.</summary>
+public interface IPluginStatusBarItem
+{
+    /// <summary>Changes the item's text. Frequent calls are fine: the item shows the latest one.</summary>
+    /// <param name="text">The text, kept short; null goes back to the manifest's title.</param>
+    void SetText(string? text);
 }
 
 /// <summary>What a plugin can ask the host to do. Callable from any thread. Implemented by the host only.</summary>
@@ -95,6 +127,17 @@ public interface IPluginHost
     /// <param name="cancellationToken">Cancels the wait for the tab to open.</param>
     /// <exception cref="ArgumentException">This plugin's manifest does not declare the id.</exception>
     Task OpenDocumentAsync(string documentId, string? argument, CancellationToken cancellationToken);
+
+    /// <summary>Reads the app's current state as a snapshot. It never holds secrets, resolved variable values, headers, bodies or file paths.</summary>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    Task<PluginAppState> GetAppStateAsync(CancellationToken cancellationToken);
+
+    /// <summary>Asks to be told when <see cref="PluginAppState"/> changes. The callback runs off the UI thread with the new state, one call at a time for this subscription. Changes close
+    /// together arrive as one call with the latest state, and a state equal to the last one delivered is skipped, so don't count calls. It has a short time budget and a token that is cancelled when
+    /// that ends; one that never returns gets no more calls, and an exception is logged. Nothing is called for the state at the moment of subscribing: read that with <see cref="GetAppStateAsync"/>.</summary>
+    /// <param name="onChanged">Called with the new state.</param>
+    /// <returns>Dispose it to stop. Otherwise the subscription lasts for the life of the app.</returns>
+    IDisposable SubscribeAppState(Func<PluginAppState, CancellationToken, Task> onChanged);
 }
 
 /// <summary>The host's log, as seen by one plugin. Implemented by the host only.</summary>

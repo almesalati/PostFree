@@ -14,6 +14,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - **Remote hosts: Sign-in and jump host…** sets the user, sign-in, key file, password and jump host of many hosts at once and changes only what you fill in.
 - **Remote hosts: a status line** with how many hosts there are and how many answer, a **Down** filter for the ones that don't, and **Clear** for the search and filters; a message and a way back when nothing matches.
 - **Remote hosts**: search also covers the environment and the folder, and several words must all match (`prod web`). A button collapses or expands every folder, and collapsed folders stay collapsed in the next session. The host dialog's Labels box completes the labels other hosts use.
+- **Hosts table**: every host in a tab for managing many, with sortable, resizable columns you can choose, the pane's search, chips and Down filter, and **Terminals**, **Run…**, **Run playbook…**, **Organize** and **Delete…** on the rows selected there. Open it from the pane, Workspace > Remote hosts or the command palette.
+- **Folder defaults**: a folder can hold the user, port, sign-in, key file, jump hosts, environment and labels a new host in it starts with, filled in where you can change them (nearest folder first). **Apply to the hosts in this folder…** sets them on the hosts already there after saying how many change and what. Saved in `group.json`, never with a password.
 
 ### Changed
 - **Remote hosts**: each host's row shows its address and labels under its name. Filter chips stop at two lines and scroll, so the list keeps its room. The host menu is grouped (**Organize**, **Copy**), with what you do on the host first. **New folder** in the toolbar goes into the selected folder.
@@ -23,7 +25,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ### Fixed
 - A request, collection or folder with a name like `NUL` or `COM1` no longer opens a device on Windows: its file gets a safe name instead.
 - The first notification after the app starts is no longer lost. It was silently dropped in every session.
-- **Remote hosts**: right-clicking a host with SSH, or a selection with one, no longer closes the app.
+- **Remote hosts**: right-clicking a host with SSH, or a selection with one, no longer closes the app. The **Organize** and **Snippets** menus no longer open empty.
 - Saving no longer fails with "Access to the path is denied" and loses the change when a virus scanner, the search indexer or git has the file open for a moment (Windows). Applies to workspace files, settings and local state.
 - **Remote hosts**: a multi-selection is kept after a bulk edit instead of being lost. Selecting a folder and a host inside it no longer moves them apart. Dragging a row that isn't selected moves that row. A host added or edited while the pane shows gets its reachability dot without a refresh; a newer check no longer leaves other hosts stuck on "Checking…"; an address with an unset variable is no longer reported as down. Dropping a host on Favourites or Recent no longer moves it to the top level. Deleting a host others jump through names them first. **Run a command…** is no longer offered for a host with remote desktop only.
 

@@ -213,14 +213,7 @@ public sealed class RequestHookSend
     public void AfterResponse(ResponseData? response, Action<string> report)
     {
         if (response is null || _sent is not { } sent || _activations is not { } activations) return;
-        var seen = new PluginResponse
-        {
-            StatusCode = response.StatusCode,
-            ReasonPhrase = response.ReasonPhrase,
-            Headers = [.. response.Headers.Select(h => new PluginHeader(h.Key, h.Value))],
-            Body = response.Body,
-            Elapsed = response.Elapsed,
-        };
+        var seen = PluginService.ToPluginResponse(response);
         _ = Task.Run(async () =>
         {
             foreach (var hook in _hooks)

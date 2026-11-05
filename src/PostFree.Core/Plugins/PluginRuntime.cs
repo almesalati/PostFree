@@ -12,6 +12,12 @@ public interface IPluginHostBridge
     Task OpenDocumentAsync(PluginIdentity plugin, string documentId, string? argument, CancellationToken ct);
     /// <summary>Plugins' own log lines, and the runtime's reports about them.</summary>
     void Log(PluginIdentity plugin, PluginLogLevel level, string message, Exception? exception);
+    /// <summary>Reads the app's state where that is safe, without blocking the UI thread. Holds what <see cref="PluginAppState"/> says and nothing more.</summary>
+    Task<PluginAppState> GetAppStateAsync(CancellationToken ct);
+    /// <summary>Calls <paramref name="changed"/> whenever the state may have changed, until disposed. Asked for only while a plugin is subscribed, so nothing watches otherwise. The callback must stay cheap and may run on any thread.</summary>
+    IDisposable WatchAppState(Action changed);
+    /// <summary>The runtime has checked that the plugin registered <paramref name="itemId"/>.</summary>
+    void SetStatusBarText(PluginIdentity plugin, string itemId, string? text);
 }
 
 /// <summary>A plugin after activation: its handlers by contribution id, or why there are none. Handlers are plugin code: call them through
@@ -31,6 +37,8 @@ public sealed class PluginActivation
     public IReadOnlyDictionary<string, Func<PluginHostInfo, CancellationToken, Task>> HostActions { get; init; } = new Dictionary<string, Func<PluginHostInfo, CancellationToken, Task>>();
     public IReadOnlyDictionary<string, IRequestHook> RequestHooks { get; init; } = new Dictionary<string, IRequestHook>();
     public IReadOnlyDictionary<string, IImporter> Importers { get; init; } = new Dictionary<string, IImporter>();
+    public IReadOnlyDictionary<string, Func<PluginRequestInfo, CancellationToken, Task>> RequestMenuItems { get; init; } = new Dictionary<string, Func<PluginRequestInfo, CancellationToken, Task>>();
+    public IReadOnlyDictionary<string, Func<PluginResponse, object>> ResponseViewers { get; init; } = new Dictionary<string, Func<PluginResponse, object>>();
 }
 
 public enum PluginCallStatus { Succeeded, Failed, TimedOut, Canceled }
@@ -48,6 +56,10 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
     readonly TimeSpan _budget = activationBudget ?? TimeSpan.FromSeconds(10);
     readonly ConcurrentDictionary<string, PluginEntry> _entries = new(startup.Entries.Select(e => KeyValuePair.Create(e.Id, e)), StringComparer.Ordinal);
     readonly ConcurrentDictionary<string, Lazy<Task<PluginActivation>>> _activations = new(StringComparer.Ordinal);
+    PluginAppStateFeed? _appState;
+
+    /// <summary>Made by the first plugin to subscribe.</summary>
+    internal PluginAppStateFeed AppState => LazyInitializer.EnsureInitialized(ref _appState, () => new(this, host));
 
     /// <summary>The plugins of this run, with faults and registration errors from activations so far.
     /// Changes the user makes meanwhile show in <see cref="PluginCatalog.ScanAsync"/> and apply at the next start.</summary>
@@ -121,7 +133,7 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
             return Refused(id, entry.Fault ?? $"The plugin is {entry.State}.");
 
         var identity = new PluginIdentity { Id = manifest.Id, Name = manifest.Name, Version = manifest.Version, Publisher = manifest.Publisher };
-        var context = new PluginContext(manifest, identity, entry.Development?.DataFolder ?? catalog.DataFolder(id), host);
+        var context = new PluginContext(manifest, identity, entry.Development?.DataFolder ?? catalog.DataFolder(id), host, this);
         using var budget = new CancellationTokenSource(_budget);
         // NOTE: plugins activate concurrently, so a crash during one also disables any other mid-activation at that moment. Activating one at a time would pin
         // the blame, but a hanging plugin would then hold up the rest for a whole budget, and the disable is one click to undo.
@@ -204,12 +216,15 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
         PluginContributionKind.OptionsPage => "Options page",
         PluginContributionKind.HostAction => "Host action",
         PluginContributionKind.RequestHook => "Request hook",
+        PluginContributionKind.StatusBarItem => "Status bar item",
+        PluginContributionKind.RequestMenuItem => "Request menu entry",
+        PluginContributionKind.ResponseViewer => "Response viewer",
         _ => "Importer",
     };
 }
 
 /// <summary>A plugin's view of the host: registration during activation, then the narrow host services and the log.</summary>
-internal sealed class PluginContext(PluginManifest manifest, PluginIdentity identity, string dataFolder, IPluginHostBridge host) : IPluginContext, IPluginHost, IPluginLogger
+internal sealed class PluginContext(PluginManifest manifest, PluginIdentity identity, string dataFolder, IPluginHostBridge host, PluginRuntime runtime) : IPluginContext, IPluginHost, IPluginLogger
 {
     readonly Lock _gate = new();
     readonly HashSet<(PluginContributionKind, string)> _declared = [.. manifest.Contributions.Declared()];
@@ -221,6 +236,9 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
     readonly Dictionary<string, Func<PluginHostInfo, CancellationToken, Task>> _hostActions = new(StringComparer.Ordinal);
     readonly Dictionary<string, IRequestHook> _hooks = new(StringComparer.Ordinal);
     readonly Dictionary<string, IImporter> _importers = new(StringComparer.Ordinal);
+    readonly Dictionary<string, IPluginStatusBarItem> _statusBarItems = new(StringComparer.Ordinal);
+    readonly Dictionary<string, Func<PluginRequestInfo, CancellationToken, Task>> _requestMenuItems = new(StringComparer.Ordinal);
+    readonly Dictionary<string, Func<PluginResponse, object>> _responseViewers = new(StringComparer.Ordinal);
     bool _ended;
 
     public PluginIdentity Plugin => identity;
@@ -235,6 +253,20 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
     public void RegisterHostAction(string id, Func<PluginHostInfo, CancellationToken, Task> handler) => Register(PluginContributionKind.HostAction, id, handler, _hostActions);
     public void RegisterRequestHook(string id, IRequestHook hook) => Register(PluginContributionKind.RequestHook, id, hook, _hooks);
     public void RegisterImporter(string id, IImporter importer) => Register(PluginContributionKind.Importer, id, importer, _importers);
+    public void RegisterRequestMenuItem(string id, Func<PluginRequestInfo, CancellationToken, Task> handler) => Register(PluginContributionKind.RequestMenuItem, id, handler, _requestMenuItems);
+    public void RegisterResponseViewer(string id, Func<PluginResponse, object> createView) => Register(PluginContributionKind.ResponseViewer, id, createView, _responseViewers);
+
+    public IPluginStatusBarItem RegisterStatusBarItem(string id)
+    {
+        var item = new StatusBarItem(host, identity, id);
+        Register<IPluginStatusBarItem>(PluginContributionKind.StatusBarItem, id, item, _statusBarItems);
+        return item;
+    }
+
+    sealed class StatusBarItem(IPluginHostBridge host, PluginIdentity plugin, string id) : IPluginStatusBarItem
+    {
+        public void SetText(string? text) => host.SetStatusBarText(plugin, id, text);
+    }
 
     void Register<T>(PluginContributionKind kind, string id, T handler, Dictionary<string, T> into) where T : class
     {
@@ -255,6 +287,14 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
     {
         if (!_declared.Contains((PluginContributionKind.Document, documentId))) throw new ArgumentException($"Document '{documentId}' is not declared in {PluginManifest.FileName}.", nameof(documentId));
         return host.OpenDocumentAsync(identity, documentId, argument, cancellationToken);
+    }
+
+    public Task<PluginAppState> GetAppStateAsync(CancellationToken cancellationToken) => host.GetAppStateAsync(cancellationToken);
+
+    public IDisposable SubscribeAppState(Func<PluginAppState, CancellationToken, Task> onChanged)
+    {
+        ArgumentNullException.ThrowIfNull(onChanged);
+        return runtime.AppState.Subscribe(identity.Id, onChanged);
     }
 
     public void Log(PluginLogLevel level, string message, Exception? exception = null) => host.Log(identity, level, message, exception);
@@ -280,5 +320,7 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
         HostActions = _hostActions,
         RequestHooks = _hooks,
         Importers = _importers,
+        RequestMenuItems = _requestMenuItems,
+        ResponseViewers = _responseViewers,
     };
 }

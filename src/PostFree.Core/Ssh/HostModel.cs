@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace PostFree.Core.Ssh;
 
 // The remote hosts on disk, under <workspace>/hosts/ (WorkspaceStore.Hosts.cs):
-//   <folder>/group.json            a folder of hosts; folders nest
+//   <folder>/group.json            a folder of hosts (and what a new host in it starts with); folders nest
 //   [<folder>/]<name>.host.json    a host (never its password or key passphrase: those live in .postfree/state.json)
 //   labels.json                    label colours (optional; a label without one gets a colour from its name)
 //   snippets/<name>.snippet.json   a saved command (HostSnippets.cs); the folder has no group.json, so it is no host folder
@@ -27,6 +27,8 @@ public sealed class HostGroup
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public int Seq { get; set; }
+    /// <summary>What a new host in this folder starts with (<see cref="HostDefaults"/>); null when it sets nothing, and then not in the file.</summary>
+    public HostDefaults? Defaults { get; set; }
 
     [JsonIgnore] public string Path { get; set; } = "";
     [JsonIgnore] public HostGroup? Parent { get; set; }
@@ -35,6 +37,12 @@ public sealed class HostGroup
 
     /// <summary>"Production / Web", for pickers and menus.</summary>
     [JsonIgnore] public string DisplayPath => Parent is { Name.Length: > 0 } p ? p.DisplayPath + " / " + Name : Name;
+
+    /// <summary>
+    /// A copy to change and save (a rename, a new position): every field, so a move can't lose one that came later. The live one
+    /// changes only when the files are read again. It shares the tree links, which aren't saved.
+    /// </summary>
+    public HostGroup Copy() => (HostGroup)MemberwiseClone();
 }
 
 /// <summary>A remote machine. Address, port and user may hold <c>{{variables}}</c> resolved against the active environment.</summary>

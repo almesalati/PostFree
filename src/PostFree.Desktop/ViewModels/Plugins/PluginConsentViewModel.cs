@@ -15,6 +15,9 @@ public static class PluginContributionText
         .. c.HostActions.Select(x => $"Adds the Remote hosts action \"{x.Title}\", which gets a host's name and address but no credentials"),
         .. c.RequestHooks.Select(x => $"Runs on the HTTP and GraphQL requests you send from a tab: \"{x.Title}\""),
         .. c.Importers.Select(x => $"Imports {string.Join(", ", x.FileExtensions)} files: \"{x.Title}\""),
+        .. c.StatusBarItems.Select(x => $"Adds the status bar item \"{x.Title}\""),
+        .. c.RequestMenuItems.Select(x => $"Adds \"{x.Title}\" to a request's right-click menu, which gets the request's name, method and URL but not its headers, body or secrets"),
+        .. c.ResponseViewers.Select(x => $"Adds the response view \"{x.Title}\" for {string.Join(", ", x.ContentTypes)}, which reads the headers and body of a response when you open it there"),
     ];
 }
 

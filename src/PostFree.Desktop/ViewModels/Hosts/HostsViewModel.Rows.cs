@@ -91,6 +91,7 @@ public sealed partial class HostsViewModel
     readonly Dictionary<(string Name, bool IsEnvironment), LabelPill> _pills = [];
     List<HostNode> _sections = [], _folders = [];
     IReadOnlyList<HostNode> _selection = [];
+    IReadOnlyList<HostNode>? _actingOn;
     CancellationTokenSource? _filterDelay, _probe;
     bool _rowsChanging, _statusQueued, _collapsedChanged;
     int _shown;
@@ -119,13 +120,16 @@ public sealed partial class HostsViewModel
     /// <summary>The pane is on screen: edits and pulls check their new hosts right away (set by the view).</summary>
     public bool IsPaneShown { get; set; }
 
+    /// <summary>The hosts table is on screen: as <see cref="IsPaneShown"/>, when the pane itself may be hidden.</summary>
+    public bool IsTableShown { get; set; }
+
     /// <summary>A rebuild replaced selected rows and several were selected: the row indexes to select again (the view owns the list's selection).</summary>
     public event Action<IReadOnlyList<int>>? SelectionRestored;
 
     /// <summary>The rows selected in the list (the view keeps it up to date); the bulk actions work on these.</summary>
     public IReadOnlyList<HostNode> Selection
     {
-        get => _selection.Count > 0 ? _selection : Selected is { } s ? [s] : [];
+        get => _actingOn ?? PaneSelection;
         set
         {
             if (_rowsChanging) return; // Flatten restores it
@@ -133,6 +137,8 @@ public sealed partial class HostsViewModel
             RefreshCard();
         }
     }
+
+    IReadOnlyList<HostNode> PaneSelection => _selection.Count > 0 ? _selection : Selected is { } s ? [s] : [];
 
     partial void OnSelectedChanged(HostNode? value)
     {
@@ -142,8 +148,10 @@ public sealed partial class HostsViewModel
     partial void OnOnlyDownChanged(bool value) => Flatten();
 
     /// <summary>The hosts of the selection, a folder's ones included, once each.</summary>
-    public IReadOnlyList<HostModel> SelectedHosts() =>
-        [.. Selection.SelectMany(n => n.Host is { } h ? [h] : n.Group is { } g ? AllIn(g) : []).DistinctBy(h => h.Id)];
+    public IReadOnlyList<HostModel> SelectedHosts() => HostsIn(Selection);
+
+    static IReadOnlyList<HostModel> HostsIn(IReadOnlyList<HostNode> nodes) =>
+        [.. nodes.SelectMany(n => n.Host is { } h ? [h] : n.Group is { } g ? AllIn(g) : []).DistinctBy(h => h.Id)];
 
     static string IconOf(HostModel h) => h.Os switch
     {
@@ -158,9 +166,17 @@ public sealed partial class HostsViewModel
         var active = Chips.Where(c => c.IsActive).Select(c => (c.Name, c.IsEnvironment)).ToHashSet();
         var labels = Hosts.SelectMany(h => h.Labels).GroupBy(l => l, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
         var envs = Hosts.Where(h => !string.IsNullOrWhiteSpace(h.Environment)).GroupBy(h => h.Environment!, StringComparer.OrdinalIgnoreCase).OrderBy(g => EnvOrder(g.Key));
-        Chips.Clear();
-        foreach (var g in envs) Chips.Add(new FilterChip(g.Key, true, EnvBrush(g.Key)) { Count = g.Count(), IsActive = active.Contains((g.Key, true)) });
-        foreach (var g in labels) Chips.Add(new FilterChip(g.Key, false, LabelBrush(g.Key)) { Count = g.Count(), IsActive = active.Contains((g.Key, false)) });
+        List<FilterChip> chips = [];
+        foreach (var g in envs) chips.Add(new FilterChip(g.Key, true, EnvBrush(g.Key)) { Count = g.Count(), IsActive = active.Contains((g.Key, true)) });
+        foreach (var g in labels) chips.Add(new FilterChip(g.Key, false, LabelBrush(g.Key)) { Count = g.Count(), IsActive = active.Contains((g.Key, false)) });
+        // The same chips, which is nearly every time: new counts on the ones that show, no new controls in the filter bars.
+        if (chips.Count == Chips.Count && chips.Zip(Chips).All(p => (p.First.Name, p.First.IsEnvironment, p.First.Brush) == (p.Second.Name, p.Second.IsEnvironment, p.Second.Brush)))
+            foreach (var (fresh, shown) in chips.Zip(Chips)) shown.Count = fresh.Count;
+        else
+        {
+            Chips.Clear();
+            foreach (var chip in chips) Chips.Add(chip);
+        }
         HasChips = Chips.Count > 0;
     }
 
@@ -288,6 +304,7 @@ public sealed partial class HostsViewModel
         var envs = Chips.Where(c => c.IsActive && c.IsEnvironment).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         IsFiltered = words.Length > 0 || labels.Count > 0 || envs.Count > 0 || OnlyDown;
         List<HostNode> rows = new(Rows.Count);
+        var matched = Matched is null ? null : new List<HostNode>(Hosts.Count);
         var shown = 0;
         void Add(HostNode n)
         {
@@ -311,6 +328,7 @@ public sealed partial class HostsViewModel
                 else rows.RemoveRange(at, rows.Count - at);
             }
             rows.AddRange((words.Length > 0 ? hits.OrderByDescending(h => h.Score) : hits.AsEnumerable()).Select(h => h.Node));
+            foreach (var h in hits) matched?.Add(h.Node);
             shown += hits.Count;
             return any || hits.Count > 0;
         }
@@ -320,10 +338,12 @@ public sealed partial class HostsViewModel
             foreach (var r in _sections) Add(r);
             foreach (var r in _folders) Add(r);
             shown = Hosts.Count;
+            if (matched is not null) AddHostNodes(_folders, matched);
         }
         _shown = shown;
 
-        var selected = Selection.Count > 0 ? Selection.Select(n => n.Key).ToHashSet() : null;
+        var paneSelection = PaneSelection;
+        var selected = paneSelection.Count > 0 ? paneSelection.Select(n => n.Key).ToHashSet() : null;
         _rowsChanging = true;
         try { Rows.Update(rows); }
         finally { _rowsChanging = false; }
@@ -345,6 +365,7 @@ public sealed partial class HostsViewModel
         }
         RefreshCard();
         UpdateStatus();
+        if (matched is not null) Matched?.Invoke(matched);
     }
 
     void UpdateStatus()
@@ -524,8 +545,8 @@ public sealed partial class HostsViewModel
 
     void RefreshCard()
     {
-        var nodes = Selection;
-        var hosts = SelectedHosts();
+        var nodes = PaneSelection;
+        var hosts = HostsIn(nodes);
         var host = hosts.Count == 1 && nodes.All(n => n.Host is not null) ? hosts[0] : null;
         var folder = nodes.Count == 1 ? nodes[0].Group : null;
         IsHostCard = host is not null;
@@ -533,7 +554,8 @@ public sealed partial class HostsViewModel
         HasCard = host is not null || folder is not null || hosts.Count > 0;
         CardActions = host is null ? [] : [.. HostActions.For(host).Select(a => new HostActionRef(a, host))];
         CardTitle = host?.Name ?? folder?.Name ?? $"{nodes.Count} selected";
-        CardDetail = host is not null ? Describe(host) : hosts.Count == 0 ? "No hosts in this folder yet" : $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")}";
+        CardDetail = host is not null ? Describe(host) : (hosts.Count == 0 ? "No hosts in this folder yet" : $"{hosts.Count} host{(hosts.Count == 1 ? "" : "s")}")
+            + (folder?.Defaults is { IsEmpty: false } defaults ? $"\nNew hosts start with: {DescribeDefaults(defaults)}" : "");
     }
 
     string Describe(HostModel h)

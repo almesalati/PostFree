@@ -1,6 +1,6 @@
 namespace PostFree.Desktop.Shortcuts;
 
-// Remote hosts: the pane in the shell registry; the list's keys are handled by HostsPaneView.
+// Remote hosts: the pane in the shell registry; the keys of its list and the hosts table are handled by HostsPaneView and HostsTableView.
 public static partial class AppShortcuts
 {
     public static readonly Shortcut Hosts = new("Ctrl+Alt+H", "Remote hosts", "Workspace");

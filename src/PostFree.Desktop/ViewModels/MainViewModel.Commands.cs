@@ -208,6 +208,7 @@ public sealed partial class MainViewModel
             new("Workspace/Remote hosts/Import from ~/.ssh/config", ImportSshConfigCommand, null, null, "ArrowImport24"),
             new("Workspace/Remote hosts/Import from the inventory", ImportInfraHostsCommand, null, null, "ArrowImport24"),
             new("Workspace/Remote hosts/Hosts pane", TogglePanelCommand, null, HostsPanel, "ServerMultiple24"),
+            new("Workspace/Remote hosts/Hosts table", OpenHostsTableCommand, null, null, "Table24"),
             new("Workspace/Ansible/New playbook…", NewAnsiblePlaybookCommand, null, null, "DocumentBulletList24"),
             new("Workspace/Ansible/New inventory…", NewAnsibleInventoryCommand, null, null, "ServerMultiple24"),
             new("Workspace/Ansible/New role…", NewAnsibleRoleCommand, null, null, "PuzzlePiece24"),

@@ -48,6 +48,9 @@ public sealed record PluginContributions
     public IReadOnlyList<PluginContribution> HostActions { get; set; } = [];
     public IReadOnlyList<PluginContribution> RequestHooks { get; set; } = [];
     public IReadOnlyList<PluginImporterContribution> Importers { get; set; } = [];
+    public IReadOnlyList<PluginStatusBarContribution> StatusBarItems { get; set; } = [];
+    public IReadOnlyList<PluginContribution> RequestMenuItems { get; set; } = [];
+    public IReadOnlyList<PluginResponseViewerContribution> ResponseViewers { get; set; } = [];
 
     /// <summary>Everything declared, for the declared-versus-registered checks.</summary>
     internal IEnumerable<(PluginContributionKind Kind, string Id)> Declared() =>
@@ -59,10 +62,13 @@ public sealed record PluginContributions
         .. HostActions.Select(x => (PluginContributionKind.HostAction, x.Id)),
         .. RequestHooks.Select(x => (PluginContributionKind.RequestHook, x.Id)),
         .. Importers.Select(x => (PluginContributionKind.Importer, x.Id)),
+        .. StatusBarItems.Select(x => (PluginContributionKind.StatusBarItem, x.Id)),
+        .. RequestMenuItems.Select(x => (PluginContributionKind.RequestMenuItem, x.Id)),
+        .. ResponseViewers.Select(x => (PluginContributionKind.ResponseViewer, x.Id)),
     ];
 }
 
-internal enum PluginContributionKind { Command, Pane, Document, OptionsPage, HostAction, RequestHook, Importer }
+internal enum PluginContributionKind { Command, Pane, Document, OptionsPage, HostAction, RequestHook, Importer, StatusBarItem, RequestMenuItem, ResponseViewer }
 
 /// <summary>One declared contribution. Its id is unique within its kind and is what the plugin registers a handler under.</summary>
 public record PluginContribution
@@ -85,6 +91,35 @@ public sealed record PluginImporterContribution : PluginContribution
 {
     /// <summary>The file extensions it reads, each with its dot, such as <c>.har</c>.</summary>
     public IReadOnlyList<string> FileExtensions { get; set; } = [];
+}
+
+public sealed record PluginStatusBarContribution : PluginContribution
+{
+    /// <summary>The id of a command in the same manifest, run when the item is clicked.</summary>
+    public string? Command { get; set; }
+}
+
+public sealed record PluginResponseViewerContribution : PluginContribution
+{
+    /// <summary>The media types it shows: <c>application/x-foo</c> or a whole family, <c>image/*</c>.</summary>
+    public IReadOnlyList<string> ContentTypes { get; set; } = [];
+
+    /// <summary>Whether it shows a response with this Content-Type header, parameters and letter case aside.</summary>
+    public bool Matches(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType)) return false;
+        var media = contentType.AsSpan();
+        if (media.IndexOf(';') is var semicolon and >= 0) media = media[..semicolon];
+        media = media.Trim();
+        foreach (var type in ContentTypes)
+        {
+            var match = type.EndsWith("/*", StringComparison.Ordinal)
+                ? media.StartsWith(type.AsSpan(0, type.Length - 1), StringComparison.OrdinalIgnoreCase)
+                : media.Equals(type, StringComparison.OrdinalIgnoreCase);
+            if (match) return true;
+        }
+        return false;
+    }
 }
 
 /// <summary>A problem with one manifest or package field.</summary>
@@ -139,6 +174,10 @@ internal static partial class PluginManifestValidator
 
     [GeneratedRegex(@"\A\.[A-Za-z0-9][A-Za-z0-9._-]*\z")]
     private static partial Regex ExtensionPattern();
+
+    // A type and a subtype or *, so not */*: a viewer offered on every response would be a cost on every response.
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/([A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*|\*)\z")]
+    private static partial Regex ContentTypePattern();
 
     /// <summary>An id names a folder. Also applied to names read back from the state file and the disk, because those decide what gets deleted and loaded.</summary>
     internal static bool IsValidId(string? id) =>
@@ -200,6 +239,23 @@ internal static partial class PluginManifestValidator
             for (var i = 0; i < item.FileExtensions.Count; i++)
                 if (item.FileExtensions[i] is null || !ExtensionPattern().IsMatch(item.FileExtensions[i]))
                     Add($"{field}.fileExtensions[{i}]", $"'{item.FileExtensions[i]}' is not a file extension: start it with a dot, such as .har.");
+        });
+        Contributions("statusBarItems", c.StatusBarItems, errors, (item, field) =>
+        {
+            if (item.Command is { } command && c.Commands?.Any(x => x?.Id == command) != true)
+                Add(field + ".command", $"'{command}' is not the id of a command in this manifest.");
+        });
+        Contributions("requestMenuItems", c.RequestMenuItems, errors);
+        Contributions("responseViewers", c.ResponseViewers, errors, (item, field) =>
+        {
+            if (item.ContentTypes is not { Count: > 0 })
+            {
+                Add(field + ".contentTypes", "List at least one media type, such as application/x-foo or image/*.");
+                return;
+            }
+            for (var i = 0; i < item.ContentTypes.Count; i++)
+                if (item.ContentTypes[i] is null || !ContentTypePattern().IsMatch(item.ContentTypes[i]))
+                    Add($"{field}.contentTypes[{i}]", $"'{item.ContentTypes[i]}' is not a media type: use type/subtype or type/*, such as application/x-foo or image/*.");
         });
         return errors;
     }

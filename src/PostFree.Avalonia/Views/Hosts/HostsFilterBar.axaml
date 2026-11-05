@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:conv="using:PostFree.Desktop.Converters"
+             x:Class="PostFree.Desktop.Views.HostsFilterBar"
+             x:DataType="vm:HostsViewModel">
+    <!-- The hosts' one set of filters, in the Remote hosts pane and over the hosts table: fuzzy search over name, address, user, labels,
+         environment and folder; chips by environment and label; the status line with Down and Clear. DataContext: Workspace.Hosts. -->
+    <Grid RowDefinitions="Auto,Auto,Auto">
+        <TextBox Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4"
+                 PlaceholderText="Search hosts" AutomationProperties.Name="Search hosts"
+                 ToolTip.Tip="Fuzzy search over name, address, user, labels, environment, folder and description. Several words: all must match" />
+        <!-- Chips stop at two lines: with many labels they scroll, and the list keeps its room. -->
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding HasChips}" Margin="0,0,0,4" MaxHeight="66" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Chips}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing6}" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FilterChip">
+                        <ToggleButton Theme="{StaticResource ChipToggleTheme}" IsChecked="{Binding IsActive, Mode=OneWay}"
+                                      Command="{Binding $parent[UserControl].((vm:HostsViewModel)DataContext).ToggleChipCommand}" CommandParameter="{Binding}"
+                                      ToolTip.Tip="{Binding Name, StringFormat='Show only hosts with {0} (right click: more)'}" AutomationProperties.Name="{Binding Name}"
+                                      ContextRequested="Chip_ContextRequested">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <TextBlock Text="●" conv:ThemeBrush.Foreground="{Binding Brush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Name}" />
+                                <TextBlock Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Count}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <!-- How many hosts, how many answer; the way back from a filter. -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="0,0,0,2" IsVisible="{Binding !IsEmpty}">
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+            <ToggleButton Grid.Column="1" Theme="{StaticResource ChipToggleTheme}" IsChecked="{Binding OnlyDown}" IsVisible="{Binding HasDown}"
+                          ToolTip.Tip="Show only the hosts that didn't answer the last check" AutomationProperties.Name="Only unreachable hosts">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <TextBlock Text="●" conv:ThemeBrush.Foreground="SystemFillColorCriticalBrush" VerticalAlignment="Center" />
+                    <TextBlock Text="Down" />
+                </StackPanel>
+            </ToggleButton>
+            <Button Grid.Column="2" Theme="{StaticResource SubtleButtonTheme}" Content="Clear" Command="{Binding ClearFiltersCommand}" IsVisible="{Binding IsFiltered}"
+                    ToolTip.Tip="Clear the search and the filters" AutomationProperties.Name="Clear filters" />
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,73 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.FolderDefaultsDialog"
+                  x:DataType="vm:FolderDefaultsViewModel"
+                  Title="{Binding Title}" Width="520" SizeToContent="Height"
+                  CanResize="False" CanMinimize="False" CanMaximize="False">
+    <!-- What a new host in the folder starts with. Empty fields aren't set. Enter = Save (when valid), Esc = Cancel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <StackPanel Theme="{StaticResource ButtonRowTheme}" HorizontalAlignment="Right">
+                <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Save" IsDefault="True" Click="Save_Click" />
+                <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" Click="OnCloseClick" />
+            </StackPanel>
+        </Border>
+        <StackPanel Spacing="2" Margin="{DynamicResource DialogPadding}">
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}" TextWrapping="Wrap"
+                       Text="A new host in this folder, or a folder inside it, starts with these. They are copied into the host when it is created, and it can change them. Moving a host changes nothing. Passwords stay on each computer, so they aren't here." />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}" TextWrapping="Wrap" Text="{Binding InheritedText}" IsVisible="{Binding HasInherited}" />
+            <Grid ColumnDefinitions="*,100" ColumnSpacing="{StaticResource Spacing12}">
+                <StackPanel Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="User" />
+                    <TextBox x:Name="FirstField" Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding User}" AutomationProperties.Name="User" PlaceholderText="not set" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSH port" />
+                    <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Port}" AutomationProperties.Name="SSH port" PlaceholderText="not set" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Sign in with" />
+            <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:FolderDefaultsViewModel.AuthChoices}" SelectedItem="{Binding SelectedAuth}" AutomationProperties.Name="Sign in with" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Private key file" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
+                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding KeyPath}" AutomationProperties.Name="Private key file" PlaceholderText="not set"
+                         ToolTip.Tip="For sign-in with a private key file. ~/ is your home folder; a relative path is taken from the workspace folder" />
+                <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseKeyCommand}" />
+            </Grid>
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Jump hosts" />
+            <ItemsControl ItemsSource="{Binding Jumps}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:JumpChoice">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,1">
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove jump host"
+                                    Command="{Binding $parent[Window].((vm:FolderDefaultsViewModel)DataContext).RemoveJumpCommand}" CommandParameter="{Binding}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="{StaticResource Gap8B}">
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding JumpChoices}" SelectedItem="{Binding JumpToAdd}" PlaceholderText="Add a jump host" AutomationProperties.Name="Add a jump host" />
+                <Button Grid.Column="1" Content="Add" Command="{Binding AddJumpCommand}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                <StackPanel Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Labels (comma-separated)" />
+                    <AutoCompleteBox x:Name="LabelsBox" Margin="{StaticResource Gap8B}" Text="{Binding Labels}" ItemsSource="{Binding LabelSuggestions}" FilterMode="Custom"
+                                     MinimumPrefixLength="1" AutomationProperties.Name="Labels" PlaceholderText="not set" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environment" />
+                    <AutoCompleteBox Margin="{StaticResource Gap8B}" Text="{Binding Environment}" ItemsSource="{Binding EnvironmentSuggestions}" FilterMode="StartsWith"
+                                     MinimumPrefixLength="0" AutomationProperties.Name="Environment" PlaceholderText="not set" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+        </StackPanel>
+    </DockPanel>
+</views:ToolWindow>
