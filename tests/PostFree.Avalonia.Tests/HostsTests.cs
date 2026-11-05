@@ -77,9 +77,13 @@ public sealed class HostsTests
             await main.OpenRecentCommand.ExecuteAsync(root);
             var hosts = main.Workspace!.Hosts;
             await hosts.WhenIdle;
-            main.TogglePanelCommand.Execute(MainViewModel.HostsPanel);
-            await Settle(6);
-            var pane = Assert.Single(window.GetVisualDescendants().OfType<HostsPaneView>(), v => v.IsEffectivelyVisible);
+            HostsPaneView? Shown() => window.GetVisualDescendants().OfType<HostsPaneView>().SingleOrDefault(v => v.IsEffectivelyVisible);
+            for (var i = 0; i < 2 && Shown() is null; i++) // the layout outlives a window: toggling hides a pane an earlier test left showing
+            {
+                main.TogglePanelCommand.Execute(MainViewModel.HostsPanel);
+                await Settle(6);
+            }
+            var pane = Assert.IsType<HostsPaneView>(Shown());
             Assert.False(hosts.IsEmpty);
             Assert.Equal(["Production", "bastion", "web-frontend", "devbox"], hosts.Rows.Select(r => r.Name));
             Assert.Equal(["prod", "dev", "edge", "nginx", "web"], hosts.Chips.Select(c => c.Name));
