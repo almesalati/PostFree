@@ -50,7 +50,7 @@ public sealed class PluginConsentTests : IDisposable
         Assert.Contains("Can open the tab \"Test document\"", vm.Contributions);
         Assert.Contains("Adds the Preferences page \"Test\"", vm.Contributions);
         Assert.Contains(vm.Contributions, c => c.StartsWith("Adds the Remote hosts action \"Test action\"", StringComparison.Ordinal));
-        Assert.Contains("Runs on every request you send: \"Test hook\"", vm.Contributions);
+        Assert.Contains("Runs on the HTTP and GraphQL requests you send from a tab: \"Test hook\"", vm.Contributions);
         Assert.Contains("Imports .lines files: \"Test importer\"", vm.Contributions);
     }
 

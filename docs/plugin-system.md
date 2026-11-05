@@ -8,9 +8,9 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 | --- | --- |
 | Contract (`src/PostFree.Plugins.Abstractions`) | Done |
 | Manifest, package reader, installer, catalog, crash guard, load context, activation (`src/PostFree.Core/Plugins/`) | Done, with tests |
-| Single-file publish | Verified on win-x64 by a real publish; Linux and macOS not yet run |
-| Shell: Extensions window, consent dialog, registries, `--no-plugins` flag | Not started |
-| Request hooks in the send path, importers in the import flow | Done, with tests. Waiting on app startup to set `PluginService.Current` |
+| Single-file publish | Verified on win-x64 by a real publish, including a plugin's compiled XAML in the real app; Linux and macOS not yet run |
+| Shell: startup, registries, Extensions window, consent dialog, `--no-plugins` flag | Done, with tests |
+| Request hooks in the send path, importers in the import flow | Done, with tests |
 | User guide | Not started |
 
 ## The contract
@@ -161,26 +161,46 @@ All of this lives in `PostFree.Core.Plugins`, except that plugin-facing types ar
 
 ### Shell and UI integration
 
-Startup, off the UI thread, before any plugin UI:
+The app side is `PluginService.Shell.cs`, `PluginHostBridge.cs`, `MainViewModel.Plugins.cs`, `PluginDocumentTabViewModel.cs`, `ExtensionsViewModel.cs` and `PluginConsentViewModel.cs` under `src/PostFree.Desktop/ViewModels/Plugins/`, and `Views/Plugins/` in the Avalonia app.
 
-```csharp
-var catalog = new PluginCatalog(Path.Combine(appDataRoot, "plugins")); // appDataRoot is the app's own resolution (artifacts/appdata in dev)
-var report = await catalog.StartupAsync(safeMode: args.Contains("--no-plugins"));
-var runtime = new PluginRuntime(catalog, report, bridge);              // bridge : IPluginHostBridge
-// report.CrashedPlugins and report.Problems: tell the user.
-```
+**Startup.** `App.StartAsync` calls `PluginService.BeginStartup(<app data>/plugins, args)`, which runs `StartupAsync` on the pool and is not awaited there. `MainWindow.BuildOutAsync` awaits `PluginService.Ready` after the first frame, then adds contributions, reports `CrashedPlugins` and `Problems` as toasts, and opens the last workspace. `--no-plugins` is safe mode. `MainViewModel.Shutdown` calls `NotifyShutdown`.
 
-- Implement `IPluginHostBridge`: `ShowNotice`, `OpenDocumentAsync`, `Log`. They are called from any thread, so marshal with `Dispatcher.InvokeAsync`.
-- Register contributions from entries with `State == PluginState.Enabled`, using `entry.Manifest.Contributions`. In safe mode, register none but still list everything.
-- On first use: `var activation = await runtime.ActivateAsync(id, ct);`, then check `activation.Succeeded` and look up the handler by contribution id in `Commands`, `Panes`, `Documents`, `OptionsPages` or `HostActions`.
-- Run commands and host actions through `runtime.InvokeAsync(id, "command say", budget, handler, ct)`. It never throws for plugin failures; check `Status` and `Error`.
-- Call view factories on the UI thread inside your own try/catch and verify `result is Control`. Show an error in place of the view otherwise.
-- Extensions window: `catalog.ScanAsync()` for what will apply at the next start, `runtime.Plugins` for what this run actually has. Show "restart required" where they differ. Actions: `SetEnabledAsync`, `UninstallAsync`, `CancelUninstallAsync`.
-- Consent dialog: `PluginPackage.InspectAsync(path)` shows `Manifest`, `Errors` and `Warnings`, then `catalog.InstallAsync(path)`. Check `IsValid` on the result too. Check `PluginApiCompatibility.IsCompatible(manifest.ApiVersion, PluginApi.Version)` to warn before installing.
-- Clean exit: `runtime.NotifyShutdown()`.
-- Register plugin shortcuts in `Shortcuts/` so they show in the cheat sheet, and handle clashes with built-in ones.
+**The bridge.** `PluginHostBridge` posts to the UI thread. Notices are toasts (`Ui.Notify`). Log lines go to the open workspace's console with the plugin's name as the source, and to the `--perf` log. They go through one queue and one dispatcher job at a time, so a plugin logging in a loop can't flood the UI thread; past 2,000 queued lines, new ones are dropped.
 
-Not verified yet: plugin XAML. Compiled XAML and `avares://` resources in a plugin assembly have not been run; only a control created in code has. Try it first, since Avalonia has to find the plugin's assembly from a non-default context.
+**Registries.** Everything comes from manifests and no plugin code runs until first use.
+
+| Contribution | Where it shows | First use |
+| --- | --- | --- |
+| Command | `ShellCommand` list, so menus and the palette. A title with no `/` goes under `Tools/<plugin name>`. New top-level menus go before Help | Running it |
+| Shortcut | `AppShortcuts.PluginKeys`, so the cheat sheet and Preferences > Keyboard, under the plugin's name, and a window key binding | Pressing it |
+| Pane | The sidebar's tab strip and `View/Panels`. Dock tool id `plugin:<id>/<pane>` | The pane first showing |
+| Document | `Tools/<plugin name>/<title>`, and `IPluginHost.OpenDocumentAsync`. Same plugin, document and argument selects the open tab | The tab first showing |
+| Options page | One Preferences entry per plugin, its pages stacked, built when first selected | The entry first selected |
+| Host action | `HostActions`, id `plugin:<id>/<action>`, order 1000, with `PluginHostInfo` and no credentials. Never the double-click action | Running it |
+
+**Shortcuts.** A shortcut loses, and is reported on the plugin in the Extensions window, when a built-in or an earlier plugin (id order) has the chord, when it does not parse, or when it has no Ctrl, Alt or function key, because that would take keys from typing. Built-in keys are compared at their effective value, so a user's override counts.
+
+**Saved layouts.** `DockShell.Apply` removes panes whose plugin is disabled, uninstalled or off in safe mode, wherever they are, and collapses what only held them, floating windows included. A pane the layout lacks is added as a tab beside the sidebar.
+
+**Restored sessions.** A plugin tab stays in the session whether or not its plugin is there. If the plugin is gone, the tab says so when shown and offers no view, and it comes back to life if the plugin returns. Plugin tabs are not pre-built while hidden, because that would activate the plugin.
+
+**Plugin views.** `PluginViewHost` activates on first attach, runs the factory on the UI thread inside try/catch, and accepts a `Control` that is not a `TopLevel`. Anything else shows an error in place of the view. A document's factory runs once per tab, and the view survives the shell evicting the tab's chrome. A pane's factory runs once per run and its view moves between hosts when Dock re-hosts it.
+
+**Exceptions on the UI thread.** With a plugin active, `Ui.GuardAgainstPluginExceptions` handles a dispatcher exception whose stack has a frame from a plugin's load context: a toast and a log line on that plugin, and the app carries on. That covers click handlers, layout and anything a plugin posts. A plugin's own thread, a stack overflow and native crashes still end the app, as the trust model says.
+
+**Commands and host actions** run through `Runtime.InvokeAsync` with a 5 minute budget, and any failure is a toast.
+
+**Extensions window.** Tools > Extensions, also in the palette. It lists `catalog.ScanAsync()` and compares each entry's state with the startup report, using `runtime.Plugins` for faults so far. It does not compare against `runtime.Plugins` for "restart required", because an activation failing in this run changes nothing on disk. Restart closes the main window, which asks about unsaved work, and `Program.Main` starts the app again with `--restarted-from=<pid>` and without `--no-plugins`; the new process waits for the old one, up to 10 s, because a loaded plugin's DLLs block its uninstall.
+
+**Consent dialog.** Built on `InspectAsync`. It shows the publisher as unverified, every contribution in plain words, and always the warning that this is not a sandbox. A plugin with `requestHooks` gets a second warning that includes where hooks do not run; the Extensions window repeats that scope on the plugin. Errors or another contract version disable Install, and Install is never the default action.
+
+### Plugin XAML
+
+Verified: compiled XAML, compiled bindings, an `avares://` resource dictionary, style include and image, a nested plugin control, the host's resources, and at run time `AssetLoader.Open`, `AssetLoader.GetAssets` and `AvaloniaXamlLoader.Load(uri)`. `PluginXamlTests` runs these headless. A real win-x64 single-file publish with a real window also ran it, with the plugin's XAML tab as the restored active tab. No host change was needed: Avalonia finds an `avares://` assembly among all the loaded ones, in any load context.
+
+To use it, a plugin adds `<AvaloniaUseCompiledBindingsByDefault>` if it wants that, and `<AvaloniaResource Include="Assets\**" />`. `.axaml` files compile by default. The `Avalonia` reference with `ExcludeAssets="runtime"` keeps the build tasks. `tests/PostFree.Plugins.TestPlugin` is the example.
+
+**Limit.** `avares://` names an assembly by its simple name, process-wide, and the first one loaded wins, so give a plugin's assembly a name of its own, such as `Example.Hello`. Two plugins with an assembly of the same name would get each other's resources. A test pins this.
 
 ### Request hooks and importers
 
@@ -225,6 +245,10 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 - A hook can't read a file or multipart body, so it can't sign one. A contract method to open the body as a stream would add that without changing what hooks see by default.
 - Hooks run on a request tab's own send only, so a request a hook signs there goes out unsigned in a collection run or monitor. The Extensions window and the install prompt say so. Running plugin code unattended is a bigger decision; a per-hook opt-in in the manifest would add it.
 - A hook that always hangs adds its 2 s budget to every send, and is never switched off, because silently skipping a signing hook is worse than a slow send. A way to turn it off for the session, reported in the console, would address it.
+- A pane of a disabled plugin leaves the saved layout, so enabling it again brings it back beside the sidebar rather than where it was. A side list of gone panes' places would keep it.
+- The shell has no cancel button for a running command, so the 5 minute budget is what ends a stuck one, and a long job must fit in it. A status-bar entry with Cancel would allow an infinite budget.
+- With no workspace open, a plugin's log lines reach only the `--perf` log. A buffer replayed into the next workspace's console would keep them.
+- `avares://` resolves by simple assembly name, so plugins need distinct assembly names.
 - The first plugin claiming an extension gets its files, with no way to choose. The import flow could ask when several claim one file.
 - Masking a plugin's error text covers the request's header values and query. A plugin that encodes or logs a secret itself is not caught; the contract tells it not to, and it runs with full trust anyway.
 
@@ -247,3 +271,21 @@ Sending with no hook, `Send_path_per_request` in `PerfTests`, against a handler 
 | `HttpEngine.SendAsync`, per send | 6.8 to 10.2 us, 5,064 bytes | 6.9 to 9.4 us, 5,064 bytes |
 | `RequestRunner.RunAsync`, per send | 43.7 to 72.8 us, 12,024 bytes | 41.9 to 68.3 us, 12,032 bytes |
 | `PluginService.Current?.BeginSend`, no hook plugin | not there | 0 bytes over 100,000 calls (a test asserts it) |
+
+Shell startup and paths with zero plugins, against the commit before the shell work. `--perf-auto` on the real Release build, a workspace of 2,000 requests, six runs each, alternating on a machine also running other builds. The first run of each set is dropped.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Process start to window shown, median | 1,293 and 1,282 ms | 1,322, 1,271 and 1,278 ms |
+| Process start to workspace interactive, median | 1,850 and 1,780 ms | 1,860, 1,810 and 1,771 ms |
+
+`Ui_paths_on_2000_requests` in `UiPerfTests`, Release, headless, three alternating runs each. Sorted values:
+
+| Case | Before | After |
+| --- | --- | --- |
+| Tab switch, first show of a background tab | 129, 134, 134 ms | 120, 129, 156 ms |
+| Tab switch, repeat | 54, 58, 68 ms | 40, 51, 67 ms |
+| Send round trip median, 16 KB JSON, localhost | 51.2, 52.6, 55.1 ms | 49.2, 50.3, 51.5 ms |
+| Open workspace | 513, 613, 632 ms | 540, 567, 589 ms |
+
+With 20 plugins that each declare a pane, a document, an options page, a host action and two commands with a shortcut: `AddPluginContributions` is one 7 ms step on the UI thread, and the window shows at a median of 1,301 ms.

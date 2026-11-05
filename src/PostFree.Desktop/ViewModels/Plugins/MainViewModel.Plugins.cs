@@ -29,6 +29,7 @@ public sealed partial class MainViewModel
         _pluginsAdded = true;
         var active = service.Active.OrderBy(e => e.Id, StringComparer.Ordinal).ToList();
         if (active.Count == 0) return [];
+        var started = Perf.Now;
 
         Ui.GuardAgainstPluginExceptions();
         List<ShellCommand> added = [];
@@ -69,6 +70,7 @@ public sealed partial class MainViewModel
         // Ahead of Help, so a plugin's new top-level menu doesn't end up after it.
         var commands = (List<ShellCommand>)Commands;
         commands.InsertRange(commands.FindIndex(c => c.Path.StartsWith("Help/", StringComparison.Ordinal)), added);
+        Perf.Log("plugin contributions added (UI thread)", started);
         return bindings;
     }
 
