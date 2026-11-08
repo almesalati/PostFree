@@ -296,7 +296,8 @@ public sealed partial class DockShell : UserControl
             { } id when id.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal) => PluginPane(id),
             _ => null,
         }));
-        // Tool tab headers: the pane's icon, and its title while selected (four titles don't fit a narrow sidebar).
+        // Tool tab headers: the pane's icon alone (its title is the pane's own header above; with ten panes even the selected one's
+        // title pushed icons out of a 300 px sidebar).
         app.Styles.Add(new Style(x => x.OfType<ToolControl>())
         {
             Setters = { new Setter(ToolControl.HeaderTemplateProperty, new FuncDataTemplate<IDockable>((tool, _) => ToolHeader(tool))) },
@@ -387,29 +388,11 @@ public sealed partial class DockShell : UserControl
     static Control ToolHeader(IDockable? tool)
     {
         var pane = AllPanes.FirstOrDefault(p => p.Id == tool?.Id);
-        var title = new TextBlock { Text = tool?.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        if (pane.Id is null) return title; // the console, and any other tool: its title as before
+        if (pane.Id is null) return new TextBlock { Text = tool?.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; // the console, and any other tool
         var icon = new SymbolIcon { Symbol = pane.Icon, Theme = AppThemes.Get("InlineIconTheme") };
-        var root = new StackPanel { Theme = AppThemes.Get("IconLabelTheme"), Background = Brushes.Transparent, Children = { icon, title } };
+        var root = new Border { Background = Brushes.Transparent, Child = icon };
         ToolTip.SetTip(root, tool!.Title);
         AutomationProperties.SetName(root, tool.Title);
-        ListBoxItem? item = null;
-        void Show() => title.IsVisible = item?.IsSelected != false;
-        void ItemChanged(object? s, AvaloniaPropertyChangedEventArgs e)
-        {
-            if (e.Property == ListBoxItem.IsSelectedProperty) Show();
-        }
-        root.AttachedToVisualTree += (_, _) =>
-        {
-            item = root.FindAncestorOfType<ListBoxItem>();
-            if (item is not null) item.PropertyChanged += ItemChanged;
-            Show();
-        };
-        root.DetachedFromVisualTree += (_, _) =>
-        {
-            if (item is not null) item.PropertyChanged -= ItemChanged;
-            item = null;
-        };
         return root;
     }
 

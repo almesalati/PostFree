@@ -13,7 +13,7 @@
             <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Messages.Count, StringFormat='{}{0} shown'}" VerticalAlignment="Center" />
             <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" AutomationProperties.Name="Stop">
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" IconVariant="Filled" />
                     <TextBlock Text="Stop" />
                 </StackPanel>
             </Button>

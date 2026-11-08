@@ -31,7 +31,7 @@
                             <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding State}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis" />
                             <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).StopSourceCommand}" CommandParameter="{Binding}"
                                     IsVisible="{Binding IsRunning}" ToolTip.Tip="Stop reading" AutomationProperties.Name="Stop">
-                                <ic:SymbolIcon Symbol="Stop" />
+                                <ic:SymbolIcon Symbol="Stop" IconVariant="Filled" />
                             </Button>
                             <Button Theme="{StaticResource RowIconButtonTheme}" Command="{Binding #Root.((vm:RemoteLogsTabViewModel)DataContext).RemoveSourceCommand}" CommandParameter="{Binding}"
                                     ToolTip.Tip="Remove the stream and its lines" AutomationProperties.Name="Remove">

@@ -217,8 +217,9 @@ public sealed partial class CodeEditor : TextEditor
     static void ApplySyntaxColors()
     {
         var theme = Application.Current?.ActualThemeVariant;
-        // Before the pool has loaded them all, only the definitions in use: walking all would load the rest on the UI thread.
-        foreach (var definition in _all ?? [.. Definitions.Values.OfType<IHighlightingDefinition>()])
+        // Before the pool has loaded them all, only the definitions in use: walking all would load the rest on the UI thread. The
+        // ones in use count after that too: _all is the startup snapshot, and the app's own (YAML) register later.
+        foreach (var definition in (_all ?? []).Concat(Definitions.Values.OfType<IHighlightingDefinition>()).Distinct())
             Recolor(definition, theme);
         SyntaxColorsChanged?.Invoke();
     }

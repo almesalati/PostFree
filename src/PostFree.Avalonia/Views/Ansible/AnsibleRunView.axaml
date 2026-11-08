@@ -10,76 +10,80 @@
     <!-- A playbook run: where and how on the left (runner, inventory, limit, tags, extra vars, check mode, verbosity, passwords), the
          streamed log and the results (task × host, then the recap) on the right. DataContext: AnsibleRunTabViewModel. -->
     <Grid Margin="8,4,8,8" ColumnDefinitions="320,Auto,*">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="2" Margin="0,0,8,0">
-                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Header}" TextWrapping="Wrap" Margin="{StaticResource Gap8B}" />
+        <!-- The form scrolls; Run / Cancel and the command line stay under it, in view. -->
+        <Grid RowDefinitions="*,Auto">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="2" Margin="0,0,8,0">
+                    <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Header}" TextWrapping="Wrap" Margin="{StaticResource Gap8B}" />
 
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Run on" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
-                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Runners}" SelectedItem="{Binding SelectedRunner}" AutomationProperties.Name="Run on">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:AnsibleRunnerChoice">
-                                <TextBlock Text="{Binding Name}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding ProbeCommand}" ToolTip.Tip="Check again" AutomationProperties.Name="Check again">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
-                    </Button>
-                </Grid>
-                <StackPanel Spacing="2" IsVisible="{Binding IsSshRunner}">
-                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Control host" />
-                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ControlHosts}" SelectedItem="{Binding SelectedControlHost}" PlaceholderText="A saved SSH host with Ansible"
-                              Margin="{StaticResource Gap4B}" AutomationProperties.Name="Control host">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="ssh:HostModel">
-                                <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Summary}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Looking for ansible-playbook…" IsVisible="{Binding IsProbing}" />
-                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding Probe.Available, FallbackValue=False}">
-                    <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" />
-                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Probe.Summary}" />
-                </StackPanel>
-                <StackPanel Spacing="2" IsVisible="{Binding !Probe.Available, FallbackValue=False}">
-                    <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Probe.Summary}" />
-                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Probe.Help}" TextWrapping="Wrap" />
-                </StackPanel>
-
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Playbook" Margin="0,8,0,0" />
-                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Playbooks}" SelectedItem="{Binding Playbook}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Playbook" />
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Inventory" />
-                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding InventoryChoices}" SelectedItem="{Binding Inventory}" PlaceholderText="Ansible's default"
-                          Margin="{StaticResource Gap8B}" AutomationProperties.Name="Inventory" />
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Limit to hosts or groups" />
-                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Limit}" PlaceholderText="web1, webservers, !db*" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Limit" />
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
-                    <StackPanel Spacing="2">
-                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Only tags" />
-                        <TextBox Text="{Binding Tags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Tags" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Run on" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap4B}">
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Runners}" SelectedItem="{Binding SelectedRunner}" AutomationProperties.Name="Run on">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AnsibleRunnerChoice">
+                                    <TextBlock Text="{Binding Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding ProbeCommand}" ToolTip.Tip="Check again" AutomationProperties.Name="Check again">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+                        </Button>
+                    </Grid>
+                    <StackPanel Spacing="2" IsVisible="{Binding IsSshRunner}">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Control host" />
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ControlHosts}" SelectedItem="{Binding SelectedControlHost}" PlaceholderText="A saved SSH host with Ansible"
+                                  Margin="{StaticResource Gap4B}" AutomationProperties.Name="Control host">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="ssh:HostModel">
+                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Summary}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Skip tags" />
-                        <TextBox Text="{Binding SkipTags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Skip tags" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Looking for ansible-playbook…" IsVisible="{Binding IsProbing}" />
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}" IsVisible="{Binding Probe.Available, FallbackValue=False}">
+                        <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Probe.Summary}" />
                     </StackPanel>
-                </Grid>
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Extra vars (YAML, JSON or a=b lines)" />
-                <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding ExtraVars}" AcceptsReturn="True" MinHeight="56" PlaceholderText="app_version=1.4" Margin="{StaticResource Gap8B}"
-                         AutomationProperties.Name="Extra vars" />
-                <CheckBox IsChecked="{Binding Check}" AutomationProperties.Name="Check mode"><TextBlock Text="Check mode: show what would change (--check --diff)" TextWrapping="Wrap" /></CheckBox>
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Verbosity" Margin="0,6,0,0" />
-                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:AnsibleRunTabViewModel.VerbosityNames}" SelectedIndex="{Binding Verbosity}" Margin="{StaticResource Gap8B}"
-                          AutomationProperties.Name="Verbosity" />
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become (sudo) password" />
-                <TextBox Classes="password revealPasswordButton" Text="{Binding BecomePassword}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Become password" />
-                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Vault password" />
-                <TextBox Classes="password revealPasswordButton" Text="{Binding VaultPassword}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Vault password" />
-                <CheckBox IsChecked="{Binding RememberSecrets}" AutomationProperties.Name="Remember passwords"><TextBlock Text="Remember the passwords on this computer" TextWrapping="Wrap" /></CheckBox>
-                <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}"
-                           Text="Kept in this workspace's local state (protected by the OS keyring), never in its files. A run gets them on its stdin, never on a command line." />
+                    <StackPanel Spacing="2" IsVisible="{Binding !Probe.Available, FallbackValue=False}">
+                        <TextBlock Theme="{StaticResource CaptionErrorTextTheme}" Text="{Binding Probe.Summary}" />
+                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Probe.Help}" TextWrapping="Wrap" />
+                    </StackPanel>
 
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Playbook" Margin="0,8,0,0" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Playbooks}" SelectedItem="{Binding Playbook}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Playbook" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Inventory" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding InventoryChoices}" SelectedItem="{Binding Inventory}" PlaceholderText="Ansible's default"
+                              Margin="{StaticResource Gap8B}" AutomationProperties.Name="Inventory" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Limit to hosts or groups" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Limit}" PlaceholderText="web1, webservers, !db*" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Limit" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Only tags" />
+                            <TextBox Text="{Binding Tags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Tags" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Skip tags" />
+                            <TextBox Text="{Binding SkipTags}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Skip tags" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Extra vars (YAML, JSON or a=b lines)" />
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding ExtraVars}" AcceptsReturn="True" MinHeight="56" PlaceholderText="app_version=1.4" Margin="{StaticResource Gap8B}"
+                             AutomationProperties.Name="Extra vars" />
+                    <CheckBox IsChecked="{Binding Check}" AutomationProperties.Name="Check mode"><TextBlock Text="Check mode: show what would change (--check --diff)" TextWrapping="Wrap" /></CheckBox>
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Verbosity" Margin="0,6,0,0" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:AnsibleRunTabViewModel.VerbosityNames}" SelectedIndex="{Binding Verbosity}" Margin="{StaticResource Gap8B}"
+                              AutomationProperties.Name="Verbosity" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Become (sudo) password" />
+                    <TextBox Classes="password revealPasswordButton" Text="{Binding BecomePassword}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Become password" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Vault password" />
+                    <TextBox Classes="password revealPasswordButton" Text="{Binding VaultPassword}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="Vault password" />
+                    <CheckBox IsChecked="{Binding RememberSecrets}" AutomationProperties.Name="Remember passwords"><TextBlock Text="Remember the passwords on this computer" TextWrapping="Wrap" /></CheckBox>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Gap8B}"
+                               Text="Kept in this workspace's local state (protected by the OS keyring), never in its files. A run gets them on its stdin, never on a command line." />
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="1" Margin="0,4,8,0">
                 <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,4,0,4">
                     <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}" AutomationProperties.Name="Run">
                         <StackPanel Theme="{StaticResource IconLabelTheme}">
@@ -89,14 +93,14 @@
                     </Button>
                     <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding CancelCommand}" IsEnabled="{Binding IsRunning}" AutomationProperties.Name="Cancel run">
                         <StackPanel Theme="{StaticResource IconLabelTheme}">
-                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" IconVariant="Filled" />
                             <TextBlock Text="Cancel" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
                 <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding CommandLine}" TextWrapping="Wrap" Opacity="0.75" />
             </StackPanel>
-        </ScrollViewer>
+        </Grid>
         <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" />
 
         <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="8,0,0,0">

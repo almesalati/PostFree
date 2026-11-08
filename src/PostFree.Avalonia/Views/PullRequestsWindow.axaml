@@ -79,9 +79,9 @@
             <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
 
             <StackPanel Grid.Column="2" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !HasDetail}">
-                <ic:SymbolIcon Symbol="BranchCompare" />
-                <TextBlock Text="No pull request selected" />
-                <TextBlock Theme="{StaticResource HintTextTheme}" Text="A pull request proposes merging a branch into another. Its target branch's owner reviews and merges it." />
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="BranchCompare" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No pull request selected" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="A pull request proposes merging a branch into another. Its target branch's owner reviews and merges it." />
             </StackPanel>
 
             <Panel Grid.Column="2" IsVisible="{Binding HasDetail}">

@@ -86,7 +86,7 @@
                                     <StackPanel Grid.Column="7" Orientation="Horizontal">
                                         <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Cancel its query" AutomationProperties.Name="Cancel query"
                                                 Command="{Binding $parent[UserControl].((vm:DbDashboardTabViewModel)DataContext).CancelBackendCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
-                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" IconVariant="Filled" />
                                         </Button>
                                         <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Terminate the session" AutomationProperties.Name="Terminate session"
                                                 Command="{Binding $parent[UserControl].((vm:DbDashboardTabViewModel)DataContext).TerminateBackendCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">

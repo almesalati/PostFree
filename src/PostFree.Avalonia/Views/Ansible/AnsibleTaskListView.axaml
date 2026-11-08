@@ -11,36 +11,41 @@
     <Grid ColumnDefinitions="2*,Auto,3*">
         <Grid RowDefinitions="Auto,Auto,*" MinWidth="220">
             <WrapPanel Margin="0,0,0,4" ItemSpacing="{StaticResource Spacing4}">
-                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddTaskCommand}" AutomationProperties.Name="{Binding AddLabel}" ToolTip.Tip="Insert">
-                    <StackPanel Theme="{StaticResource IconLabelTheme}">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
-                        <TextBlock Text="{Binding AddLabel}" />
-                    </StackPanel>
-                </Button>
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddBlockCommand}" ToolTip.Tip="Add a block (tasks with rescue and always)" AutomationProperties.Name="Add block">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" />
-                </Button>
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddRescueCommand}" IsEnabled="{Binding CanAddRescue}"
-                        ToolTip.Tip="Add a rescue task to the selected block (runs when one of its tasks fails)" AutomationProperties.Name="Add rescue task">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Wand" />
-                </Button>
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddAlwaysCommand}" IsEnabled="{Binding CanAddRescue}"
-                        ToolTip.Tip="Add an always task to the selected block" AutomationProperties.Name="Add always task">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
-                </Button>
-                <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
-                </Button>
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
-                </Button>
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate (Ctrl+D)" AutomationProperties.Name="Duplicate">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
-                </Button>
-                <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete (Del)" AutomationProperties.Name="Delete task">
-                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
-                </Button>
+                <!-- Two groups that wrap as wholes, so a narrow list never splits Move up from Move down. -->
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddTaskCommand}" AutomationProperties.Name="{Binding AddLabel}" ToolTip.Tip="Insert">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                            <TextBlock Text="{Binding AddLabel}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddBlockCommand}" ToolTip.Tip="Add a block (tasks with rescue and always)" AutomationProperties.Name="Add block">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="TextIndentIncrease" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddRescueCommand}" IsEnabled="{Binding CanAddRescue}"
+                            ToolTip.Tip="Add a rescue task to the selected block (runs when one of its tasks fails)" AutomationProperties.Name="Add rescue task">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Wand" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding AddAlwaysCommand}" IsEnabled="{Binding CanAddRescue}"
+                            ToolTip.Tip="Add an always task to the selected block" AutomationProperties.Name="Add always task">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing4}">
+                    <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate (Ctrl+D)" AutomationProperties.Name="Duplicate">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                    </Button>
+                    <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete (Del)" AutomationProperties.Name="Delete task">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                    </Button>
+                </StackPanel>
             </WrapPanel>
 
             <!-- The module picker. -->

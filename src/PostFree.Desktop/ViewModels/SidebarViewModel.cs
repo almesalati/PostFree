@@ -124,8 +124,9 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     /// <summary>The active collection's folder (null in the all-collections view): where "new" and paste go by default.</summary>
     public Folder? ActiveFolder => ShowAll ? null : ActiveCollection?.Item as Folder;
 
-    /// <summary>Picker caption: the active collection's request count (all collections: every request).</summary>
-    public string ActiveCount => RequestsText(ShowAll ? _ws.Workspace.Collections.Sum(CountRequests) : ActiveCollection?.Item is Folder f ? CountRequests(f) : 0);
+    /// <summary>Picker caption: the active collection's request count (all collections: every request). A bare number, as on folder
+    /// rows, so a narrow sidebar keeps room for the name.</summary>
+    public int ActiveCount => ShowAll ? _ws.Workspace.Collections.Sum(CountRequests) : ActiveCollection?.Item is Folder f ? CountRequests(f) : 0;
 
     public static int CountRequests(Folder f) => f.Requests.Count + f.Folders.Sum(CountRequests);
 

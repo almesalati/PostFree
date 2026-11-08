@@ -13,6 +13,8 @@
 #ifndef AppVersion
   #define AppVersion GetVersionNumbersString(PublishDir + "\" + AppExe)
 #endif
+; The file version is numbers only: a pre-release suffix (0.5.0-abc1234) is dropped there.
+#define NumericVersion Pos("-", AppVersion) > 0 ? Copy(AppVersion, 1, Pos("-", AppVersion) - 1) : AppVersion
 
 [Setup]
 AppId={#AppId}
@@ -22,7 +24,7 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=Almesalati
 AppCopyright=Copyright (c) 2026 Almesalati
 AppPublisherURL=https://github.com/almesalati/PostFree
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

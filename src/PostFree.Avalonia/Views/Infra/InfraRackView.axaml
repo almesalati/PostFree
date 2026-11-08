@@ -6,7 +6,9 @@
              x:Class="PostFree.Desktop.Views.InfraRackView"
              x:DataType="vm:InfraRackViewModel">
     <!-- Racks (one drawn control each; click a device to edit it) and the hardware without a rack position. DataContext: InfraRackViewModel. -->
-    <ScrollViewer HorizontalScrollBarVisibility="Auto">
+    <!-- Vertical only: racks wrap. A horizontal scroll measured the page at infinite width, so text never wrapped and New rack
+         sat off screen. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
         <StackPanel Theme="{StaticResource PageTheme}" Spacing="2">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NewRackCommand}" VerticalAlignment="Center"

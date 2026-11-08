@@ -94,7 +94,7 @@
 
         <Panel x:Name="Pages">
             <!-- ===== SQL: the SQL client's preferences in a property grid ===== -->
-            <ScrollViewer Classes="prefsPage" Tag="Sql">
+            <ScrollViewer Classes="prefsPage" Tag="Sql" IsVisible="False">
                 <StackPanel>
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="SQL client" />
                     <Border Theme="{StaticResource SettingsCardTheme}">

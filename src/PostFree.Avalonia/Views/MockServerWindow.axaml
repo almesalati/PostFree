@@ -26,7 +26,7 @@
                 </Button>
                 <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding StopCommand}">
                     <StackPanel Theme="{StaticResource IconLabelTheme}">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" IconVariant="Filled" />
                         <TextBlock Text="Stop" />
                     </StackPanel>
                 </Button>

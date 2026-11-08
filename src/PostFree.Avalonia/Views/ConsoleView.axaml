@@ -45,10 +45,10 @@
                 </ToggleButton>
                 <TextBlock Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center" Margin="8,0,0,0"
                            Foreground="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding HasErrors}"
-                           Text="{Binding ErrorCount, StringFormat='{}{0} errors'}" />
+                           Text="{Binding ErrorCount, Converter={StaticResource Plural}, ConverterParameter=error}" />
                 <TextBlock Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center" Margin="8,0,0,0"
                            Foreground="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding HasWarnings}"
-                           Text="{Binding WarningCount, StringFormat='{}{0} warnings'}" />
+                           Text="{Binding WarningCount, Converter={StaticResource Plural}, ConverterParameter=warning}" />
             </StackPanel>
         </DockPanel>
 

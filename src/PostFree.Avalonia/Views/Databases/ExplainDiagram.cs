@@ -87,13 +87,16 @@ public sealed class ExplainDiagram : Control
         if (change.Property != RootProperty) return;
         Layout();
         _fitPending = true;
+        if (IsEffectivelyVisible) FitView();
         InvalidateVisual();
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        if (_fitPending) InvalidateVisual();
+        if (!_fitPending) return;
+        FitView();
+        InvalidateVisual();
     }
 
     /// <summary>A tidy tree on its side: depth from the right (the root), leaves stacked top to bottom, a parent centred on its children.</summary>
@@ -185,7 +188,8 @@ public sealed class ExplainDiagram : Control
         InvalidateVisual();
     }
 
-    /// <summary>Fit's zoom and pan without a redraw request: Render calls it for a new plan (invalidating there would throw).</summary>
+    /// <summary>Fit's zoom and pan without a redraw request. Never from Render: <see cref="Zoom"/> is bound (the zoom label), and a
+    /// binding that changes a visual during the render pass throws. A new plan fits here or, before its first size, on that size.</summary>
     void FitView(double floor = ReadableZoom)
     {
         var content = ContentBounds();
@@ -199,6 +203,7 @@ public sealed class ExplainDiagram : Control
         _pan = new Vector(x - content.X * zoom, y - content.Y * zoom);
         Zoom = zoom;
         _fitPending = false;
+        if (SelectedNode is { } selected) BringIntoView(selected); // a plan wider than the view starts at its root, the selection may be off it
     }
 
     /// <summary>Pans just enough to show <paramref name="node"/> (arrows walking off screen).</summary>
@@ -289,7 +294,6 @@ public sealed class ExplainDiagram : Control
     public override void Render(DrawingContext context)
     {
         if (Root is null) return;
-        if (_fitPending && Bounds.Width > 0) FitView();
         using var _ = context.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_pan));
         var view = new Rect(-_pan.X / _zoom, -_pan.Y / _zoom, Bounds.Width / _zoom, Bounds.Height / _zoom);
         var focus = _held ?? _hover ?? SelectedNode;

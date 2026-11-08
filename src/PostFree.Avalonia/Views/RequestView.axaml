@@ -96,7 +96,7 @@
                     </Button>
                     <Button Theme="{StaticResource DangerButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}" Command="{Binding CancelCommand}" IsVisible="{Binding IsSending}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" IconVariant="Filled" />
                             <TextBlock Text="Cancel" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>

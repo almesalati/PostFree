@@ -29,7 +29,8 @@
     </UserControl.Styles>
 
     <Panel>
-        <!-- Empty state (hidden while sending: the overlay shows then). -->
+        <!-- Empty state and the last response, both hidden while sending: the overlay alone shows then (drawn over the last
+             response, its spinner and Cancel collided with the response's own centred content). -->
         <Panel IsVisible="{Binding !IsSending}">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4"
                         IsVisible="{Binding Response, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
@@ -43,218 +44,273 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-        </Panel>
 
-        <views:LazyContent IsVisible="{Binding Response, Converter={StaticResource NullToBool}}">
-            <DataTemplate x:DataType="vm:RequestTabViewModel">
-                <Grid RowDefinitions="Auto,Auto,Auto,*">
-                    <!-- Header bar: status, time, size, history dropdown | actions. -->
-                    <DockPanel Margin="4,0,0,4" LastChildFill="False">
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseFilter}, Label='JSONPath filter'}" Command="{Binding Response.ToggleFilterCommand}"
-                                    IsVisible="{Binding Response.Shown.IsJson}">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" />
-                            </Button>
-                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseCopyBody}, Label='Copy body'}" Command="{Binding Response.CopyBodyCommand}">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
-                            </Button>
-                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Save to file…" Command="{Binding Response.SaveBodyCommand}">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
-                            </Button>
-                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Clear response" Click="Clear_Click">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
-                            </Button>
-                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="More actions" views:DropDown.OpensMenu="True">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="MoreHorizontal" />
+            <views:LazyContent IsVisible="{Binding Response, Converter={StaticResource NullToBool}}">
+                <DataTemplate x:DataType="vm:RequestTabViewModel">
+                    <Grid RowDefinitions="Auto,Auto,Auto,*">
+                        <!-- Header bar: status, time, size, history dropdown | actions. -->
+                        <DockPanel Margin="4,0,0,4" LastChildFill="False">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseFilter}, Label='JSONPath filter'}" Command="{Binding Response.ToggleFilterCommand}"
+                                        IsVisible="{Binding Response.Shown.IsJson}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" />
+                                </Button>
+                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseCopyBody}, Label='Copy body'}" Command="{Binding Response.CopyBodyCommand}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                </Button>
+                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Save to file…" Command="{Binding Response.SaveBodyCommand}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                                </Button>
+                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Clear response" Click="Clear_Click">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
+                                </Button>
+                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="More actions" views:DropDown.OpensMenu="True">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="MoreHorizontal" />
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Copy as JSON path" Click="CopyJsonPath_Click" />
+                                            <MenuItem Header="Open in external editor" Command="{Binding Response.OpenExternalCommand}" />
+                                            <MenuItem Header="Save as example" Command="{Binding SaveResponseAsExampleCommand}" />
+                                            <MenuItem Header="Generate tests from this response" Command="{Binding GenerateTestsCommand}" />
+                                            <MenuItem Header="Explain with the assistant" Click="ExplainWithAssistant_Click" />
+                                            <Separator />
+                                            <MenuItem Header="Response history" InputGesture="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}}" Click="ShowHistory_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Status pill: the status color as text and, at low opacity, as its fill. -->
+                            <Panel VerticalAlignment="Center">
+                                <Border Background="{Binding #StatusText.Foreground}" Opacity="0.15" CornerRadius="{StaticResource RadiusSmall}" />
+                                <TextBlock x:Name="StatusText" Text="{Binding Response.Shown.StatusText}" Margin="8,2" FontWeight="SemiBold"
+                                           conv:ThemeBrush.Foreground="{Binding Response.Shown.StatusTone, Converter={StaticResource StatusBrush}}" />
+                            </Panel>
+                            <TextBlock Theme="{StaticResource MetricTextTheme}" Text="{Binding Response.Shown.Time}" ToolTip.Tip="{Binding Response.Shown.TimeDetails}"
+                                       IsVisible="{Binding Response.Shown.Data, Converter={StaticResource NullToBool}}" />
+                            <TextBlock Theme="{StaticResource MetricTextTheme}" Text="{Binding Response.Shown.Size}" ToolTip.Tip="{Binding Response.Shown.SizeDetails}"
+                                       IsVisible="{Binding Response.Shown.Data, Converter={StaticResource NullToBool}}" />
+                            <Button Theme="{StaticResource SubtleButtonTheme}" Margin="12,0,0,0" ToolTip.Tip="Past responses of this request" Click="HistoryButton_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" FontSize="{StaticResource IconSizeSmall}" />
+                                    <TextBlock Text="{Binding Response.HistoryLabel}" VerticalAlignment="Center" />
+                                    <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" VerticalAlignment="Center" />
+                                </StackPanel>
                                 <Button.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Copy as JSON path" Click="CopyJsonPath_Click" />
-                                        <MenuItem Header="Open in external editor" Command="{Binding Response.OpenExternalCommand}" />
-                                        <MenuItem Header="Save as example" Command="{Binding SaveResponseAsExampleCommand}" />
-                                        <MenuItem Header="Generate tests from this response" Command="{Binding GenerateTestsCommand}" />
-                                        <MenuItem Header="Explain with the assistant" Click="ExplainWithAssistant_Click" />
-                                        <Separator />
-                                        <MenuItem Header="Response history" InputGesture="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}}" Click="ShowHistory_Click" />
-                                    </ContextMenu>
+                                    <ContextMenu />
                                 </Button.ContextMenu>
                             </Button>
-                        </StackPanel>
-
-                        <!-- Status pill: the status color as text and, at low opacity, as its fill. -->
-                        <Panel VerticalAlignment="Center">
-                            <Border Background="{Binding #StatusText.Foreground}" Opacity="0.15" CornerRadius="{StaticResource RadiusSmall}" />
-                            <TextBlock x:Name="StatusText" Text="{Binding Response.Shown.StatusText}" Margin="8,2" FontWeight="SemiBold"
-                                       conv:ThemeBrush.Foreground="{Binding Response.Shown.StatusTone, Converter={StaticResource StatusBrush}}" />
-                        </Panel>
-                        <TextBlock Theme="{StaticResource MetricTextTheme}" Text="{Binding Response.Shown.Time}" ToolTip.Tip="{Binding Response.Shown.TimeDetails}"
-                                   IsVisible="{Binding Response.Shown.Data, Converter={StaticResource NullToBool}}" />
-                        <TextBlock Theme="{StaticResource MetricTextTheme}" Text="{Binding Response.Shown.Size}" ToolTip.Tip="{Binding Response.Shown.SizeDetails}"
-                                   IsVisible="{Binding Response.Shown.Data, Converter={StaticResource NullToBool}}" />
-                        <Button Theme="{StaticResource SubtleButtonTheme}" Margin="12,0,0,0" ToolTip.Tip="Past responses of this request" Click="HistoryButton_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" FontSize="{StaticResource IconSizeSmall}" />
-                                <TextBlock Text="{Binding Response.HistoryLabel}" VerticalAlignment="Center" />
-                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" VerticalAlignment="Center" />
+                            <!-- A post-response script changed the response (pm.response.setBody / headers / setStatus): the original on demand. -->
+                            <StackPanel Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" IsVisible="{Binding Response.IsTransformed}">
+                                <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="{Binding Response.TransformedLabel}"
+                                                ToolTip.Tip="A post-response script changed the status, headers or body of this response" />
+                                <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Response.ShowOriginal}"
+                                              ToolTip.Tip="Show the response as received, before the script changed it">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                                </ToggleButton>
                             </StackPanel>
-                            <Button.ContextMenu>
-                                <ContextMenu />
-                            </Button.ContextMenu>
-                        </Button>
-                        <!-- A post-response script changed the response (pm.response.setBody / headers / setStatus): the original on demand. -->
-                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" IsVisible="{Binding Response.IsTransformed}">
-                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="{Binding Response.TransformedLabel}"
-                                            ToolTip.Tip="A post-response script changed the status, headers or body of this response" />
-                            <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Response.ShowOriginal}"
-                                          ToolTip.Tip="Show the response as received, before the script changed it">
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
-                            </ToggleButton>
+                        </DockPanel>
+
+                        <!-- Viewing a past response. -->
+                        <Border Grid.Row="1" Margin="4,0,0,4" Padding="8,4" CornerRadius="{StaticResource RadiusSmall}"
+                                Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}" IsVisible="{Binding Response.IsViewingHistory}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Command="{Binding Response.BackToLatestCommand}" ToolTip.Tip="Show the latest response again">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowHookUpLeft" />
+                                        <TextBlock Text="Back to latest" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" Margin="{StaticResource Gap8R}" />
+                                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" />
+                                <TextBlock Text=" (read-only)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </DockPanel>
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Margin="4,0,0,4" Spacing="2">
+                            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Response.Shown.Error}" IsVisible="{Binding Response.Shown.IsFailed}" />
+                            <!-- What probably went wrong and what to try (Diagnosis); wraps at narrow widths. -->
+                            <DockPanel HorizontalSpacing="6" IsVisible="{Binding Response.Shown.Hint, Converter={StaticResource NullToBool}}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Lightbulb" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                               VerticalAlignment="Top" />
+                                <SelectableTextBlock Text="{Binding Response.Shown.Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </DockPanel>
                         </StackPanel>
-                    </DockPanel>
 
-                    <!-- Viewing a past response. -->
-                    <Border Grid.Row="1" Margin="4,0,0,4" Padding="8,4" CornerRadius="{StaticResource RadiusSmall}"
-                            Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}" IsVisible="{Binding Response.IsViewingHistory}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Command="{Binding Response.BackToLatestCommand}" ToolTip.Tip="Show the latest response again">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowHookUpLeft" />
-                                    <TextBlock Text="Back to latest" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" Margin="{StaticResource Gap8R}" />
-                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" />
-                            <TextBlock Text=" (read-only)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                        </DockPanel>
-                    </Border>
+                        <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
+                            <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Panel>
+                                            <!-- No body to show: why, instead of an empty editor. -->
+                                            <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding Response.Shown.NoBodyTitle, Converter={StaticResource NullToBool}}">
+                                                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DocumentDismiss" />
+                                                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding Response.Shown.NoBodyTitle}" />
+                                                <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="{Binding Response.Shown.NoBodyHint}" />
+                                            </StackPanel>
+                                            <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top" views:PluginViewerTabs.Response="{Binding Response.Shown}"
+                                                        IsVisible="{Binding Response.Shown.NoBodyTitle, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
+                                                <TabItem views:TabIcon.Symbol="Braces" Header="Pretty" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponsePretty}, Label='Formatted body'}">
+                                                    <views:LazyContent>
+                                                        <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                            <Grid RowDefinitions="Auto,Auto,*">
+                                                                <!-- Huge bodies: raw, unhighlighted, no wrap; formatting is opt-in and runs off the UI thread. -->
+                                                                <StackPanel Orientation="Horizontal" Margin="4,0,0,4" Spacing="8" IsVisible="{Binding Response.Shown.IsLarge}">
+                                                                    <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center"
+                                                                               Text="{Binding Response.Shown.Size, StringFormat='Large response ({0}): shown raw.'}" />
+                                                                    <Button Command="{Binding Response.Shown.FormatAnywayCommand}" ToolTip.Tip="Pretty-print and highlight (may take a moment)">
+                                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Braces" />
+                                                                            <TextBlock Text="Format anyway" VerticalAlignment="Center" />
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </StackPanel>
 
-                    <StackPanel Grid.Row="2" Margin="4,0,0,4" Spacing="2">
-                        <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Response.Shown.Error}" IsVisible="{Binding Response.Shown.IsFailed}" />
-                        <!-- What probably went wrong and what to try (Diagnosis); wraps at narrow widths. -->
-                        <DockPanel HorizontalSpacing="6" IsVisible="{Binding Response.Shown.Hint, Converter={StaticResource NullToBool}}">
-                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Lightbulb" Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                           VerticalAlignment="Top" />
-                            <SelectableTextBlock Text="{Binding Response.Shown.Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                        </DockPanel>
-                    </StackPanel>
+                                                                <!-- JSONPath filter bar. -->
+                                                                <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.IsFilterOpen}">
+                                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="{StaticResource Gap4B}">
+                                                                            <TextBox x:Name="FilterBox" Classes="clearButton" FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="JSONPath filter"
+                                                                                     PlaceholderText="JSONPath, e.g. $.items[?@.price &lt; 10].name"
+                                                                                     Text="{Binding Response.FilterText}" KeyDown="FilterBox_KeyDown" LostFocus="FilterBox_LostFocus"
+                                                                                     ToolTip.Tip="Enter keeps the query in Recent; Esc closes the filter">
+                                                                                <TextBox.InnerLeftContent>
+                                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" Margin="8,0,0,0"
+                                                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                                                </TextBox.InnerLeftContent>
+                                                                            </TextBox>
+                                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0" Spacing="4">
+                                                                                <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}"
+                                                                                                   IsVisible="{Binding Response.IsFiltering}" />
+                                                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Recent queries" Click="RecentButton_Click">
+                                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
+                                                                                    <Button.ContextMenu>
+                                                                                        <ContextMenu />
+                                                                                    </Button.ContextMenu>
+                                                                                </Button>
+                                                                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.CopyFilterResultCommand}" Click="CopyResult_Click"
+                                                                                        ToolTip.Tip="Copy the filter result">
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                                                                        <TextBlock Text="Copy result" VerticalAlignment="Center" />
+                                                                                    </StackPanel>
+                                                                                </Button>
+                                                                                <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Close filter (Esc)" Command="{Binding Response.ToggleFilterCommand}">
+                                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                                                                </Button>
+                                                                            </StackPanel>
+                                                                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Theme="{StaticResource CaptionErrorTextTheme}" Margin="4,4,0,0"
+                                                                                       Text="{Binding Response.FilterError}"
+                                                                                       IsVisible="{Binding Response.FilterError, Converter={StaticResource NullToBool}}" />
+                                                                        </Grid>
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
 
-                    <TabControl Grid.Row="3" SelectedIndex="{Binding Response.Section}">
-                        <TabItem views:TabIcon.Symbol="DocumentText" Header="Body">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <Panel>
-                                        <!-- No body to show: why, instead of an empty editor. -->
-                                        <StackPanel Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding Response.Shown.NoBodyTitle, Converter={StaticResource NullToBool}}">
-                                            <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DocumentDismiss" />
-                                            <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding Response.Shown.NoBodyTitle}" />
-                                            <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="{Binding Response.Shown.NoBodyHint}" />
-                                        </StackPanel>
-                                        <TabControl SelectedIndex="{Binding Response.BodyView}" TabStripPlacement="Top" views:PluginViewerTabs.Response="{Binding Response.Shown}"
-                                                    IsVisible="{Binding Response.Shown.NoBodyTitle, Converter={StaticResource NullToBool}, ConverterParameter=invert}">
-                                            <TabItem views:TabIcon.Symbol="Braces" Header="Pretty" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponsePretty}, Label='Formatted body'}">
-                                                <views:LazyContent>
-                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                        <Grid RowDefinitions="Auto,Auto,*">
-                                                            <!-- Huge bodies: raw, unhighlighted, no wrap; formatting is opt-in and runs off the UI thread. -->
-                                                            <StackPanel Orientation="Horizontal" Margin="4,0,0,4" Spacing="8" IsVisible="{Binding Response.Shown.IsLarge}">
-                                                                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center"
-                                                                           Text="{Binding Response.Shown.Size, StringFormat='Large response ({0}): shown raw.'}" />
-                                                                <Button Command="{Binding Response.Shown.FormatAnywayCommand}" ToolTip.Tip="Pretty-print and highlight (may take a moment)">
-                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Braces" />
-                                                                        <TextBlock Text="Format anyway" VerticalAlignment="Center" />
-                                                                    </StackPanel>
-                                                                </Button>
-                                                            </StackPanel>
-
-                                                            <!-- JSONPath filter bar. -->
-                                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.IsFilterOpen}">
-                                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="{StaticResource Gap4B}">
-                                                                        <TextBox x:Name="FilterBox" Classes="clearButton" FontFamily="{DynamicResource MonoFont}" AutomationProperties.Name="JSONPath filter"
-                                                                                 PlaceholderText="JSONPath, e.g. $.items[?@.price &lt; 10].name"
-                                                                                 Text="{Binding Response.FilterText}" KeyDown="FilterBox_KeyDown" LostFocus="FilterBox_LostFocus"
-                                                                                 ToolTip.Tip="Enter keeps the query in Recent; Esc closes the filter">
-                                                                            <TextBox.InnerLeftContent>
-                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Filter" Margin="8,0,0,0"
-                                                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                                            </TextBox.InnerLeftContent>
-                                                                        </TextBox>
-                                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0" Spacing="4">
-                                                                            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}"
-                                                                                               IsVisible="{Binding Response.IsFiltering}" />
-                                                                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Recent queries" Click="RecentButton_Click">
-                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" />
-                                                                                <Button.ContextMenu>
-                                                                                    <ContextMenu />
-                                                                                </Button.ContextMenu>
+                                                                <views:CodeEditor x:Name="PrettyEditor" Grid.Row="2" IsReadOnly="True"
+                                                                                  Document="{Binding Response.Shown.PrettyDocument}" Syntax="{Binding Response.Shown.Language}"
+                                                                                  views:ResponseFolding.Syntax="{Binding Response.Shown.Language}"
+                                                                                  IsVisible="{Binding !Response.IsFiltered}" />
+                                                                <views:LazyContent Grid.Row="2" IsVisible="{Binding Response.IsFiltered}">
+                                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                                        <views:CodeEditor x:Name="FilterEditor" IsReadOnly="True" Syntax="Json" views:ResponseFolding.Syntax="Json"
+                                                                                          Document="{Binding Response.FilterDocument}" />
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </views:LazyContent>
+                                                </TabItem>
+                                                <TabItem views:TabIcon.Symbol="SlideText" Header="Raw" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseRaw}, Label='Body as received'}">
+                                                    <views:LazyContent>
+                                                        <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                            <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
+                                                        </DataTemplate>
+                                                    </views:LazyContent>
+                                                </TabItem>
+                                                <TabItem views:TabIcon.Symbol="DataTreemap" Header="Tree" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseTree}, Label='JSON tree'}">
+                                                    <views:LazyContent>
+                                                        <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                            <Panel>
+                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.TreeStatus}" Margin="{StaticResource Space8}"
+                                                                           IsVisible="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToBool}}" />
+                                                                <views:JsonTreeList x:Name="JsonTree" Rows="{Binding Response.Shown.Tree.Rows}" FilterCommand="{Binding Response.FilterByCommand}"
+                                                                                    SaveAsVariableCommand="{Binding SaveAsVariableCommand}" AddTestCommand="{Binding AddTestForValueCommand}" />
+                                                            </Panel>
+                                                        </DataTemplate>
+                                                    </views:LazyContent>
+                                                </TabItem>
+                                                <!-- Preview: what it shows follows Response.Shown.Kind (detected from Content-Type, else the body's bytes).
+                                                     Hidden for bodies with nothing to preview (JSON, XML, text); images and PDFs open here. -->
+                                                <TabItem views:TabIcon.Symbol="Eye" Header="Preview" IsVisible="{Binding Response.Shown.CanPreview}">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{views:Keys {x:Static sc:AppShortcuts.ResponsePreview}, Label='Preview'}" />
+                                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.KindDetails}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <views:LazyContent>
+                                                        <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                            <Grid RowDefinitions="Auto,*">
+                                                                <!-- PDFs: the page viewer's toolbar has the page count, zoom and Open externally. -->
+                                                                <DockPanel Margin="{StaticResource Gap4B}" IsVisible="{Binding !Response.Shown.IsPdf}">
+                                                                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
+                                                                        <StackPanel Theme="{StaticResource ButtonRowTheme}" IsVisible="{Binding Response.Shown.IsHtml}">
+                                                                            <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomOut}, Label='Zoom out'}" Command="{Binding Response.ZoomOutCommand}">
+                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
                                                                             </Button>
-                                                                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.CopyFilterResultCommand}" Click="CopyResult_Click"
-                                                                                    ToolTip.Tip="Copy the filter result">
-                                                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
-                                                                                    <TextBlock Text="Copy result" VerticalAlignment="Center" />
-                                                                                </StackPanel>
-                                                                            </Button>
-                                                                            <Button Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Close filter (Esc)" Command="{Binding Response.ToggleFilterCommand}">
-                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Dismiss" />
+                                                                            <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding Response.ZoomText}" Command="{Binding Response.ZoomResetCommand}"
+                                                                                    ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomReset}, Label='Actual size (Ctrl+wheel zooms)'}" />
+                                                                            <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomIn}, Label='Zoom in'}" Command="{Binding Response.ZoomInCommand}">
+                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
                                                                             </Button>
                                                                         </StackPanel>
-                                                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Theme="{StaticResource CaptionErrorTextTheme}" Margin="4,4,0,0"
-                                                                                   Text="{Binding Response.FilterError}"
-                                                                                   IsVisible="{Binding Response.FilterError, Converter={StaticResource NullToBool}}" />
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </views:LazyContent>
-
-                                                            <views:CodeEditor x:Name="PrettyEditor" Grid.Row="2" IsReadOnly="True"
-                                                                              Document="{Binding Response.Shown.PrettyDocument}" Syntax="{Binding Response.Shown.Language}"
-                                                                              views:ResponseFolding.Syntax="{Binding Response.Shown.Language}"
-                                                                              IsVisible="{Binding !Response.IsFiltered}" />
-                                                            <views:LazyContent Grid.Row="2" IsVisible="{Binding Response.IsFiltered}">
-                                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                                    <views:CodeEditor x:Name="FilterEditor" IsReadOnly="True" Syntax="Json" views:ResponseFolding.Syntax="Json"
-                                                                                      Document="{Binding Response.FilterDocument}" />
-                                                                </DataTemplate>
-                                                            </views:LazyContent>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </views:LazyContent>
-                                            </TabItem>
-                                            <TabItem views:TabIcon.Symbol="SlideText" Header="Raw" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseRaw}, Label='Body as received'}">
-                                                <views:LazyContent>
-                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                        <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
-                                                    </DataTemplate>
-                                                </views:LazyContent>
-                                            </TabItem>
-                                            <TabItem views:TabIcon.Symbol="DataTreemap" Header="Tree" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseTree}, Label='JSON tree'}">
-                                                <views:LazyContent>
-                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                        <Panel>
-                                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.TreeStatus}" Margin="{StaticResource Space8}"
-                                                                       IsVisible="{Binding Response.Shown.TreeStatus, Converter={StaticResource NullToBool}}" />
-                                                            <views:JsonTreeList x:Name="JsonTree" Rows="{Binding Response.Shown.Tree.Rows}" FilterCommand="{Binding Response.FilterByCommand}"
-                                                                                SaveAsVariableCommand="{Binding SaveAsVariableCommand}" AddTestCommand="{Binding AddTestForValueCommand}" />
-                                                        </Panel>
-                                                    </DataTemplate>
-                                                </views:LazyContent>
-                                            </TabItem>
-                                            <!-- Preview: what it shows follows Response.Shown.Kind (detected from Content-Type, else the body's bytes).
-                                                 Hidden for bodies with nothing to preview (JSON, XML, text); images and PDFs open here. -->
-                                            <TabItem views:TabIcon.Symbol="Eye" Header="Preview" IsVisible="{Binding Response.Shown.CanPreview}">
-                                                <ToolTip.Tip>
-                                                    <StackPanel>
-                                                        <TextBlock Text="{views:Keys {x:Static sc:AppShortcuts.ResponsePreview}, Label='Preview'}" />
-                                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.KindDetails}" />
-                                                    </StackPanel>
-                                                </ToolTip.Tip>
-                                                <views:LazyContent>
-                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                        <Grid RowDefinitions="Auto,*">
-                                                            <!-- PDFs: the page viewer's toolbar has the page count, zoom and Open externally. -->
-                                                            <DockPanel Margin="{StaticResource Gap4B}" IsVisible="{Binding !Response.Shown.IsPdf}">
-                                                                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
-                                                                    <StackPanel Theme="{StaticResource ButtonRowTheme}" IsVisible="{Binding Response.Shown.IsHtml}">
+                                                                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.SaveBodyCommand}"
+                                                                                IsVisible="{Binding Response.Shown.IsBinary}" ToolTip.Tip="Save the body to a file">
+                                                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                                                                                <TextBlock Text="Save to file…" VerticalAlignment="Center" />
+                                                                            </StackPanel>
+                                                                        </Button>
+                                                                        <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.OpenExternalCommand}"
+                                                                                ToolTip.Tip="Open the body in its default app (a temporary copy, removed when PostFree exits)">
+                                                                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Open" />
+                                                                                <TextBlock Text="{Binding Response.Shown.OpenExternalLabel}" VerticalAlignment="Center" />
+                                                                            </StackPanel>
+                                                                        </Button>
+                                                                    </StackPanel>
+                                                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.PreviewMessage}" VerticalAlignment="Center" Margin="8,0" />
+                                                                </DockPanel>
+                                                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                                              IsVisible="{Binding Response.Shown.IsImage}">
+                                                                    <Image Source="{Binding Response.Shown.PreviewImage}" Stretch="None" HorizontalAlignment="Left"
+                                                                           VerticalAlignment="Top" Margin="{StaticResource Space8}" />
+                                                                </ScrollViewer>
+                                                                <!-- Created only for an HTML or PDF body (LazyContent builds when first visible). -->
+                                                                <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.Shown.IsHtml}">
+                                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
+                                                                            <views:HtmlPreview Html="{Binding Response.Shown.PreviewHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}" Zoom="{Binding Response.PreviewZoom}" />
+                                                                        </ScrollViewer>
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                                <views:LazyContent Grid.RowSpan="2" IsVisible="{Binding Response.Shown.IsPdf}">
+                                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                                        <views:PdfView Data="{Binding Response.Shown.PdfBody}" OpenCommand="{Binding Response.OpenExternalCommand}" />
+                                                                    </DataTemplate>
+                                                                </views:LazyContent>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </views:LazyContent>
+                                                </TabItem>
+                                                <!-- Visualize: the HTML a test script set with pm.visualizer.set; offered, and selected, only when there is one. -->
+                                                <TabItem views:TabIcon.Symbol="ChartMultiple" Header="Visualize" IsVisible="{Binding Response.Shown.HasVisualizer}"
+                                                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseVisualize}, Label='Set by pm.visualizer.set in a script'}">
+                                                    <views:LazyContent>
+                                                        <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                                            <Grid RowDefinitions="Auto,*">
+                                                                <DockPanel Margin="{StaticResource Gap4B}">
+                                                                    <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
                                                                         <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomOut}, Label='Zoom out'}" Command="{Binding Response.ZoomOutCommand}">
                                                                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
                                                                         </Button>
@@ -264,258 +320,203 @@
                                                                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
                                                                         </Button>
                                                                     </StackPanel>
-                                                                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.SaveBodyCommand}"
-                                                                            IsVisible="{Binding Response.Shown.IsBinary}" ToolTip.Tip="Save the body to a file">
-                                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
-                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
-                                                                            <TextBlock Text="Save to file…" VerticalAlignment="Center" />
-                                                                        </StackPanel>
-                                                                    </Button>
-                                                                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.OpenExternalCommand}"
-                                                                            ToolTip.Tip="Open the body in its default app (a temporary copy, removed when PostFree exits)">
-                                                                        <StackPanel Theme="{StaticResource IconLabelTheme}">
-                                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Open" />
-                                                                            <TextBlock Text="{Binding Response.Shown.OpenExternalLabel}" VerticalAlignment="Center" />
-                                                                        </StackPanel>
-                                                                    </Button>
-                                                                </StackPanel>
-                                                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Response.Shown.PreviewMessage}" VerticalAlignment="Center" Margin="8,0" />
-                                                            </DockPanel>
-                                                            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                                                          IsVisible="{Binding Response.Shown.IsImage}">
-                                                                <Image Source="{Binding Response.Shown.PreviewImage}" Stretch="None" HorizontalAlignment="Left"
-                                                                       VerticalAlignment="Top" Margin="{StaticResource Space8}" />
-                                                            </ScrollViewer>
-                                                            <!-- Created only for an HTML or PDF body (LazyContent builds when first visible). -->
-                                                            <views:LazyContent Grid.Row="1" IsVisible="{Binding Response.Shown.IsHtml}">
-                                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
-                                                                        <views:HtmlPreview Html="{Binding Response.Shown.PreviewHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}" Zoom="{Binding Response.PreviewZoom}" />
-                                                                    </ScrollViewer>
-                                                                </DataTemplate>
-                                                            </views:LazyContent>
-                                                            <views:LazyContent Grid.RowSpan="2" IsVisible="{Binding Response.Shown.IsPdf}">
-                                                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                                    <views:PdfView Data="{Binding Response.Shown.PdfBody}" OpenCommand="{Binding Response.OpenExternalCommand}" />
-                                                                </DataTemplate>
-                                                            </views:LazyContent>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </views:LazyContent>
-                                            </TabItem>
-                                            <!-- Visualize: the HTML a test script set with pm.visualizer.set; offered, and selected, only when there is one. -->
-                                            <TabItem views:TabIcon.Symbol="ChartMultiple" Header="Visualize" IsVisible="{Binding Response.Shown.HasVisualizer}"
-                                                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseVisualize}, Label='Set by pm.visualizer.set in a script'}">
-                                                <views:LazyContent>
-                                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                        <Grid RowDefinitions="Auto,*">
-                                                            <DockPanel Margin="{StaticResource Gap4B}">
-                                                                <StackPanel DockPanel.Dock="Right" Theme="{StaticResource ButtonRowTheme}">
-                                                                    <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomOut}, Label='Zoom out'}" Command="{Binding Response.ZoomOutCommand}">
-                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
-                                                                    </Button>
-                                                                    <Button Theme="{StaticResource SubtleButtonTheme}" Content="{Binding Response.ZoomText}" Command="{Binding Response.ZoomResetCommand}"
-                                                                            ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomReset}, Label='Actual size (Ctrl+wheel zooms)'}" />
-                                                                    <Button Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.PreviewZoomIn}, Label='Zoom in'}" Command="{Binding Response.ZoomInCommand}">
-                                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
-                                                                    </Button>
-                                                                </StackPanel>
-                                                                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="8,0"
-                                                                           Text="Set by pm.visualizer.set; rendered without scripts." />
-                                                            </DockPanel>
-                                                            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
-                                                                <views:HtmlPreview Html="{Binding Response.Shown.VisualizerHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}"
-                                                                                   Zoom="{Binding Response.PreviewZoom}" />
-                                                            </ScrollViewer>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </views:LazyContent>
-                                            </TabItem>
-                                        </TabControl>
-                                    </Panel>
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
+                                                                    <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="8,0"
+                                                                               Text="Set by pm.visualizer.set; rendered without scripts." />
+                                                                </DockPanel>
+                                                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
+                                                                    <views:HtmlPreview Html="{Binding Response.Shown.VisualizerHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}"
+                                                                                       Zoom="{Binding Response.PreviewZoom}" />
+                                                                </ScrollViewer>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </views:LazyContent>
+                                                </TabItem>
+                                            </TabControl>
+                                        </Panel>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
 
-                        <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="{Binding Response.Shown.HeadersHeader}">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <Grid RowDefinitions="Auto,Auto,*">
-                                        <DockPanel Margin="{StaticResource Gap4B}">
-                                            <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Margin="4,0,0,0" Command="{Binding Response.CopyHeadersCommand}"
-                                                    ToolTip.Tip="Copy the shown headers as Name: Value lines">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
-                                                    <TextBlock Text="Copy all" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                            <TextBox Classes="clearButton" PlaceholderText="Filter headers" AutomationProperties.Name="Filter headers" Text="{Binding Response.HeaderFilter}">
-                                                <TextBox.InnerLeftContent>
-                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Search" Margin="8,0,0,0"
-                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                </TextBox.InnerLeftContent>
-                                            </TextBox>
-                                        </DockPanel>
-                                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}" Text="No headers to show."
-                                                   IsVisible="{Binding Response.FilteredHeaders.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
-                                        <!-- NOTE: reflection bindings for KeyValuePair<string, string> rows (no generic x:DataType); two columns, cheap. -->
-                                        <DataGrid x:Name="HeadersGrid" Grid.Row="2" ItemsSource="{Binding Response.FilteredHeaders}" AutoGenerateColumns="False"
-                                                  IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Extended" ClipboardCopyMode="ExcludeHeader">
-                                            <DataGrid.ContextMenu>
-                                                <ContextMenu>
-                                                    <MenuItem Header="Copy row" InputGesture="Ctrl+C" Click="CopyHeaderRows_Click" />
-                                                    <MenuItem Header="Copy all" Command="{Binding Response.CopyHeadersCommand}" />
-                                                </ContextMenu>
-                                            </DataGrid.ContextMenu>
-                                            <DataGrid.Columns>
-                                                <DataGridTextColumn Header="Name" Binding="{ReflectionBinding Key}" Width="*" />
-                                                <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
-                                            </DataGrid.Columns>
-                                        </DataGrid>
-                                    </Grid>
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
-
-                        <TabItem views:TabIcon.Symbol="Cookies" Header="{Binding Response.Shown.CookiesHeader}">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Top" Theme="{StaticResource HintTextTheme}" Text="This response set no cookies." Margin="{StaticResource Space8}"
-                                                   IsVisible="{Binding Response.Shown.Cookies.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
-                                        <DataGrid ItemsSource="{Binding Response.Shown.Cookies}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
-                                                  ClipboardCopyMode="ExcludeHeader">
-                                            <DataGrid.Columns>
-                                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="100" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" MinWidth="140" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*" MinWidth="100" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="Auto" x:DataType="vm:ResponseCookie" />
-                                                <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="*" MinWidth="130" x:DataType="vm:ResponseCookie" />
-                                                <!-- The flags' check boxes carry their column's name for screen readers. -->
-                                                <DataGridTemplateColumn Header="HttpOnly" Width="Auto">
-                                                    <DataTemplate x:DataType="vm:ResponseCookie">
-                                                        <CheckBox IsChecked="{Binding HttpOnly, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" HorizontalAlignment="Center"
-                                                                  AutomationProperties.Name="HttpOnly" />
-                                                    </DataTemplate>
-                                                </DataGridTemplateColumn>
-                                                <DataGridTemplateColumn Header="Secure" Width="Auto">
-                                                    <DataTemplate x:DataType="vm:ResponseCookie">
-                                                        <CheckBox IsChecked="{Binding Secure, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" HorizontalAlignment="Center"
-                                                                  AutomationProperties.Name="Secure" />
-                                                    </DataTemplate>
-                                                </DataGridTemplateColumn>
-                                                <DataGridTextColumn Header="SameSite" Binding="{Binding SameSite}" Width="Auto" x:DataType="vm:ResponseCookie" />
-                                            </DataGrid.Columns>
-                                        </DataGrid>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
-
-                        <TabItem views:TabIcon.Symbol="Beaker" Header="{Binding Response.TestsHeader}">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <Grid RowDefinitions="Auto,*">
-                                        <ComboBox SelectedIndex="{Binding Response.TestFilter}" HorizontalAlignment="Left" MinWidth="120" Margin="{StaticResource Gap4B}" AutomationProperties.Name="Show tests"
-                                                  ToolTip.Tip="Show all, passed or failed tests">
-                                            <ComboBoxItem Content="All" />
-                                            <ComboBoxItem Content="Passed" />
-                                            <ComboBoxItem Content="Failed" />
-                                        </ComboBox>
-                                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
-                                                   Text="No tests ran. Add pm.test(…) calls to the request's test script."
-                                                   IsVisible="{Binding Response.Tests.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
-                                        <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.FilteredTests}" Background="Transparent">
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate x:DataType="scripting:TestResult">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CheckmarkCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
-                                                                       Foreground="{DynamicResource SystemFillColorSuccessBrush}" IsVisible="{Binding Passed}" />
-                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DismissCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
-                                                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding !Passed}" />
-                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding Error, StringFormat=' — {0}'}" VerticalAlignment="Center"
-                                                                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                                                                   IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                            <TabItem views:TabIcon.Symbol="TextBulletListSquare" Header="{Binding Response.Shown.HeadersHeader}">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid RowDefinitions="Auto,Auto,*">
+                                            <DockPanel Margin="{StaticResource Gap4B}">
+                                                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Margin="4,0,0,0" Command="{Binding Response.CopyHeadersCommand}"
+                                                        ToolTip.Tip="Copy the shown headers as Name: Value lines">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                                        <TextBlock Text="Copy all" VerticalAlignment="Center" />
                                                     </StackPanel>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </Grid>
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
+                                                </Button>
+                                                <TextBox Classes="clearButton" PlaceholderText="Filter headers" AutomationProperties.Name="Filter headers" Text="{Binding Response.HeaderFilter}">
+                                                    <TextBox.InnerLeftContent>
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Search" Margin="8,0,0,0"
+                                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    </TextBox.InnerLeftContent>
+                                                </TextBox>
+                                            </DockPanel>
+                                            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}" Text="No headers to show."
+                                                       IsVisible="{Binding Response.FilteredHeaders.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
+                                            <!-- NOTE: reflection bindings for KeyValuePair<string, string> rows (no generic x:DataType); two columns, cheap. -->
+                                            <DataGrid x:Name="HeadersGrid" Grid.Row="2" ItemsSource="{Binding Response.FilteredHeaders}" AutoGenerateColumns="False"
+                                                      IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Extended" ClipboardCopyMode="ExcludeHeader">
+                                                <DataGrid.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Copy row" InputGesture="Ctrl+C" Click="CopyHeaderRows_Click" />
+                                                        <MenuItem Header="Copy all" Command="{Binding Response.CopyHeadersCommand}" />
+                                                    </ContextMenu>
+                                                </DataGrid.ContextMenu>
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Name" Binding="{ReflectionBinding Key}" Width="*" />
+                                                    <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
 
-                        <TabItem views:TabIcon.Symbol="WindowConsole" Header="{Binding Response.ConsoleHeader}">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <Grid RowDefinitions="Auto,*">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource Gap4B}" Spacing="4">
-                                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.CopyConsoleCommand}" ToolTip.Tip="Copy every console line">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
-                                                    <TextBlock Text="Copy" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.ClearConsoleCommand}" ToolTip.Tip="Clear the console">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
-                                                    <TextBlock Text="Clear" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
-                                                   Text="No console output. console.log(…) in the request's scripts shows here."
-                                                   IsVisible="{Binding Response.ConsoleLines.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
-                                        <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.ConsoleLines}" Background="Transparent"
-                                                 FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}">
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:ConsoleLine">
-                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
-                                                               conv:ThemeBrush.Foreground="{Binding Level, Converter={x:Static views:ResponseViewConverters.ConsoleLevelBrush}}" />
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </Grid>
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
+                            <TabItem views:TabIcon.Symbol="Cookies" Header="{Binding Response.Shown.CookiesHeader}">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Theme="{StaticResource HintTextTheme}" Text="This response set no cookies." Margin="{StaticResource Space8}"
+                                                       IsVisible="{Binding Response.Shown.Cookies.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
+                                            <DataGrid ItemsSource="{Binding Response.Shown.Cookies}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                                                      ClipboardCopyMode="ExcludeHeader">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="100" x:DataType="vm:ResponseCookie" />
+                                                    <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*" MinWidth="140" x:DataType="vm:ResponseCookie" />
+                                                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="*" MinWidth="100" x:DataType="vm:ResponseCookie" />
+                                                    <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="Auto" x:DataType="vm:ResponseCookie" />
+                                                    <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="*" MinWidth="130" x:DataType="vm:ResponseCookie" />
+                                                    <!-- The flags' check boxes carry their column's name for screen readers. -->
+                                                    <DataGridTemplateColumn Header="HttpOnly" Width="Auto">
+                                                        <DataTemplate x:DataType="vm:ResponseCookie">
+                                                            <CheckBox IsChecked="{Binding HttpOnly, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" HorizontalAlignment="Center"
+                                                                      AutomationProperties.Name="HttpOnly" />
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn>
+                                                    <DataGridTemplateColumn Header="Secure" Width="Auto">
+                                                        <DataTemplate x:DataType="vm:ResponseCookie">
+                                                            <CheckBox IsChecked="{Binding Secure, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" HorizontalAlignment="Center"
+                                                                      AutomationProperties.Name="Secure" />
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn>
+                                                    <DataGridTextColumn Header="SameSite" Binding="{Binding SameSite}" Width="Auto" x:DataType="vm:ResponseCookie" />
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
 
-                        <!-- What was actually sent; history entries and restored sessions don't have it. -->
-                        <TabItem views:TabIcon.Symbol="Send" Header="Request" IsVisible="{Binding Response.Shown.HasRequest}" ToolTip.Tip="The request as sent">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <Grid RowDefinitions="Auto,Auto,Auto,*">
-                                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Response.Shown.RequestLine}"
-                                                             TextWrapping="Wrap" Margin="{StaticResource Space8}" />
-                                        <!-- NOTE: reflection bindings for KeyValuePair<string, string> rows (no generic x:DataType); two columns, cheap. -->
-                                        <DataGrid Grid.Row="1" ItemsSource="{Binding Response.Shown.SentHeaders}" AutoGenerateColumns="False" MaxHeight="240"
-                                                  IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Extended" ClipboardCopyMode="ExcludeHeader">
-                                            <DataGrid.Columns>
-                                                <DataGridTextColumn Header="Header" Binding="{ReflectionBinding Key}" Width="*" />
-                                                <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
-                                            </DataGrid.Columns>
-                                        </DataGrid>
-                                        <TextBlock Grid.Row="2" Theme="{StaticResource FieldLabelTheme}" Text="Body" Margin="8,8,0,4"
-                                                   IsVisible="{Binding Response.Shown.HasSentBody}" />
-                                        <views:CodeEditor Grid.Row="3" IsReadOnly="True" Document="{Binding Response.Shown.SentBodyDocument}"
-                                                          Syntax="{Binding Response.Shown.SentBodyLanguage}" IsVisible="{Binding Response.Shown.HasSentBody}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
+                            <TabItem views:TabIcon.Symbol="Beaker" Header="{Binding Response.TestsHeader}">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid RowDefinitions="Auto,*">
+                                            <ComboBox SelectedIndex="{Binding Response.TestFilter}" HorizontalAlignment="Left" MinWidth="120" Margin="{StaticResource Gap4B}" AutomationProperties.Name="Show tests"
+                                                      ToolTip.Tip="Show all, passed or failed tests">
+                                                <ComboBoxItem Content="All" />
+                                                <ComboBoxItem Content="Passed" />
+                                                <ComboBoxItem Content="Failed" />
+                                            </ComboBox>
+                                            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
+                                                       Text="No tests ran. Add pm.test(…) calls to the request's test script."
+                                                       IsVisible="{Binding Response.Tests.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
+                                            <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.FilteredTests}" Background="Transparent">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="scripting:TestResult">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CheckmarkCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
+                                                                           Foreground="{DynamicResource SystemFillColorSuccessBrush}" IsVisible="{Binding Passed}" />
+                                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DismissCircle" IconVariant="Filled" Margin="{StaticResource Gap8R}"
+                                                                           Foreground="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding !Passed}" />
+                                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding Error, StringFormat=' — {0}'}" VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                                       IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
 
-                        <TabItem views:TabIcon.Symbol="History" Header="History" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}, Label='Recorded responses of this request'}">
-                            <views:LazyContent>
-                                <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                    <views:ResponseHistoryView DataContext="{Binding Response}" />
-                                </DataTemplate>
-                            </views:LazyContent>
-                        </TabItem>
-                    </TabControl>
-                </Grid>
-            </DataTemplate>
-        </views:LazyContent>
+                            <TabItem views:TabIcon.Symbol="WindowConsole" Header="{Binding Response.ConsoleHeader}">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid RowDefinitions="Auto,*">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource Gap4B}" Spacing="4">
+                                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.CopyConsoleCommand}" ToolTip.Tip="Copy every console line">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                                                        <TextBlock Text="Copy" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Response.ClearConsoleCommand}" ToolTip.Tip="Clear the console">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Eraser" />
+                                                        <TextBlock Text="Clear" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
+                                                       Text="No console output. console.log(…) in the request's scripts shows here."
+                                                       IsVisible="{Binding Response.ConsoleLines.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
+                                            <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.ConsoleLines}" Background="Transparent"
+                                                     FontFamily="{DynamicResource MonoFont}" FontSize="{DynamicResource ControlContentThemeFontSize}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ConsoleLine">
+                                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                                                   conv:ThemeBrush.Foreground="{Binding Level, Converter={x:Static views:ResponseViewConverters.ConsoleLevelBrush}}" />
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+
+                            <!-- What was actually sent; history entries and restored sessions don't have it. -->
+                            <TabItem views:TabIcon.Symbol="Send" Header="Request" IsVisible="{Binding Response.Shown.HasRequest}" ToolTip.Tip="The request as sent">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <Grid RowDefinitions="Auto,Auto,Auto,*">
+                                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Response.Shown.RequestLine}"
+                                                                 TextWrapping="Wrap" Margin="{StaticResource Space8}" />
+                                            <!-- NOTE: reflection bindings for KeyValuePair<string, string> rows (no generic x:DataType); two columns, cheap. -->
+                                            <DataGrid Grid.Row="1" ItemsSource="{Binding Response.Shown.SentHeaders}" AutoGenerateColumns="False" MaxHeight="240"
+                                                      IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Extended" ClipboardCopyMode="ExcludeHeader">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="Header" Binding="{ReflectionBinding Key}" Width="*" />
+                                                    <DataGridTextColumn Header="Value" Binding="{ReflectionBinding Value}" Width="2*" />
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                            <TextBlock Grid.Row="2" Theme="{StaticResource FieldLabelTheme}" Text="Body" Margin="8,8,0,4"
+                                                       IsVisible="{Binding Response.Shown.HasSentBody}" />
+                                            <views:CodeEditor Grid.Row="3" IsReadOnly="True" Document="{Binding Response.Shown.SentBodyDocument}"
+                                                              Syntax="{Binding Response.Shown.SentBodyLanguage}" IsVisible="{Binding Response.Shown.HasSentBody}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+
+                            <TabItem views:TabIcon.Symbol="History" Header="History" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseHistory}, Label='Recorded responses of this request'}">
+                                <views:LazyContent>
+                                    <DataTemplate x:DataType="vm:RequestTabViewModel">
+                                        <views:ResponseHistoryView DataContext="{Binding Response}" />
+                                    </DataTemplate>
+                                </views:LazyContent>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                </DataTemplate>
+            </views:LazyContent>
+        </Panel>
 
         <!-- Sending overlay with cancel. -->
         <Border Background="{DynamicResource LayerFillColorDefaultBrush}" IsVisible="{Binding IsSending}">
@@ -523,7 +524,7 @@
                 <ui:FAProgressRing IsIndeterminate="True" />
                 <Button Command="{Binding CancelCommand}" HorizontalAlignment="Center" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CancelRequest}, Label='Cancel'}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" IconVariant="Filled" />
                         <TextBlock Text="Cancel" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>

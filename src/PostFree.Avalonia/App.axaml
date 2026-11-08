@@ -50,6 +50,7 @@
             <conv:MethodBrushConverter x:Key="MethodBrush" />
             <conv:StatusBrushConverter x:Key="StatusBrush" />
             <conv:LeftMarginConverter x:Key="LeftMargin" />
+            <conv:PluralConverter x:Key="Plural" />
         </ResourceDictionary>
     </Application.Resources>
     <Application.DataTemplates>

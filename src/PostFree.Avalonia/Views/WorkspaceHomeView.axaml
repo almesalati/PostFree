@@ -85,13 +85,13 @@
         </views:LazyContent>
 
         <StackPanel Grid.Row="2" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !Collections.Count}">
-            <ic:SymbolIcon Symbol="Box" />
-            <TextBlock Text="No collections yet" />
-            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Collections hold your requests and folders." />
-            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Create a collection"
+            <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Box" />
+            <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No collections yet" />
+            <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="Collections hold your requests and folders." />
+            <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Create a collection"
                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewCollection}, Label='New collection'}"
                     Command="{Binding Owner.Sidebar.NewCollectionCommand}" />
-            <Button Theme="{StaticResource DialogButtonTheme}" Content="Add sample requests"
+            <Button Theme="{StaticResource DialogButtonTheme}" HorizontalAlignment="Center" Content="Add sample requests"
                     ToolTip.Tip="A collection of ready-to-send examples: bodies, auth, response types, scripts and GraphQL"
                     Command="{Binding AddSamplesCommand}" />
         </StackPanel>

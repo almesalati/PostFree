@@ -24,7 +24,7 @@ public sealed partial class AnsibleGroupRow : ObservableObject
     public int Depth { get; }
     public double Indent => Depth * 16;
     public bool IsAll => Group.Name == "all" && Parent is null;
-    public string Detail => $"{Group.Hosts.Count} host{(Group.Hosts.Count == 1 ? "" : "s")}" + (Group.Children.Count > 0 ? $" · {Group.Children.Count} group(s)" : "");
+    public string Detail => WorkspaceHomeViewModel.Plural(Group.Hosts.Count, "host") + (Group.Children.Count > 0 ? " · " + WorkspaceHomeViewModel.Plural(Group.Children.Count, "group") : "");
 
     [ObservableProperty] public partial string Name { get; set; } = "";
 

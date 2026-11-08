@@ -29,6 +29,15 @@ public sealed class NullToBoolConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>A count and its noun (ConverterParameter, singular): 1 error, 2 errors.</summary>
+public sealed class PluralConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int n ? (n == 1 ? $"1 {parameter}" : $"{n} {parameter}s") : "";
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>True when value.ToString() equals one of the '|'-separated names in ConverterParameter. Replaces WPF's EqualsToVis too.</summary>
 public sealed class EqualsToBoolConverter : IValueConverter
 {

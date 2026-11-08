@@ -38,7 +38,7 @@
                 </Button>
                 <Button Command="{Binding ScanJob.CancelCommand}" IsVisible="{Binding ScanJob.IsBusy}">
                     <StackPanel Theme="{StaticResource IconLabelTheme}">
-                        <ic:SymbolIcon Symbol="Stop" Theme="{StaticResource InlineIconTheme}" />
+                        <ic:SymbolIcon Symbol="Stop" IconVariant="Filled" Theme="{StaticResource InlineIconTheme}" />
                         <TextBlock Text="Stop" />
                     </StackPanel>
                 </Button>

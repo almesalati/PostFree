@@ -6,6 +6,23 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Changed
+- Stop and Cancel buttons use a filled stop icon, so it no longer looks like an empty checkbox.
+- The sidebar's collection picker shows the request count as a bare number, as folders do, so a narrow sidebar keeps room for the collection's name.
+- The sidebar's pane switcher shows icons only (the pane's name is its header and the tooltip), so every pane fits a narrow sidebar.
+- Ansible run tabs keep **Run**, **Cancel** and the command line in view under the form instead of at the bottom of its scroll.
+- The Ansible task list's toolbar wraps as two groups, so Move up and Move down stay side by side.
+- Query plans open with the selected step in view.
+- Empty states on the workspace home and in Pull requests are centred like the rest.
+
+### Fixed
+- Sending a request again no longer draws the spinner and **Cancel** over the previous response.
+- **Explain** on a SQL query could fail with "Visual was invalidated during the render pass" when the plan first showed.
+- Preferences opened with the SQL page drawn under the General page.
+- Ansible YAML kept its light-theme colours after switching to the dark theme, which made keys unreadable.
+- The Racks page cut off its description and empty-state text and hid **New rack** off screen.
+- The console reads "1 error" and "1 warning", and Ansible inventory groups "1 group", instead of "1 errors" and "1 group(s)".
+
 ## [0.5.0] - 2026-11-05
 
 Plugins: install local `.pfplugin` packages and manage them in an Extensions window, with commands, panes, tabs, Preferences pages, status bar items, request menu entries, response viewers, Remote hosts actions, request hooks and importers, plus a template and tools for plugin authors. Remote hosts: a full-page hosts table, folder defaults, bulk sign-in, drag to reorder and a selection card.
