@@ -333,7 +333,31 @@ public sealed class RemoteHostsTabsTests
             var tab = Assert.IsType<TerminalTabViewModel>(ws.SelectedTab);
             Assert.Equal("closed", tab.Title);
             await Until(() => tab.HasExited, "the connect to fail");
-            Assert.StartsWith("Couldn't start closed: Connection refused", tab.ExitMessage);
+            Assert.StartsWith("Couldn't connect to closed: Connection refused", tab.ExitMessage);
+            Assert.True(tab.StartFailed); // the error bar with Try again, not the neutral Ended one
+            Assert.False(tab.HasEnded);
+            await tab.CloseCommand.ExecuteAsync(null);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Quick_open_finds_a_host_and_enter_connects_it() => Sta.Run(async () =>
+    {
+        var (window, ws, root) = await Open(store => store.Save(new HostModel { Name = "bastion-eu", Address = "127.0.0.1", Port = 1, User = "me" }, store.HostsPath));
+        try
+        {
+            var palette = ((MainViewModel)window.DataContext!).Palette;
+            palette.Open(PaletteMode.Requests);
+            palette.Query = "bastion";
+            await Settle(4);
+            await Until(() => !palette.IsFiltering, "the ranking");
+            var item = Assert.Single(palette.Items);
+            Assert.Equal(("bastion-eu", "SSH", "Hosts", "me@127.0.0.1:1"), (item.Title, item.Badge, item.Detail, item.Hint));
+            palette.Accept(alternate: false);
+            await Until(() => ws.SelectedTab is TerminalTabViewModel, "the terminal tab");
+            var tab = (TerminalTabViewModel)ws.SelectedTab!;
+            await Until(() => tab.HasExited, "the connect to fail");
             await tab.CloseCommand.ExecuteAsync(null);
         }
         finally { Close(window, root); }

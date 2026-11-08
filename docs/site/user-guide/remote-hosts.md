@@ -28,7 +28,7 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 | Address, SSH port | Host name or IP; the port defaults to 22. Both may hold `{{variables}}` of the active environment. |
 | User | The SSH user; empty is your local user name. |
 | Sign in with | **Password**, **Private key file** (`~/` for your home folder, with its passphrase if it is encrypted), **My default keys** (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then a password prompt if the server offers one) or **The server asks** (keyboard-interactive; one-time codes are asked in a dialog). |
-| Password, key passphrase | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files. |
+| Password, key passphrase | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files. Left empty, they are asked when connecting (once per session); tick **Remember it on this computer** in the passphrase prompt to store it. |
 | Jump hosts | Other hosts to go through, first one first (OpenSSH's `ProxyJump`). The first hop uses its own jump hosts too. |
 | Labels | Comma-separated; each gets a colour. The box completes the labels other hosts use, so one label keeps one spelling. |
 | Environment | Free text; `prod`, `staging` and `dev` are suggested and coloured red, amber and green. |
@@ -76,7 +76,7 @@ Right-click a folder for **Folder defaults…**: the user, SSH port, sign-in, ke
 
 ## Host keys
 
-The first time PostFree connects to a host it shows the key's SHA256 fingerprint and asks whether to trust it (trust on first use). Trusted keys are kept in `.postfree/known_hosts`, in OpenSSH's format. If a host later presents a different key of the same type, the connection stops with a warning: it may be intercepted, or the server was reinstalled. Trust the new key only if you know why it changed. **Forget host key** removes a host's keys, so the next connection asks again.
+The first time PostFree connects to a host it shows the key's SHA256 fingerprint and asks whether to trust it (trust on first use). Trusted keys are kept in `.postfree/known_hosts`, in OpenSSH's format. A host already in your `~/.ssh/known_hosts` (plain or hashed names) is trusted without asking, and one whose key differs from that file's is warned about as changed; PostFree only reads that file. If a host later presents a different key of the same type, the connection stops with a warning: it may be intercepted, or the server was reinstalled. Trust the new key only if you know why it changed. **Forget host key** removes a host's keys, so the next connection asks again.
 
 ## Tunnels
 
@@ -126,5 +126,5 @@ The saved hosts are an Ansible inventory too: pick **Saved hosts (Remote hosts)*
 
 ## Limits
 
-- No ssh-agent: use a key file, or **My default keys** for unencrypted keys in `~/.ssh`.
-- `~/.ssh/known_hosts` is not read: a host you already trust in OpenSSH is asked about once more here.
+- No ssh-agent: use a key file, or **My default keys** for the keys in `~/.ssh` (an encrypted key asks for its passphrase once per session).
+- `@cert-authority` and `@revoked` lines and wildcard patterns in `~/.ssh/known_hosts` are skipped.

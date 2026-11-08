@@ -91,6 +91,11 @@ public partial class HostsPaneView : UserControl
         if (Vm is not { } vm || List.SelectedItem is not HostNode node) return;
         if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e)) _ = vm.ActivateCommand.ExecuteAsync(node);
         else if (e.Key == Key.Right && node is { CanExpand: true, IsExpanded: false } || e.Key == Key.Left && node is { CanExpand: true, IsExpanded: true }) vm.ToggleCommand.Execute(node);
+        else if (e.Key == Key.Left && node.Parent is { } parent) // as tree views do: Left on a leaf or a collapsed folder goes to its folder
+        {
+            vm.Selected = parent;
+            List.ScrollIntoView(parent);
+        }
         else if (e.Key == Key.F2 && node.IsEditable) _ = vm.RenameCommand.ExecuteAsync(node);
         else if (e.Key == Key.Delete && node.IsEditable) _ = vm.DeleteCommand.ExecuteAsync(node);
         else if (e.Key == Key.D && e.KeyModifiers == KeyModifiers.Control && node.IsHost) _ = vm.DuplicateCommand.ExecuteAsync(node);

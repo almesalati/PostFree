@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Common;
@@ -10,6 +11,12 @@ public sealed record HostKeyQuestion(string HostName, HostKeyInfo Key, HostKeySt
 
 /// <summary>A keyboard-interactive prompt the stored password doesn't answer (a one-time code, a second factor).</summary>
 public sealed record SshPrompt(string HostName, string Instruction, string Request, bool Echo);
+
+/// <summary>An encrypted private key with no passphrase stored, or a wrong one (<see cref="Retry"/>): the question the UI asks.</summary>
+public sealed record SshPassphraseQuestion(Guid HostId, string HostName, string KeyPath, bool Retry);
+
+/// <summary>The answer to a <see cref="SshPassphraseQuestion"/>; <see cref="Unlocked"/> runs (any thread) once it opens the key, to store it, say.</summary>
+public sealed record SshPassphraseAnswer(string Passphrase, Action? Unlocked = null);
 
 /// <summary>The connection was refused because its host key isn't trusted (the user said no, or nobody could be asked).</summary>
 public sealed class SshHostKeyException(string hostName, HostKeyInfo key, HostKeyStatus status, Exception? inner = null)
@@ -74,6 +81,15 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
 
     /// <summary>Asked (on a pool thread, which waits for the answer) for keyboard-interactive prompts; null or a null answer sends nothing.</summary>
     public Func<SshPrompt, Task<string?>>? Prompt { get; set; }
+
+    /// <summary>
+    /// Asked (any thread) for the passphrase of an encrypted key when none is stored or the stored one is wrong; null cancels. An
+    /// answer that opens the key is kept in memory for the session (by key file), as ssh-agent would; storing it is up to the asker.
+    /// </summary>
+    public Func<SshPassphraseQuestion, Task<SshPassphraseAnswer?>>? AskPassphrase { get; set; }
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _passphrases = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string> _passwords = new();
 
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(15);
     public TimeSpan KeepAlive { get; set; } = TimeSpan.FromSeconds(30);
@@ -203,11 +219,15 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
                 via.Start();
                 (host, port) = ("127.0.0.1", (int)via.BoundPort);
             }
-            for (var attempt = 0; ; attempt++)
+            var prompted = new StrongBox<bool>();
+            var info = await InfoAsync(t, host, port, prompted, ct).ConfigureAwait(false);
+            bool trustAsked = false, passwordAsked = false;
+            while (true)
             {
+                prompted.Value = false;
                 HostKeyInfo? rejected = null;
                 var status = HostKeyStatus.Trusted;
-                var client = create(Info(t, host, port));
+                var client = create(info);
                 client.KeepAliveInterval = KeepAlive;
                 client.HostKeyReceived += (_, e) =>
                 {
@@ -225,13 +245,26 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
                 {
                     client.Dispose();
                     var question = new HostKeyQuestion(t.Name, rejected, status);
-                    if (attempt > 0 || ConfirmHostKey is not { } confirm || !await confirm(question).ConfigureAwait(false))
+                    if (trustAsked || ConfirmHostKey is not { } confirm || !await confirm(question).ConfigureAwait(false))
                         throw new SshHostKeyException(t.Name, rejected, status, ex);
+                    trustAsked = true;
                     KnownHosts.Trust(rejected);
                 }
-                catch
+                catch (SshAuthenticationException) when (t.Auth == SshAuthKind.Password && string.IsNullOrEmpty(t.Password) && !_passwords.ContainsKey(t.Id)
+                    && !passwordAsked && !prompted.Value && Prompt is not null)
+                {
+                    // No password stored and the server didn't ask one through keyboard-interactive: ask now, as ssh does once it
+                    // knows the server wants one, and sign in again. Kept for the session; forgotten when the server refuses it.
+                    client.Dispose();
+                    passwordAsked = true;
+                    if (await Prompt(new SshPrompt(t.Name, "", $"Password for {t.User}@{t.Address}:", Echo: false)).WaitAsync(ct).ConfigureAwait(false) is not { Length: > 0 } typed) throw;
+                    _passwords[t.Id] = typed;
+                    info = await InfoAsync(t, host, port, prompted, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
                 {
                     client.Dispose();
+                    if (ex is SshAuthenticationException) _passwords.TryRemove(t.Id, out _);
                     throw;
                 }
             }
@@ -243,47 +276,99 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
         }
     }
 
-    ConnectionInfo Info(SshTarget t, string host, int port)
+    async Task<ConnectionInfo> InfoAsync(SshTarget t, string host, int port, StrongBox<bool> prompted, CancellationToken ct)
     {
         List<AuthenticationMethod> methods = [];
         switch (t.Auth)
         {
             case SshAuthKind.Password:
-                if (!string.IsNullOrEmpty(t.Password)) methods.Add(new PasswordAuthenticationMethod(t.User, t.Password));
-                methods.Add(Interactive(t));
+                // None stored: one typed this session (OpenChainAsync asks when the server refuses without it).
+                var password = t.Password is { Length: > 0 } stored ? stored : _passwords.GetValueOrDefault(t.Id);
+                if (password is not null) methods.Add(new PasswordAuthenticationMethod(t.User, password));
+                methods.Add(Interactive(t, password, prompted));
                 break;
             case SshAuthKind.KeyboardInteractive:
-                methods.Add(Interactive(t));
+                methods.Add(Interactive(t, t.Password, prompted));
                 break;
             case SshAuthKind.PrivateKey:
                 if (t.KeyPath is null) throw new InvalidOperationException($"{t.Name}: no private key file is set.");
-                methods.Add(new PrivateKeyAuthenticationMethod(t.User, string.IsNullOrEmpty(t.Passphrase) ? new PrivateKeyFile(t.KeyPath) : new PrivateKeyFile(t.KeyPath, t.Passphrase)));
+                methods.Add(new PrivateKeyAuthenticationMethod(t.User,
+                    await OpenKeyAsync(t, t.KeyPath, ct).ConfigureAwait(false) ?? throw new SshPassPhraseNullOrEmptyException("The private key is encrypted: enter its passphrase.")));
                 break;
             default:
-                if (DefaultKeys(t.Passphrase) is { Length: > 0 } keys) methods.Add(new PrivateKeyAuthenticationMethod(t.User, keys));
-                methods.Add(Interactive(t));
+                List<IPrivateKeySource> keys = [];
+                foreach (var file in DefaultKeyFiles())
+                {
+                    // A key the user didn't unlock, or can't be read, is skipped, as ssh does.
+                    try { if (await OpenKeyAsync(t, file, ct).ConfigureAwait(false) is { } key) keys.Add(key); }
+                    catch (Exception ex) when (ex is SshException or IOException or UnauthorizedAccessException) { }
+                }
+                if (keys.Count > 0) methods.Add(new PrivateKeyAuthenticationMethod(t.User, [.. keys]));
+                methods.Add(Interactive(t, t.Password, prompted));
                 break;
         }
         return new ConnectionInfo(host, port, t.User, [.. methods]) { Timeout = Timeout };
     }
 
-    /// <summary>~/.ssh/id_ed25519, id_ecdsa and id_rsa that exist and open (with the passphrase, if one is stored).</summary>
-    static IPrivateKeySource[] DefaultKeys(string? passphrase)
+    /// <summary>~/.ssh/id_ed25519, id_ecdsa and id_rsa that exist.</summary>
+    static IEnumerable<string> DefaultKeyFiles()
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
-        List<IPrivateKeySource> keys = [];
-        foreach (var name in (string[])["id_ed25519", "id_ecdsa", "id_rsa"])
+        return ((string[])["id_ed25519", "id_ecdsa", "id_rsa"]).Select(n => Path.Combine(dir, n)).Where(File.Exists);
+    }
+
+    /// <summary>
+    /// Opens a private key: unencrypted, with the stored passphrase, with the one given earlier this session, or with one asked for
+    /// (<see cref="AskPassphrase"/>, three tries). Null when the user cancels or nobody can be asked.
+    /// </summary>
+    /// <exception cref="IOException">The file can't be read (FileNotFoundException when it's missing).</exception>
+    /// <exception cref="SshException">Not a private key SSH.NET reads (a PuTTY .ppk, a public key).</exception>
+    async Task<PrivateKeyFile?> OpenKeyAsync(SshTarget t, string path, CancellationToken ct)
+    {
+        var full = Path.GetFullPath(path);
+        var pass = t.Passphrase is { Length: > 0 } stored ? stored : _passphrases.GetValueOrDefault(full);
+        Action? unlocked = null;
+        for (var tries = 0; ; tries++)
         {
-            var file = Path.Combine(dir, name);
-            if (!File.Exists(file)) continue;
-            try { keys.Add(string.IsNullOrEmpty(passphrase) ? new PrivateKeyFile(file) : new PrivateKeyFile(file, passphrase)); }
-            catch (Exception ex) when (ex is SshException or IOException or UnauthorizedAccessException or InvalidOperationException) { } // encrypted without a passphrase, unsupported
+            // SSH.NET reports a missing or wrong passphrase in several ways (by key format: SshException, CryptographicException,
+            // a cipher's own), so any failure but a file error on a key that is encrypted means "locked".
+            try
+            {
+                var key = string.IsNullOrEmpty(pass) ? new PrivateKeyFile(full) : new PrivateKeyFile(full, pass);
+                if (!string.IsNullOrEmpty(pass)) _passphrases[full] = pass;
+                unlocked?.Invoke();
+                return key;
+            }
+            catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException) && IsEncryptedKey(File.ReadAllText(full))) { }
+            catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException or SshException))
+            {
+                throw new SshException($"{Path.GetFileName(full)}: not a private key file this app can read ({ex.Message})", ex);
+            }
+            if (tries == 3 || AskPassphrase is not { } ask) return null;
+            if (await ask(new SshPassphraseQuestion(t.Id, t.Name, full, Retry: !string.IsNullOrEmpty(pass))).WaitAsync(ct).ConfigureAwait(false) is not { } answer) return null;
+            (pass, unlocked) = (answer.Passphrase, answer.Unlocked);
         }
-        return [.. keys];
+    }
+
+    /// <summary>A private key file's text says it is encrypted: PEM/PKCS#8 "ENCRYPTED", PuTTY "Encryption:", or an OpenSSH key whose cipher isn't "none".</summary>
+    internal static bool IsEncryptedKey(string text)
+    {
+        if (text.Contains("ENCRYPTED", StringComparison.Ordinal)) return true;
+        if (text.Contains("Encryption: ", StringComparison.Ordinal)) return !text.Contains("Encryption: none", StringComparison.Ordinal);
+        const string Begin = "-----BEGIN OPENSSH PRIVATE KEY-----";
+        var at = text.IndexOf(Begin, StringComparison.Ordinal);
+        if (at < 0) return false;
+        // "openssh-key-v1\0", then the cipher name as an SSH string (uint32 length): unencrypted is length 4, "none". 32 base64 chars = 24 bytes.
+        Span<char> head = stackalloc char[32];
+        var n = 0;
+        for (var i = at + Begin.Length; i < text.Length && n < head.Length; i++)
+            if (!char.IsWhiteSpace(text[i])) head[n++] = text[i];
+        Span<byte> bytes = stackalloc byte[24];
+        return n < head.Length || !Convert.TryFromBase64Chars(head, bytes, out _) || !bytes[15..23].SequenceEqual("\0\0\0\u0004none"u8);
     }
 
     /// <summary>Keyboard-interactive: the stored password answers the first hidden password prompt; anything else goes to <see cref="Prompt"/>.</summary>
-    KeyboardInteractiveAuthenticationMethod Interactive(SshTarget t)
+    KeyboardInteractiveAuthenticationMethod Interactive(SshTarget t, string? password, StrongBox<bool> prompted)
     {
         var method = new KeyboardInteractiveAuthenticationMethod(t.User);
         var passwordUsed = false;
@@ -291,13 +376,14 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
         {
             foreach (var p in e.Prompts)
             {
-                if (!passwordUsed && !p.IsEchoed && !string.IsNullOrEmpty(t.Password) && p.Request.Contains("password", StringComparison.OrdinalIgnoreCase))
+                if (!passwordUsed && !p.IsEchoed && !string.IsNullOrEmpty(password) && p.Request.Contains("password", StringComparison.OrdinalIgnoreCase))
                 {
-                    (p.Response, passwordUsed) = (t.Password, true);
+                    (p.Response, passwordUsed) = (password, true);
                     continue;
                 }
                 // NOTE: SSH.NET raises this synchronously on its connect thread (a pool thread, never the UI one: every entry point runs in
                 // Task.Run), so the answer is waited for here. An async prompt API in SSH.NET would remove the wait.
+                prompted.Value = true;
                 p.Response = Prompt?.Invoke(new SshPrompt(t.Name, e.Instruction, p.Request, p.IsEchoed)).GetAwaiter().GetResult() ?? "";
             }
         };

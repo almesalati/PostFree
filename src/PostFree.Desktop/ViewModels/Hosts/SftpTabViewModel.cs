@@ -105,7 +105,9 @@ public sealed partial class SftpTabViewModel : TabViewModel
     [ObservableProperty] public partial string CurrentPath { get; private set; } = "";
     [ObservableProperty] public partial string PathText { get; set; } = "";
     [ObservableProperty] public partial IReadOnlyList<Crumb> Crumbs { get; private set; } = [];
-    [ObservableProperty] public partial IReadOnlyList<FileRow> Rows { get; private set; } = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyFolder))]
+    public partial IReadOnlyList<FileRow> Rows { get; private set; } = [];
     [ObservableProperty] public partial IReadOnlyList<FolderNode> Folders { get; private set; } = [];
     /// <summary>The tree's node of the current folder (selected in the tree).</summary>
     [ObservableProperty] public partial FolderNode? CurrentFolder { get; private set; }
@@ -113,14 +115,18 @@ public sealed partial class SftpTabViewModel : TabViewModel
     [ObservableProperty] public partial bool ShowHidden { get; set; }
     [ObservableProperty] public partial FileSort SortBy { get; set; }
     [ObservableProperty] public partial bool SortDescending { get; set; }
-    [ObservableProperty] public partial bool IsBusy { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyFolder))]
+    public partial bool IsBusy { get; private set; }
     /// <summary>"12 items", the last operation's result or error.</summary>
     [ObservableProperty] public partial string Status { get; private set; } = "Connecting…";
     /// <summary>Why the session isn't open (shown with Reconnect); null while it is.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(IsEmptyFolder))]
     public partial string? Error { get; private set; }
     public bool HasError => Error is not null;
+    /// <summary>The folder is open and shows nothing (empty, or nothing matches the filter): the list says so.</summary>
+    public bool IsEmptyFolder => Rows.Count == 0 && !IsBusy && Error is null && CurrentPath.Length > 0;
 
     public ObservableCollection<TransferRow> Transfers { get; } = [];
     [ObservableProperty] public partial bool HasTransfers { get; private set; }

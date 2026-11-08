@@ -6,6 +6,16 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+- SSH asks for the passphrase of an encrypted private key when none is stored (or the stored one is wrong), as `ssh` does, with **Remember it on this computer**; an unlocked key isn't asked for again this session. **My default keys** asks for encrypted default keys instead of skipping them silently.
+- SSH asks for the password when none is stored and the server wants one, once per session.
+- Terminal tabs show **Connecting to …** while they connect, and a failed connection is an error with **Try again** and the reason (sign-in refused, connection refused) instead of a neutral "Ended".
+- The file browser says when a remote folder is empty or nothing matches the filter.
+- Quick open (Ctrl+P, the toolbar's **Go to…** box) also finds the workspace's hosts and database connections: Enter connects a host (as a double-click in the Hosts pane does) or opens a query on a connection.
+- Left arrow in the Hosts and Databases panes moves to the parent folder, as in the sidebar.
+- SSH trusts the host keys in `~/.ssh/known_hosts` (plain or hashed names), so servers already trusted in OpenSSH aren't asked about again; a key that differs from OpenSSH's is warned about as changed. The file is only read.
+- `docker/sshd`: two OpenSSH servers (one reachable only through the other) and encrypted test keys in every format, for trying the Hosts features locally.
+
 ### Changed
 - Stop and Cancel buttons use a filled stop icon, so it no longer looks like an empty checkbox.
 - The sidebar's collection picker shows the request count as a bare number, as folders do, so a narrow sidebar keeps room for the collection's name.
@@ -21,6 +31,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Preferences opened with the SQL page drawn under the General page.
 - Ansible YAML kept its light-theme colours after switching to the dark theme, which made keys unreadable.
 - The Racks page cut off its description and empty-state text and hid **New rack** off screen.
+- Hosts imported from an ssh config written with doubled backslashes (`C:\\Users\\me\\.ssh\\id_ed25519`) keep the key path as ssh reads it.
 - The console reads "1 error" and "1 warning", and Ansible inventory groups "1 group", instead of "1 errors" and "1 group(s)".
 
 ## [0.5.0] - 2026-11-05

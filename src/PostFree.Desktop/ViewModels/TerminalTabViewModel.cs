@@ -14,7 +14,7 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     readonly Func<TerminalSize, ITerminalConnection> _connect;
     readonly int _scrollback;
     TerminalSize _size;
-    bool _starting, _closed;
+    bool _closed;
 
     public TerminalTabViewModel(WorkspaceViewModel owner, string name, Func<TerminalSize, ITerminalConnection> connect, int scrollback = 10_000) : base(owner)
     {
@@ -28,23 +28,34 @@ public sealed partial class TerminalTabViewModel : TabViewModel
 
     /// <summary>Why the terminal stopped ("Exited with code 0", a start failure); null while it runs.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasExited))]
+    [NotifyPropertyChangedFor(nameof(HasExited), nameof(HasEnded))]
     public partial string? ExitMessage { get; private set; }
 
     public bool HasExited => ExitMessage is not null;
+
+    /// <summary>Connecting (or asking for a passphrase on the way): the view shows it over the empty terminal.</summary>
+    [ObservableProperty] public partial bool IsStarting { get; private set; }
+
+    /// <summary>The shell never started (refused sign-in, no route): the exit bar is an error then, with Try again.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEnded))]
+    public partial bool StartFailed { get; private set; }
+
+    /// <summary>It ran and ended (not a failed start).</summary>
+    public bool HasEnded => HasExited && !StartFailed;
 
     /// <summary>The view's grid in cells: the first call starts the shell at that size, later ones resize it.</summary>
     public void SetSize(int columns, int rows)
     {
         _size = new(columns, rows);
         if (Session is { } session) session.Resize(columns, rows);
-        else if (!_starting && ExitMessage is null) _ = StartAsync();
+        else if (!IsStarting && ExitMessage is null) _ = StartAsync();
     }
 
     async Task StartAsync()
     {
         if (_size.Columns <= 0) return;
-        _starting = true;
+        (IsStarting, StartFailed) = (true, false);
         var size = _size;
         try
         {
@@ -68,11 +79,12 @@ public sealed partial class TerminalTabViewModel : TabViewModel
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            ExitMessage = $"Couldn't start {Name}: {e.Message}";
+            StartFailed = true;
+            ExitMessage = $"Couldn't connect to {Name}: {(Core.Ssh.SshConnections.IsConnectError(e) ? Core.Ssh.SshConnections.Describe(e) : e.Message)}";
         }
         finally
         {
-            _starting = false;
+            IsStarting = false;
         }
     }
 
@@ -80,7 +92,7 @@ public sealed partial class TerminalTabViewModel : TabViewModel
     [RelayCommand]
     void Restart()
     {
-        if (_starting) return;
+        if (IsStarting) return;
         Session?.Dispose();
         Session = null;
         ExitMessage = null;

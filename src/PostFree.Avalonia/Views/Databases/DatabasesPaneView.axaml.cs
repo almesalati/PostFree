@@ -50,6 +50,11 @@ public partial class DatabasesPaneView : UserControl
         if (Vm is not { } vm || List.SelectedItem is not DbNode node) return;
         if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e)) _ = vm.ActivateCommand.ExecuteAsync(node);
         else if (e.Key == Key.Right && node is { CanExpand: true, IsExpanded: false } || e.Key == Key.Left && node.IsExpanded) _ = vm.ToggleCommand.ExecuteAsync(node);
+        else if (e.Key == Key.Left && node.Parent is { } parent) // as tree views do: Left on a leaf or a collapsed node goes to its parent
+        {
+            vm.Selected = parent;
+            List.ScrollIntoView(parent);
+        }
         else if (e.Key == Key.F2 && node.IsEditable) _ = vm.RenameCommand.ExecuteAsync(node);
         else if (e.Key == Key.Delete && node.IsEditable) _ = vm.DeleteCommand.ExecuteAsync(node);
         else return;

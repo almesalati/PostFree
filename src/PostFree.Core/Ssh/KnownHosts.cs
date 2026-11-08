@@ -27,19 +27,22 @@ public sealed record HostKeyInfo(string Host, int Port, string KeyType, byte[] K
 
 /// <summary>
 /// Trust on first use: the host keys this workspace has accepted, in <c>.postfree/known_hosts</c> (OpenSSH format, plain host
-/// names, one "host keytype base64" line each), so they stay on this computer. Thread-safe; the file is read once and written
-/// atomically on every change.
+/// names, one "host keytype base64" line each), so they stay on this computer. A host this file doesn't know is looked up in
+/// <c>openSshPath</c> (the user's <c>~/.ssh/known_hosts</c>, plain or hashed names), read only: a server the user already trusts
+/// in OpenSSH isn't asked about again, and one whose key differs from OpenSSH's is a changed key. Thread-safe; each file is read
+/// once, and the workspace one written atomically on every change.
 /// </summary>
-// NOTE: hashed entries (|1|…) and @cert-authority / @revoked markers are skipped, and ~/.ssh/known_hosts isn't consulted: a host the
-// user already trusts in OpenSSH is asked once more here. Reading ~/.ssh/known_hosts (HMAC-SHA1 for the hashed names) is the upgrade.
-public sealed class KnownHosts(string path)
+// NOTE: @cert-authority / @revoked lines and wildcard patterns are skipped (a revoked key is then asked about as unknown); honouring
+// them is the upgrade. ~/.ssh/known_hosts is read when first needed, so entries ssh adds later count from the next workspace open.
+public sealed class KnownHosts(string path, string? openSshPath = null)
 {
     readonly Lock _gate = new();
-    List<(string[] Hosts, string KeyType, string Key)>? _entries;
+    List<(string[] Hosts, string KeyType, string Key)>? _entries, _openSsh;
 
     public string Path { get; } = path;
 
-    public static KnownHosts ForWorkspace(string root) => new(System.IO.Path.Combine(root, WorkspaceStore.LocalDir, "known_hosts"));
+    public static KnownHosts ForWorkspace(string root) => new(System.IO.Path.Combine(root, WorkspaceStore.LocalDir, "known_hosts"),
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh", "known_hosts"));
 
     public static string PatternOf(string host, int port) => port == 22 ? host.ToLowerInvariant() : $"[{host.ToLowerInvariant()}]:{port}";
 
@@ -54,6 +57,13 @@ public sealed class KnownHosts(string path)
             foreach (var e in Entries())
             {
                 if (e.KeyType != key.KeyType || !e.Hosts.Contains(pattern)) continue;
+                if (e.Key == blob) return HostKeyStatus.Trusted;
+                status = HostKeyStatus.Changed;
+            }
+            if (status != HostKeyStatus.Unknown) return status; // this workspace decided: a key trusted here wins over OpenSSH's
+            foreach (var e in OpenSshEntries())
+            {
+                if (e.KeyType != key.KeyType || !e.Hosts.Any(h => HostMatches(h, pattern))) continue;
                 if (e.Key == blob) return HostKeyStatus.Trusted;
                 status = HostKeyStatus.Changed;
             }
@@ -108,5 +118,40 @@ public sealed class KnownHosts(string path)
             if (parts.Length >= 3) _entries.Add((parts[0].ToLowerInvariant().Split(','), parts[1], parts[2]));
         }
         return _entries;
+    }
+
+    /// <summary>~/.ssh/known_hosts as "host field, key type, key" lines; a hashed host field stays whole. Unreadable: empty (the user is asked).</summary>
+    List<(string[] Hosts, string KeyType, string Key)> OpenSshEntries()
+    {
+        if (_openSsh is not null) return _openSsh;
+        _openSsh = [];
+        try
+        {
+            if (openSshPath is null || !File.Exists(openSshPath)) return _openSsh;
+            foreach (var raw in File.ReadLines(openSshPath))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#' || line[0] == '@') continue;
+                var parts = line.Split((char[])[' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 3) _openSsh.Add((parts[0][0] == '|' ? [parts[0]] : parts[0].ToLowerInvariant().Split(','), parts[1], parts[2]));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return _openSsh;
+    }
+
+    /// <summary>A known_hosts host field entry against "host" / "[host]:port": plain, or hashed ("|1|salt|HMAC-SHA1(salt, name)").</summary>
+    internal static bool HostMatches(string entry, string pattern)
+    {
+        if (!entry.StartsWith("|1|", StringComparison.Ordinal)) return entry == pattern;
+        var bar = entry.IndexOf('|', 3);
+        if (bar < 0) return false;
+        try
+        {
+            var salt = Convert.FromBase64String(entry[3..bar]);
+            var hash = Convert.FromBase64String(entry[(bar + 1)..]);
+            return CryptographicOperations.FixedTimeEquals(HMACSHA1.HashData(salt, Encoding.UTF8.GetBytes(pattern)), hash);
+        }
+        catch (FormatException) { return false; }
     }
 }

@@ -55,7 +55,7 @@ public static class HostImport
             var jump = values.GetValueOrDefault("proxyjump") is { } j && !j.Equals("none", StringComparison.OrdinalIgnoreCase)
                 ? j.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
             hosts.Add(new SshConfigHost(alias, values.GetValueOrDefault("hostname")?.Replace("%h", alias, StringComparison.Ordinal), port,
-                values.GetValueOrDefault("user"), values.GetValueOrDefault("identityfile"), jump));
+                values.GetValueOrDefault("user"), values.GetValueOrDefault("identityfile")?.Replace(@"\\", @"\", StringComparison.Ordinal), jump)); // ssh reads "\\" as "\" ("C:\Users\me")
         }
         return hosts;
     }

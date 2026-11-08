@@ -86,7 +86,7 @@
         <Style Selector=":is(UserControl).shellToolbar.noLabels TextBlock.toolLabel">
             <Setter Property="IsVisible" Value="False" />
         </Style>
-        <!-- Tight sizes still show "Search requests… Ctrl+P" and "No environment" whole in the monospace interface font. -->
+        <!-- Tight sizes still show "Go to… Ctrl+P" and "No environment" whole in the monospace interface font. -->
         <Style Selector=":is(UserControl).shellToolbar.tight Button.searchBox">
             <Setter Property="Width" Value="224" />
         </Style>
@@ -260,10 +260,10 @@
 
                 <!-- Search: opens quick open. -->
                 <Button Classes="searchBox" Focusable="False" Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static vm:PaletteMode.Requests}"
-                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label='Quick open a request; type &gt; for commands'}">
+                        ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label='Go to a request, host or database; type &gt; for commands'}">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                         <ic:SymbolIcon Symbol="Search" Classes="searchIcon" />
-                        <TextBlock Grid.Column="1" Classes="searchPlaceholder" Text="Search requests…" />
+                        <TextBlock Grid.Column="1" Classes="searchPlaceholder" Text="Go to…" />
                         <TextBlock Grid.Column="2" Classes="searchKeys" Text="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label=''}" />
                     </Grid>
                 </Button>

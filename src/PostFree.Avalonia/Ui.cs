@@ -127,21 +127,33 @@ internal static class Ui
 
     /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.
     /// <paramref name="secret"/> masks it as a password box does.</summary>
-    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK", bool secret = false)
+    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK", bool secret = false) =>
+        await InputWithOptionAsync(title, message, placeholder, null, primary, secret, initial) is { } r ? r.Text : null;
+
+    /// <summary><see cref="InputAsync"/> with a checkbox under the box (none when <paramref name="option"/> is null), off to begin with.</summary>
+    public static async Task<(string Text, bool Option)?> InputWithOptionAsync(string title, string message, string placeholder, string? option, string primary = "OK", bool secret = false, string initial = "")
     {
         var box = new TextBox { Text = initial, PlaceholderText = placeholder, AcceptsReturn = false };
-        if (secret) box.Classes.Add("password");
+        if (secret) box.Classes.AddRange(["password", "revealPasswordButton"]);
         AutomationProperties.SetName(box, placeholder);
+        var panel = new StackPanel { Spacing = 8, MinWidth = 360, MaxWidth = 460, Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, box } };
+        CheckBox? check = null;
+        if (option is not null)
+        {
+            check = new CheckBox { Content = new TextBlock { Text = option, TextWrapping = TextWrapping.Wrap } };
+            AutomationProperties.SetName(check, option);
+            panel.Children.Add(check);
+        }
         var dialog = new FAContentDialog
         {
             Title = title,
-            Content = new StackPanel { Spacing = 8, MinWidth = 360, Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, box } },
+            Content = panel,
             PrimaryButtonText = primary,
             CloseButtonText = "Cancel",
             DefaultButton = FAContentDialogButton.Primary,
         };
         dialog.Opened += (_, _) => box.Focus();
-        return await ShowAsync(dialog) == FAContentDialogResult.Primary ? box.Text ?? "" : null;
+        return await ShowAsync(dialog) == FAContentDialogResult.Primary ? (box.Text ?? "", check?.IsChecked == true) : null;
     }
 
     public static async Task AlertAsync(string title, string message) =>

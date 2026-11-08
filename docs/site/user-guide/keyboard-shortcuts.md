@@ -33,7 +33,7 @@ Window-level.
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+P` | Quick open request |
+| `Ctrl+P` | Quick open (requests, hosts, databases) |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+E` | Switch environment |
 | `Ctrl+B` | Show / hide sidebar |

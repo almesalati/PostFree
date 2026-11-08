@@ -51,10 +51,22 @@
             </views:TerminalView.ContextMenu>
         </views:TerminalView>
 
+        <StackPanel Grid.Row="1" Theme="{StaticResource IconLabelTheme}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding IsStarting}">
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Name, StringFormat='Connecting to {0}…'}" />
+        </StackPanel>
+
         <ui:FAInfoBar Grid.Row="2" Severity="Informational" IsClosable="False" Title="Ended" Message="{Binding ExitMessage}"
-                      IsOpen="{Binding HasExited}" IsVisible="{Binding HasExited}">
+                      IsOpen="{Binding HasEnded}" IsVisible="{Binding HasEnded}">
             <ui:FAInfoBar.ActionButton>
                 <Button Content="Restart" Command="{Binding RestartCommand}" />
+            </ui:FAInfoBar.ActionButton>
+        </ui:FAInfoBar>
+        <ui:FAInfoBar Grid.Row="2" Severity="Error" IsClosable="False" Title="Not connected" Message="{Binding ExitMessage}"
+                      IsOpen="{Binding StartFailed}" IsVisible="{Binding StartFailed}">
+            <ui:FAInfoBar.ActionButton>
+                <Button Content="Try again" Command="{Binding RestartCommand}" />
             </ui:FAInfoBar.ActionButton>
         </ui:FAInfoBar>
     </Grid>

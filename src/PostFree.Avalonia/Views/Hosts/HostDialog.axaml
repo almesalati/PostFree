@@ -76,7 +76,8 @@
             <StackPanel Spacing="2" IsVisible="{Binding UsesPassword}">
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Password" />
                 <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Password}" AutomationProperties.Name="Password"
-                         ToolTip.Tip="Kept on this computer only (protected by the OS keyring), never in the workspace files" />
+                         PlaceholderText="empty: asked when connecting"
+                         ToolTip.Tip="Kept on this computer only (protected by the OS keyring), never in the workspace files. Left empty, it is asked when connecting (once per session)" />
             </StackPanel>
             <StackPanel Spacing="2" IsVisible="{Binding UsesKey}">
                 <StackPanel Spacing="2" IsVisible="{Binding IsPrivateKey}">
@@ -89,7 +90,8 @@
                 </StackPanel>
                 <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Key passphrase (if the key is encrypted)" />
                 <TextBox Margin="{StaticResource Gap8B}" Classes="password revealPasswordButton" Text="{Binding Passphrase}" AutomationProperties.Name="Key passphrase"
-                         ToolTip.Tip="Kept on this computer only, never in the workspace files" />
+                         PlaceholderText="empty: asked when connecting"
+                         ToolTip.Tip="Kept on this computer only, never in the workspace files. Left empty, an encrypted key asks for it when connecting (once per session)" />
             </StackPanel>
             </StackPanel>
 

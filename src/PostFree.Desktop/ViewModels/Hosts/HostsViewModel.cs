@@ -86,7 +86,19 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
     {
         ConfirmHostKey = q => OnUi(() => ConfirmHostKeyAsync(q)),
         Prompt = p => OnUi(() => Ui.InputAsync(p.HostName, string.IsNullOrWhiteSpace(p.Instruction) ? p.Request : $"{p.Instruction}\n\n{p.Request}", p.Request.TrimEnd(':', ' '), "", "Send", secret: !p.Echo)),
+        AskPassphrase = q => OnUi(() => AskPassphraseAsync(q)),
     };
+
+    /// <summary>An encrypted key with no (or a wrong) passphrase: asks, as ssh does. Ticked, it is stored for the host once it opens the key.</summary>
+    async Task<SshPassphraseAnswer?> AskPassphraseAsync(SshPassphraseQuestion q)
+    {
+        var message = q.Retry
+            ? $"That passphrase doesn't open {q.KeyPath}. Try again."
+            : $"{q.HostName} signs in with {q.KeyPath}, which is encrypted. Enter its passphrase.";
+        if (await Ui.InputWithOptionAsync($"Unlock {Path.GetFileName(q.KeyPath)}", message, "Key passphrase", "Remember it on this computer (for this host)", "Unlock", secret: true)
+            is not ({ } passphrase, var remember)) return null;
+        return new SshPassphraseAnswer(passphrase, remember && Tree.Find(q.HostId) is not null ? () => Ui.Post(() => SetSecret(q.HostId, PassphraseKey, passphrase)) : null);
+    }
 
     static Task<T> OnUi<T>(Func<Task<T>> ask)
     {

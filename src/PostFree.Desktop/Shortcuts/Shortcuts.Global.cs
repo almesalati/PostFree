@@ -20,7 +20,7 @@ public static partial class AppShortcuts
     public static readonly Shortcut GoToTab = new("Ctrl+1…9", "Go to tab 1…9", "Tabs") { Fixed = true };
 
     // Navigation
-    public static readonly Shortcut QuickOpen = new("Ctrl+P", "Quick open request", "Navigation");
+    public static readonly Shortcut QuickOpen = new("Ctrl+P", "Quick open (requests, hosts, databases)", "Navigation");
     public static readonly Shortcut CommandPalette = new("Ctrl+Shift+P", "Command palette", "Navigation");
     public static readonly Shortcut SwitchEnvironment = new("Ctrl+E", "Switch environment", "Navigation");
     public static readonly Shortcut ToggleSidebar = new("Ctrl+B", "Show / hide sidebar", "Navigation");

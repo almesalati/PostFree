@@ -19,7 +19,7 @@ public sealed partial class PaletteRow : ObservableObject
 }
 
 /// <summary>
-/// Quick open (Ctrl+P, fuzzy over request name / method / URL), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
+/// Quick open (Ctrl+P, fuzzy over request name / method / URL, and the workspace's hosts and database connections), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
 /// from the shell's command registry), the environment switcher (Ctrl+E) and the sidebar's collection switcher.
 /// </summary>
 public sealed partial class CommandPaletteViewModel(MainViewModel main) : ObservableObject
@@ -42,7 +42,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     public bool IsFiltering => _filter is not null;
 
     CancellationTokenSource? _filter;
-    /// <summary>Every request as a row with its search texts, built once per <see cref="Open"/>.</summary>
+    /// <summary>Every request, host and database connection as a row with its search texts, built once per <see cref="Open"/>.</summary>
     RequestEntry[]? _requests;
 
     readonly record struct RequestEntry(PaletteItem Item, string Name, string Badged, string Url);
@@ -54,7 +54,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         PaletteMode.Commands => "Type a command…",
         PaletteMode.Environments => "Switch environment…",
         PaletteMode.Collections => "Switch collection…",
-        _ => "Search requests by name, method or URL…  (type > for commands)",
+        _ => "Go to a request, host or database…  (type > for commands)",
     };
 
     public void Open(PaletteMode mode)
@@ -90,7 +90,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         // NOTE: Ctrl+Enter (Cmd on macOS) is the palette's own fixed modifier+Enter, not a registry shortcut, so it isn't rebindable here.
         Footer = mode switch
         {
-            PaletteMode.Requests => "↑↓ navigate   Enter open   Ctrl+Enter open and send   Esc close",
+            PaletteMode.Requests => "↑↓ navigate   Enter open (a host connects)   Ctrl+Enter open and send   Esc close",
             PaletteMode.Commands => "↑↓ navigate   Enter run   Esc close",
             _ => "↑↓ navigate   Enter switch   Esc close",
         };
@@ -160,7 +160,20 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     {
         var item = ToItem(r);
         return new RequestEntry(item, r.Name, $"{item.Badge} {r.Name}", r.Url);
-    })];
+    }).Concat(Places(ws))];
+
+    /// <summary>The hosts and database connections: after the requests, matched by name, kind and address.</summary>
+    static IEnumerable<RequestEntry> Places(WorkspaceViewModel ws)
+    {
+        foreach (var h in ws.Hosts.Hosts)
+        {
+            var badge = h.Protocols.Ssh ? "SSH" : "RDP";
+            yield return new RequestEntry(new PaletteItem(h.Name, h.Group?.DisplayPath is { Length: > 0 } folder ? $"Hosts › {folder}" : "Hosts", badge, h.Summary, null, h),
+                h.Name, $"{badge} {h.Name}", h.Summary);
+        }
+        foreach (var c in ws.Databases.Connections)
+            yield return new RequestEntry(new PaletteItem(c.Name, "Databases", "SQL", c.Summary, null, c), c.Name, $"SQL {c.Name}", c.Summary);
+    }
 
     static List<PaletteItem> Rank(IEnumerable<(PaletteItem Item, int Score)> scored) =>
         [.. scored.Where(s => s.Score >= 0).OrderByDescending(s => s.Score).Take(MaxResults).Select(s => s.Item)];
@@ -173,7 +186,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         var open = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().ToHashSet();
         var first = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().Distinct()
             .Select(r => Array.FindIndex(all, e => e.Item.Payload == r)).Where(i => i >= 0).Select(i => all[i].Item);
-        return [.. first.Concat(all.Where(e => !open.Contains((RequestItem)e.Item.Payload)).Select(e => e.Item)).Take(MaxResults)];
+        return [.. first.Concat(all.Where(e => e.Item.Payload is not RequestItem r || !open.Contains(r)).Select(e => e.Item)).Take(MaxResults)];
     }
 
     static PaletteItem ToItem(RequestItem r) => new(r.Name, string.Join(" / ", r.Chain().SkipLast(1).Select(i => i.Name)),
@@ -247,6 +260,12 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                 case RequestItem r when main.Workspace is { } ws:
                     ws.Open(r);
                     if (alternate) (ws.SelectedTab as RequestTabViewModel)?.ExecutePrimary();
+                    break;
+                case Core.Ssh.HostModel h when main.Workspace is { } ws:
+                    _ = ws.Hosts.OpenHostAsync(h);
+                    break;
+                case Core.Sql.DbConnectionModel c when main.Workspace is { } ws:
+                    ws.OpenSqlQuery(c, c.Database, null);
                     break;
                 case ShellCommand { Command: { } command } c when command.CanExecute(c.Parameter):
                     Remember(c);

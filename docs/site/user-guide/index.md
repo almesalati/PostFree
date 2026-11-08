@@ -32,7 +32,7 @@ Left to right:
 
 - **Workspace switcher**: the open workspace's name. Click it for the recent workspaces and **New workspace…**, **Open workspace folder…** and **Server workspaces…**.
 - **New**: a new HTTP request (Ctrl+N). The arrow next to it lists every kind of new item (GraphQL request, WebSocket, gRPC request, collection, folder, environment) and Import.
-- **Search requests…**: opens quick open (Ctrl+P).
+- **Go to…**: opens quick open (Ctrl+P) on requests, hosts and database connections.
 - **Run**, **Monitors**, **Mocks**, **Pull requests**: the collection runner, monitors (with a badge counting failing monitors), the local mock server (with a dot and the port while it runs) and pull requests.
 - **Sync** and **History**: sync with the workspace's remote, and the workspace's git history. The Sync icon shows the sync state (idle, syncing, local only, synced, error, conflict).
 - On the right: the **active environment** picker, a **peek** button that lists the active environment's variables (secrets masked) with an **Edit** link, **Cookies**, the account button and **Settings** (Preferences, theme, density, panels, keyboard shortcuts, reset layout).

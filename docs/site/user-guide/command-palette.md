@@ -1,12 +1,12 @@
 # Command palette and quick open
 
-One overlay at the top of the window serves four searches: quick open (requests), the command palette, the environment switcher and the collection switcher.
+One overlay at the top of the window serves four searches: quick open (requests, hosts and database connections), the command palette, the environment switcher and the collection switcher.
 
 ## Opening it
 
 | Mode | How to open | Placeholder |
 | --- | --- | --- |
-| Quick open | `Ctrl+P`, View > Quick open…, or the toolbar's **Search requests…** box | `Search requests by name, method or URL…  (type > for commands)` |
+| Quick open | `Ctrl+P`, View > Quick open…, or the toolbar's **Go to…** box | `Go to a request, host or database…  (type > for commands)` |
 | Command palette | `Ctrl+Shift+P`, View > Command palette…, or type `>` in quick open | `Type a command…` |
 | Switch environment | `Ctrl+E`, Workspace > Switch environment…, or the environment name in the status bar | `Switch environment…` |
 | Switch collection | Workspace > Switch collection… | `Switch collection…` |
@@ -28,6 +28,8 @@ Clicking a row does the same as `Enter` (with `Ctrl`/`Cmd` held, the same as `Ct
 ## Quick open
 
 Searches every request in the workspace by name, by method plus name (for example `post users`), and by URL. Each row shows the method badge (`GET`, `POST`, `DEL`, … or `WS`, `GQL`, `gRPC`), the name, the folder path and the URL.
+
+The workspace's hosts (badge `SSH`, or `RDP` for a remote-desktop-only host) and database connections (`SQL`) are listed after the requests and match by name and address. `Enter` on a host connects it as a double-click in the Hosts pane does (a terminal, or remote desktop); on a database connection it opens a new query tab.
 
 With an empty query the list shows your open tabs first, most recently used first, then every other request in tree order. Results are capped at 500.
 

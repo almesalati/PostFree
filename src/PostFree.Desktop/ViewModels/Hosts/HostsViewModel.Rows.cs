@@ -579,10 +579,13 @@ public sealed partial class HostsViewModel
     {
         if (node is null) return Task.CompletedTask;
         if (node.CanExpand) { Toggle(node); return Task.CompletedTask; }
-        var host = node.Host!;
-        // A plugin's action is never what a double-click means: those stay in the menu.
-        return HostActions.For(host).FirstOrDefault(a => !a.Id.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal)) is { } action ? RunActionAsync(action, host) : EditHostAsync(host, Real(host.Group));
+        return OpenHostAsync(node.Host!);
     }
+
+    /// <summary>What a double-click (or quick open) does with a host: its first action (a terminal, remote desktop), else Edit.</summary>
+    public Task OpenHostAsync(HostModel host) =>
+        // A plugin's action is never what a double-click means: those stay in the menu.
+        HostActions.For(host).FirstOrDefault(a => !a.Id.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal)) is { } action ? RunActionAsync(action, host) : EditHostAsync(host, Real(host.Group));
 
     HostGroup? GroupOf(HostNode? node) => node switch
     {

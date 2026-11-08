@@ -115,6 +115,11 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding IsEmptyFolder}" IsHitTestVisible="False">
+                        <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="FolderOpen" />
+                        <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="Nothing here" />
+                        <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="This folder is empty, or nothing matches the filter. Drop files here to upload them." />
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>
