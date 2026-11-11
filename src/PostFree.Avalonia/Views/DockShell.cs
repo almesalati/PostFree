@@ -438,6 +438,7 @@ public sealed partial class DockShell : UserControl
             ScriptFileTabViewModel => new SymbolIcon { Symbol = Symbol.Code, Theme = AppThemes.Get("TabIconTheme") },
             TerminalTabViewModel => new SymbolIcon { Symbol = Symbol.WindowConsole, Theme = AppThemes.Get("TabIconTheme") },
             RdpTabViewModel => new SymbolIcon { Symbol = Symbol.Desktop, Theme = AppThemes.Get("TabIconTheme") },
+            VncTabViewModel => new SymbolIcon { Symbol = Symbol.DesktopCursor, Theme = AppThemes.Get("TabIconTheme") },
             AnsibleTabViewModel a => new SymbolIcon { Symbol = ShellMenu.Icon(a.Icon) ?? Symbol.Flowchart, Theme = AppThemes.Get("TabIconTheme") },
             AnsibleRunTabViewModel r => new SymbolIcon { Symbol = ShellMenu.Icon(r.Icon) ?? Symbol.Play, Theme = AppThemes.Get("TabIconTheme") },
             ServerTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },

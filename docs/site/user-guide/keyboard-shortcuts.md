@@ -271,6 +271,15 @@ In terminal tabs ([Terminal](terminal.md)). Other Ctrl+letter keys go to the she
 | `Ctrl+Alt+Break` | In a session: full screen on / off, fixed |
 | `Ctrl+Alt+Minus` | In a session: copy the active remote window (Alt+Print Screen there), fixed |
 
+## VNC console
+
+[VNC viewer](vnc-viewer.md). While the screen has the keyboard every key goes to the remote machine, except `Ctrl+Tab` and `Alt+F4`.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+V` | VNC viewer: quick connect (window level) |
+| `Ctrl+Alt+End` | In a console: Ctrl+Alt+Del on the remote machine, fixed |
+
 ## Ansible
 
 In the Ansible pane and its editors ([Ansible](ansible.md)).

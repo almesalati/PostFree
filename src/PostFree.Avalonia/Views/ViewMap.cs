@@ -55,6 +55,7 @@ public sealed class ViewMap : IDataTemplate
         [typeof(BrokerObjectTabViewModel)] = _ => new BrokerObjectView(),
         [typeof(TerminalTabViewModel)] = _ => new TerminalTabView(),
         [typeof(RdpTabViewModel)] = _ => new RdpView(),
+        [typeof(VncTabViewModel)] = _ => new VncTabView(),
         [typeof(PlaybookTabViewModel)] = _ => new PlaybookView(),
         [typeof(InventoryTabViewModel)] = _ => new InventoryView(),
         [typeof(RoleTabViewModel)] = _ => new RoleView(),

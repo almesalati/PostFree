@@ -241,6 +241,7 @@ public sealed partial class MainViewModel
             .. NetworkCommands(),
             .. TerminalCommands(),
             new("Tools/Remote desktop…", RemoteDesktopCommand, AppShortcuts.RemoteDesktop, null, "Desktop24"),
+            new("Tools/VNC viewer…", VncViewerCommand, AppShortcuts.VncViewer, null, "DesktopCursor24"),
             new("Tools/Extensions…", OpenExtensionsCommand, null, null, "PuzzlePiece24"),
 
             // Every tool in the palette, listed when it opens: the catalog (and its tables) never loads at startup.
