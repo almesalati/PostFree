@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Proxmox;
 using PostFree.Core.Ssh;
+using PostFree.Core.Vnc;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -139,6 +140,8 @@ public sealed partial class ProxmoxViewModel
     }
 
     /// <summary>A guest's or node's details tab (one per guest or node).</summary>
+    // NOTE: details tabs are not in the session, so they don't come back after a restart. The upgrade is a Capture/Restore pair as
+    // the broker tabs have (connection id and vmid or node), restored once the connections are read.
     [RelayCommand]
     public void OpenDetails(PveRow? row)
     {
@@ -238,26 +241,35 @@ public sealed partial class ProxmoxViewModel
     }
 
     /// <summary>
-    /// The graphical console (VNC) of a guest: asks Proxmox for a console ticket (checks the guest runs and the user may), then opens
-    /// the console.
+    /// The graphical console (VNC) of a guest in a VNC tab (one per guest): every connect and reconnect asks Proxmox for a fresh
+    /// console ticket over the connection's API client, then speaks RFB over the API's websocket.
     /// </summary>
-    public async Task OpenGraphicalConsoleAsync(PveGuest guest)
+    public Task OpenGraphicalConsoleAsync(PveGuest guest)
     {
-        if (SessionOf(guest) is not { } s) return;
-        try
+        if (SessionOf(guest) is not { } s) return Task.CompletedTask;
+        var name = s.GuestRows.GetValueOrDefault(guest.VmId)?.Name ?? $"{guest.VmId}";
+        Owner.OpenVnc($"{name} · console", async ct =>
         {
-            var client = Client(s);
-            var vnc = await client.VncAsync(guest, CancellationToken.None);
-            _ = vnc;
-            // NOTE: placeholder until the built-in VNC viewer tab lands: opens Proxmox's own noVNC page in the browser (which signs in
-            // there). The upgrade is a VNC tab that connects to vnc.WebSocketUri with vnc.Headers and speaks RFB with vnc.Password.
-            var kind = guest.Kind == PveGuestKind.Qemu ? "kvm" : "lxc";
-            await Ui.OpenUrlAsync($"{client.Target.Url}?console={kind}&novnc=1&vmid={guest.VmId}&node={Uri.EscapeDataString(guest.Node)}");
-        }
-        catch (Exception ex) when (ex is ArgumentException || IsNetworkError(ex)) { _ = Ui.AlertAsync("Graphical console", ex.Message); }
+            var e = await Client(s).VncAsync(guest, ct); // the client as the connection is reached now (UI thread)
+            return VncTarget.WebSocket(e.WebSocketUri, e.Password, e.Headers, e.ValidateCertificate);
+        }, key: $"pve:{s.Connection.Id}:{guest.Node}:{guest.VmId}");
+        return Task.CompletedTask;
     }
 
     [RelayCommand] Task GraphicalConsole(PveRow? row) => row is { IsGuest: true } ? OpenGraphicalConsoleAsync(row.Guest) : Task.CompletedTask;
+
+    /// <summary>Proxmox's own noVNC console page for the guest in the default browser (it signs in there).</summary>
+    [RelayCommand]
+    async Task OpenInBrowser(PveRow? row)
+    {
+        if (row is not { IsGuest: true, Session: { } s }) return;
+        try
+        {
+            var g = row.Guest;
+            await Ui.OpenUrlAsync($"{Client(s).Target.Url}?console={(g.Kind == PveGuestKind.Qemu ? "kvm" : "lxc")}&novnc=1&vmid={g.VmId}&node={Uri.EscapeDataString(g.Node)}");
+        }
+        catch (ArgumentException ex) { _ = Ui.AlertAsync("Open in browser", ex.Message); }
+    }
 
     [RelayCommand] Task CopyVmId(PveRow? row) => row is { IsGuest: true } ? Ui.CopyTextAsync(row.VmId.ToString(CultureInfo.InvariantCulture)) : Task.CompletedTask;
 
@@ -385,6 +397,8 @@ public sealed partial class ProxmoxViewModel
     }
 
     /// <summary>The ISOs, container templates, storages and bridges of a node, for the create dialogs.</summary>
+    // NOTE: read for one node (the create dialogs' node; Clone lists the source node's storages even for another target node, and
+    // Proxmox refuses a storage the target lacks). The upgrade is a form field that reloads its choices when the node changes.
     sealed record NodeChoices(string[] Images, string[] RootDirs, string[] Isos, string[] Templates, string[] Bridges);
 
     static async Task<NodeChoices> ChoicesAsync(PveClient client, string node)

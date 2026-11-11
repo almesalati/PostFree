@@ -120,7 +120,7 @@ hosts/
       Vacuum.snippet.json      a snippet in the db folder (plain folders, no group.json)
 ```
 
-A host file holds no secrets (SSH and remote desktop passwords, key passphrases); a teammate who pulls it enters their own.
+A host file holds no secrets (SSH and remote desktop passwords, key passphrases); a teammate who pulls it enters their own. A host made by a sync has a `source` field saying what made it (`pve:<connection id>:<vmid>` for a [Proxmox VE](proxmox.md#guests-as-hosts) guest), so the next sync updates it; hosts without one are never touched by a sync.
 
 ## Ansible
 

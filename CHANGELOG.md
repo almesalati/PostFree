@@ -7,6 +7,11 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ## [Unreleased]
 
 ### Added
+- **Proxmox VE pane** (View > **Panels > Proxmox VE**, `Ctrl+Alt+P`): connections in groups, each with its nodes, virtual machines, containers and templates, live (status, CPU, memory, tags) while the pane shows; a filter; quick open finds guests. The connection form tests the connection, asks to trust a self-signed certificate by its fingerprint and for a second factor, and maps each node to a saved SSH host.
+- Proxmox guest actions, on one guest or a selection: start, shut down, reboot, stop and reset (asking first), suspend, resume, snapshot, with the task's progress on the row and a failure's task log one click away; clone, convert to template, migrate (with the precondition check), delete (type the name), and new virtual machines and containers on a node.
+- Proxmox consoles: a guest's or node's text console in the built-in terminal, the graphical console in a VNC tab (or Proxmox's noVNC in the browser), `pct enter` / `qm terminal` through the node's SSH host, SSH to the guest itself and remote desktop to Windows guests.
+- Proxmox details tabs: a guest's summary (with settings to edit and disk resize), metrics charts (hour, day, week), snapshots as a tree, backups (back up now, restore, delete) and tasks with a running task's log; a node's usage, charts, storages, network and tasks, and its shell.
+- **Add to Hosts** and **Sync all guests to Hosts** for Proxmox guests: a host per guest (address, labels `pve` and `node:<node>`, OS, remote desktop for Windows) in the connection's hosts folder, found again by a new `source` field in the host file; hosts you made are never touched.
 - Proxmox VE connections in the workspace (`proxmox/<name>.pve.json`, in groups): a cluster or node by API token or password (with a second factor), its self-signed certificate trusted by fingerprint, the password or token secret kept on this computer only.
 - **VNC viewer** (**Tools > VNC viewer…**, `Ctrl+Alt+V`): VNC screens in a tab on every platform, over TCP or a WebSocket, with VNC passwords and VeNCrypt TLS. Fit to the tab or actual size, mouse and full keyboard capture (layout-independent keys on QEMU and Proxmox consoles), Ctrl+Alt+Del, clipboard sharing, screenshots, and Reconnect when the connection drops.
 - **Workspace > Check variables…**: the `{{variables}}` requests use that nothing defines with an environment (double-click opens where), and the environment, global and collection variables nothing uses.
@@ -62,6 +67,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - A remote folder that can't be opened shows a warning with the reason instead of a line in the status bar; the list shows a spinner while the first listing loads.
 
 ### Fixed
+- A new host, database connection, broker or Proxmox connection named like one already in its folder no longer fails to save: its file gets " (2)".
 - The message broker topology map of a large virtual host shows and repaints faster: routing-key labels out of view are no longer laid out, and binding curves are kept between repaints.
 - Copying a long value from the response body (a JWT, a base64 string) no longer adds line breaks inside it. Lines over 1,024 characters are still split on screen to keep the editor fast, but copy and **Open in Developer tools** now get the original text.
 - `lineinfile`, `blockinfile` and `replace` accept `mode`, `owner` and `group` without a warning, as Ansible does.

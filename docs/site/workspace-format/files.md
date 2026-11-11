@@ -561,7 +561,7 @@ The password is never in this file: it is stored per machine, encrypted, in `.po
 
 ## Proxmox VE
 
-Each Proxmox VE connection (a cluster or a single node) is one file under `proxmox/`, named after the connection (a rename moves it): `proxmox/<name>.pve.json` (`PveConnection` in `PostFree.Core.Proxmox`). Connections can sit in groups: a group is a directory with a `group.json` (`PveGroup`: `id`, `name`, `seq`), holding connections and other groups. A directory without `group.json` is ignored. Moving a connection or group moves its file or directory.
+The [Proxmox VE pane](../user-guide/proxmox.md) reads these files. Each Proxmox VE connection (a cluster or a single node) is one file under `proxmox/`, named after the connection (a rename moves it): `proxmox/<name>.pve.json` (`PveConnection` in `PostFree.Core.Proxmox`). Connections can sit in groups: a group is a directory with a `group.json` (`PveGroup`: `id`, `name`, `seq`), holding connections and other groups. A directory without `group.json` is ignored. Moving a connection or group moves its file or directory.
 
 | Field | Type | Meaning | Default |
 | --- | --- | --- | --- |

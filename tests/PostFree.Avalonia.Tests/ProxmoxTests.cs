@@ -186,7 +186,7 @@ public sealed class ProxmoxTests
     {
         var (root, _) = Workspace();
         var api = Cluster();
-        var (window, _, _, pve, s) = await OpenAsync(root, api);
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
         List<(string Title, string Message, UiNotice Kind)> notices = [];
         Ui.NotifyOverride = (t, m, k) => notices.Add((t, m, k));
         List<string> opened = [];
@@ -220,9 +220,15 @@ public sealed class ProxmoxTests
             Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/102/status/reboot", StringComparison.Ordinal));
             pve.Selection = [];
 
-            // The graphical console asks for a ticket, then (until the VNC tab) opens noVNC.
+            // The graphical console: a VNC tab per guest, which asks for a fresh ticket as it connects; the browser is the other way.
             await pve.OpenGraphicalConsoleAsync(web.Guest);
-            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/100/vncproxy", StringComparison.Ordinal));
+            var vnc = Assert.Single(ws.Tabs.OfType<VncTabViewModel>());
+            Assert.Equal($"pve:{ConnectionId}:server:100", vnc.Key);
+            await Until(() => api.Requests.Any(r => r.StartsWith("POST nodes/server/qemu/100/vncproxy", StringComparison.Ordinal)), "the console ticket");
+            await pve.OpenGraphicalConsoleAsync(web.Guest);
+            Assert.Single(ws.Tabs.OfType<VncTabViewModel>());
+            vnc.CloseCommand.Execute(null);
+            await pve.OpenInBrowserCommand.ExecuteAsync(web);
             Assert.Equal(["https://pve.lan:8006/?console=kvm&novnc=1&vmid=100&node=server"], opened);
         }
         finally
@@ -250,6 +256,15 @@ public sealed class ProxmoxTests
             Assert.Equal("Proxmox homelab", folder.Name);
             Assert.Equal(folder.Id, pve.Connections.Single().HostsFolderId);
             var synced = folder.Hosts.ToDictionary(h => h.Name);
+
+            // Two guests with one name: two files, side by side.
+            api.Guests.Add(FakePve.Guest(104, "db", "lxc", status: "stopped"));
+            await pve.PollAsync(s);
+            await pve.AddToHostsCommand.ExecuteAsync(pve.Rows.Single(r => r.VmId == 104));
+            await ws.Hosts.WhenIdle;
+            Assert.True(File.Exists(Path.Combine(folder.Path, "db (2).host.json")));
+            api.Guests.RemoveAt(api.Guests.Count - 1);
+            await pve.PollAsync(s);
             Assert.Equal(["db", "web", "win"], synced.Keys.Order());
             Assert.Equal("192.168.1.10", synced["web"].Address);
             Assert.Equal("192.168.1.11", synced["db"].Address);
@@ -264,7 +279,8 @@ public sealed class ProxmoxTests
             await pve.PollAsync(s);
             await pve.AddToHostsCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "web-renamed"));
             await ws.Hosts.WhenIdle;
-            Assert.Equal(["db", "web-renamed", "win"], ws.Hosts.Tree.AllGroups().Single().Hosts.Select(h => h.Name).Order());
+            // The gone guest's host stays: a sync never deletes.
+            Assert.Equal(["db", "db", "web-renamed", "win"], ws.Hosts.Tree.AllGroups().Single().Hosts.Select(h => h.Name).Order());
             var mine = ws.Hosts.Tree.Root.Hosts.Single();
             Assert.True(mine is { Name: "web", Address: "10.9.9.9", Source: null });
             Assert.Equal(["mine"], mine.Labels);

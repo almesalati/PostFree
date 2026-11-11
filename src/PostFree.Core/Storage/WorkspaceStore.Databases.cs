@@ -153,7 +153,7 @@ public sealed partial class WorkspaceStore
     string Place(string current, string dir, string name, string ext)
     {
         Directory.CreateDirectory(dir);
-        var target = UniquePath(dir, name, ext, except: current);
+        var target = UniquePath(dir, name, ext, except: current.Length > 0 ? current : null); // a new item has no path to keep
         if (current.Length > 0 && !string.Equals(current, target, StringComparison.Ordinal) && File.Exists(current))
         {
             File.Move(current, target);

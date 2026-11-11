@@ -103,6 +103,7 @@ public partial class ProxmoxPaneView : UserControl
                     ssh.Items.Add(Item(row.IsContainer ? "Shell over SSH (pct enter)" : "Serial over SSH (qm terminal)", Symbol.Key, vm.OpenSshCommand, row));
                     ssh.Items.Add(Item("SSH to the guest", Symbol.PlugConnected, vm.SshToGuestCommand, row));
                     ssh.Items.Add(Item("Remote desktop", Symbol.Desktop, vm.RemoteDesktopCommand, row));
+                    ssh.Items.Add(Item("Graphical console in the browser", Symbol.Globe, vm.OpenInBrowserCommand, row));
                     items.Add(ssh);
                 }
                 Add("Details", Symbol.Info, vm.OpenDetailsCommand, row);

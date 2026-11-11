@@ -82,6 +82,10 @@ public sealed class ProxmoxTests : IDisposable
         store.Save(read, store.ProxmoxPath); // a move
         Assert.True(File.Exists(Path.Combine(store.ProxmoxPath, "homelab.pve.json")));
         Assert.True(store.IsProxmoxPath(read.Path));
+        var twin = new PveConnection { Name = "homelab" }; // a new one with the same name: a file of its own
+        store.Save(twin);
+        Assert.Equal(Path.Combine(store.ProxmoxPath, "homelab (2).pve.json"), twin.Path);
+        store.DeleteProxmox(twin.Path);
         store.DeleteProxmox(read.Path);
         Assert.Empty(store.LoadProxmox().Connections);
     }

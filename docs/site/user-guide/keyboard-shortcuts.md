@@ -210,6 +210,19 @@ In the Message brokers pane and broker tabs ([Message brokers](message-brokers.m
 | `Enter` | Broker lists: open the selected queue, exchange, connection, channel or node, fixed |
 | `F5` | Broker tab: refresh now, fixed |
 
+## Proxmox VE
+
+In the Proxmox VE pane and its details tabs ([Proxmox VE](proxmox.md)).
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Alt+P` | Proxmox VE (window level) |
+| `Enter` | Proxmox: a running guest's console (graphical for a VM), else its details; open or close a connection, node or group, fixed |
+| `Ctrl+Enter` | Proxmox: the selected guest's or node's details, fixed |
+| `F2` | Proxmox: edit the selected connection, rename the selected group, fixed |
+| `Delete` | Proxmox: delete the selected connection or group from the workspace (asks first), fixed |
+| `F5` | Proxmox: connect the selected connection now; in a details tab, refresh, fixed |
+
 ## Scripts
 
 In the Scripts pane ([Script library](script-library.md)).
