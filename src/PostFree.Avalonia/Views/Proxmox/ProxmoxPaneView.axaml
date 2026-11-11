@@ -70,7 +70,7 @@
                                        IsVisible="{Binding Tags, Converter={StaticResource NullToBool}}" />
                             <TextBlock Grid.Column="5" Theme="{StaticResource CountTextTheme}" Text="{Binding Detail}" MaxWidth="140" TextTrimming="CharacterEllipsis"
                                        IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
-                            <ui:FAProgressRing Grid.Column="6" IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
+                            <ui:FAProgressRing Grid.Column="6" IsIndeterminate="{Binding IsBusy}" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
                                                IsVisible="{Binding IsBusy}" ToolTip.Tip="{Binding Busy}" />
                         </Grid>
                     </DataTemplate>

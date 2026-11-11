@@ -123,21 +123,58 @@ public sealed class RowList<T> : ObservableCollection<T>
         Changed(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, (IList)removed, index));
     }
 
-    /// <summary>Shows <paramref name="items"/>, changing only the run that differs: the rows around it keep their containers and selection.</summary>
+    /// <summary>
+    /// Shows <paramref name="items"/>, changing only the runs that differ: the rows around them keep their containers and selection.
+    /// A few scattered changes (a row leaving one section, another arriving in a second) are a few small removes and inserts, not
+    /// a replace of everything between them; past <see cref="MaxEdits"/> the rest is replaced in one go.
+    /// </summary>
     public void Update(List<T> items)
     {
         var (list, comparer, max) = (List, EqualityComparer<T>.Default, Math.Min(List.Count, items.Count));
         int start = 0, end = 0;
         while (start < max && comparer.Equals(list[start], items[start])) start++;
         while (end < max - start && comparer.Equals(list[^(end + 1)], items[^(end + 1)])) end++;
-        if (start == 0 && end == 0)
+        int i = start, j = start, oldEnd = list.Count - end, newEnd = items.Count - end;
+        if (i == oldEnd && j == newEnd) return;
+        HashSet<T> wanted = new(comparer), placed = new(comparer);
+        for (var k = j; k < newEnd; k++) wanted.Add(items[k]);
+        if (start == 0 && end == 0 && !list.Exists(wanted.Contains))
         {
-            ReplaceAll(items);
+            ReplaceAll(items); // nothing shared: one reset
             return;
         }
-        RemoveRange(start, list.Count - start - end);
-        InsertRange(start, items.GetRange(start, items.Count - start - end));
+        bool Stale(T row) => !wanted.Contains(row) || placed.Contains(row); // gone, or already inserted further up
+        for (var edits = 0; i < oldEnd || j < newEnd; edits++)
+        {
+            while (i < oldEnd && j < newEnd && comparer.Equals(list[i], items[j])) (i, j) = (i + 1, j + 1);
+            if (i == oldEnd && j == newEnd) return;
+            if (edits == MaxEdits)
+            {
+                if (i == 0 && end == 0) ReplaceAll(items);
+                else
+                {
+                    RemoveRange(i, oldEnd - i);
+                    InsertRange(i, items.GetRange(j, newEnd - j));
+                }
+                return;
+            }
+            if (i < oldEnd && Stale(list[i]))
+            {
+                var k = i + 1;
+                while (k < oldEnd && Stale(list[k])) k++;
+                RemoveRange(i, k - i);
+                oldEnd -= k - i;
+                continue;
+            }
+            var m = j;
+            while (m < newEnd && !(i < oldEnd && comparer.Equals(list[i], items[m]))) placed.Add(items[m++]);
+            InsertRange(i, items.GetRange(j, m - j));
+            (i, oldEnd, j) = (i + m - j, oldEnd + m - j, m);
+        }
     }
+
+    /// <summary>Separate edits <see cref="Update"/> makes before it replaces the rest of the differing stretch at once.</summary>
+    const int MaxEdits = 8;
 
     public void ReplaceAll(IEnumerable<T> items)
     {

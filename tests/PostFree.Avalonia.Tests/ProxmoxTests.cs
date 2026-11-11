@@ -413,12 +413,11 @@ public sealed class ProxmoxTests
             await Worst(2, true); // warm up (JIT, first containers)
             var values = await Worst(10, false);
             var reshaped = await Worst(5, true);
-            // The UI step includes the headless platform's render, which the real app does on its render thread; a list change
-            // re-lays out and redraws the visible rows (Avalonia's list work, ~8 ms of the apply in Debug).
+            // The UI step includes the headless platform's render, which the real app does on its render thread.
             var line = $"PVEPERF 500 guests: values-only poll apply {values.Apply:0.0} ms (worst UI step {values.Step:0} ms); a guest comes and goes (list change) {reshaped.Apply:0.0} ms (worst UI step {reshaped.Step:0} ms)";
             TestContext.Current.TestOutputHelper?.WriteLine(line);
             Console.WriteLine(line);
-            Assert.True(values.Apply < 50 && reshaped.Apply < 50 && values.Step < 50, line);
+            Assert.True(values.Apply < 50 && reshaped.Apply < 50 && values.Step < 50 && reshaped.Step < 50, line);
         }
         finally { Close(window, root); }
     });

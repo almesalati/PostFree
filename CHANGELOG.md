@@ -52,6 +52,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - `docker/sshd`: two OpenSSH servers (one reachable only through the other) and encrypted test keys in every format, for trying the Hosts features locally.
 
 ### Changed
+- Lists that refresh in place (the Hosts pane, the Proxmox VE pane) update only the rows that came or went when changes are far apart, instead of every row between them: a guest leaving one node and another arriving on a second costs a few milliseconds on a 500-guest cluster.
 - The Databases pane shows SQL scripts in their script folders instead of one flat list.
 - The command palette opens over the toolbar's **Go to…** box instead of the middle of the window, which on a wide window was far from it. Its footer shows the keys as keycaps with the number of results, and the placeholder fits.
 - Tab menus have icons and leave out what doesn't apply to the tab (Copy URL on a terminal, git history without git, Split with one tab) instead of greying it.
