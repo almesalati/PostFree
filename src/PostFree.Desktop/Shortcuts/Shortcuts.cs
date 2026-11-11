@@ -14,9 +14,9 @@ public sealed record Shortcut(string DefaultKeys, string Action, string Area)
 
 /// <summary>
 /// Every shortcut in the app, grouped by area. Each area lives in its own partial file
-/// (Shortcuts.Global.cs, Shortcuts.Sidebar.cs, Shortcuts.Request.cs, Shortcuts.Grpc.cs, Shortcuts.Response.cs, Shortcuts.Drafts.cs, Shortcuts.Diff.cs, Shortcuts.Sql.cs, Shortcuts.Erd.cs, Shortcuts.Brokers.cs, Shortcuts.Proxmox.cs, Shortcuts.Scripts.cs, Shortcuts.Hosts.cs, Shortcuts.Terminal.cs, Shortcuts.Rdp.cs, Shortcuts.Ansible.cs, Shortcuts.ServerOps.cs) next to the code that binds it.
+/// (Shortcuts.Global.cs, Shortcuts.Sidebar.cs, Shortcuts.Request.cs, Shortcuts.Grpc.cs, Shortcuts.Response.cs, Shortcuts.Drafts.cs, Shortcuts.Diff.cs, Shortcuts.Sql.cs, Shortcuts.Erd.cs, Shortcuts.Brokers.cs, Shortcuts.Proxmox.cs, Shortcuts.Scripts.cs, Shortcuts.Hosts.cs, Shortcuts.Terminal.cs, Shortcuts.Rdp.cs, Shortcuts.Vnc.cs, Shortcuts.Ansible.cs, Shortcuts.ServerOps.cs) next to the code that binds it.
 /// </summary>
 public static partial class AppShortcuts
 {
-    public static IEnumerable<Shortcut> All => Global.Concat(Sidebar).Concat(Request).Concat(Grpc).Concat(Response).Concat(Drafts).Concat(Diff).Concat(Sql).Concat(Erd).Concat(BrokerKeys).Concat(ProxmoxKeys).Concat(ScriptKeys).Concat(HostKeys).Concat(TerminalKeys).Concat(Rdp).Concat(AnsibleKeys).Concat(ServerOpsKeys).Concat(PluginKeys);
+    public static IEnumerable<Shortcut> All => Global.Concat(Sidebar).Concat(Request).Concat(Grpc).Concat(Response).Concat(Drafts).Concat(Diff).Concat(Sql).Concat(Erd).Concat(BrokerKeys).Concat(ProxmoxKeys).Concat(ScriptKeys).Concat(HostKeys).Concat(TerminalKeys).Concat(Rdp).Concat(Vnc).Concat(AnsibleKeys).Concat(ServerOpsKeys).Concat(PluginKeys);
 }

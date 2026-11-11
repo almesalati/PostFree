@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.VncTabView"
+             x:DataType="vm:VncTabViewModel">
+    <!-- A VNC console: a toolbar, the remote screen (fitted, or 1:1 with scroll bars) and, while not connected, a status card over the last picture. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Theme="{StaticResource PaneHeaderTheme}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="DesktopCursor" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsConnecting}" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding SendCtrlAltDelCommand}" IsEnabled="{Binding IsConnected}"
+                            AutomationProperties.Name="Send Ctrl+Alt+Del" ToolTip.Tip="Send Ctrl+Alt+Del to the remote machine (in the console: Ctrl+Alt+End)">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Keyboard" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Ctrl+Alt+Del" />
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ScaleToFit}"
+                                  AutomationProperties.Name="Fit to the tab" ToolTip.Tip="Fit the screen to the tab (off: actual size, with scroll bars)">
+                        <ic:SymbolIcon Symbol="ScaleFit" Theme="{StaticResource InlineIconTheme}" />
+                    </ToggleButton>
+                    <ToggleButton Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShareClipboard}"
+                                  AutomationProperties.Name="Share the clipboard" ToolTip.Tip="Share the clipboard: text copied on either side reaches the other (Latin-1)">
+                        <ic:SymbolIcon Symbol="ClipboardLink" Theme="{StaticResource InlineIconTheme}" />
+                    </ToggleButton>
+                    <Button x:Name="ScreenshotButton" Theme="{StaticResource IconButtonTheme}" AutomationProperties.Name="Screenshot" ToolTip.Tip="Screenshot">
+                        <ic:SymbolIcon Symbol="Screenshot" Theme="{StaticResource InlineIconTheme}" />
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem x:Name="CopyScreenshotItem" Header="Copy screenshot">
+                                    <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" /></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem x:Name="SaveScreenshotItem" Header="Save screenshot…">
+                                    <MenuItem.Icon><ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" /></MenuItem.Icon>
+                                </MenuItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ReconnectCommand}" AutomationProperties.Name="Reconnect"
+                            ToolTip.Tip="Close the connection and open a new one">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="ArrowSync" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Reconnect" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Panel>
+            <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+                <views:VncView x:Name="Screen" Client="{Binding Client}" ScaleToFit="{Binding ScaleToFit}" AutomationProperties.Name="Remote screen" />
+            </ScrollViewer>
+            <Border Theme="{StaticResource CardTheme}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowsOverlay}">
+                <StackPanel Theme="{StaticResource EmptyStateTheme}">
+                    <ui:FAProgressRing IsIndeterminate="True" HorizontalAlignment="Center" IsVisible="{Binding IsConnecting}" />
+                    <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="DesktopOff" IsVisible="{Binding CanReconnect}" />
+                    <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="{Binding Status}" />
+                    <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" />
+                    <Button Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding ReconnectCommand}" IsVisible="{Binding CanReconnect}" Content="Reconnect" />
+                </StackPanel>
+            </Border>
+        </Panel>
+    </DockPanel>
+</UserControl>
