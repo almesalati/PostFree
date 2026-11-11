@@ -77,7 +77,21 @@ public sealed class ProxmoxTests
                 "nodes/server/disks/list" => Json("""{"data":[{"devpath":"/dev/sda","model":"SSD","size":512110190592,"type":"ssd","health":"PASSED","used":"LVM","gpt":1},{"devpath":"/dev/sdb","model":"HDD","size":1000204886016,"type":"hdd","health":"FAILED","used":""}]}"""),
                 "nodes/server/scan/nfs" => Json("""{"data":[{"path":"/pve"},{"path":"/media"}]}"""),
                 "nodes/server/storage" => Json("""{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1}]}"""),
-                "nodes/server/qemu/100/config" => Json("""{"data":{"name":"web","ostype":"l26","cores":2,"memory":2048,"digest":"d1","onboot":1,"scsi0":"local-lvm:vm-100-disk-0,size=32G","ide2":"none,media=cdrom"}}"""),
+                "nodes/server/qemu/100/config" => Json("""{"data":{"name":"web","ostype":"l26","cores":2,"memory":2048,"digest":"d1","onboot":1,"scsi0":"local-lvm:vm-100-disk-0,size=32G","ide2":"none,media=cdrom","net0":"virtio=BC:24:11:00:00:01,bridge=vmbr0","agent":"1"}}"""),
+                "nodes/server/qemu/100/pending" => Json("""{"data":[{"key":"name","value":"web"},{"key":"cores","value":2},{"key":"memory","value":2048,"pending":4096},{"key":"scsi0","value":"local-lvm:vm-100-disk-0,size=32G"},{"key":"ide2","value":"none,media=cdrom"},{"key":"net0","value":"virtio=BC:24:11:00:00:01,bridge=vmbr0"},{"key":"agent","value":"1"},{"key":"digest","value":"d1"}]}"""),
+                "nodes/server/network" => Json("""{"data":[{"iface":"vmbr0","type":"bridge"},{"iface":"vmbr1","type":"bridge"}]}"""),
+                "nodes/server/qemu/100/agent/ping" => Json("""{"data":{"result":{}}}"""),
+                "nodes/server/qemu/100/agent/get-osinfo" => Json("""{"data":{"result":{"pretty-name":"Debian GNU/Linux 12 (bookworm)","kernel-release":"6.1.0-18-amd64"}}}"""),
+                "nodes/server/qemu/100/agent/get-host-name" => Json("""{"data":{"result":{"host-name":"web"}}}"""),
+                "nodes/server/qemu/100/agent/get-fsinfo" => Json("""{"data":{"result":[{"mountpoint":"/","type":"ext4","used-bytes":1073741824,"total-bytes":10737418240}]}}"""),
+                "nodes/server/qemu/100/agent/get-users" => Json("""{"data":{"result":[]}}"""),
+                "nodes/server/qemu/100/agent/fsfreeze-status" => Json("""{"data":{"result":"thawed"}}"""),
+                "nodes/server/qemu/100/agent/exec" => Json("""{"data":{"pid":7}}"""),
+                "nodes/server/qemu/100/agent/exec-status" => Json("""{"data":{"exited":1,"exitcode":0,"out-data":"up 3 days\n"}}"""),
+                "cluster/backup" when request.Method == HttpMethod.Post => Json("""{"data":null}"""),
+                "cluster/backup" => Json("""{"data":[{"id":"backup-1","schedule":"21:00","storage":"nas","all":1,"mode":"snapshot","compress":"zstd","comment":"nightly","enabled":1}]}"""),
+                "cluster/backup-info/not-backed-up" => Json("""{"data":[{"vmid":102,"name":"win","type":"qemu"}]}"""),
+                "nodes/server/vzdump" => Json("""{"data":"UPID:server:0007:0008:65A1B2C7:vzdump::root@pam:"}"""),
                 "nodes/server/qemu/102/config" => Json("""{"data":{"name":"win","ostype":"win11","cores":4,"memory":8192}}"""),
                 "nodes/server/lxc/101/config" => Json("""{"data":{"hostname":"db","ostype":"debian","cores":1,"memory":512}}"""),
                 "nodes/server/qemu/100/agent/network-get-interfaces" => Json("""{"data":{"result":[{"name":"lo","ip-addresses":[{"ip-address":"127.0.0.1"}]},{"name":"eth0","ip-addresses":[{"ip-address":"192.168.1.10"}]}]}}"""),
@@ -504,6 +518,148 @@ public sealed class ProxmoxTests
             Assert.Equal(again.Preview, PveCloudConfig.Yaml(profile).Yaml);
         }
         finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Hardware_section_shows_pending_changes_and_each_edit_sends_its_device_only() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "web"));
+            var tab = Assert.IsType<PveGuestTabViewModel>(ws.SelectedTab);
+            tab.SubTab = PveGuestTabViewModel.HardwareTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.Contains(tab.Hardware, h => h is { Label: "Hard disk (scsi0)", CanMove: true });
+            Assert.Contains(tab.Hardware, h => h.Label == "CD/DVD drive (ide2)");
+            Assert.Equal("at the next start: 4096 MiB", tab.Hardware.Single(h => h.Key == "memory").PendingText);
+            await Until(() => window.GetVisualDescendants().OfType<PveGuestView>().Any(v => v.IsEffectivelyVisible), "the details view");
+
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["local-lvm"], form["Storage"].Choices);
+                form["Size (GiB)"].Value = "20";
+                form["SSD emulation"].IsChecked = true;
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.AddHardwareCommand.ExecuteAsync("disk");
+            Assert.Contains("PUT nodes/server/qemu/100/config scsi1=local-lvm%3A20%2Cdiscard%3Don%2Cssd%3D1%2Ciothread%3D1&digest=d1", api.Requests);
+
+            // A network device: the form edits its options, the MAC stays.
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(("virtio", "BC:24:11:00:00:01", "vmbr0"), (form.Value("Model"), form.Value("MAC address"), form.Value("Bridge")));
+                (form["Bridge"].Value, form["VLAN tag"].Value) = ("vmbr1", "10");
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.EditHardwareCommand.ExecuteAsync(tab.Hardware.Single(h => h.Key == "net0"));
+            Assert.Contains("PUT nodes/server/qemu/100/config net0=virtio%3DBC%3A24%3A11%3A00%3A00%3A01%2Cbridge%3Dvmbr1%2Ctag%3D10&digest=d1", api.Requests);
+
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal("ide2 net0 scsi0", form.Value("Order")); // no order yet: what it has
+                form["Order"].Value = "scsi0 bogus";
+                Assert.False(form.TryAccept());
+                form["Order"].Value = "scsi0 net0";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.EditHardwareCommand.ExecuteAsync(tab.Hardware.Single(h => h.Kind == PveHardwareKind.Boot));
+            Assert.Contains("PUT nodes/server/qemu/100/config boot=order%3Dscsi0%3Bnet0&digest=d1", api.Requests);
+
+            // Detach asks first; settings can't be removed.
+            Ui.ContentDialogOverride = _ => Task.FromResult(FAContentDialogResult.Primary);
+            await tab.RemoveHardwareCommand.ExecuteAsync(tab.Hardware.Single(h => h.Key == "scsi0"));
+            Assert.Contains("PUT nodes/server/qemu/100/config delete=scsi0&digest=d1", api.Requests);
+            var sent = api.Requests.Count;
+            await tab.RemoveHardwareCommand.ExecuteAsync(tab.Hardware.Single(h => h.Key == "memory"));
+            Assert.DoesNotContain(api.Requests.Skip(sent), r => r.StartsWith("PUT", StringComparison.Ordinal));
+        }
+        finally
+        {
+            (Ui.ShowDialogOverride, Ui.ContentDialogOverride) = (null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Agent_section_reads_the_guest_and_runs_a_command() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "web"));
+            var tab = Assert.IsType<PveGuestTabViewModel>(ws.SelectedTab);
+            tab.SubTab = PveGuestTabViewModel.AgentTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.True(tab is { IsVm: true, AgentEnabled: true, AgentRunning: true });
+            Assert.Contains(tab.AgentFacts, f => f is { Label: "OS", Value: "Debian GNU/Linux 12 (bookworm)" });
+            Assert.Contains(tab.AgentFacts, f => f is { Label: "File systems", Value: "thawed" });
+            Assert.Contains(tab.AgentFacts, f => f.Label == "Mounted" && f.Value.StartsWith("/ (ext4) ", StringComparison.Ordinal));
+
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal("/bin/sh -c", form.Value("Run with")); // Linux
+                form["Command"].Value = "uptime";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.RunInGuestCommand.ExecuteAsync(null);
+            Assert.Equal("$ uptime\nup 3 days\nexit code 0", tab.AgentOutput);
+            Assert.Contains("POST nodes/server/qemu/100/agent/exec command=%2Fbin%2Fsh&command=-c&command=uptime", api.Requests);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Backup_jobs_list_add_and_run_now() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "homelab"));
+            var dc = Assert.IsType<PveClusterTabViewModel>(ws.SelectedTab);
+            dc.SubTab = PveClusterTabViewModel.BackupJobsTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            var job = Assert.Single(dc.BackupJobs);
+            Assert.Equal(("nightly", "21:00", "All guests", "to nas · snapshot · zstd"), (job.Name, job.Schedule, job.Selection, job.Detail));
+            Assert.Equal("In no backup job: win (102)", dc.NotBackedUp);
+
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["nas"], form["Storage"].Choices); // the storages that hold backups
+                form["Guests"].Value = "These guests";
+                Assert.False(form.TryAccept()); // which ones?
+                form["Guest ids"].Value = "100 101";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddJobCommand.ExecuteAsync(null);
+            Assert.Contains("POST cluster/backup schedule=21%3A00&storage=nas&mode=snapshot&compress=zstd&enabled=1&vmid=100%2C101&notes-template=%7B%7Bguestname%7D%7D", api.Requests);
+
+            Ui.ContentDialogOverride = _ => Task.FromResult(FAContentDialogResult.Primary);
+            await dc.RunJobCommand.ExecuteAsync(job);
+            var run = Assert.Single(api.Requests, r => r.StartsWith("POST nodes/server/vzdump", StringComparison.Ordinal));
+            Assert.Contains("all=1", run);
+            Assert.DoesNotContain("schedule", run);
+        }
+        finally
+        {
+            (Ui.ShowDialogOverride, Ui.ContentDialogOverride) = (null, null);
+            Close(window, root);
+        }
     });
 
     [Fact]

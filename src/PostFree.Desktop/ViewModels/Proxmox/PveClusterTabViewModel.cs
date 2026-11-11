@@ -19,12 +19,12 @@ public sealed record PveStorageConfigRow(PveStorageConfig Config)
 
 /// <summary>
 /// A connection's Datacenter tab: the cluster's storage configuration (add any storage type with a scan for its choices, edit its
-/// content, nodes, retention and options, enable or disable, remove) and the cluster's tasks.
+/// content, nodes, retention and options, enable or disable, remove), its scheduled backup jobs, and the cluster's tasks.
 /// </summary>
 public sealed partial class PveClusterTabViewModel : PveTabBase
 {
-    public const int StorageTab = 0, ClusterTasksTab = 1;
-    bool _stale = true;
+    public const int StorageTab = 0, BackupJobsTab = 1, ClusterTasksTab = 2;
+    bool _stale = true, _jobsStale = true;
 
     public PveClusterTabViewModel(WorkspaceViewModel owner, Guid connectionId) : base(owner, connectionId) =>
         Title = $"{Session?.Connection.Name ?? "Proxmox"} (datacenter)";
@@ -38,11 +38,18 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
 
     protected override async Task RefreshCoreAsync(PveClient client, PveSession s, bool all, bool charts)
     {
-        if (SubTab != StorageTab || !(all || _stale)) return;
-        _stale = false;
-        var keep = SelectedConfig?.Name;
-        StorageConfigs = [.. (await client.StorageConfigsAsync(CancellationToken.None)).Select(c => new PveStorageConfigRow(c))];
-        SelectedConfig = StorageConfigs.FirstOrDefault(c => c.Name == keep);
+        if (SubTab == StorageTab && (all || _stale))
+        {
+            _stale = false;
+            var keep = SelectedConfig?.Name;
+            StorageConfigs = [.. (await client.StorageConfigsAsync(CancellationToken.None)).Select(c => new PveStorageConfigRow(c))];
+            SelectedConfig = StorageConfigs.FirstOrDefault(c => c.Name == keep);
+        }
+        if (SubTab == BackupJobsTab && (all || _jobsStale))
+        {
+            _jobsStale = false;
+            await RefreshJobsAsync(client);
+        }
     }
 
     async Task<bool> SaveAsync(string what, Func<PveClient, CancellationToken, Task> save)

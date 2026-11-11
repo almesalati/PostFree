@@ -6,7 +6,7 @@
                   xmlns:views="using:PostFree.Desktop.Views"
                   x:Class="PostFree.Desktop.Views.PveClusterView"
                   x:DataType="vm:PveClusterTabViewModel">
-    <!-- A Proxmox connection's Datacenter tab: the cluster's storage configuration and its tasks. Only the section on screen is read,
+    <!-- A Proxmox connection's Datacenter tab: the cluster's storage configuration, its backup jobs and its tasks. Only the section on screen is read,
          while the tab shows; F5 reads it again. DataContext: PveClusterTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -58,6 +58,53 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Backup jobs ===== -->
+            <TabItem views:TabIcon.Symbol="CalendarClock" Header="Backup jobs">
+                <Grid RowDefinitions="Auto,*,Auto" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddJobCommand}" AutomationProperties.Name="Add backup job">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditJobCommand}" CommandParameter="{Binding SelectedJob}" IsEnabled="{Binding SelectedJob, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit backup job" />
+                        <Button Command="{Binding RunJobCommand}" CommandParameter="{Binding SelectedJob}" IsEnabled="{Binding SelectedJob, Converter={StaticResource NullToBool}}"
+                                AutomationProperties.Name="Run backup job now">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+                                <TextBlock Text="Run now…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ToggleJobCommand}" CommandParameter="{Binding SelectedJob}" IsEnabled="{Binding SelectedJob, Converter={StaticResource NullToBool}}"
+                                Content="Enable / disable" AutomationProperties.Name="Enable or disable backup job" />
+                        <Button Command="{Binding RemoveJobCommand}" CommandParameter="{Binding SelectedJob}" IsEnabled="{Binding SelectedJob, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove backup job" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding BackupJobs}" SelectedItem="{Binding SelectedJob}" AutomationProperties.Name="Backup jobs">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveBackupJobRow">
+                                <Grid ColumnDefinitions="2*,2*,3*,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="disabled" IsVisible="{Binding IsDisabled}" />
+                                        </StackPanel>
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Schedule}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Selection}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding NextRun}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="2" Theme="{StaticResource HintTextTheme}" Text="{Binding NotBackedUp}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               IsVisible="{Binding NotBackedUp, Converter={StaticResource NullToBool}}" />
                 </Grid>
             </TabItem>
 

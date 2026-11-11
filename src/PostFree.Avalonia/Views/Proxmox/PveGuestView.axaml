@@ -3,10 +3,11 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:core="using:PostFree.Core.Proxmox"
              xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.PveGuestView"
              x:DataType="vm:PveGuestTabViewModel">
-    <!-- A Proxmox guest's details: Summary, Metrics, Snapshots, Backups, Cloud-Init (VMs) and Tasks. Only the section on screen is read, while the tab
+    <!-- A Proxmox guest's details: Summary, Hardware, Metrics, Snapshots, Backups, Cloud-Init (VMs), Agent (VMs) and Tasks. Only the section on screen is read, while the tab
          shows; F5 reads it again. The toolbar's power and console actions are the pane's. DataContext: PveGuestTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -91,6 +92,66 @@
                         <SelectableTextBlock Text="{Binding Config.Description, FallbackValue=''}" TextWrapping="Wrap" IsVisible="{Binding Config.Description, Converter={StaticResource NullToBool}, FallbackValue=False}" />
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Hardware: devices and settings; a change that waits for the next start shows under its row ===== -->
+            <TabItem views:TabIcon.Symbol="DeveloperBoard" Header="Hardware">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button AutomationProperties.Name="Add hardware">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronDown" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuItem Header="Hard disk…" Command="{Binding AddHardwareCommand}" CommandParameter="disk" IsVisible="{Binding IsQemu}" />
+                                    <MenuItem Header="Mount point…" Command="{Binding AddHardwareCommand}" CommandParameter="mp" IsVisible="{Binding !IsQemu}" />
+                                    <MenuItem Header="CD/DVD drive…" Command="{Binding AddHardwareCommand}" CommandParameter="cd" IsVisible="{Binding IsQemu}" />
+                                    <MenuItem Header="Network device…" Command="{Binding AddHardwareCommand}" CommandParameter="net" />
+                                    <MenuItem Header="USB device…" Command="{Binding AddHardwareCommand}" CommandParameter="usb" IsVisible="{Binding IsQemu}" />
+                                    <MenuItem Header="PCI device…" Command="{Binding AddHardwareCommand}" CommandParameter="pci" IsVisible="{Binding IsQemu}" />
+                                    <MenuItem Header="Serial port" Command="{Binding AddHardwareCommand}" CommandParameter="serial" IsVisible="{Binding IsQemu}" />
+                                    <MenuItem Header="EFI disk…" Command="{Binding AddHardwareCommand}" CommandParameter="efi" IsVisible="{Binding IsQemu}" />
+                                    <MenuItem Header="TPM state…" Command="{Binding AddHardwareCommand}" CommandParameter="tpm" IsVisible="{Binding IsQemu}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Command="{Binding EditHardwareCommand}" CommandParameter="{Binding SelectedHardware}" IsEnabled="{Binding SelectedHardware, Converter={StaticResource NullToBool}}"
+                                AutomationProperties.Name="Edit hardware">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Edit" />
+                                <TextBlock Text="Edit…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditRawCommand}" CommandParameter="{Binding SelectedHardware}" IsEnabled="{Binding SelectedHardware, Converter={StaticResource NullToBool}}"
+                                Content="Edit value…" AutomationProperties.Name="Edit raw value" ToolTip.Tip="The config value as Proxmox writes it" />
+                        <Button Command="{Binding RemoveHardwareCommand}" CommandParameter="{Binding SelectedHardware}" IsEnabled="{Binding SelectedHardware.CanRemove, FallbackValue=False}"
+                                Content="Remove…" AutomationProperties.Name="Remove hardware" ToolTip.Tip="A disk is detached (it stays as an unused disk); an unused disk is deleted" />
+                        <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                        <Button Command="{Binding ResizeDiskCommand}" CommandParameter="{Binding SelectedHardware}" IsEnabled="{Binding SelectedHardware.CanResize, FallbackValue=False}"
+                                Content="Resize…" AutomationProperties.Name="Resize disk" />
+                        <Button Command="{Binding MoveDiskCommand}" CommandParameter="{Binding SelectedHardware}" IsEnabled="{Binding SelectedHardware.CanMove, FallbackValue=False}"
+                                Content="Move disk…" AutomationProperties.Name="Move disk" ToolTip.Tip="To another storage" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Hardware}" SelectedItem="{Binding SelectedHardware}" AutomationProperties.Name="Hardware">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="core:PveHardwareItem">
+                                <Grid ColumnDefinitions="2*,5*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Value}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Label}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}" IsVisible="{Binding IsPending}">
+                                            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="pending" />
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding PendingText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
             </TabItem>
 
             <!-- ===== Metrics ===== -->
@@ -221,6 +282,49 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Agent (VMs): the QEMU guest agent's facts and tools ===== -->
+            <TabItem views:TabIcon.Symbol="Bot" Header="Agent" IsVisible="{Binding IsVm}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                            <Button Command="{Binding EnableAgentCommand}" IsVisible="{Binding AgentOff}" Content="Turn on the agent…" AutomationProperties.Name="Turn on the agent" />
+                            <Button Command="{Binding RunInGuestCommand}" IsEnabled="{Binding AgentRunning}" AutomationProperties.Name="Run a command">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="WindowConsole" />
+                                    <TextBlock Text="Run a command…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding ReadGuestFileCommand}" IsEnabled="{Binding AgentRunning}" Content="Read a file…" AutomationProperties.Name="Read a file" />
+                            <Button Command="{Binding WriteGuestFileCommand}" IsEnabled="{Binding AgentRunning}" Content="Write a file…" AutomationProperties.Name="Write a file" />
+                            <Button Command="{Binding SetGuestPasswordCommand}" IsEnabled="{Binding AgentRunning}" Content="Set a password…" AutomationProperties.Name="Set a password" />
+                            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                            <Button Command="{Binding FreezeGuestCommand}" IsEnabled="{Binding AgentRunning}" Content="Freeze file systems…" AutomationProperties.Name="Freeze file systems" />
+                            <Button Command="{Binding ThawGuestCommand}" IsEnabled="{Binding AgentRunning}" Content="Thaw" AutomationProperties.Name="Thaw file systems" />
+                            <Button Command="{Binding TrimGuestCommand}" IsEnabled="{Binding AgentRunning}" Content="Trim" AutomationProperties.Name="Trim file systems" ToolTip.Tip="fstrim: gives freed space back to a thin storage" />
+                            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsAgentBusy}" />
+                            <Button Command="{Binding StopWaitingCommand}" IsVisible="{Binding IsAgentBusy}" Content="Stop waiting" AutomationProperties.Name="Stop waiting" />
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding AgentFacts}" AutomationProperties.Name="Guest agent">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="520">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <SelectableTextBlock Theme="{StaticResource SubtitleSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding AgentOutput}" TextWrapping="Wrap"
+                                             IsVisible="{Binding AgentOutput, Converter={StaticResource NullToBool}}" AutomationProperties.Name="Output" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

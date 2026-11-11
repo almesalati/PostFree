@@ -29,15 +29,19 @@ public sealed record PveBackupRow(PveVolume Volume, string Storage)
 }
 
 /// <summary>
-/// A guest's details tab: Summary (status, addresses, usage, settings to edit, disk resize), Metrics (rrddata charts, hour / day /
-/// week), Snapshots (as a tree: take, roll back, delete, describe), Backups (across the node's backup storages: back up now,
-/// restore, delete), Cloud-Init (VMs: user, keys, addresses, drive, regenerate, preview) and Tasks (with a running task's log as
-/// it grows). Only the section on screen is read, while the tab shows.
+/// A guest's details tab: Summary (status, addresses, usage, settings to edit, disk resize), Hardware (devices and settings, with
+/// what waits for the next start), Metrics (rrddata charts, hour / day / week), Snapshots (as a tree: take, roll back, delete,
+/// describe), Backups (across the node's backup storages: back up now, restore, delete), Cloud-Init (VMs: user, keys, addresses,
+/// drive, regenerate, preview), Agent (VMs: the guest agent's facts and tools) and Tasks (with a running task's log as it grows).
+/// Only the section on screen is read, while the tab shows.
 /// </summary>
 public sealed partial class PveGuestTabViewModel : PveTabBase
 {
-    public const int SummaryTab = 0, MetricsTab = 1, SnapshotsTab = 2, BackupsTab = 3, CloudInitTab = 4, GuestTasksTab = 5;
-    bool _configStale = true, _snapshotsStale = true, _backupsStale = true;
+    public const int SummaryTab = 0, HardwareTab = 1, MetricsTab = 2, SnapshotsTab = 3, BackupsTab = 4, CloudInitTab = 5, AgentTab = 6, GuestTasksTab = 7;
+    bool _configStale = true, _hardwareStale = true, _agentStale = true, _snapshotsStale = true, _backupsStale = true;
+
+    /// <summary>The config changed (or will): the sections that show it read it again.</summary>
+    void ConfigChanged() => _configStale = _hardwareStale = _agentStale = true;
 
     public PveGuestTabViewModel(WorkspaceViewModel owner, Guid connectionId, int vmId) : base(owner, connectionId)
     {
@@ -77,6 +81,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         if (Row is { } row) Title = $"{row.Name} ({VmId})";
         OnPropertyChanged(nameof(Row));
         OnPropertyChanged(nameof(IsQemu));
+        OnPropertyChanged(nameof(IsVm));
         Facts = BuildFacts();
     }
 
@@ -84,7 +89,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     {
         if (Row is not { Resource: { } r }) return;
         var guest = r.Guest;
-        if ((SubTab is SummaryTab or CloudInitTab) && (all || _configStale))
+        if ((SubTab is SummaryTab or CloudInitTab or HardwareTab or AgentTab) && (all || _configStale))
         {
             _configStale = false;
             Config = await client.ConfigAsync(guest, CancellationToken.None);
@@ -93,6 +98,16 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
             Facts = BuildFacts();
             CloudInit = guest.Kind == PveGuestKind.Qemu ? PveCloudInitSettings.From(Config.All) : null;
             CloudInitFacts = BuildCloudInitFacts();
+        }
+        if (SubTab == HardwareTab && (all || _hardwareStale))
+        {
+            _hardwareStale = false;
+            await RefreshHardwareAsync(client, guest);
+        }
+        if (SubTab == AgentTab && (all || _agentStale) && guest.Kind == PveGuestKind.Qemu)
+        {
+            _agentStale = false;
+            await RefreshAgentAsync(client, r);
         }
         if (charts) ShowCharts(await client.GuestMetricsAsync(guest, Timeframe, CancellationToken.None), node: false);
         if (SubTab == SnapshotsTab && (all || _snapshotsStale) && !Row.IsTemplate)
@@ -181,7 +196,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
             OnBoot = form.Checked("Start at boot") is var b && b != c.OnBoot ? b : null,
             Digest = c.Digest,
         };
-        _configStale = true;
+        ConfigChanged();
         await RunAsync(row, "Saving settings…", $"Settings of {row.Name}", async (client, ct) =>
         {
             await client.UpdateConfigAsync(row.Guest, update, ct);
@@ -192,12 +207,14 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     /// <summary>The guest's disks a resize can grow: a VM's scsi/virtio/sata/ide disks (not CD drives), a container's rootfs and mount points.</summary>
     internal static IReadOnlyList<string> Disks(PveGuestConfig c) => PveCloudInit.Disks(c.All);
 
+    /// <param name="item">The Hardware section's selected disk (the list's first otherwise).</param>
     [RelayCommand]
-    async Task ResizeDisk()
+    async Task ResizeDisk(PveHardwareItem? item)
     {
         if (Row is not { } row || Config is not { } c) return;
         var disks = Disks(c);
         if (disks.Count == 0) return;
+        var pick = item is { CanResize: true } && disks.Contains(item.Key) ? item.Key : disks[0];
         var form = new BrokerFormViewModel($"Resize a disk of {row.Name}", "Resize", "Disks only grow. The file system inside grows by itself in a container; in a VM, extend the partition there.")
         {
             BrokerField.Choice("Disk", disks, help: string.Join("\n", disks.Select(d => $"{d}: {c.All[d]}"))),
@@ -206,7 +223,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         form.Validate = f => SizeText().IsMatch(f.Value("Grow by").Trim()) ? null : "A size such as +10G or 64G.";
         if (await Ui.ShowDialogAsync(form) != true) return;
         var (disk, size) = (form.Value("Disk"), form.Value("Grow by").Trim());
-        _configStale = true;
+        ConfigChanged();
         await RunAsync(row, "Resizing…", $"Resize {disk} of {row.Name}", (client, ct) => client.ResizeDiskAsync(row.Guest, disk, size, ct));
     }
 
@@ -373,7 +390,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         if (await Ui.ShowDialogAsync(form) != true) return;
         var update = ProxmoxViewModel.CloudInitUpdate(form, c, nics);
         form[ProxmoxViewModel.CiPasswordLabel].Value = "";
-        _configStale = true;
+        ConfigChanged();
         await RunAsync(row, "Saving cloud-init…", $"Cloud-init of {row.Name}", async (client, ct) =>
         {
             await client.UpdateCloudInitAsync(row.Guest, update, ct, config.Digest);
@@ -385,7 +402,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     async Task RegenerateCloudInit()
     {
         if (Row is not { } row || !HasCloudInitDrive) return;
-        _configStale = true;
+        ConfigChanged();
         if (await RunAsync(row, "Regenerating…", $"Regenerate cloud-init of {row.Name}", async (client, ct) =>
             {
                 await client.RegenerateCloudInitAsync(row.Guest, ct);
@@ -413,7 +430,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         form.Validate = f => f.Value("Storage").Length == 0 ? "Pick a storage." : null;
         if (await Ui.ShowDialogAsync(form) != true) return;
         var value = $"{form.Value("Storage")}:cloudinit";
-        _configStale = true;
+        ConfigChanged();
         await RunAsync(row, "Adding the drive…", $"Add cloud-init drive to {row.Name}", async (client, ct) =>
         {
             await client.UpdateConfigAsync(row.Guest, new() { Other = new Dictionary<string, string> { [slot] = value }, Digest = config.Digest }, ct);
@@ -426,7 +443,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     {
         if (Row is not { } row || Config is not { } config || CloudInit?.Drive is not { } drive) return;
         if (!await Ui.ConfirmAsync("Remove cloud-init drive", $"Remove the cloud-init drive ({drive}) of {row.Name}? Its settings stay in the config.", "Remove", danger: true)) return;
-        _configStale = true;
+        ConfigChanged();
         await RunAsync(row, "Removing the drive…", $"Remove cloud-init drive of {row.Name}", async (client, ct) =>
         {
             await client.UpdateConfigAsync(row.Guest, new() { Delete = [drive], Digest = config.Digest }, ct);
@@ -452,7 +469,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         }
         var form = new BrokerFormViewModel($"Apply a profile to {row.Name}", "Next") { BrokerField.Choice("Profile", [.. profiles.Select(p => p.Name)]) };
         if (await Ui.ShowDialogAsync(form) != true) return;
-        _configStale = true;
+        ConfigChanged();
         if (await Proxmox.ApplyProfileAsync(profiles.First(p => p.Name == form.Value("Profile")), s, row)) await RefreshCommand.ExecuteAsync(null);
     }
 
@@ -460,7 +477,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     async Task DetachProfile()
     {
         if (Row is not { } row || Session is not { } s || Config is not { } c) return;
-        _configStale = true;
+        ConfigChanged();
         if (await Proxmox.DetachProfileAsync(s, row, c)) await RefreshCommand.ExecuteAsync(null);
     }
 

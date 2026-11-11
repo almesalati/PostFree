@@ -89,10 +89,12 @@ A guest's tab:
 | Section | Shows |
 | --- | --- |
 | Summary | Status and uptime, node, kind, OS type, addresses, CPU, memory, disk, tags, start at boot, HA and lock, the description. **Edit settings…** changes the name, cores, memory, tags, description and start at boot (refused if someone changed the configuration since it was read). **Resize disk…** grows a disk by (`+10G`) or to (`64G`) a size. |
+| Hardware | Memory, processors, BIOS, display, machine, SCSI controller, disks, CD/DVD drives, network devices, USB and PCI devices, serial ports, EFI disk, TPM, unused disks, boot order and the guest agent (a container's memory and swap, cores, root disk, mount points, network devices and features). A change a running guest can't take at once shows as **pending** under its row until the next start. **Add** puts in a disk, mount point, CD/DVD drive, network device, USB or PCI device (from the node's own), serial port, EFI disk or TPM; **Edit…** opens the row's form (memory and ballooning, sockets, cores and CPU type, cache and discard, bridge, VLAN and firewall, the disc in a drive, boot order, container features…); **Edit value…** edits any row as its raw config value; **Remove…** detaches a disk (it stays as an unused disk) or deletes an unused one, and takes other devices off; **Resize…** and **Move disk…** (to another storage, live for a running VM) act on the selected disk. |
 | Metrics | CPU, memory, network and disk IO charts over the last hour, day or week (hover for values). |
 | Snapshots | The snapshots as a tree, oldest first, with "Now" under the one it is based on. Take, roll back (asks first), delete and describe. |
 | Backups | The guest's backups on the node's backup storages. **Back up now…** (storage, mode, compression, notes), **Restore…** (as a new guest, or over this one after a confirmation) and **Delete…**. |
 | Cloud-Init | VMs and VM templates: the cloud-init drive, user, whether a password is set, SSH keys, each NIC's address, DNS and upgrade on first boot. **Edit…** changes them (SSH keys start from `~/.ssh/*.pub` when it has none; the password is sent to Proxmox once and kept nowhere). **Regenerate image** writes the drive now (Proxmox also does it at the next start), **Preview…** shows the user-data and network config the guest will read, and **Add cloud-init drive…** / **Remove drive…** manage the drive. |
+| Agent | VMs, through the QEMU guest agent: whether it runs, the OS, kernel, host name, signed-in users, mounted file systems and whether they are frozen. **Run a command…** (with `/bin/sh -c`, PowerShell, `cmd /c`, or as typed; with optional input) shows its output and exit code; **Stop waiting** gives up on a long one (it goes on in the guest). **Read a file…**, **Write a file…** (up to 60 KiB), **Set a password…** for an account inside the guest, **Freeze file systems…**, **Thaw** and **Trim**. **Turn on the agent…** when it is off in the config. |
 | Tasks | The guest's recent tasks; select one for its log, which grows while the task runs. |
 
 A node's tab:
@@ -112,6 +114,7 @@ The Datacenter tab:
 | Section | Shows |
 | --- | --- |
 | Storage | The cluster's storages (type, content, where, nodes, retention, disabled). **Add…** asks for the type (Directory, NFS, SMB/CIFS, Proxmox Backup Server, LVM, LVM-thin, ZFS, iSCSI, BTRFS) and then its fields; **Test** asks the first node what it finds (NFS exports, SMB shares, volume groups, thin pools, ZFS pools, iSCSI targets). **Edit…** changes the content, nodes, retention (`keep-last=3,keep-weekly=4`), options and passwords; **Enable / disable** and **Remove…** (the data stays). |
+| Backup jobs | The cluster's scheduled backups: schedule, which guests (all, these, all but these, a pool's), storage, mode, compression, retention, next run; and the guests no job covers. **Add…** and **Edit…** (schedule as a calendar event such as `21:00`, `sat 02:00` or `mon..fri 22:30`, a node, notes, email), **Run now…** (a backup on each node the job covers), **Enable / disable** and **Remove…** (its backups stay). |
 | Tasks | Every node's recent tasks and their logs. |
 
 ## Cloud-init builder
@@ -162,4 +165,6 @@ The file format is in [Workspace files](../workspace-format/files.md#proxmox-ve)
 - Ceph storages (RBD, CephFS) aren't in **Add storage** yet.
 - **New template from cloud image** takes an `.img` image as qcow2 (as the Ubuntu images are); a raw `.img` fails to import, so give its URL a `.raw` name or convert it first.
 - A teammate's change to a profile that is open in the builder shows once you reopen it.
+- USB and PCI devices are passed by their ids on the node (root only); Proxmox's resource mappings aren't offered yet.
+- A new disk takes the storage's default format (raw, or qcow2 on a directory storage).
 - Most cloud images apply cloud-init on their first boot only: change the settings before the first start, or clean cloud-init inside the guest.
