@@ -7,6 +7,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ## [Unreleased]
 
 ### Added
+- **VNC viewer** (**Tools > VNC viewer…**, `Ctrl+Alt+V`): VNC screens in a tab on every platform, over TCP or a WebSocket, with VNC passwords and VeNCrypt TLS. Fit to the tab or actual size, mouse and full keyboard capture (layout-independent keys on QEMU and Proxmox consoles), Ctrl+Alt+Del, clipboard sharing, screenshots, and Reconnect when the connection drops.
 - **Workspace > Check variables…**: the `{{variables}}` requests use that nothing defines with an environment (double-click opens where), and the environment, global and collection variables nothing uses.
 - **Default environment** for a collection (its context menu): opening its requests switches to that environment. Kept on this computer.
 - **Compare with…** on an environment: two environments side by side as requests resolve them (folder variables and current values included, secrets masked), differences only or all.

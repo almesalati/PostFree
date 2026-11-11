@@ -333,6 +333,42 @@ public sealed class VncTests
         Assert.Equal(("PVEAuthCookie=abc", "binary"), (cookie, protocol));
     }
 
+    /// <summary>Benchmark: inflating and decoding a full-HD ZRLE frame (raw, solid, palette-RLE and packed tiles) on the reader thread.</summary>
+    [Fact(Explicit = true)]
+    public void Zrle_full_hd_frame_decode_time()
+    {
+        const int w = 1920, h = 1080;
+        var tiles = new Bytes();
+        var n = 0;
+        for (var ty = 0; ty < h; ty += 64)
+        for (var tx = 0; tx < w; tx += 64, n++)
+        {
+            int tw = Math.Min(64, w - tx), th = Math.Min(64, h - ty);
+            switch (n % 4)
+            {
+                case 0: tiles.U8(0); for (var i = 0; i < tw * th; i++) tiles.CPixel((uint)(i * 2654435761)); break;
+                case 1: tiles.U8(1).CPixel(Grey); break;
+                case 2: tiles.U8(130).CPixel(Red).CPixel(Blue); for (var i = 0; i < tw * th; i += 100) tiles.U8(0x80 | (i / 100 % 2)).U8(Math.Min(99, tw * th - i - 1)); break;
+                default: tiles.U8(4).CPixel(Red).CPixel(Green).CPixel(Blue).CPixel(White); for (var i = 0; i < th * ((tw * 2 + 7) / 8); i++) tiles.U8(0b00011011); break;
+            }
+        }
+        var zbuffer = new MemoryStream();
+        using (var zlib = new ZLibStream(zbuffer, CompressionLevel.Fastest, leaveOpen: true)) { zlib.Write(tiles.ToArray()); zlib.Flush(); }
+        var compressed = zbuffer.ToArray();
+        var pixels = new uint[w * h];
+        const int runs = 30;
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < runs; i++)
+        {
+            using var inflater = new ZrleInflater();
+            VncDecoders.Zrle(inflater.Inflate(compressed, compressed.Length), pixels, w, h);
+        }
+        var line = $"ZRLE 1920x1080 ({compressed.Length / 1024} KB compressed, {tiles.Count / 1024} KB raw): {clock.Elapsed.TotalMilliseconds / runs:0.00} ms per frame, {(GC.GetAllocatedBytesForCurrentThread() - allocated) / runs / 1024} KB allocated per frame (a new inflater each)";
+        TestContext.Current.TestOutputHelper?.WriteLine(line);
+        Console.WriteLine(line);
+    }
+
     // ---- Live: x11vnc in Docker ----
 
     [Fact]

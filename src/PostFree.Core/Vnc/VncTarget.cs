@@ -9,7 +9,8 @@ namespace PostFree.Core.Vnc;
 /// <summary>
 /// Where a VNC session connects: a WebSocket (<c>wss://</c>, as Proxmox's <c>vncwebsocket</c> or websockify serve it) when
 /// <see cref="WebSocketUri"/> is set, otherwise a plain TCP <see cref="Host"/> and <see cref="Port"/>; plus the VNC password.
-/// <see cref="Headers"/> (a cookie, a token) and <see cref="ValidateCertificate"/> apply to the WebSocket only.
+/// <see cref="Headers"/> (a cookie, a token) apply to the WebSocket; <see cref="ValidateCertificate"/> to a <c>wss://</c> WebSocket and to
+/// VeNCrypt's TLS.
 /// </summary>
 public sealed record VncTarget
 {

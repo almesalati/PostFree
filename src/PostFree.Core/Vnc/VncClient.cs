@@ -24,6 +24,8 @@ public sealed record VncCursor(int Width, int Height, int HotX, int HotY, uint[]
 // Add Tight with a JPEG decoder from the UI layer if bandwidth over slow links matters.
 // NOTE: VeNCrypt's anonymous TLS sub-types (TLSNone, TLSVnc) need anonymous Diffie-Hellman suites .NET's TLS doesn't offer, and the
 // *Plain sub-types need a user name this client has no field for; X509None / X509Vnc and the plain None / VNC sub-types work.
+// NOTE: the guest's resolution is followed, never set: the tab's size isn't sent (SetDesktopSize), so a guest that could resize to
+// the tab keeps its own mode. Send it on tab resize when ExtendedDesktopSize servers (TigerVNC, QEMU with a virtio GPU) matter.
 // NOTE: no keep-alive: a connection that dies silently (no FIN, no RST) shows as connected until TCP gives up on a write.
 public sealed class VncClient : IDisposable
 {

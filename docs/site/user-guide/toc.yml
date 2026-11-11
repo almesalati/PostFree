@@ -94,6 +94,8 @@
     href: mcp.md
   - name: Remote desktop
     href: remote-desktop.md
+  - name: VNC viewer
+    href: vnc-viewer.md
   - name: Network tools
     href: network.md
   - name: Terminal
