@@ -66,19 +66,21 @@ public sealed partial class DatabasesViewModel
     }
 
     /// <summary>Renames a diagram file (the open tab follows by id).</summary>
-    async Task RenameDiagramAsync(ErdDiagram d, string name)
+    Task RenameDiagramAsync(ErdDiagram d, string name) =>
+        RelocateDiagramAsync(d, name, Path.GetDirectoryName((Tree.AllDiagrams().FirstOrDefault(x => x.Id == d.Id) ?? d).Path)!, $"Rename diagram {name}");
+
+    /// <summary>Renames and/or moves a diagram file into <paramref name="dir"/> (the open tab is saved first and follows by id).</summary>
+    async Task RelocateDiagramAsync(ErdDiagram d, string name, string dir, string commit)
     {
         var tab = Owner.Tabs.OfType<ErdTabViewModel>().FirstOrDefault(t => t.DiagramId == d.Id);
         if (tab is not null) await tab.SaveNowAsync();
-        var copy = Tree.AllDiagrams().FirstOrDefault(x => x.Id == d.Id) ?? d;
-        var dir = Path.GetDirectoryName(copy.Path)!;
-        var path = copy.Path;
+        var path = (Tree.AllDiagrams().FirstOrDefault(x => x.Id == d.Id) ?? d).Path;
         await Track(Locked(() => Task.Run(() =>
         {
             // A copy read back from the file's own bytes: the tree's object stays as it is until the reload replaces it.
-            var renamed = System.Text.Json.JsonSerializer.Deserialize<ErdDiagram>(File.ReadAllBytes(path), Core.Storage.WorkspaceStore.Json)!;
-            (renamed.Name, renamed.Path) = (name, path);
-            Owner.Store.Save(renamed, dir);
-        }), $"Rename diagram {name}"));
+            var moved = System.Text.Json.JsonSerializer.Deserialize<ErdDiagram>(File.ReadAllBytes(path), Core.Storage.WorkspaceStore.Json)!;
+            (moved.Name, moved.Path) = (name, path);
+            Owner.Store.Save(moved, dir);
+        }), commit));
     }
 }

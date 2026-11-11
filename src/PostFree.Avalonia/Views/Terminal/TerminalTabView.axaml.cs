@@ -48,13 +48,14 @@ public partial class TerminalTabView : UserControl
         SnippetsItem.Items.Clear();
         if (DataContext is not TerminalTabViewModel tab) return;
         var hosts = tab.Owner.Hosts;
-        foreach (var snippet in hosts.Snippets)
-        {
-            var item = new MenuItem { Header = snippet.Name };
-            ToolTip.SetTip(item, snippet.Command);
-            item.Click += (_, _) => _ = hosts.RunSnippetAsync(snippet, tab);
-            SnippetsItem.Items.Add(item);
-        }
+        foreach (var c in HostMenus.SnippetTree(hosts.Snippets, snippet =>
+                 {
+                     var item = new MenuItem { Header = snippet.Name };
+                     ToolTip.SetTip(item, snippet.Command);
+                     item.Click += (_, _) => _ = hosts.RunSnippetAsync(snippet, tab);
+                     return item;
+                 }))
+            SnippetsItem.Items.Add(c);
         if (SnippetsItem.Items.Count > 0) SnippetsItem.Items.Add(new Separator());
         var add = new MenuItem { Header = "New snippet…" };
         add.Click += (_, _) => _ = hosts.EditSnippetAsync(null);

@@ -5,6 +5,7 @@
                   xmlns:conv="using:PostFree.Desktop.Converters"
                   xmlns:export="using:PostFree.Core.Export"
                   xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
                   x:Class="PostFree.Desktop.Views.ExportWindow"
                   x:DataType="vm:ExportViewModel"
                   Title="{Binding Title}" Width="980" Height="680" MinWidth="720" MinHeight="420">
@@ -72,6 +73,7 @@
                         </ItemsControl>
                     </StackPanel>
 
+                    <StackPanel Spacing="2" Margin="{StaticResource Gap12B}">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Options" />
                     <CheckBox IsChecked="{Binding ResolveVariables}" IsEnabled="{Binding HasActiveEnvironment}"
                               ToolTip.Tip="Replace variables with their values; disabled while no environment is active">
@@ -85,6 +87,31 @@
                         <TextBlock Theme="{StaticResource HintTextTheme}" MaxWidth="300"
                                    Text="Secrets (tokens, passwords, secret variables) will be written in plain text. Don't share or commit the exported files." />
                     </StackPanel>
+                    </StackPanel>
+
+                    <!-- What Export will write: the files and the start of the first (built on the pool, a moment after a change). -->
+                    <DockPanel>
+                        <ui:FAProgressRing DockPanel.Dock="Right" IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
+                                           IsVisible="{Binding IsPreviewing}" />
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Preview" />
+                    </DockPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Check something to see what will be written." IsVisible="{Binding !HasPreview}" />
+                    <ItemsControl ItemsSource="{Binding PreviewFiles}" IsVisible="{Binding HasPreview}" AutomationProperties.Name="Files to write">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Document" />
+                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Theme="{StaticResource PaneTheme}" MaxHeight="260" IsVisible="{Binding !!PreviewText.Length}">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding PreviewText}" Margin="{StaticResource Space8}"
+                                                 AutomationProperties.Name="Preview of the first file" />
+                        </ScrollViewer>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -96,6 +123,13 @@
                         <StackPanel Theme="{StaticResource IconLabelTheme}">
                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Share" />
                             <TextBlock Text="Export…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource DialogButtonTheme}" Command="{Binding ShowInFolderCommand}" IsVisible="{Binding SavedFolder, Converter={StaticResource NullToBool}}"
+                            ToolTip.Tip="{Binding SavedFolder}">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="FolderOpen" />
+                            <TextBlock Text="Show in folder" />
                         </StackPanel>
                     </Button>
                     <Button Theme="{StaticResource DialogButtonTheme}" Content="Close" Click="OnCloseClick" />

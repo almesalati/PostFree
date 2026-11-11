@@ -4,8 +4,8 @@ using PostFree.Core.Http;
 
 namespace PostFree.Core.Ssh;
 
-// Saved commands, as workspace files under hosts/snippets/<name>.snippet.json (WorkspaceStore.Hosts.cs). Property order is the on-disk
-// key order and is pinned by a test: append new properties, never reorder.
+// Saved commands, as workspace files under hosts/snippets/[<folder>/]<name>.snippet.json (WorkspaceStore.Hosts.cs): plain folders
+// (no group.json) that nest. Property order is the on-disk key order and is pinned by a test: append new properties, never reorder.
 
 /// <summary>A saved shell command: run in a terminal or broadcast to many hosts. <see cref="Command"/> may hold <c>{{variables}}</c>.</summary>
 public sealed class HostSnippet
@@ -17,6 +17,16 @@ public sealed class HostSnippet
     public List<string> Labels { get; set; } = [];
 
     [JsonIgnore] public string Path { get; set; } = "";
+    /// <summary>Its folder under hosts/snippets/ ("db/backups"), "" at the top; from the file's place, not stored in it.</summary>
+    [JsonIgnore] public string Folder { get; set; } = "";
+    /// <summary>"db / backups / Vacuum" where a list shows snippets of every folder at once.</summary>
+    [JsonIgnore] public string Display => Folder.Length == 0 ? Name : Folder.Replace("/", " / ", StringComparison.Ordinal) + " / " + Name;
+
+    /// <summary>
+    /// A folder path as typed ("db\backups ", "/ops/"): '/'-separated, trimmed segments; null when a segment can't be a folder name
+    /// (".", "..", a leading dot or a character the file system refuses).
+    /// </summary>
+    public static string? CleanFolder(string? folder) => Storage.WorkspaceStore.CleanFolder(folder);
 }
 
 /// <summary>Resolving a snippet's variables as requests do: the environment first, then a prompt for what's still missing.</summary>

@@ -45,11 +45,17 @@ public sealed partial class VariableContext
         foreach (var (k, v) in ws.Infra) Globals.TryAdd(k, v);
     }
 
-    /// <summary>The environment's enabled variables, then the local current values except those of disabled variables.</summary>
+    /// <summary>
+    /// The environment's folders' shared variables, then its own enabled variables (which win), then the local current values except
+    /// those of disabled variables.
+    /// </summary>
     public void AddEnvironment(EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues)
     {
         if (env is not null)
+        {
+            foreach (var v in env.Inherited.Where(v => v.Enabled)) Environment[v.Key] = v.Value;
             foreach (var v in env.Variables.Where(v => v.Enabled)) Environment[v.Key] = v.Value;
+        }
         if (envValues is null) return;
         var off = env?.Variables.Where(v => !v.Enabled).Select(v => v.Key).Except(Environment.Keys).ToHashSet() ?? [];
         foreach (var (k, v) in envValues)

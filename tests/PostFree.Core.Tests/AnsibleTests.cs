@@ -220,6 +220,32 @@ public sealed class AnsibleTests : IDisposable
     }
 
     [Fact]
+    public void Playbooks_in_folders_are_listed_but_not_ansibles_own_folders_or_vars_files()
+    {
+        var store = new WorkspaceStore(Directory.CreateDirectory(_root).FullName);
+        const string play = "---\n# deploy\n- hosts: all\n  tasks: []\n";
+        store.SaveAnsible("site.yml", play);
+        store.SaveAnsible("web/deploy.yml", play);
+        store.SaveAnsible("web/prod/rollout.yaml", play);
+        store.SaveAnsible("web/settings.yml", "port: 8080\n"); // a vars file beside them: a mapping, not plays
+        store.SaveAnsible("web/group_vars/all.yml", "- not: scanned\n");
+        store.SaveAnsible("group_vars/all.yml", "- not: a playbook\n");
+        store.SaveAnsible("roles/nginx/tasks/main.yml", "- name: t\n  ansible.builtin.ping:\n");
+        store.CreateAnsibleFolder("drafts");
+
+        var files = store.LoadAnsible();
+        Assert.Equal(["drafts", "web", "web/prod"], files.Where(f => f.Kind == AnsibleFileKind.PlaybookFolder).Select(f => f.Path));
+        Assert.Equal(["site.yml", "web/deploy.yml", "web/prod/rollout.yaml"], files.Where(f => f.Kind == AnsibleFileKind.Playbook).Select(f => f.Path));
+        var rollout = files.Single(f => f.Name == "rollout");
+        Assert.Equal(("web/prod", "prod"), (rollout.Folder, files.Single(f => f.Path == "web/prod").Name));
+        Assert.True(WorkspaceStore.IsReservedAnsibleDir("Group_Vars"));
+
+        // A folder moves with its playbooks.
+        store.MoveAnsible("web", "apps/web");
+        Assert.Contains(new AnsibleFile("apps/web/prod/rollout.yaml", AnsibleFileKind.Playbook), store.LoadAnsible());
+    }
+
+    [Fact]
     public void Inventories_and_roles_round_trip_and_hosts_import_from_the_infrastructure_inventory()
     {
         const string prod = """

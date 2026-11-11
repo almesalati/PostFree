@@ -8,20 +8,37 @@ Open it from the sidebar's **Ansible** tab (`Ctrl+Alt+A`), or **Workspace > Ansi
 
 | Section | Files |
 | --- | --- |
-| Playbooks | `ansible/*.yml` (except `requirements.yml` and `galaxy.yml`) |
+| Playbooks | `ansible/*.yml` (except `requirements.yml` and `galaxy.yml`), and playbooks in folders below it (`ansible/web/deploy.yml`) |
 | Inventories | `ansible/inventory/*.yml` |
 | Roles | `ansible/roles/<name>/` |
 
 | Action | How |
 | --- | --- |
-| New playbook, inventory or role | The buttons at the top, or right-click. |
+| New playbook, inventory or role | The buttons at the top, or right-click. A playbook goes into the folder you right-clicked; a name with slashes (`web/deploy`) files it in folders made as needed. |
+| Playbook folders | Right-click > **New playbook folder…** (or **New folder here…** on a folder). Drag a playbook or folder onto a folder, a playbook in it, or **Playbooks** (the top), or use **Move to**; Ctrl+click or Shift+click selects several to move together. Renaming or deleting a folder takes what is in it; open tabs follow. Folders named like Ansible's own (`roles`, `group_vars`, `tasks`…) aren't playbook folders. Runs find `roles/` from any folder; `group_vars/` beside a playbook only loads for playbooks in that folder (Ansible's rule), so keep shared ones next to the inventory. |
 | Import | The import button: pick YAML files; playbooks are copied into `ansible/`, inventories into `ansible/inventory/`, unchanged. |
 | Open | Double-click or `Enter`. |
-| Rename | `F2` or right-click > **Rename…**. Open tabs follow the file. Renaming a role doesn't rename it in the plays that use it. |
+| Rename | `F2` or right-click > **Rename…**. Open tabs follow the file (or the folder). Renaming a role doesn't rename it in the plays that use it. |
 | Delete | `Delete` or right-click > **Delete…** (a role goes with everything in it). |
 | Add a role to a playbook | Drag the role onto the playbook: it joins the playbook's first play. |
 | Run | Right-click a playbook > **Run…**, or the run button. |
 | Export | Right-click a playbook > **Export as zip…** |
+| Add samples | **Add samples** in the empty pane, right-click > **Add samples**, or **Workspace > Ansible > Add samples**. |
+
+### Samples
+
+**Add samples** adds a small project to learn from and copy: files already in `ansible/` with the same name are left alone.
+
+| File | What it shows |
+| --- | --- |
+| `hello.yml` | Facts and `debug`: is every host reachable, and what is it? |
+| `system-report.yml` | Registered command output, `changed_when: false`, a multi-line message. |
+| `demo-site.yml` | A role in a play, play vars, tags. |
+| `roles/demo` | Tasks with `file`, `template`, `lineinfile`, `copy` and a loop, a condition, a handler, defaults and a template. Everything goes under `/tmp/postfree-demo`, so no root is needed, and a second run changes nothing. |
+| `inventory/local.yml` | This computer, with `ansible_connection: local`. |
+| `inventory/docker-lab.yml` | The two servers of `docker/sshd` in the PostFree repository. |
+
+To run them on Windows without WSL, start the lab (`pwsh docker/sshd/keys.ps1`, then `docker compose -f docker/sshd/compose.yaml up -d --build`), add a host for `127.0.0.1:2222` (user `dev`, password `dev`), and pick it as the control host in the run tab: it has `ansible-core`, and reaches the second server, `internal`, with a key of its own.
 
 ## Building a playbook
 

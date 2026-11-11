@@ -66,7 +66,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
             if (env.Name != env.Model.Name && env.Name.Trim().Length > 0)
             {
                 // Rename = new file under the new name, same Id (identity lives inside the file).
-                var renamed = Owner.Store.CreateEnvironment(Owner.Workspace, env.Name.Trim());
+                var renamed = Owner.Store.CreateEnvironment(Owner.Workspace, env.Name.Trim(), env.Model.Folder);
                 renamed.Id = env.Model.Id;
                 Owner.Store.Delete(Owner.Workspace, env.Model);
                 env.Model = renamed;

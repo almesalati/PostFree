@@ -114,12 +114,15 @@ public partial class HostsPaneView : UserControl
         e.Handled = true;
     }
 
-    /// <summary>The Snippets button's menu: each snippet (run in the active terminal, on the selection, edit, delete), then New.</summary>
+    /// <summary>
+    /// The Snippets button's menu: the snippets in their folders (each: run in the active terminal, on the selection, edit, delete;
+    /// each folder: New snippet here), then New.
+    /// </summary>
     IEnumerable<Control> SnippetEntries()
     {
-        if (Vm is not { } vm) yield break;
+        if (Vm is not { } vm) return [];
         var hosts = vm.SelectedHosts().Count;
-        foreach (var s in vm.Snippets)
+        List<Control> entries = HostMenus.SnippetTree(vm.Snippets, s =>
         {
             var item = new MenuItem { Header = s.Name, Icon = HostMenus.Icon(Symbol.CodeBlock) };
             ToolTip.SetTip(item, s.Description is { } d ? s.Command + "\n\n" + d : s.Command);
@@ -128,10 +131,12 @@ public partial class HostsPaneView : UserControl
             item.Items.Add(new Separator());
             item.Items.Add(HostMenus.Item("Edit…", "Edit", vm.EditSnippetCommand, s));
             item.Items.Add(HostMenus.Item("Delete…", "Delete", vm.DeleteSnippetCommand, s));
-            yield return item;
-        }
-        if (vm.Snippets.Count > 0) yield return new Separator();
-        yield return HostMenus.Item("New snippet…", "Add", vm.NewSnippetCommand, null);
+            return item;
+        }, folder => [HostMenus.Item("New snippet here…", "Add", vm.NewSnippetInCommand, folder)]);
+        if (entries.Count > 0) entries.Add(new Separator());
+        entries.Add(HostMenus.Item("New snippet…", "Add", vm.NewSnippetCommand, null));
+        if (vm.Snippets.Count > 0) entries.Add(HostMenus.Item("Export snippets…", "FolderZip", vm.ExportSnippetsCommand, null));
+        return entries;
     }
 
     // ---- Drag hosts and folders onto a folder, or in front of a row ----

@@ -10,6 +10,9 @@ public enum PaletteMode { Requests, Commands, Environments, Collections }
 /// <param name="Badge">Method badge (requests), else empty.</param>
 /// <param name="Detail">Folder path (requests) or menu (commands).</param>
 /// <param name="Hint">Right-aligned: URL (requests), shortcut (commands), "active" (environments).</param>
+/// <summary>A footer key hint: the keys as a keycap, then what they do.</summary>
+public sealed record PaletteKey(string Keys, string Label);
+
 public sealed record PaletteItem(string Title, string Detail, string Badge, string Hint, string? Icon, object Payload);
 
 /// <summary>A palette list slot; <see cref="Item"/> changes as the query changes.</summary>
@@ -30,6 +33,10 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     [ObservableProperty] public partial PaletteMode Mode { get; private set; }
     [ObservableProperty] public partial string Query { get; set; } = "";
     [ObservableProperty] public partial IReadOnlyList<PaletteItem> Items { get; private set; } = [];
+    /// <summary>"12 results" under the list (the cap shows as "500+").</summary>
+    public string CountText => Items.Count switch { 0 => "", 1 => "1 result", MaxResults => $"{MaxResults}+ results", var n => $"{n} results" };
+
+    partial void OnItemsChanged(IReadOnlyList<PaletteItem> value) => OnPropertyChanged(nameof(CountText));
     /// <summary>
     /// What the list shows: one slot per result, refilled in place on every query, so the list keeps its containers and only the
     /// row texts rebind (replacing the list or moving items would re-create every visible row).
@@ -45,16 +52,21 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     /// <summary>Every request, host and database connection as a row with its search texts, built once per <see cref="Open"/>.</summary>
     RequestEntry[]? _requests;
 
-    readonly record struct RequestEntry(PaletteItem Item, string Name, string Badged, string Url);
+    /// <param name="Pinned">Pinned in its pane: listed first with an empty query, and ahead of equal matches.</param>
+    readonly record struct RequestEntry(PaletteItem Item, string Name, string Badged, string Url, bool Pinned = false);
     /// <summary>Footer key hints for the effective mode (Ctrl+Enter only where it does something: request quick open).</summary>
-    [ObservableProperty] public partial string Footer { get; private set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<PaletteKey> Footer { get; private set; } = [];
+
+    static readonly PaletteKey Navigate = new("↑↓", "move"), Close = new("Esc", "close");
+    static readonly IReadOnlyList<PaletteKey> RequestKeys = [Navigate, new("Enter", "open"), new("Ctrl+Enter", "open and send"), new(">", "commands"), Close],
+        CommandKeys = [Navigate, new("Enter", "run"), Close], SwitchKeys = [Navigate, new("Enter", "switch"), Close];
 
     public string Placeholder => Mode switch
     {
-        PaletteMode.Commands => "Type a command…",
+        PaletteMode.Commands => "Run a command…",
         PaletteMode.Environments => "Switch environment…",
         PaletteMode.Collections => "Switch collection…",
-        _ => "Go to a request, host or database…  (type > for commands)",
+        _ => "Search requests, hosts and databases…",
     };
 
     public void Open(PaletteMode mode)
@@ -90,9 +102,9 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         // NOTE: Ctrl+Enter (Cmd on macOS) is the palette's own fixed modifier+Enter, not a registry shortcut, so it isn't rebindable here.
         Footer = mode switch
         {
-            PaletteMode.Requests => "↑↓ navigate   Enter open (a host connects)   Ctrl+Enter open and send   Esc close",
-            PaletteMode.Commands => "↑↓ navigate   Enter run   Esc close",
-            _ => "↑↓ navigate   Enter switch   Esc close",
+            PaletteMode.Requests => RequestKeys,
+            PaletteMode.Commands => CommandKeys,
+            _ => SwitchKeys,
         };
         Perf.Log("palette filter", t);
     }
@@ -125,7 +137,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
             if ((i & 255) == 0) ct.ThrowIfCancellationRequested();
             var e = all[i];
             var score = Math.Max(Math.Max(Bonus(Score(query, e.Name)), Score(query, e.Badged)), Score(query, e.Url));
-            if (score >= 0) scored.Add((e.Item, score));
+            if (score >= 0) scored.Add((e.Item, e.Pinned ? score + PinnedBonus : score));
         }
         return Rank(scored);
     }
@@ -162,31 +174,54 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         return new RequestEntry(item, r.Name, $"{item.Badge} {r.Name}", r.Url);
     }).Concat(Places(ws))];
 
-    /// <summary>The hosts and database connections: after the requests, matched by name, kind and address.</summary>
+    /// <summary>A pinned item's lead over an equally good match.</summary>
+    const int PinnedBonus = 5;
+
+    /// <summary>
+    /// The hosts, database connections, message brokers and playbooks: after the requests, matched by name, kind and address. Pinned
+    /// ones (and favourite hosts) say so and rank ahead.
+    /// </summary>
     static IEnumerable<RequestEntry> Places(WorkspaceViewModel ws)
     {
+        var pins = ws.Pins;
+        static string Where(string pane, bool pinned) => pinned ? $"Pinned · {pane}" : pane;
         foreach (var h in ws.Hosts.Hosts)
         {
             var badge = h.Protocols.Ssh ? "SSH" : "RDP";
-            yield return new RequestEntry(new PaletteItem(h.Name, h.Group?.DisplayPath is { Length: > 0 } folder ? $"Hosts › {folder}" : "Hosts", badge, h.Summary, null, h),
-                h.Name, $"{badge} {h.Name}", h.Summary);
+            var favorite = ws.Hosts.IsFavorite(h);
+            yield return new RequestEntry(new PaletteItem(h.Name, Where(h.Group?.DisplayPath is { Length: > 0 } folder ? $"Hosts › {folder}" : "Hosts", favorite), badge, h.Summary, null, h),
+                h.Name, $"{badge} {h.Name}", h.Summary, favorite);
         }
         foreach (var c in ws.Databases.Connections)
-            yield return new RequestEntry(new PaletteItem(c.Name, "Databases", "SQL", c.Summary, null, c), c.Name, $"SQL {c.Name}", c.Summary);
+        {
+            var pinned = pins.IsPinned(Pins.Connection(c.Id));
+            yield return new RequestEntry(new PaletteItem(c.Name, Where("Databases", pinned), "SQL", c.Summary, null, c), c.Name, $"SQL {c.Name}", c.Summary, pinned);
+        }
+        foreach (var b in ws.Brokers.Brokers)
+        {
+            var pinned = pins.IsPinned(Pins.Broker(b.Id));
+            yield return new RequestEntry(new PaletteItem(b.Name, Where("Message brokers", pinned), "MQ", b.Summary, null, b), b.Name, $"MQ {b.Name}", b.ApiUrl, pinned);
+        }
+        foreach (var f in ws.Ansible.Files.Where(f => f.Kind == Core.Storage.AnsibleFileKind.Playbook))
+        {
+            var pinned = pins.IsPinned(Pins.Playbook(f.Path));
+            yield return new RequestEntry(new PaletteItem(f.Name, Where("Ansible", pinned), "YML", "ansible/" + f.Path, null, f), f.Name, $"YML {f.Name}", f.Path, pinned);
+        }
     }
 
     static List<PaletteItem> Rank(IEnumerable<(PaletteItem Item, int Score)> scored) =>
         [.. scored.Where(s => s.Score >= 0).OrderByDescending(s => s.Score).Take(MaxResults).Select(s => s.Item)];
 
-    /// <summary>Empty query: open tabs first (most recent first), then everything in tree order.</summary>
+    /// <summary>Empty query: pinned items (and favourite hosts) first, then open tabs (most recent first), then everything in tree order.</summary>
     List<PaletteItem> Requests()
     {
         if (main.Workspace is not { } ws) return [];
         var all = RequestIndex(ws);
         var open = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().ToHashSet();
+        var pinned = all.Where(e => e.Pinned).Select(e => e.Item);
         var first = main.RecentTabs.Select(t => t.Item).OfType<RequestItem>().Distinct()
             .Select(r => Array.FindIndex(all, e => e.Item.Payload == r)).Where(i => i >= 0).Select(i => all[i].Item);
-        return [.. first.Concat(all.Where(e => e.Item.Payload is not RequestItem r || !open.Contains(r)).Select(e => e.Item)).Take(MaxResults)];
+        return [.. pinned.Concat(first).Concat(all.Where(e => !e.Pinned && (e.Item.Payload is not RequestItem r || !open.Contains(r))).Select(e => e.Item)).Take(MaxResults)];
     }
 
     static PaletteItem ToItem(RequestItem r) => new(r.Name, string.Join(" / ", r.Chain().SkipLast(1).Select(i => i.Name)),
@@ -214,7 +249,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     {
         if (main.Workspace is not { } ws) return [];
         return Rank(ws.EnvironmentOptions.Select(e => (
-            new PaletteItem(e.Name, $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", "Globe24", e),
+            new PaletteItem(e.Display, $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", "Globe24", e),
             Score(query, e.Name))));
     }
 
@@ -266,6 +301,12 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     break;
                 case Core.Sql.DbConnectionModel c when main.Workspace is { } ws:
                     ws.OpenSqlQuery(c, c.Database, null);
+                    break;
+                case Core.Brokers.BrokerModel b when main.Workspace is { } ws:
+                    ws.OpenBroker(b);
+                    break;
+                case Core.Storage.AnsibleFile { Kind: Core.Storage.AnsibleFileKind.Playbook } f when main.Workspace is { } ws:
+                    _ = ws.OpenAnsiblePlaybookAsync(f.Path);
                     break;
                 case ShellCommand { Command: { } command } c when command.CanExecute(c.Parameter):
                     Remember(c);

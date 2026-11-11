@@ -58,6 +58,59 @@ public sealed class BrokerStorageTests : IDisposable
     }
 
     [Fact]
+    public void Groups_nest_move_with_their_brokers_and_are_pinned()
+    {
+        WorkspaceStore.Create(_root, "W");
+        var store = new WorkspaceStore(_root);
+        var prod = new BrokerGroup { Id = Guid.Parse("aaaaaaaa-2222-3333-4444-555555555555"), Name = "Production" };
+        store.Save(prod, store.BrokersPath);
+        var eu = new BrokerGroup { Name = "EU" };
+        store.Save(eu, prod.Path);
+        var bus = new BrokerModel { Name = "orders-bus" };
+        store.Save(bus, eu.Path);
+        store.Save(new BrokerModel { Name = "lab", Seq = 1 });
+
+        Assert.Equal("""
+            {
+              "id": "aaaaaaaa-2222-3333-4444-555555555555",
+              "name": "Production",
+              "seq": 0
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(Path.Combine(prod.Path, WorkspaceStore.GroupFile)));
+        var list = store.LoadBrokers();
+        Assert.Empty(list.Notices);
+        Assert.Equal(["orders-bus", "lab"], list.Brokers.Select(b => b.Name)); // groups first, depth-first
+        Assert.Equal(["Production", "EU"], list.AllGroups().Select(g => g.Name));
+        var read = list.Find(bus.Id)!;
+        Assert.Equal(("EU", "Production"), (read.Group!.Name, read.Group.Parent!.Name));
+
+        // An edit keeps the broker where it is; a group moves with everything in it.
+        read.Username = "ops";
+        store.Save(read);
+        Assert.Equal(Path.Combine(eu.Path, "orders-bus.broker.json"), read.Path);
+        var euRead = list.AllGroups().Single(g => g.Name == "EU");
+        store.Save(euRead, store.BrokersPath);
+        Assert.True(File.Exists(Path.Combine(store.BrokersPath, "EU", "orders-bus.broker.json")));
+        Assert.Equal(["EU", "Production"], store.LoadBrokers().Root.Groups.Select(g => g.Name).Order());
+
+        // Defaults for new brokers: written only when set, the nearest group's win.
+        var prodRead = store.LoadBrokers().AllGroups().Single(g => g.Name == "Production");
+        var withDefaults = prodRead.Copy();
+        (withDefaults.DefaultUsername, withDefaults.DefaultVhost) = ("ops", "orders");
+        store.Save(withDefaults, store.BrokersPath);
+        Assert.Contains("\"defaultUsername\": \"ops\"", File.ReadAllText(Path.Combine(withDefaults.Path, WorkspaceStore.GroupFile)));
+        Assert.DoesNotContain("defaultApiUrl", File.ReadAllText(Path.Combine(withDefaults.Path, WorkspaceStore.GroupFile)));
+        var tree = store.LoadBrokers();
+        var inner = new BrokerGroup { Name = "inner", DefaultVhost = "billing", Parent = tree.AllGroups().Single(g => g.Name == "Production") };
+        Assert.Equal(("ops", "billing"), (inner.Nearest(g => g.DefaultUsername), inner.Nearest(g => g.DefaultVhost)));
+
+        // Deleting a group deletes what is in it.
+        store.DeleteBroker(Path.Combine(store.BrokersPath, "EU"));
+        Assert.Equal(["lab"], store.LoadBrokers().Brokers.Select(b => b.Name));
+    }
+
+    [Fact]
     public void Damaged_and_duplicate_files_become_notices()
     {
         WorkspaceStore.Create(_root, "W");

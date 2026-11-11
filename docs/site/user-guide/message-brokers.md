@@ -40,6 +40,8 @@ Any field may use `{{variables}}` of the active environment, so one broker can f
 
 Right-click a broker in the pane to open, edit, copy its API URL or delete it (only the file: the broker itself is not touched). `F2` edits and `Delete` deletes the selected one.
 
+Brokers can be filed in **groups** (folders), which nest: **New group…** (the folder button at the top of the pane, or the right-click menu) makes one in the selected group. Drag a broker or group onto a group (or onto a broker in it) to move it, or onto empty space for the top level; **Move to** on the right-click menu does the same. To order them yourself, drop a broker onto another broker (or onto a group's top edge): it goes in front of that row, and the order is kept in the files (`seq`). Ctrl+click or Shift+click selects several rows; dragging one of them, or **Move to** on it, moves them all (a row inside a selected folder goes with its folder). A group's row opens and closes with a click on its arrow, `Enter`, or `Right` / `Left`; `F2` renames it, and **Delete…** deletes it with the brokers in it (only the files). **New broker here…** adds one to the group you clicked. **Defaults for new brokers…** on a group sets the management API URL, user and virtual host a broker made in it starts with (a group inside it that sets its own wins); brokers already there don't change. The filter shows matches under their groups.
+
 ## The broker tab
 
 The tab's toolbar has the **virtual host** the lists show (or all of them), the **refresh interval** and **Refresh** (`F5`).
@@ -157,4 +159,4 @@ The lists use the [results grid](databases.md#results-grid) of the SQL client: o
 
 ## Workspace files
 
-Each broker is one file under `brokers/`, such as `brokers/orders-bus.broker.json`. The format is in [Workspace files](../workspace-format/files.md#message-brokers). The password is in `.postfree/state.json` under the broker's id, encrypted ([Local state](../workspace-format/local-state.md)).
+Each broker is one file under `brokers/`, such as `brokers/orders-bus.broker.json`, or `brokers/Production/orders-bus.broker.json` in a group (a directory with a `group.json`). The format is in [Workspace files](../workspace-format/files.md#message-brokers). The password is in `.postfree/state.json` under the broker's id, encrypted ([Local state](../workspace-format/local-state.md)).

@@ -1,0 +1,55 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:model="using:PostFree.Core.Model"
+                  xmlns:http="using:PostFree.Core.Http"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  x:Class="PostFree.Desktop.Views.VariablesCheckWindow"
+                  x:DataType="vm:VariablesCheckViewModel"
+                  Title="{Binding Title}" Width="860" Height="600" MinWidth="560" MinHeight="360">
+    <!-- Missing and unused {{variables}} with an environment; double-click a missing one to open where it is used. -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto,*" Margin="{DynamicResource DialogPadding}">
+        <DockPanel Margin="{StaticResource Gap8B}">
+            <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Content="Check again" Command="{Binding RefreshCommand}" Margin="8,0,0,0" />
+            <ui:FAProgressRing DockPanel.Dock="Right" IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}" IsVisible="{Binding IsBusy}" />
+            <ComboBox ItemsSource="{Binding Environments}" SelectedItem="{Binding Environment}" MinWidth="240" AutomationProperties.Name="Environment">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="model:EnvironmentModel">
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </DockPanel>
+        <StackPanel Grid.Row="1" Spacing="2" Margin="{StaticResource Gap8B}">
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Summary}" TextWrapping="Wrap" />
+            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Missing: used, but nothing defines them" />
+        </StackPanel>
+        <Border Grid.Row="2" Theme="{StaticResource PaneTheme}" Margin="{StaticResource Gap12B}">
+            <ListBox x:Name="MissingList" ItemsSource="{Binding Missing}" Theme="{StaticResource SidebarListTheme}" AutomationProperties.Name="Missing variables">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MissingVariableRow">
+                        <Grid ColumnDefinitions="200,*,160" ColumnSpacing="{StaticResource Spacing6}" Background="Transparent" ToolTip.Tip="Double-click to open where it's used">
+                            <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding UsedIn}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Note}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <TextBlock Grid.Row="3" Theme="{StaticResource FieldLabelTheme}" Text="Unused: defined, but nothing refers to them" />
+        <Border Grid.Row="4" Theme="{StaticResource PaneTheme}">
+            <ListBox ItemsSource="{Binding Unused}" Theme="{StaticResource SidebarListTheme}" AutomationProperties.Name="Unused variables">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="http:UnusedVariable">
+                        <Grid ColumnDefinitions="200,*" ColumnSpacing="{StaticResource Spacing6}">
+                            <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Scope}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+</views:ToolWindow>

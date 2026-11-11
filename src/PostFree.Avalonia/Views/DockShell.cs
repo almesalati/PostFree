@@ -540,33 +540,43 @@ public sealed partial class DockShell : UserControl
         if (_main is not { } main) return;
         var siblings = (doc.Owner as IDock)?.VisibleDockables?.Where(_tabs.ContainsKey).Select(d => _tabs[d]).ToList() ?? [tab];
         var all = main.Workspace?.Tabs.ToList() ?? [];
-        void Add(string header, Shortcut? shortcut, Action action, bool enabled = true)
+        // What doesn't apply to this tab is left out rather than greyed (a terminal has no URL, a workspace without git no history).
+        void Add(string header, Symbol icon, Shortcut? shortcut, Action action, bool enabled = true)
         {
-            var item = new MenuItem { Header = new TextBlock { Text = header }, IsEnabled = enabled, Command = new RelayCommand(action) };
+            var item = new MenuItem { Header = new TextBlock { Text = header }, IsEnabled = enabled, Command = new RelayCommand(action), Icon = new SymbolIcon { Symbol = icon, FontSize = 16 } };
             if (shortcut is not null) item.InputGesture = ShortcutKeys.Gesture(shortcut);
             menu.Items.Add(item);
         }
-        Add("Close", AppShortcuts.CloseTab, () => tab.CloseCommand.Execute(null));
-        Add("Close others", null, () => _ = main.CloseTabsAsync(siblings.Where(t => t != tab && !t.IsPinned)));
-        Add("Close to the right", null, () => _ = main.CloseTabsAsync(siblings.Skip(siblings.IndexOf(tab) + 1).Where(t => !t.IsPinned)),
-            siblings.IndexOf(tab) < siblings.Count - 1);
-        Add("Close all", null, () => _ = main.CloseTabsAsync(all.Where(t => !t.IsPinned)));
-        Add("Close saved", null, () => _ = main.CloseTabsAsync(all.Where(t => !t.IsDirty && !t.IsPinned)));
-        menu.Items.Add(new Separator());
-        Add(tab.IsPinned ? "Unpin tab" : "Pin tab", null, () => main.TogglePinCommand.Execute(tab));
-        Add("Duplicate", null, () => main.DuplicateTabCommand.Execute(tab), tab.Item is TreeItem);
-        Add("Reveal in sidebar", null, () => main.RevealInSidebarCommand.Execute(tab), tab.Item is TreeItem);
-        Add("Copy URL", null, () => main.CopyUrlCommand.Execute(tab), tab is RequestTabViewModel);
-        menu.Items.Add(new Separator());
+        void Sep() { if (menu.Items.Count > 0 && menu.Items[^1] is not Separator) menu.Items.Add(new Separator()); }
+        var right = siblings.IndexOf(tab) < siblings.Count - 1;
+        Add("Close", Symbol.Dismiss, AppShortcuts.CloseTab, () => tab.CloseCommand.Execute(null));
+        Add("Close others", Symbol.DismissSquareMultiple, null, () => _ = main.CloseTabsAsync(siblings.Where(t => t != tab && !t.IsPinned)), siblings.Count > 1);
+        if (right) Add("Close to the right", Symbol.ArrowRight, null, () => _ = main.CloseTabsAsync(siblings.Skip(siblings.IndexOf(tab) + 1).Where(t => !t.IsPinned)));
+        Add("Close all", Symbol.DismissCircle, null, () => _ = main.CloseTabsAsync(all.Where(t => !t.IsPinned)));
+        if (all.Any(t => t.IsDirty)) Add("Close saved", Symbol.Save, null, () => _ = main.CloseTabsAsync(all.Where(t => !t.IsDirty && !t.IsPinned)));
+        Sep();
+        Add(tab.IsPinned ? "Unpin tab" : "Pin tab", tab.IsPinned ? Symbol.PinOff : Symbol.Pin, null, () => main.TogglePinCommand.Execute(tab));
+        if (tab.Item is TreeItem)
+        {
+            Add("Duplicate", Symbol.DocumentCopy, null, () => main.DuplicateTabCommand.Execute(tab));
+            Add("Reveal in sidebar", Symbol.LocationArrow, null, () => main.RevealInSidebarCommand.Execute(tab));
+        }
+        if (tab is RequestTabViewModel) Add("Copy URL", Symbol.Link, null, () => main.CopyUrlCommand.Execute(tab));
         var item = WorkspaceViewModel.ItemOf(tab);
-        var hasGit = main.Workspace?.Git is not null && item is not null;
-        Add("History…", null, () => _ = main.Workspace?.ShowHistoryAsync(item), hasGit);
-        Add("Compare with…", null, () => main.CompareWithCommand.Execute(tab), hasGit);
-        Add("Blame", null, () => main.BlameCommand.Execute(tab), hasGit);
-        menu.Items.Add(new Separator());
-        Add("Split right", null, () => _factory.NewHorizontalDocumentDock(doc), siblings.Count > 1);
-        Add("Split down", null, () => _factory.NewVerticalDocumentDock(doc), siblings.Count > 1);
-        Add("Float", null, () => _factory.FloatDockable(doc));
+        if (main.Workspace?.Git is not null && item is not null)
+        {
+            Sep();
+            Add("History…", Symbol.History, null, () => _ = main.Workspace?.ShowHistoryAsync(item));
+            Add("Compare with…", Symbol.BranchCompare, null, () => main.CompareWithCommand.Execute(tab));
+            Add("Blame", Symbol.PersonClock, null, () => main.BlameCommand.Execute(tab));
+        }
+        Sep();
+        if (siblings.Count > 1)
+        {
+            Add("Split right", Symbol.SplitVertical, null, () => _factory.NewHorizontalDocumentDock(doc));
+            Add("Split down", Symbol.SplitHorizontal, null, () => _factory.NewVerticalDocumentDock(doc));
+        }
+        Add("Float", Symbol.WindowNew, null, () => _factory.FloatDockable(doc));
     }
 
     // ---- Panels ----

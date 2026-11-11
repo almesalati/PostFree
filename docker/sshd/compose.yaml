@@ -1,7 +1,7 @@
 # Two OpenSSH servers to try the Hosts features against (shell, files, tunnels, jump hosts, encrypted keys).
 #
 #   pwsh docker/sshd/keys.ps1                              # once: test keys in artifacts/sshd (passphrase "postfree")
-#   docker compose -f docker/sshd/compose.yaml up -d --build   # tear down with: down
+#   docker compose -f docker/sshd/compose.yaml up -d --build   # tear down with: down (keys.ps1 first: it makes the host key too)
 #
 # sshd      127.0.0.1:2222, user dev, password dev, or a key from artifacts/sshd
 # internal  not published: internal:22 through sshd as the jump host
@@ -13,6 +13,7 @@ x-server: &server
   restart: unless-stopped
   volumes:
     - ../../artifacts/sshd/authorized_keys:/keys/authorized_keys:ro
+    - ../../artifacts/sshd/host:/hostkeys:ro
 
 services:
   sshd:

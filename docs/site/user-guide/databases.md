@@ -45,7 +45,7 @@ Settings left at their defaults are not written to the connection file.
 
 Every text field may hold `{{variables}}`. They are resolved with the active environment, so one connection can follow the environment: `{{dbHost}}` points at the staging server in the Staging environment and at production in Production. **Test connection** opens and closes a connection with the current values.
 
-Connections live in **groups** (folders) in the explorer. Groups nest. Drag a connection onto a group to move it, or onto empty space to move it to the top level. Rename and delete are on the right-click menu, and on F2 and Delete.
+Connections live in **groups** (folders) in the explorer. Groups nest. Drag a connection, group, saved query or diagram onto a group (or onto anything in it) to move it there, or onto empty space to move it to the top level; a group moves with everything in it, and can't go into itself. **Move to** on the right-click menu does the same from the keyboard. Groups and connections keep the order you give them: drop one onto a connection (or onto a group's top edge) to put it in front of that row. Saved queries and diagrams are listed by name. Ctrl+click or Shift+click selects several rows; dragging one of them, or **Move to** on it, moves them all (a row inside a selected folder goes with its folder). Rename and delete are on the right-click menu, and on F2 and Delete.
 
 ## Explorer
 
@@ -95,7 +95,7 @@ A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the 
 
 **History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back.
 
-**Saved queries:** **Save** (`Ctrl+S`) stores the query as a workspace file under `databases/`, so it syncs with git and teammates get it too. Saving again overwrites the file; **Save as new query…** makes a copy. To open a saved query, click **Open** in any query tab's toolbar and pick it (queries in a group show as `Group / Name`), or double-click it in the **Databases** sidebar, where it sits under its group next to the connections. The sidebar also lists the [script library](script-library.md#sql-scripts)'s SQL scripts under **SQL scripts**, each with its folder; double-click one to open it. It opens in its own tab on the connection and database it was saved with; a query that is already open is brought to the front.
+**Saved queries:** **Save** (`Ctrl+S`) stores the query as a workspace file under `databases/`, so it syncs with git and teammates get it too. Saving again overwrites the file; **Save as new query…** makes a copy. To open a saved query, click **Open** in any query tab's toolbar and pick it (queries in a group show as `Group / Name`), or double-click it in the **Databases** sidebar, where it sits under its group next to the connections. The sidebar also lists the [script library](script-library.md#sql-scripts)'s SQL scripts under **SQL scripts**, in their folders (folders holding only JavaScript modules are left out; an empty one shows, to file scripts in); double-click one to open it. Right-click there for **New SQL script…** and **New script folder…** (in the folder you clicked), **Move to**, **Rename…** and **Delete…**, or drag a script or script folder onto another script folder. **New SQL script…** is on the menu of every other row too. It opens in its own tab on the connection and database it was saved with; a query that is already open is brought to the front.
 
 ### Values asked when a query runs
 

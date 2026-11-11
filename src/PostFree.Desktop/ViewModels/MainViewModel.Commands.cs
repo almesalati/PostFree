@@ -95,6 +95,7 @@ public sealed partial class MainViewModel
             Sep("File"),
             new("File/Import… (Postman, Insomnia, OpenAPI, cURL)", ImportCommand, null, null, "ArrowImport24"),
             new("File/Export…", ExportCommand, null, null, "Share24"),
+            new("File/Export workspace as a bundle…", ExportWorkspaceBundleCommand, null, null, "FolderZip24"),
             Sep("File"),
             new("File/Save", SaveCommand, AppShortcuts.Save, null, "Save24"),
             new("File/Save all", SaveAllCommand, AppShortcuts.SaveAll, null, "SaveMultiple24"),
@@ -181,6 +182,7 @@ public sealed partial class MainViewModel
             new("Workspace/Previous collection", CycleCollectionCommand, AppShortcuts.PreviousCollection, -1, "ArrowUp24"),
             new("Workspace/Sidebar follows the active tab", ToggleSidebarFollowsTabCommand) { IsChecked = () => settings.SidebarFollowsTab },
             new("Workspace/Environments", OpenEnvironmentsCommand, null, null, "Globe24"),
+            new("Workspace/Check variables…", CheckVariablesCommand, null, null, "BracesVariable24"),
             new("Workspace/Cookies…", OpenCookiesCommand, null, null, "Cookies24"),
             new("Workspace/Mocks…", OpenMocksCommand, null, null, "Server24"),
             new("Workspace/Monitors…", OpenMonitorsCommand, null, null, "Pulse24"),
@@ -213,6 +215,7 @@ public sealed partial class MainViewModel
             new("Workspace/Ansible/New inventory…", NewAnsibleInventoryCommand, null, null, "ServerMultiple24"),
             new("Workspace/Ansible/New role…", NewAnsibleRoleCommand, null, null, "PuzzlePiece24"),
             new("Workspace/Ansible/Import playbook or inventory…", ImportAnsibleCommand, null, null, "ArrowImport24"),
+            new("Workspace/Ansible/Add samples", AddAnsibleSamplesCommand, null, null, "BookOpen24"),
             new("Workspace/Ansible/Run playbook", RunAnsiblePlaybookCommand, AppShortcuts.RunAnsible, null, "Play24"),
             new("Workspace/Ansible/Ansible pane", TogglePanelCommand, null, AnsiblePanel, "Flowchart24"),
             Sep("Workspace"),
@@ -246,6 +249,7 @@ public sealed partial class MainViewModel
 
             new("Help/Keyboard shortcuts", ShowCheatSheetCommand, AppShortcuts.CheatSheet, null, "Keyboard24"),
             new("Help/Add sample requests", AddSamplesCommand, null, null, "BookOpen24"),
+            new("Help/Add Ansible samples", AddAnsibleSamplesCommand, null, null, "BookOpen24"),
             Sep("Help"),
             new("Help/About PostFree", AboutCommand, null, null, "Info24"),
         ];
@@ -424,6 +428,12 @@ public sealed partial class MainViewModel
             settings.Save();
         }
     }
+
+    /// <summary>Missing and unused variables with an environment.</summary>
+    [RelayCommand] void CheckVariables() { if (Workspace is { } ws) VariablesCheckViewModel.Open(ws); }
+
+    /// <summary>Everything shareable in the workspace as one PostFree bundle (a zip another workspace imports).</summary>
+    [RelayCommand] Task ExportWorkspaceBundle() => Workspace?.ExportWorkspaceBundleAsync() ?? Task.CompletedTask;
 
     /// <summary>The Export dialog, with the sidebar's selected item checked.</summary>
     [RelayCommand]

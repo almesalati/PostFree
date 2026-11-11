@@ -30,10 +30,11 @@ public sealed class SqlScriptsTests
             await db.WhenIdle;
             await Settle();
 
-            // The sidebar lists the library's SQL scripts under one row; opening one binds it to its connection.
-            var library = db.Rows.Single(r => r.Kind == DbNodeKind.Library);
+            // The sidebar lists the library's SQL scripts under one row, in their folders; opening one binds it to its connection.
+            var library = db.Rows.Single(r => r is { Kind: DbNodeKind.Library, IsScriptFolder: false });
+            var folder = db.Rows.Single(r => r.IsScriptFolder);
             var row = db.Rows.Single(r => r.Kind == DbNodeKind.Script);
-            Assert.Equal(("daily", "reports", library), (row.Name, row.Detail, row.Parent));
+            Assert.Equal(("daily", "reports", folder, library), (row.Name, folder.Name, row.Parent, folder.Parent));
             await db.ToggleCommand.ExecuteAsync(library);
             Assert.DoesNotContain(db.Rows, r => r.Kind == DbNodeKind.Script);
             await db.ToggleCommand.ExecuteAsync(library);

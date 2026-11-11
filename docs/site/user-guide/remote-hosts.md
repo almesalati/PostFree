@@ -116,6 +116,8 @@ hosts/
   bastion.host.json
   snippets/
     Disk usage.snippet.json    a command snippet
+    db/
+      Vacuum.snippet.json      a snippet in the db folder (plain folders, no group.json)
 ```
 
 A host file holds no secrets (SSH and remote desktop passwords, key passphrases); a teammate who pulls it enters their own.

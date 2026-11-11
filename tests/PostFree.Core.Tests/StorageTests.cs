@@ -50,6 +50,62 @@ public sealed class StorageTests : IDisposable
     };
 
     [Fact]
+    public void Environments_sit_in_folders_that_move_and_go_when_empty()
+    {
+        var ws = WorkspaceStore.Create(_root, "Test");
+        var store = new WorkspaceStore(_root);
+        var eu = store.CreateEnvironment(ws, "Frankfurt", @"staging\eu ");
+        store.CreateEnvironment(ws, "Local");
+        store.CreateEnvironment(ws, "Shared", "staging");
+        var envDir = Path.Combine(_root, "environments");
+
+        Assert.Equal(Path.Combine(envDir, "staging", "eu", "Frankfurt" + WorkspaceStore.EnvExt), eu.Path);
+        Assert.DoesNotContain("staging", File.ReadAllText(eu.Path)); // the folder is the file's place, not a field
+        var loaded = store.Load();
+        Assert.Equal(["Local", "staging / Shared", "staging / eu / Frankfurt"], loaded.Environments.Select(e => e.Display));
+        Assert.Equal("staging/eu", store.EnvironmentFolderOf(eu.Path));
+
+        // A move to the top leaves staging/eu empty: it goes; deleting the last one in staging removes staging too.
+        store.MoveEnvironment(eu, "");
+        Assert.Equal((Path.Combine(envDir, "Frankfurt" + WorkspaceStore.EnvExt), ""), (eu.Path, eu.Folder));
+        Assert.False(Directory.Exists(Path.Combine(envDir, "staging", "eu")));
+        store.Delete(ws, ws.Environments.Single(e => e.Name == "Shared"));
+        Assert.False(Directory.Exists(Path.Combine(envDir, "staging")));
+        Assert.True(Directory.Exists(envDir));
+        Assert.Throws<ArgumentException>(() => store.CreateEnvironment(ws, "x", "../outside"));
+    }
+
+    [Fact]
+    public void Folder_variables_are_inherited_under_an_environments_own_and_move_with_the_folder()
+    {
+        var ws = WorkspaceStore.Create(_root, "Test");
+        var store = new WorkspaceStore(_root);
+        var fra = store.CreateEnvironment(ws, "Frankfurt", "regions/eu");
+        fra.Variables.Add(new EnvVariable { Key = "region", Value = "eu-central" });
+        store.Save(fra);
+        store.SaveFolderVariables(ws, "regions", [new() { Key = "baseUrl", Value = "https://api" }, new() { Key = "region", Value = "any" }]);
+        store.SaveFolderVariables(ws, "regions/eu", [new() { Key = "baseUrl", Value = "https://eu.api" }, new() { Key = "off", Value = "x", Enabled = false }]);
+
+        var file = Path.Combine(_root, "environments", "regions", WorkspaceStore.EnvFolderFile);
+        Assert.Equal("{\n  \"variables\": [\n    {\n      \"key\": \"baseUrl\",\n      \"value\": \"https://api\",\n      \"secret\": false,\n      \"enabled\": true\n    },\n"
+            + "    {\n      \"key\": \"region\",\n      \"value\": \"any\",\n      \"secret\": false,\n      \"enabled\": true\n    }\n  ]\n}\n", File.ReadAllText(file));
+        var loaded = store.Load();
+        Assert.Equal(["Frankfurt"], loaded.Environments.Select(e => e.Name)); // the variables file is no environment
+        var env = loaded.Environments.Single();
+        var vars = new VariableContext();
+        vars.AddEnvironment(env, null);
+        Assert.Equal(("https://eu.api", "eu-central"), (vars.Environment["baseUrl"], vars.Environment["region"])); // inner folder, then its own, win
+        Assert.False(vars.Environment.ContainsKey("off"));
+
+        // A renamed folder takes its variables along; none left deletes the file.
+        store.MoveFolderVariables(loaded, "regions", "zones");
+        Assert.True(File.Exists(Path.Combine(_root, "environments", "zones", "eu", WorkspaceStore.EnvFolderFile)));
+        store.SaveFolderVariables(loaded, "zones", []);
+        Assert.False(File.Exists(Path.Combine(_root, "environments", "zones", WorkspaceStore.EnvFolderFile)));
+        Assert.Throws<ArgumentException>(() => store.SaveFolderVariables(loaded, "", []));
+    }
+
+    [Fact]
     public void On_disk_json_is_pinned_and_uses_lf_line_endings()
     {
         var store = new WorkspaceStore(_root);

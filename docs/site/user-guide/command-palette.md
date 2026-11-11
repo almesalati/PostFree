@@ -1,17 +1,23 @@
 # Command palette and quick open
 
-One overlay at the top of the window serves four searches: quick open (requests, hosts and database connections), the command palette, the environment switcher and the collection switcher.
+One overlay serves four searches: quick open (requests, hosts, database connections, message brokers and playbooks), the command palette, the environment switcher and the collection switcher. It opens over the toolbar's **Go to…** box, so on a wide window it appears where you were looking, and it stays inside a narrow one.
 
 ## Opening it
 
 | Mode | How to open | Placeholder |
 | --- | --- | --- |
-| Quick open | `Ctrl+P`, View > Quick open…, or the toolbar's **Go to…** box | `Go to a request, host or database…  (type > for commands)` |
-| Command palette | `Ctrl+Shift+P`, View > Command palette…, or type `>` in quick open | `Type a command…` |
+| Quick open | `Ctrl+P`, View > Quick open…, or the toolbar's **Go to…** box | `Search requests, hosts and databases…` (type `>` for commands) |
+| Command palette | `Ctrl+Shift+P`, View > Command palette…, or type `>` in quick open | `Run a command…` |
 | Switch environment | `Ctrl+E`, Workspace > Switch environment…, or the environment name in the status bar | `Switch environment…` |
 | Switch collection | Workspace > Switch collection… | `Switch collection…` |
 
 On macOS, `Ctrl` in these shortcuts is `Cmd`. All of them can be rebound (see [Keyboard shortcuts](keyboard-shortcuts.md)).
+
+**Pinned first.** With nothing typed, quick open lists what you pinned (connections, brokers, playbooks; marked `Pinned ·`) and your favourite hosts first, then your open tabs, then the rest. While you type, a pinned item ranks ahead of an equally good match. The environment switcher lists pinned environments first.
+
+## Pinning
+
+**Pin to top** in the right-click menu of an environment (sidebar), a message broker, a database connection or a playbook puts it at the top of its pane (the environments section, the brokers list, a **Pinned** section in the Databases and Ansible panes); it stays in its folder too. **Unpin** takes it off. Pins are yours: they are kept on this computer (`.postfree/state.json`), not in the workspace files, so they aren't shared through git. A playbook is pinned by its path: renaming or moving it unpins it.
 
 ## Keys
 
@@ -23,7 +29,7 @@ On macOS, `Ctrl` in these shortcuts is `Cmd`. All of them can be rebound (see [K
 | `Ctrl+Enter` (`Cmd+Enter` on macOS) | Quick open only: open the request and send it |
 | `Esc` | Close |
 
-Clicking a row does the same as `Enter` (with `Ctrl`/`Cmd` held, the same as `Ctrl+Enter`). Clicking outside the overlay closes it. The footer shows the keys for the current mode. `Ctrl+Enter` here is fixed and isn't rebindable.
+Clicking a row does the same as `Enter` (with `Ctrl`/`Cmd` held, the same as `Ctrl+Enter`). Clicking outside the overlay closes it. The footer shows the keys for the current mode and how many results there are. `Ctrl+Enter` here is fixed and isn't rebindable.
 
 ## Quick open
 

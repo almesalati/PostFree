@@ -106,7 +106,7 @@ public partial class MainWindow : Window
         }
         else ShellMenu.Populate(MenuBar, _viewModel.Commands);
         await Ui.YieldAsync();
-        PaletteHost.Content = new CommandPalette { DataContext = _viewModel.Palette };
+        PaletteHost.Content = new CommandPalette { DataContext = _viewModel.Palette, Anchor = Toolbar.SearchBox };
         await Ui.YieldAsync();
         var dock = new DockShell();
         await dock.RestoreLayoutAsync();

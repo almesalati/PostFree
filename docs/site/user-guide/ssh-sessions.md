@@ -14,10 +14,15 @@ Right-click a host and pick **Open terminal**, or double-click it. The tab is a 
 
 Right-click a host and pick **Files (SFTP)**. The tab opens in your home folder.
 
-- **Path bar**: click a folder of the breadcrumb to go there; click the empty part of the bar (or press `Ctrl+L`) to type a path and press `Enter`. **Up** (`Backspace`), **Home** and **Refresh** (`F5`) are beside it.
+- **Path bar**: click a folder of the breadcrumb to go there; click the empty part of the bar (or press `Ctrl+L`) to type or paste a path and press `Enter`. A path can be absolute, start with `~` (your home folder) or be relative to the folder you are in (`logs`, `../conf`). A file's path opens its folder with the file selected, and opens the file in the editor. A long path keeps the current folder in view.
+- **Back** (`Alt+Left`), **Forward** (`Alt+Right`), **Up** (`Backspace` or `Alt+Up`), **Home** and **Refresh** (`F5`) are beside it; the mouse's back and forward buttons work too. Going up or back selects the folder you came from, so the arrow keys carry on from there.
+- **Bookmarks**: the star button, or `Ctrl+D`, bookmarks the folder you are in (the star fills); press it again to remove the bookmark. Its menu lists the host's bookmarks and the folders opened recently in this tab. Bookmarks are kept on this computer, per host.
 - **Folder tree** on the left: expand folders with the chevron, click one to open it.
-- **File list**: name, size, modified time, permissions (`-rw-r--r--`) and owner (the numeric user and group id). Click a column header to sort by it, again to reverse; folders stay first. **Filter** narrows the list by name; the eye button shows dot files.
-- Right-click files for **Edit**, **Download…**, **Rename…** (`F2`), **Permissions…** (a chmod dialog with read, write and execute boxes and the octal value), **Copy path** and **Delete…** (`Delete`, asks first; a folder goes with everything in it). **New folder…** and **New file…** are in the toolbar and the menu.
+- **File list**: name, size, modified time, permissions (`-rw-r--r--`) and owner (the numeric user and group id). Click a column header to sort by it, again to reverse; an arrow marks the sorted column, folders stay first, and names with numbers sort by value (`file2` before `file10`). **Filter** (`Ctrl+F`, or just start typing in the list) narrows the list by name; `Esc` clears it. The eye button (`Ctrl+H`) shows dot files.
+- **Ctrl+click** and **Shift+click** select several files (`Ctrl+A` selects all). The status line shows how many items the folder has and, on the right, how many are selected and their total size. The selection stays across a refresh or a new sort.
+- Right-click files for **Edit**, **Download…**, **Rename…** (`F2`), **Move to…** (`F6`; type a folder, absolute or relative), **Permissions…** (`Alt+Enter`; a chmod dialog with read, write and execute boxes and the octal value), **Copy path** (`Ctrl+Shift+C`) and **Delete…** (`Delete`, asks first; a folder goes with everything in it). **New folder…** (`F7`) and **New file…** are in the toolbar and the menu; the new item is selected.
+- **Open terminal here** (the terminal button, or the menu) opens a terminal tab on the host in the folder you are in.
+- A folder that can't be opened (permission denied, gone) shows a warning with the reason, and the list stays on the folder you were in. While a folder loads for the first time, the list shows a spinner.
 - Folder listings are read in the background and kept per folder until you press Refresh or change something in that folder here, so going back and forth is instant.
 
 ### Upload and download
@@ -40,6 +45,8 @@ Right-click a host and pick **Files (SFTP)**. The tab opens in your home folder.
 ## Command snippets
 
 Snippets are saved commands, shared with the workspace: files under `hosts/snippets/`, one per snippet, with a name, the command, a description and labels. The **Snippets** button at the top of the Remote hosts pane lists them, with **New snippet…**.
+
+Snippets can be filed in folders: pick one in the snippet dialog's **Folder** box, or type a new path such as `db/backups` (the folders are made as needed, and one left empty goes). Menus show each folder as a submenu, with **New snippet here…** at its end; the broadcast's snippet list shows the path (`db / backups / Vacuum`). Two snippets may share a name in different folders.
 
 - **Run in the active terminal** types the command into the selected terminal tab (or the last one opened) and presses Enter. A terminal's right-click menu has **Run snippet** too.
 - **Run on the selected hosts…** opens a broadcast (below) with it.

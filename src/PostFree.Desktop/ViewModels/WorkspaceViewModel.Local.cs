@@ -153,7 +153,7 @@ public sealed partial class WorkspaceViewModel
 
     // ---- Import (Postman, Insomnia, OpenAPI/Swagger, cURL) ----
 
-    public const string ImportFilter = "Postman, Insomnia, OpenAPI or cURL (*.json;*.yaml;*.yml;*.txt)|*.json;*.yaml;*.yml;*.txt|All files|*.*";
+    public const string ImportFilter = "Postman, Insomnia, OpenAPI, cURL or a PostFree bundle (*.json;*.yaml;*.yml;*.txt;*.zip)|*.json;*.yaml;*.yml;*.txt;*.zip|All files|*.*";
 
     public async Task ImportAsync()
     {
@@ -195,8 +195,16 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
-    internal Task ImportFilesAsync(IEnumerable<string> files) =>
-        ImportAsync(files.Select(f => (Path.GetFileName(f), (Func<Task<string>>)(() => File.ReadAllTextAsync(f)), (string?)f)), summary: true);
+    internal async Task ImportFilesAsync(IEnumerable<string> files)
+    {
+        var list = files.ToList();
+        // PostFree bundles (a zip with its manifest) import as workspace files; the rest by their format.
+        var bundles = list.Where(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && WorkspaceStore.IsBundle(f)).ToList();
+        foreach (var b in bundles) await ImportBundleAsync(b);
+        var rest = list.Except(bundles).ToList();
+        if (rest.Count > 0)
+            await ImportAsync(rest.Select(f => (Path.GetFileName(f), (Func<Task<string>>)(() => File.ReadAllTextAsync(f)), (string?)f)), summary: true);
+    }
 
     /// <summary>The sample collection embedded in the app (Postman format, through the importer), revealed in the sidebar.</summary>
     public Task AddSamplesAsync() => ImportAsync([(SamplesResource, async () =>

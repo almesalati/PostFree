@@ -79,7 +79,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="2">
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Environment" />
-                        <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Environments}" SelectedItem="{Binding EditEnvironment}" DisplayMemberBinding="{ReflectionBinding Name}" />
+                        <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Environments}" SelectedItem="{Binding EditEnvironment}" DisplayMemberBinding="{ReflectionBinding Display}" />
                         <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Interval (minutes, at least 1)" />
                         <TextBox Margin="{StaticResource Gap8B}" Theme="{StaticResource NumberFieldTheme}" Text="{Binding EditInterval}" />
                         <CheckBox Margin="{StaticResource Gap8B}" Content="Enabled" IsChecked="{Binding EditEnabled}" />

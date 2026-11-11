@@ -19,6 +19,10 @@ namespace PostFree.Desktop.Views;
 public partial class SidebarView : UserControl
 {
     static readonly DataFormat<TreeNodeViewModel> NodeFormat = DataFormat.CreateInProcessFormat<TreeNodeViewModel>("PostFree.SidebarNode");
+    static readonly DataFormat<Core.Model.EnvironmentModel[]> EnvironmentsFormat = DataFormat.CreateInProcessFormat<Core.Model.EnvironmentModel[]>("PostFree.SidebarEnvironments");
+    PointerPressedEventArgs? _envPress;
+    Point _envPressAt;
+    SidebarEnvironment? _envDrag;
 
     /// <summary>Pointer within this many pixels of a row's top edge drops "before" it; elsewhere on a folder drops "into" it.</summary>
     const double BeforeEdge = 6;
@@ -51,6 +55,40 @@ public partial class SidebarView : UserControl
         Tree.AddHandler(DragDrop.DropEvent, Tree_Drop);
         Tree.ContextRequested += Tree_ContextRequested;
         EnvironmentList.ContextRequested += EnvironmentList_ContextRequested;
+        EnvironmentList.SelectionChanged += (_, _) =>
+        {
+            if (_sidebar is { } sidebar) sidebar.EnvironmentSelection = [.. EnvironmentList.SelectedItems?.OfType<SidebarEnvironment>() ?? []];
+        };
+        // Drag environments onto a folder row, an environment in a folder, or empty space (the top).
+        EnvironmentList.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            (_envPress, _envDrag) = (null, null);
+            if (!e.GetCurrentPoint(EnvironmentList).Properties.IsLeftButtonPressed || e.Source is TextBox) return;
+            if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is SidebarEnvironment { IsEditing: false } env)
+                (_envPress, _envPressAt, _envDrag) = (e, e.GetPosition(EnvironmentList), env);
+        }, RoutingStrategies.Tunnel);
+        EnvironmentList.AddHandler(PointerMovedEvent, async (_, e) =>
+        {
+            if (_envPress is not { } press || _envDrag is not { } env || _sidebar is not { } sidebar) return;
+            var delta = e.GetPosition(EnvironmentList) - _envPressAt;
+            if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
+            (_envPress, _envDrag) = (null, null);
+            var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(EnvironmentsFormat, sidebar.EnvironmentBatch(env).ToArray()));
+            await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+        }, RoutingStrategies.Tunnel);
+        EnvironmentList.AddHandler(PointerReleasedEvent, (_, _) => (_envPress, _envDrag) = (null, null), RoutingStrategies.Tunnel);
+        EnvironmentList.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            e.DragEffects = e.DataTransfer.TryGetValue(EnvironmentsFormat) is { } envs && SidebarViewModel.CanDropEnvironments(envs, EnvironmentRow(e.Source))
+                ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+        });
+        EnvironmentList.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            if (_sidebar is { } sidebar && e.DataTransfer.TryGetValue(EnvironmentsFormat) is { } envs) sidebar.DropEnvironments(envs, EnvironmentRow(e.Source));
+            e.Handled = true;
+        });
         CollectionButton.ContextRequested += CollectionButton_ContextRequested;
         CollectionButton.AddHandler(DragDrop.DragOverEvent, CollectionButton_DragOver);
         CollectionButton.AddHandler(DragDrop.DropEvent, CollectionButton_Drop);
@@ -177,9 +215,16 @@ public partial class SidebarView : UserControl
         else node.OpenCommand.Execute(null);
     }
 
+    static SidebarEnvironmentRow? EnvironmentRow(object? source) =>
+        (source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as SidebarEnvironmentRow;
+
+    void EnvironmentFolder_Tapped(object? sender, TappedEventArgs e) =>
+        ((sender as Control)?.DataContext as SidebarEnvironmentFolder)?.ToggleCommand.Execute(null);
+
     void Environment_Tapped(object? sender, TappedEventArgs e)
     {
         if (FromButton(e)) return; // the active-environment toggle
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Meta)) != 0) return; // building a selection
         if ((sender as Control)?.DataContext is SidebarEnvironment { IsEditing: false } env) env.EditCommand.Execute(null);
     }
 
@@ -323,9 +368,9 @@ public partial class SidebarView : UserControl
 
     void EnvironmentList_ContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (ContainerFrom(e.Source) is not { DataContext: SidebarEnvironment env } item) return;
-        EnvironmentList.SelectedItem = env;
-        OpenMenu("EnvironmentMenu", env, item);
+        if (ContainerFrom(e.Source) is not { DataContext: SidebarEnvironmentRow row } item) return;
+        if (!(EnvironmentList.SelectedItems?.Contains(row) ?? false)) EnvironmentList.SelectedItem = row; // outside the selection: just that row
+        OpenMenu(row is SidebarEnvironmentFolder ? "EnvironmentFolderMenu" : "EnvironmentMenu", row, item);
         e.Handled = true;
     }
 
@@ -452,6 +497,15 @@ public partial class SidebarView : UserControl
 
     void EnvironmentList_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (EnvironmentList.SelectedItem is SidebarEnvironmentFolder folder && e.Source is not TextBox)
+        {
+            if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e) || e.Key == Key.Right && !folder.IsExpanded || e.Key == Key.Left && folder.IsExpanded)
+                folder.ToggleCommand.Execute(null);
+            else if (ShortcutKeys.Matches(AppShortcuts.SidebarRename, e)) folder.RenameCommand.Execute(null);
+            else return;
+            e.Handled = true;
+            return;
+        }
         if (EnvironmentList.SelectedItem is not SidebarEnvironment { IsEditing: false } env || e.Source is TextBox) return;
         if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e)) env.EditCommand.Execute(null);
         else if (ShortcutKeys.Matches(AppShortcuts.SidebarRename, e)) env.BeginRenameCommand.Execute(null);

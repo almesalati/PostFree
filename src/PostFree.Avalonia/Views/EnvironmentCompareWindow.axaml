@@ -1,0 +1,51 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:model="using:PostFree.Core.Model"
+                  x:Class="PostFree.Desktop.Views.EnvironmentCompareWindow"
+                  x:DataType="vm:EnvironmentCompareViewModel"
+                  Title="{Binding Title}" Width="860" Height="560" MinWidth="560" MinHeight="320">
+    <!-- Two environments side by side, as requests resolve them; secrets masked. -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="{DynamicResource DialogPadding}">
+        <Grid ColumnDefinitions="*,12,*" Margin="{StaticResource Gap8B}">
+            <ComboBox ItemsSource="{Binding Environments}" SelectedItem="{Binding Left}" HorizontalAlignment="Stretch" AutomationProperties.Name="Left environment">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="model:EnvironmentModel">
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ComboBox Grid.Column="2" ItemsSource="{Binding Environments}" SelectedItem="{Binding Right}" HorizontalAlignment="Stretch" AutomationProperties.Name="Right environment">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="model:EnvironmentModel">
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </Grid>
+        <DockPanel Grid.Row="1" Margin="{StaticResource Gap8B}">
+            <CheckBox DockPanel.Dock="Right" Content="Differences only" IsChecked="{Binding DifferencesOnly}" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </DockPanel>
+        <Border Grid.Row="2" Theme="{StaticResource PaneTheme}">
+            <ListBox ItemsSource="{Binding Rows}" Theme="{StaticResource SidebarListTheme}" AutomationProperties.Name="Variables">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EnvCompareRow">
+                        <Grid ColumnDefinitions="180,*,*,140" ColumnSpacing="{StaticResource Spacing6}">
+                            <TextBlock Theme="{StaticResource MonoStateTextTheme}" Text="{Binding Key}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"
+                                       Classes.bodyStrongText="{Binding IsDifferent}" Classes.disabledStep="{Binding IsSame}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource MonoStateTextTheme}" Text="{Binding A}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding A}"
+                                       Classes.disabledStep="{Binding IsSame}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Theme="{StaticResource MonoStateTextTheme}" Text="{Binding B}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding B}"
+                                       Classes.disabledStep="{Binding IsSame}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource HintTextTheme}" Text="{Binding State}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <TextBlock Grid.Row="3" Theme="{StaticResource HintTextTheme}" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Text="Values as requests see them: the folder's shared variables, the environment's own, then this computer's current values. Secrets are masked." />
+    </Grid>
+</views:ToolWindow>

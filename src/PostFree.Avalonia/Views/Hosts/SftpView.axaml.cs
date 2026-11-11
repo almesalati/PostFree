@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
@@ -14,8 +15,10 @@ using PostFree.Desktop.ViewModels;
 namespace PostFree.Desktop.Views;
 
 /// <summary>
-/// The SFTP file explorer. Double-click or Enter opens a folder or edits a file; Backspace goes up; F2 renames, Delete deletes,
-/// F5 refreshes, Ctrl+L types a path. Files and folders dropped from the OS upload (onto a folder row: into it); files dragged out are
+/// The SFTP file explorer. Double-click or Enter opens a folder or edits a file; Backspace / Alt+Up go up, Alt+Left / Alt+Right (and
+/// the mouse's back and forward buttons) walk the history; F2 renames, F6 moves, F7 makes a folder, Delete deletes, Alt+Enter sets
+/// permissions, Ctrl+Shift+C copies paths, F5 refreshes, Ctrl+L types a path, Ctrl+F (or typing in the list) filters, Ctrl+H shows dot
+/// files, Ctrl+D bookmarks the folder. Files and folders dropped from the OS upload (onto a folder row: into it); files dragged out are
 /// fetched to a temporary folder first, then handed to the drop target.
 /// </summary>
 public partial class SftpView : UserControl
@@ -23,11 +26,15 @@ public partial class SftpView : UserControl
     PointerPressedEventArgs? _press;
     Point _pressAt;
     bool _dragging;
+    SftpTabViewModel? _vm;
+    bool _listFocused; // the last focus inside this view was in the list
+    string? _shownPath; // the folder of the rows shown last
 
     public SftpView()
     {
         InitializeComponent();
         List.AddHandler(KeyDownEvent, List_KeyDown, RoutingStrategies.Tunnel);
+        List.AddHandler(TextInputEvent, List_TextInput, RoutingStrategies.Tunnel);
         List.DoubleTapped += (_, e) => { if (Row(e.Source) is { } r) _ = Vm?.OpenCommand.ExecuteAsync(r); };
         List.SelectionChanged += (_, _) => { if (Vm is { } vm) vm.Selection = [.. List.SelectedItems?.OfType<FileRow>() ?? []]; };
         List.ContextRequested += List_ContextRequested;
@@ -40,17 +47,75 @@ public partial class SftpView : UserControl
         {
             if (Folder(e.Source) is { } f && !e.Handled) _ = Vm?.OpenFolderCommand.ExecuteAsync(f);
         });
-        CrumbBar.PointerPressed += (_, e) => { if (e.Source == CrumbBar) EditPath(); };
+        CrumbBar.PointerPressed += (_, e) => { if ((e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null) EditPath(); };
         PathBox.AddHandler(KeyDownEvent, PathBox_KeyDown, RoutingStrategies.Tunnel);
         PathBox.LostFocus += (_, _) => PathBox.IsVisible = false;
-        AddHandler(KeyDownEvent, (_, e) =>
+        FilterBox.AddHandler(KeyDownEvent, FilterBox_KeyDown, RoutingStrategies.Tunnel);
+        BookmarksButton.Click += (_, _) => { if (Vm is not null) BookmarksMenu().Open(BookmarksButton); };
+        AddHandler(KeyDownEvent, View_KeyDown, RoutingStrategies.Tunnel);
+        AddHandler(GotFocusEvent, (_, _) => _listFocused = List.IsKeyboardFocusWithin);
+        // The mouse's back and forward buttons walk the history, as in a browser or a file manager.
+        AddHandler(PointerPressedEvent, (_, e) =>
         {
-            if (e.Key == Key.L && e.KeyModifiers == KeyModifiers.Control) { EditPath(); e.Handled = true; }
-            else if (e.Key == Key.F5) { _ = Vm?.RefreshCommand.ExecuteAsync(null); e.Handled = true; }
+            var kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+            if (kind == PointerUpdateKind.XButton1Pressed) _ = Vm?.BackCommand.ExecuteAsync(null);
+            else if (kind == PointerUpdateKind.XButton2Pressed) _ = Vm?.ForwardCommand.ExecuteAsync(null);
+            else return;
+            e.Handled = true;
         }, RoutingStrategies.Tunnel);
     }
 
     SftpTabViewModel? Vm => DataContext as SftpTabViewModel;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_vm is { } old)
+        {
+            old.RowsShown -= OnRowsShown;
+            old.PropertyChanged -= OnVmChanged;
+        }
+        if ((_vm = Vm) is { } vm)
+        {
+            vm.RowsShown += OnRowsShown;
+            vm.PropertyChanged += OnVmChanged;
+        }
+    }
+
+    void OnVmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        // A long path keeps its end (the current folder) in view.
+        if (e.PropertyName == nameof(SftpTabViewModel.Crumbs)) Dispatcher.UIThread.Post(() => CrumbScroll.ScrollToEnd(), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// A new listing: selects the rows the view-model kept (the selection before a refresh, the folder just left after Up or Back) and
+    /// scrolls to the first (a new folder without one starts at the top; a refresh keeps the scroll); with the list focused, focus moves
+    /// there so the arrow keys carry on.
+    /// </summary>
+    void OnRowsShown(IReadOnlyList<FileRow> rows, int[] picked) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!ReferenceEquals(List.ItemsSource, rows) || Vm is not { } vm) return; // a newer listing is on its way
+        var newFolder = vm.CurrentPath != _shownPath;
+        _shownPath = vm.CurrentPath;
+        var focused = ListHasFocus();
+        var selection = List.Selection;
+        selection.BeginBatchUpdate();
+        try
+        {
+            selection.Clear();
+            foreach (var i in picked) selection.Select(i);
+        }
+        finally { selection.EndBatchUpdate(); }
+        if (rows.Count == 0) return;
+        var target = picked.Length > 0 ? picked[0] : newFolder ? 0 : -1;
+        if (target >= 0) List.ScrollIntoView(target);
+        if (focused && (target >= 0 || !List.IsKeyboardFocusWithin)) List.ContainerFromIndex(Math.Max(target, 0))?.Focus();
+    }, DispatcherPriority.Loaded);
+
+    /// <summary>The keyboard is in the list, or was until a new listing took its focused row away (the focus is then nowhere).</summary>
+    bool ListHasFocus() =>
+        List.IsKeyboardFocusWithin || _listFocused && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null or TopLevel;
 
     static FileRow? Row(object? source) => ((source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true))?.DataContext as FileRow;
 
@@ -69,32 +134,92 @@ public partial class SftpView : UserControl
         PathBox.SelectAll();
     }
 
+    /// <summary>Keyboard focus to the list (its items take focus, not the list): the selected row, else the first (selected too when <paramref name="selectFirst"/>).</summary>
+    void FocusList(bool selectFirst = true)
+    {
+        if (selectFirst && List.SelectedIndex < 0 && List.ItemCount > 0) List.SelectedIndex = 0;
+        List.ContainerFromIndex(Math.Max(0, List.SelectedIndex))?.Focus();
+    }
+
     void PathBox_KeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
             _ = Vm?.GoToCommand.ExecuteAsync(PathBox.Text);
             PathBox.IsVisible = false;
-            List.Focus();
+            FocusList(selectFirst: false);
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
             if (Vm is { } vm) vm.PathText = vm.CurrentPath;
             PathBox.IsVisible = false;
-            List.Focus();
+            FocusList(selectFirst: false);
             e.Handled = true;
         }
+    }
+
+    void FilterBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        if (e.Key == Key.Escape)
+        {
+            // Esc clears the filter; on an empty one it goes back to the list.
+            if (vm.Filter.Length > 0) vm.Filter = "";
+            else FocusList();
+        }
+        else if (e.Key is Key.Enter or Key.Down) FocusList();
+        else return;
+        e.Handled = true;
+    }
+
+    /// <summary>Type-to-filter: a printable key typed in the list goes to the filter box.</summary>
+    void List_TextInput(object? sender, TextInputEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(e.Text) || e.Text.Any(char.IsControl) || Vm is not { } vm) return;
+        vm.Filter += e.Text;
+        FilterBox.Focus();
+        FilterBox.CaretIndex = vm.Filter.Length;
+        e.Handled = true;
+    }
+
+    /// <summary>The keys that work anywhere in the explorer (the list, the tree, the boxes).</summary>
+    void View_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        var command = ShortcutKeys.CommandModifier;
+        var inText = e.Source is TextBox;
+        switch (e.Key, e.KeyModifiers)
+        {
+            case (Key.L, var m) when m == command: EditPath(); break;
+            case (Key.F, var m) when m == command:
+                FilterBox.Focus();
+                FilterBox.SelectAll();
+                break;
+            case (Key.H, var m) when m == command: vm.ShowHidden = !vm.ShowHidden; break;
+            case (Key.D, var m) when m == command: vm.ToggleBookmarkCommand.Execute(null); break;
+            case (Key.F5, KeyModifiers.None): _ = vm.RefreshCommand.ExecuteAsync(null); break;
+            case (Key.F7, KeyModifiers.None): _ = vm.NewFolderCommand.ExecuteAsync(null); break;
+            case (Key.Left, KeyModifiers.Alt) when !inText: _ = vm.BackCommand.ExecuteAsync(null); break;
+            case (Key.Right, KeyModifiers.Alt) when !inText: _ = vm.ForwardCommand.ExecuteAsync(null); break;
+            case (Key.Up, KeyModifiers.Alt) when !inText: _ = vm.UpCommand.ExecuteAsync(null); break;
+            default: return;
+        }
+        e.Handled = true;
     }
 
     void List_KeyDown(object? sender, KeyEventArgs e)
     {
         if (Vm is not { } vm) return;
         var row = List.SelectedItem as FileRow;
+        var any = vm.Selection.Count > 0;
         if (ShortcutKeys.Matches(AppShortcuts.SidebarOpen, e) && row is not null) _ = vm.OpenCommand.ExecuteAsync(row);
         else if (e.Key == Key.Back && e.KeyModifiers == KeyModifiers.None) _ = vm.UpCommand.ExecuteAsync(null);
-        else if (e.Key == Key.F2 && row is not null) _ = vm.RenameCommand.ExecuteAsync(row);
-        else if (e.Key == Key.Delete && row is not null) _ = vm.DeleteCommand.ExecuteAsync(row);
+        else if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None && row is not null) _ = vm.RenameCommand.ExecuteAsync(row);
+        else if (e.Key == Key.F6 && e.KeyModifiers == KeyModifiers.None && any) _ = vm.MoveCommand.ExecuteAsync(null);
+        else if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None && any) _ = vm.DeleteCommand.ExecuteAsync(null);
+        else if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Alt && any) _ = vm.ChmodCommand.ExecuteAsync(null);
+        else if (e.Key == Key.C && e.KeyModifiers == (ShortcutKeys.CommandModifier | KeyModifiers.Shift)) _ = vm.CopyPathCommand.ExecuteAsync(null);
         else return;
         e.Handled = true;
     }
@@ -106,9 +231,17 @@ public partial class SftpView : UserControl
 
     void List_ContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (Vm is not { } vm) return;
+        if (Vm is null) return;
         var row = Row(e.Source);
         if (row is not null && !List.SelectedItems!.Contains(row)) List.SelectedItem = row;
+        MenuFor(row).Open(List);
+        e.Handled = true;
+    }
+
+    /// <summary>The list's menu: on <paramref name="row"/> (and the rest of the selection), or on empty space for null.</summary>
+    internal ContextMenu MenuFor(FileRow? row)
+    {
+        var vm = Vm!;
         var menu = new ContextMenu();
         if (row is not null)
         {
@@ -117,6 +250,7 @@ public partial class SftpView : UserControl
             menu.Items.Add(Item(many ? $"Download {vm.Selection.Count} items…" : "Download…", Symbol.ArrowDownload, vm.DownloadCommand, row));
             menu.Items.Add(new Separator());
             if (!many) menu.Items.Add(Item("Rename…", Symbol.Rename, vm.RenameCommand, row));
+            menu.Items.Add(Item("Move to…", Symbol.FolderArrowRight, vm.MoveCommand, row));
             menu.Items.Add(Item("Permissions…", Symbol.LockClosed, vm.ChmodCommand, row));
             menu.Items.Add(Item(many ? "Copy paths" : "Copy path", Symbol.Copy, vm.CopyPathCommand, row));
             menu.Items.Add(new Separator());
@@ -126,9 +260,35 @@ public partial class SftpView : UserControl
         menu.Items.Add(Item("New folder…", Symbol.FolderAdd, vm.NewFolderCommand, null));
         menu.Items.Add(Item("New file…", Symbol.DocumentAdd, vm.NewFileCommand, null));
         menu.Items.Add(Item("Upload files…", Symbol.ArrowUpload, vm.UploadCommand, null));
+        menu.Items.Add(Item("Open terminal here", Symbol.WindowConsole, vm.OpenTerminalHereCommand, null));
         menu.Items.Add(Item("Refresh", Symbol.ArrowClockwise, vm.RefreshCommand, null));
-        menu.Open(List);
-        e.Handled = true;
+        return MenuKeys.Hint(menu, ("Open", "Enter"), ("Edit", "Enter"), ("Rename", "F2"), ("Move", "F6"), ("Permissions", "Alt+Enter"), ("Copy path", "Ctrl+Shift+C"),
+            ("Delete", "Delete"), ("New folder", "F7"), ("Refresh", "F5"));
+    }
+
+    /// <summary>The star button's menu: bookmark (or un-bookmark) this folder, the host's bookmarks, the folders opened in this tab.</summary>
+    internal ContextMenu BookmarksMenu()
+    {
+        var vm = Vm!;
+        var menu = new ContextMenu { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        var toggle = Item(vm.IsBookmarked ? "Remove this folder's bookmark" : "Bookmark this folder", vm.IsBookmarked ? Symbol.StarOff : Symbol.StarAdd, vm.ToggleBookmarkCommand, null);
+        toggle.InputGesture = new KeyGesture(Key.D, ShortcutKeys.CommandModifier);
+        menu.Items.Add(toggle);
+        void Section(string title, IReadOnlyList<string> paths, Symbol icon)
+        {
+            if (paths.Count == 0) return;
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = title, IsEnabled = false });
+            foreach (var p in paths)
+            {
+                var item = Item(p, icon, vm.GoToCommand, p);
+                item.IsEnabled = p != vm.CurrentPath;
+                menu.Items.Add(item);
+            }
+        }
+        Section("Bookmarks", vm.Bookmarks, Symbol.Star);
+        Section("Recent", vm.RecentFolders, Symbol.History);
+        return menu;
     }
 
     // ---- Drop from the OS: upload ----

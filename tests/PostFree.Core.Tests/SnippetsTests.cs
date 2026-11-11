@@ -56,6 +56,37 @@ public sealed class SnippetsTests : IDisposable
     }
 
     [Fact]
+    public void Snippets_file_into_folders_that_nest_move_and_go_when_empty()
+    {
+        WorkspaceStore.Create(_root, "W");
+        var store = new WorkspaceStore(_root);
+        var vacuum = new HostSnippet { Name = "Vacuum", Command = "vacuumdb -a", Folder = @" db\backups/ " };
+        store.Save(vacuum);
+        store.Save(new HostSnippet { Name = "Uptime", Command = "uptime" });
+        store.Save(new HostSnippet { Name = "Size", Command = "du -sh", Folder = "db" });
+
+        Assert.Equal(Path.Combine(store.SnippetsPath, "db", "backups", "Vacuum.snippet.json"), vacuum.Path);
+        Assert.Equal("db/backups", vacuum.Folder);
+        Assert.DoesNotContain("backups", File.ReadAllText(vacuum.Path)); // the folder is the file's place, not a field
+        var tree = store.LoadHosts();
+        Assert.Empty(tree.AllGroups()); // snippet folders are no host folders
+        Assert.Equal(["Uptime", "db / Size", "db / backups / Vacuum"], tree.Snippets.Select(s => s.Display));
+
+        // Moving the last snippet out of a folder removes the folder; so does deleting it.
+        var moved = tree.Snippets.Single(s => s.Name == "Vacuum");
+        moved.Folder = "";
+        store.Save(moved);
+        Assert.False(Directory.Exists(Path.Combine(store.SnippetsPath, "db", "backups")));
+        store.DeleteSnippet(store.LoadHosts().Snippets.Single(s => s.Name == "Size").Path);
+        Assert.False(Directory.Exists(Path.Combine(store.SnippetsPath, "db")));
+        Assert.True(Directory.Exists(store.SnippetsPath));
+
+        Assert.Null(HostSnippet.CleanFolder("../outside"));
+        Assert.Null(HostSnippet.CleanFolder("db/.hidden"));
+        Assert.Throws<ArgumentException>(() => store.Save(new HostSnippet { Name = "x", Command = "x", Folder = ".." }));
+    }
+
+    [Fact]
     public void Variables_come_from_the_environment_then_prompts()
     {
         var vars = new VariableContext();

@@ -7,16 +7,48 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ## [Unreleased]
 
 ### Added
+- **Workspace > Check variables…**: the `{{variables}}` requests use that nothing defines with an environment (double-click opens where), and the environment, global and collection variables nothing uses.
+- **Default environment** for a collection (its context menu): opening its requests switches to that environment. Kept on this computer.
+- **Compare with…** on an environment: two environments side by side as requests resolve them (folder variables and current values included, secrets masked), differences only or all.
+- Export presets: a collection remembers its last export from the dialog (format, items, environments, file); the dialog starts with it and **Export as > Again** repeats it in one click.
+- **Copy as** in the sidebar menu of a collection, folder or request: Postman, OpenAPI, Insomnia, HAR, `.http` or cURL straight to the clipboard.
+- PostFree bundles: export a collection, folder or request (with the environments), database items, brokers, hosts, snippets or the whole workspace as a `.zip` of workspace files without secrets, and import one with **File > Import…**: new items are added, items you already have (by id) are kept or replaced, and items land in their folders even after a rename here.
+- Shared variables for a folder of environments (**Shared variables…** on the folder): every environment in it inherits them unless it sets its own; exports include them, and **Ungroup** keeps every value as it was.
+- **Defaults for new brokers…** on a message broker group: the API URL, user and virtual host a new broker in it starts with.
+- **Pin to top** for environments, message brokers, database connections and playbooks: pinned ones sit at the top of their pane and lead quick open and the environment switcher. Pins are kept on this computer only.
+- Quick open (`Ctrl+P`) finds message brokers and playbooks too.
+- Order brokers, broker groups, database groups and connections yourself: drop rows in front of a broker or connection (or a group's top edge), with a line showing where they go.
+- Select several rows (Ctrl+click, Shift+click) in the Databases, Message brokers, Scripts and Ansible panes and the sidebar's Environments, and drag them or use **Move to** to move them together; environments can be dragged onto a folder too.
+- Folders for message brokers: groups that nest (`brokers/<group>/group.json`), **New group…**, drag a broker or group onto a group, **Move to**, rename and delete a group.
+- Folders for environments: file an environment in a folder (`environments/<folder>/`) with **Move to** in the sidebar, open and close folders there, **New environment here**, **Rename folder…** and **Ungroup**. Environment pickers show the folder (`regions / eu / Frankfurt`).
+- Folders for command snippets: a **Folder** box in the snippet dialog (`hosts/snippets/<folder>/`), and snippet menus nested by folder with **New snippet here…**.
+- Playbooks in folders in the Ansible pane (`ansible/web/deploy.yml`): **New playbook folder…**, drag or **Move to** a folder, and folders that rename and delete with what is in them. Runs find `roles/` from any folder.
+- Databases pane: drag (or **Move to**) groups, saved queries and diagrams between groups, not only connections; **New SQL script…** and **New script folder…**, and rename, delete and move for SQL scripts and their folders.
+- **Export as** in the sidebar menu of a collection, folder or request: one step to Postman, OpenAPI, Insomnia, HAR, `.http` or a cURL script, with a notification that opens the folder.
+- The Export dialog previews the files it will write (names, sizes and the start of the first), starts on the format used last, saves where the last export went, and offers **Show in folder** after.
+- Ansible samples (**Add samples** in the Ansible pane and its menu, **Workspace > Ansible**): three playbooks, a role with a template and a handler, and inventories for this computer and the `docker/sshd` lab. They need no root, a second run changes nothing, and they pass the builder's checks without a warning.
+- `docker/sshd` servers can run Ansible: `ansible-core` on them to use one as the control host, Python for the modules, and a key that lets one reach the other. Their host key stays the same when the image is rebuilt.
+- Context menus show the keys that do the same (Enter, F2, Delete, Ctrl+D, F5) in the Hosts pane and table, Databases, Ansible, Scripts, Brokers and the file browser, as the sidebar's do; menus write keys as the shortcut list does ("Enter", not "Return").
+- A host's menu copies its name, address, `user@address` or ssh command; a selection of hosts copies their addresses, one per line.
 - SSH asks for the passphrase of an encrypted private key when none is stored (or the stored one is wrong), as `ssh` does, with **Remember it on this computer**; an unlocked key isn't asked for again this session. **My default keys** asks for encrypted default keys instead of skipping them silently.
 - SSH asks for the password when none is stored and the server wants one, once per session.
 - Terminal tabs show **Connecting to …** while they connect, and a failed connection is an error with **Try again** and the reason (sign-in refused, connection refused) instead of a neutral "Ended".
 - The file browser says when a remote folder is empty or nothing matches the filter.
+- The file browser has back and forward (`Alt+Left`, `Alt+Right`, the mouse's back and forward buttons) and `Alt+Up`; going up or back selects the folder you came from.
+- File browser bookmarks: the star button or `Ctrl+D` bookmarks a folder, kept on this computer per host; its menu also lists the folders opened recently.
+- The file browser's path bar takes paths relative to the current folder and `~/…`; a file's path opens its folder with the file selected, and the file in the editor.
+- File browser: **Move to…** (`F6`), **Open terminal here**, `F7` for a new folder, `Alt+Enter` for permissions, `Ctrl+Shift+C` to copy paths, `Ctrl+H` for dot files, and type-to-filter (`Ctrl+F`, or start typing in the list; `Esc` clears).
+- The file browser's status line shows how many items are selected and their total size.
 - Quick open (Ctrl+P, the toolbar's **Go to…** box) also finds the workspace's hosts and database connections: Enter connects a host (as a double-click in the Hosts pane does) or opens a query on a connection.
 - Left arrow in the Hosts and Databases panes moves to the parent folder, as in the sidebar.
 - SSH trusts the host keys in `~/.ssh/known_hosts` (plain or hashed names), so servers already trusted in OpenSSH aren't asked about again; a key that differs from OpenSSH's is warned about as changed. The file is only read.
 - `docker/sshd`: two OpenSSH servers (one reachable only through the other) and encrypted test keys in every format, for trying the Hosts features locally.
 
 ### Changed
+- The Databases pane shows SQL scripts in their script folders instead of one flat list.
+- The command palette opens over the toolbar's **Go to…** box instead of the middle of the window, which on a wide window was far from it. Its footer shows the keys as keycaps with the number of results, and the placeholder fits.
+- Tab menus have icons and leave out what doesn't apply to the tab (Copy URL on a terminal, git history without git, Split with one tab) instead of greying it.
+- The hosts table's menu no longer offers **Sort by name** (the table sorts by its columns).
 - Stop and Cancel buttons use a filled stop icon, so it no longer looks like an empty checkbox.
 - The sidebar's collection picker shows the request count as a bare number, as folders do, so a narrow sidebar keeps room for the collection's name.
 - The sidebar's pane switcher shows icons only (the pane's name is its header and the tooltip), so every pane fits a narrow sidebar.
@@ -24,8 +56,13 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - The Ansible task list's toolbar wraps as two groups, so Move up and Move down stay side by side.
 - Query plans open with the selected step in view.
 - Empty states on the workspace home and in Pull requests are centred like the rest.
+- The file browser sorts names with numbers by value (`file2` before `file10`) and marks the sorted column with an arrow; a refresh, a new sort or a change keeps the selection, and a new folder or a renamed file is selected.
+- A remote folder that can't be opened shows a warning with the reason instead of a line in the status bar; the list shows a spinner while the first listing loads.
 
 ### Fixed
+- The message broker topology map of a large virtual host shows and repaints faster: routing-key labels out of view are no longer laid out, and binding curves are kept between repaints.
+- Copying a long value from the response body (a JWT, a base64 string) no longer adds line breaks inside it. Lines over 1,024 characters are still split on screen to keep the editor fast, but copy and **Open in Developer tools** now get the original text.
+- `lineinfile`, `blockinfile` and `replace` accept `mode`, `owner` and `group` without a warning, as Ansible does.
 - Sending a request again no longer draws the spinner and **Cancel** over the previous response.
 - **Explain** on a SQL query could fail with "Visual was invalidated during the render pass" when the plan first showed.
 - Preferences opened with the SQL page drawn under the General page.

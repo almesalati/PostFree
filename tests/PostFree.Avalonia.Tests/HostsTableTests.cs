@@ -599,4 +599,23 @@ public sealed class HostsTableTests
         Assert.Equal(6, tab.Rows.Count);
         Assert.False(hosts.IsTableShown);
     }));
+
+    [Fact]
+    public Task Menus_show_the_keys_and_copy_what_a_host_is() => Sta.Run(() => Run(async (hosts, tab, view, grid, _) =>
+    {
+        Select(grid, tab, "a1");
+        await Settle();
+        var menu = view.MenuFor(RowOf(tab, "a1"));
+        var keys = menu.Items.OfType<MenuItem>().Where(i => i.InputGesture is not null).ToDictionary(i => (string)i.Header!, i => ShortcutKeys.GestureText.Convert(i.InputGesture, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("Enter", keys[HostActions.For(hosts.Tree.Find("a1")!).First().Title]); // the double-click action, in the cheat sheet's name for the key
+        Assert.Equal(("Ctrl+D", "F2", "Del"), (keys["Duplicate"], keys["Rename…"], keys["Delete…"]));
+        Assert.Equal(["Name", "Address", "127.255.0.1", "ssh command"], Entry(menu.Items, "Copy").Items.OfType<MenuItem>().Select(i => (string)i.Header!));
+
+        var empty = view.MenuFor(null); // the table sorts by its columns: no "Sort by name" there
+        Assert.DoesNotContain(empty.Items.OfType<MenuItem>(), i => Equals(i.Header, "Sort by name"));
+
+        Select(grid, tab, "a1", "b1");
+        await Settle();
+        Assert.Contains(view.MenuFor(RowOf(tab, "a1")).Items.OfType<MenuItem>(), i => Equals(i.Header, "Copy addresses (2)"));
+    }));
 }

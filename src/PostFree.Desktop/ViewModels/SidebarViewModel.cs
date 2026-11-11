@@ -40,6 +40,12 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             else if (e.PropertyName == nameof(WorkspaceViewModel.SelectedTab)) FollowTab();
         };
         RefreshEnvironments();
+        ws.Pins.Changed += key =>
+        {
+            if (!key.StartsWith(Pins.EnvironmentKind, StringComparison.Ordinal)) return;
+            ws.RefreshEnvironments();
+            RefreshEnvironments();
+        };
         _ = SeedHistoryAsync();
         // The monitor scheduler starts right after the workspace is shown.
         Ui.Post(RefreshMonitors, UiPriority.Background);
@@ -49,7 +55,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     /// <summary>What the tree list shows, in order.</summary>
     public SidebarRows Rows { get; } = [];
 
-    public ObservableCollection<SidebarEnvironment> Environments { get; } = [];
+    /// <summary>The Environments section's rows: folders (open unless collapsed) and environments, indented.</summary>
+    public RowList<SidebarEnvironmentRow> Environments { get; } = [];
     public ObservableCollection<SidebarHistoryEntry> History { get; } = [];
     public ObservableCollection<SidebarMonitor> Monitors { get; } = [];
 
@@ -515,17 +522,75 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- Environments ----
 
-    void RefreshEnvironments()
+    /// <summary>Collapsed environment folders, by path (folders start open).</summary>
+    readonly HashSet<string> _collapsedEnvFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Rebuilds the environment rows: at each level its folders, then its environments by name. Only the active markers change when the
+    /// same rows would come out (switching environments doesn't rebuild the list).
+    /// </summary>
+    internal void RefreshEnvironments()
     {
         var active = _ws.ActiveEnvironment?.Id;
-        var envs = _ws.Workspace.Environments.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        if (Environments.Select(e => e.Model).SequenceEqual(envs) && Environments.All(e => e.Name == e.Model.Name))
+        List<(string Key, int Depth, string? Folder, EnvironmentModel? Env, int Count)> target = [];
+        // Pinned ones first, at the top level (they stay in their folders too).
+        foreach (var e in _ws.Workspace.Environments.Where(e => _ws.Pins.IsPinned(Pins.Environment(e.Id))).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
+            target.Add(("P:" + e.Id + ":" + e.Name, 0, null, e, -1));
+        void Level(List<EnvironmentModel> envs, string prefix, int depth)
         {
-            foreach (var e in Environments) e.IsActive = e.Model.Id == active;
+            string Rest(EnvironmentModel e) => e.Folder.Length <= prefix.Length ? "" : prefix.Length == 0 ? e.Folder : e.Folder[(prefix.Length + 1)..];
+            foreach (var sub in envs.Where(e => Rest(e).Length > 0).GroupBy(e => Rest(e).Split('/')[0], StringComparer.OrdinalIgnoreCase)
+                         .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var path = prefix.Length == 0 ? sub.Key : prefix + "/" + sub.Key;
+                var inside = sub.ToList();
+                target.Add(("F:" + path, depth, path, null, inside.Count));
+                if (!_collapsedEnvFolders.Contains(path)) Level(inside, path, depth + 1);
+            }
+            foreach (var e in envs.Where(e => Rest(e).Length == 0).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
+                target.Add(("E:" + e.Id + ":" + e.Name, depth, null, e, 0));
+        }
+        Level([.. _ws.Workspace.Environments], "", 0);
+        if (Environments.Count == target.Count && Environments.Select(r => r.Key).SequenceEqual(target.Select(t => t.Key))
+            && Environments.OfType<SidebarEnvironmentFolder>().All(f => target.Any(t => t.Key == f.Key && t.Count == f.Count)))
+        {
+            foreach (var e in Environments.OfType<SidebarEnvironment>()) e.IsActive = e.Model.Id == active;
             return;
         }
-        Environments.Clear();
-        foreach (var e in envs) Environments.Add(new SidebarEnvironment(e, _ws) { IsActive = e.Id == active });
+        Environments.ReplaceAll(target.Select(t => t.Env is { } env
+                ? new SidebarEnvironment(env, _ws) { IsActive = env.Id == active, Depth = t.Depth, IsPinnedCopy = t.Count < 0, IsPinned = _ws.Pins.IsPinned(Pins.Environment(env.Id)) }
+                : (SidebarEnvironmentRow)new SidebarEnvironmentFolder(t.Folder!, this, _ws) { Depth = t.Depth, Count = t.Count, IsExpanded = !_collapsedEnvFolders.Contains(t.Folder!) }).ToList());
+    }
+
+    /// <summary>The environments selected in the section (several with Ctrl or Shift); the view keeps it current.</summary>
+    public IReadOnlyList<SidebarEnvironment> EnvironmentSelection { get; set; } = [];
+
+    /// <summary>What a move of <paramref name="env"/> applies to: the selection when the row is part of it, else the row.</summary>
+    public IReadOnlyList<EnvironmentModel> EnvironmentBatch(SidebarEnvironment env) =>
+        EnvironmentSelection.Count > 1 && EnvironmentSelection.Contains(env) ? [.. EnvironmentSelection.Select(e => e.Model).Distinct()] : [env.Model];
+
+    /// <summary>The folder a drop on <paramref name="target"/> means: a folder row, an environment's folder, or the top ("").</summary>
+    public static string DropFolder(SidebarEnvironmentRow? target) => target switch
+    {
+        SidebarEnvironmentFolder f => f.Path,
+        SidebarEnvironment e => e.Model.Folder,
+        _ => "",
+    };
+
+    /// <summary>Whether dropping <paramref name="envs"/> on <paramref name="target"/> moves any of them.</summary>
+    public static bool CanDropEnvironments(IReadOnlyList<EnvironmentModel> envs, SidebarEnvironmentRow? target)
+    {
+        var folder = DropFolder(target);
+        return envs.Any(e => !string.Equals(e.Folder, folder, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public Task DropEnvironments(IReadOnlyList<EnvironmentModel> envs, SidebarEnvironmentRow? target) => _ws.MoveEnvironmentsAsync(envs, DropFolder(target));
+
+    /// <summary>Opens or closes an environment folder row.</summary>
+    internal void ToggleEnvironmentFolder(string path)
+    {
+        if (!_collapsedEnvFolders.Remove(path)) _collapsedEnvFolders.Add(path);
+        RefreshEnvironments();
     }
 
     [RelayCommand] void NewEnvironment() => _ws.NewEnvironment();
@@ -586,11 +651,68 @@ public sealed record SidebarMonitor(MonitorModel Model, string State, string Det
             last is null ? $"every {m.IntervalMinutes} min · never run" : $"every {m.IntervalMinutes} min · {last.PassedTests}/{last.TotalTests} passed {last.StartedAt.ToLocalTime():g}");
 }
 
+/// <summary>A row of the Environments section: an environment or a folder of them, indented by its depth.</summary>
+public abstract class SidebarEnvironmentRow : ObservableObject
+{
+    public int Depth { get; init; }
+    public double Indent => Depth * 14;
+    /// <summary>Identity across rebuilds.</summary>
+    internal abstract string Key { get; }
+}
+
+/// <summary>A folder of environments (a subdirectory of environments/): open / close, new environment in it, rename, ungroup.</summary>
+public sealed partial class SidebarEnvironmentFolder(string path, SidebarViewModel sidebar, WorkspaceViewModel ws) : SidebarEnvironmentRow
+{
+    /// <summary>"staging/eu".</summary>
+    public string Path { get; } = path;
+    public string Name => Path[(Path.LastIndexOf('/') + 1)..];
+    public override string ToString() => Name;
+    internal override string Key => "F:" + Path;
+    /// <summary>Environments in it, its subfolders' too.</summary>
+    public int Count { get; init; }
+    public bool IsExpanded { get; init; }
+
+    [RelayCommand] void Toggle() => sidebar.ToggleEnvironmentFolder(Path);
+    [RelayCommand] void NewEnvironment() => ws.NewEnvironment(Path);
+    [RelayCommand] Task Rename() => ws.RenameEnvironmentFolderAsync(Path);
+    [RelayCommand] Task Ungroup() => ws.UngroupEnvironmentFolderAsync(Path);
+    [RelayCommand] Task EditVariables() => ws.EditEnvironmentFolderVariablesAsync(Path);
+    /// <summary>"3 shared variables" on the row's tooltip, or just the path.</summary>
+    public string Tip => ws.Workspace.EnvironmentFolders.FirstOrDefault(f => f.Folder.Equals(Path, StringComparison.OrdinalIgnoreCase)) is { Variables.Count: > 0 and var n }
+        ? $"{Path}\n{n} shared variable{(n == 1 ? "" : "s")}" : Path;
+}
+
 /// <summary>An environment row: active marker, inline rename and its context-menu commands.</summary>
-public sealed partial class SidebarEnvironment(EnvironmentModel model, WorkspaceViewModel ws) : ObservableObject
+public sealed partial class SidebarEnvironment(EnvironmentModel model, WorkspaceViewModel ws) : SidebarEnvironmentRow
 {
     public EnvironmentModel Model { get; } = model;
     public string Name => Model.Name;
+    internal override string Key => (IsPinnedCopy ? "P:" : "E:") + Model.Id + ":" + Model.Name;
+    /// <summary>The copy in the pinned group at the top (the environment shows in its folder too).</summary>
+    public bool IsPinnedCopy { get; init; }
+    public bool IsPinned { get; init; }
+    public string PinHeader => IsPinned ? "Unpin" : "Pin to top";
+
+    [RelayCommand] void TogglePin() => ws.Pins.Toggle(Pins.Environment(Model.Id));
+    [RelayCommand] void Compare() => EnvironmentCompareViewModel.Open(ws, Model);
+
+    /// <summary>
+    /// Move to ▸: the top level and every folder the row (with the rest of the selection, when it is part of it) isn't all in already;
+    /// then New folder… (a path typed in).
+    /// </summary>
+    public IReadOnlyList<MoveTarget> MoveTargets
+    {
+        get
+        {
+            var batch = ws.Sidebar.EnvironmentBatch(this);
+            return
+            [
+                .. ws.EnvironmentFolders().Prepend("").Where(f => batch.Any(e => !string.Equals(f, e.Folder, StringComparison.OrdinalIgnoreCase)))
+                    .Select(f => new MoveTarget(f.Length == 0 ? "Top level" : f.Replace("/", " / ", StringComparison.Ordinal), new AsyncRelayCommand(() => ws.MoveEnvironmentsAsync(batch, f)))),
+                new MoveTarget("New folder…", new AsyncRelayCommand(() => ws.MoveEnvironmentsToNewFolderAsync(batch))),
+            ];
+        }
+    }
     public override string ToString() => Name; // the row's accessible name
     [ObservableProperty] public partial bool IsActive { get; set; }
     [ObservableProperty] public partial bool IsEditing { get; set; }

@@ -39,13 +39,16 @@ public sealed partial class WorkspaceStore
         if (Directory.Exists(SnippetsPath))
         {
             HashSet<Guid> ids = [];
-            foreach (var file in Directory.EnumerateFiles(SnippetsPath, "*" + SnippetExt).Order(StringComparer.Ordinal))
+            foreach (var file in Directory.EnumerateFiles(SnippetsPath, "*" + SnippetExt, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
                 if (TryRead(file, tree.Notices, ids, (HostSnippet s) => s.Id) is { } snippet)
                 {
                     snippet.Path = file;
+                    snippet.Folder = System.IO.Path.GetRelativePath(SnippetsPath, System.IO.Path.GetDirectoryName(file)!) is var rel && rel != "." ? rel.Replace('\\', '/') : "";
                     tree.Snippets.Add(snippet);
                 }
-            tree.Snippets.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            // By folder (a folder's snippets before its subfolders'), then name.
+            tree.Snippets.Sort((a, b) => string.Compare(a.Folder, b.Folder, StringComparison.OrdinalIgnoreCase) is var c and not 0 ? c
+                : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
         }
         return tree;
     }
@@ -112,11 +115,25 @@ public sealed partial class WorkspaceStore
         Write(System.IO.Path.Combine(HostsPath, HostLabelsFile), sorted);
     }
 
-    /// <summary>Writes a snippet into hosts/snippets/; a rename moves the file.</summary>
+    /// <summary>
+    /// Writes a snippet into its <see cref="HostSnippet.Folder"/> under hosts/snippets/; a rename or a new folder moves the file, and a
+    /// folder left empty goes.
+    /// </summary>
+    /// <exception cref="ArgumentException">The folder isn't a usable path (<see cref="HostSnippet.CleanFolder"/>).</exception>
     public void Save(HostSnippet snippet)
     {
-        snippet.Path = Place(snippet.Path, SnippetsPath, snippet.Name, SnippetExt);
+        var folder = CleanFolder(snippet.Folder) ?? throw new ArgumentException($"'{snippet.Folder}' isn't a folder name.", nameof(snippet));
+        var old = snippet.Path;
+        (snippet.Path, snippet.Folder) = (Place(old, FolderDir(SnippetsPath, folder), snippet.Name, SnippetExt), folder);
         Write(snippet.Path, snippet);
+        if (old.Length > 0) PruneEmptyFolders(System.IO.Path.GetDirectoryName(old)!, SnippetsPath);
+    }
+
+    /// <summary>Deletes a snippet; a folder it leaves empty goes too.</summary>
+    public void DeleteSnippet(string path)
+    {
+        DeleteDatabaseItem(path);
+        PruneEmptyFolders(System.IO.Path.GetDirectoryName(path)!, SnippetsPath);
     }
 
     /// <summary>Deletes a host folder (and everything in it) or a host file.</summary>

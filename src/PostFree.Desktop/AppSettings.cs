@@ -59,6 +59,9 @@ public sealed class AppSettings
     public List<string> ToolFavorites { get; set; } = [];
     public List<Core.Tools.ToolRecipe> ToolRecipes { get; set; } = [];
     public string? LastTool { get; set; }
+    /// <summary>Export: the format picked last (an <c>ExportFormat</c> name) and the folder the last export went to.</summary>
+    public string? ExportFormat { get; set; }
+    public string? ExportFolder { get; set; }
     /// <summary>The tools used last, most recent first (the sidebar's Recent group).</summary>
     public List<string> RecentTools { get; set; } = [];
     public Dictionary<string, List<string>> ToolHistory { get; set; } = [];
@@ -66,6 +69,9 @@ public sealed class AppSettings
     /// <summary>Network tools: the Host monitor's targets, and the hosts typed into Ping &amp; ports, the Network home tab and pane (most recent first).</summary>
     public List<string> MonitorHosts { get; set; } = [];
     public List<string> RecentHosts { get; set; } = [];
+
+    /// <summary>The file browser's bookmarked folders, by host id.</summary>
+    public Dictionary<string, List<string>> SftpBookmarks { get; set; } = [];
 
     /// <summary>Terminal tabs: the default shell, shells added by hand, history length and text size.</summary>
     public Core.Terminal.TerminalSettings Terminal { get; set; } = new();

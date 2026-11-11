@@ -13,14 +13,19 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// The Databases pane. Click a chevron (or Right / Left) to expand or collapse a row; double-click or Enter: open (a saved query,
-/// a SQL script of the library, a table's data, an object's properties) or expand; right click: the row's actions; drag a connection onto a group to move it.
+/// a SQL script of the library, a table's data, an object's properties) or expand; right click: the row's actions; drag a group, connection,
+/// saved query or diagram onto a group (or empty space) to move it, and a SQL script or script folder onto a script folder. Ctrl or
+/// Shift selects several: dragging one of them, or Move to on it, moves them all.
 /// </summary>
 public partial class DatabasesPaneView : UserControl
 {
-    static readonly DataFormat<DbNode> NodeFormat = DataFormat.CreateInProcessFormat<DbNode>("PostFree.DbNode");
+    static readonly DataFormat<DbNode[]> NodeFormat = DataFormat.CreateInProcessFormat<DbNode[]>("PostFree.DbNodes");
     PointerPressedEventArgs? _press;
     Point _pressAt;
     DbNode? _dragNode;
+    ListBoxItem? _dropTarget;
+    /// <summary>A drop this close to a group row's top edge places in front of it instead of into it.</summary>
+    const double BeforeEdge = 6;
 
     public DatabasesPaneView()
     {
@@ -28,11 +33,13 @@ public partial class DatabasesPaneView : UserControl
         List.AddHandler(KeyDownEvent, List_KeyDown, RoutingStrategies.Tunnel);
         List.DoubleTapped += (_, e) => { if (Node(e.Source) is { } n) _ = Vm?.ActivateCommand.ExecuteAsync(n); };
         List.ContextRequested += List_ContextRequested;
+        List.SelectionChanged += (_, _) => { if (Vm is { } vm) vm.Selection = [.. List.SelectedItems?.OfType<DbNode>() ?? []]; };
         List.AddHandler(PointerPressedEvent, List_PointerPressed, RoutingStrategies.Tunnel);
         List.AddHandler(PointerMovedEvent, List_PointerMoved, RoutingStrategies.Tunnel);
         List.AddHandler(PointerReleasedEvent, (_, _) => (_press, _dragNode) = (null, null), RoutingStrategies.Tunnel);
         List.AddHandler(DragDrop.DragOverEvent, List_DragOver);
         List.AddHandler(DragDrop.DropEvent, List_Drop);
+        List.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ShowDrop(null, into: false));
     }
 
     DatabasesViewModel? Vm => DataContext as DatabasesViewModel;
@@ -67,7 +74,7 @@ public partial class DatabasesPaneView : UserControl
     {
         if (Vm is not { } vm) return;
         var node = Node(e.Source);
-        if (node is not null) vm.Selected = node;
+        if (node is not null && !(List.SelectedItems?.Contains(node) ?? false)) vm.Selected = node; // outside the selection: just that row
         var menu = new ContextMenu();
         void Add(string header, string icon, ICommand command, object? parameter = null) =>
             menu.Items.Add(new MenuItem
@@ -126,10 +133,30 @@ public partial class DatabasesPaneView : UserControl
         }
         if (node?.Kind is DbNodeKind.Query or DbNodeKind.Script) Add("Open", "DocumentText", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Diagram) Add("Open", "Organization", vm.ActivateCommand);
-        if (node?.Kind == DbNodeKind.Connection) { Sep(); Add("Edit connection…", "Edit", vm.EditConnectionCommand); }
+        if (node?.Kind == DbNodeKind.Connection)
+        {
+            Sep();
+            Add("Edit connection…", "Edit", vm.EditConnectionCommand);
+            Add(vm.IsPinned(node) ? "Unpin" : "Pin to top", "Pin", vm.TogglePinCommand);
+        }
+        var inLibrary = node?.ScriptPath is not null;
+        if (inLibrary)
+        {
+            Sep();
+            Add("New SQL script…", "DocumentAdd", vm.NewSqlScriptCommand);
+            Add("New script folder…", "FolderAdd", vm.NewScriptFolderCommand);
+        }
         if (node?.IsEditable == true)
         {
             Sep();
+            var batch = vm.Batch(node);
+            if (vm.MoveTargets(batch) is { Count: > 0 } targets)
+            {
+                var move = new MenuItem { Header = batch.Count > 1 ? $"Move {batch.Count} to" : "Move to", Icon = new SymbolIcon { Symbol = Symbol.FolderArrowRight, FontSize = 16 } };
+                foreach (var (label, request) in targets) move.Items.Add(new MenuItem { Header = label, Command = vm.MoveToCommand, CommandParameter = request });
+                menu.Items.Add(move);
+            }
+            Add(batch.Count > 1 ? $"Export {batch.Count}…" : "Export…", "FolderZip", vm.ExportItemsCommand);
             Add("Rename…", "Rename", vm.RenameCommand);
             Add("Delete…", "Delete", vm.DeleteCommand);
         }
@@ -137,16 +164,17 @@ public partial class DatabasesPaneView : UserControl
         Add("New connection…", "DatabaseLink", vm.NewConnectionCommand);
         Add("New group…", "FolderAdd", vm.NewGroupCommand, node?.Kind == DbNodeKind.Group ? node : null);
         Add("New diagram…", "TableAdd", vm.NewDiagramCommand);
-        menu.Open(List);
+        if (!inLibrary) Add("New SQL script…", "DocumentAdd", vm.NewSqlScriptCommand, null);
+        MenuKeys.Hint(menu, ("Open", "Enter"), ("View data", "Enter"), ("Rename", "F2"), ("Delete", "Delete")).Open(List);
         e.Handled = true;
     }
 
-    // ---- Drag a connection onto a group ----
+    // ---- Drag a row onto a group or script folder ----
 
     void List_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         (_press, _dragNode) = (null, null);
-        if (!e.GetCurrentPoint(List).Properties.IsLeftButtonPressed || Node(e.Source) is not { Kind: DbNodeKind.Connection } node) return;
+        if (!e.GetCurrentPoint(List).Properties.IsLeftButtonPressed || Node(e.Source) is not { IsMovable: true } node) return;
         (_press, _pressAt, _dragNode) = (e, e.GetPosition(List), node);
     }
 
@@ -157,20 +185,52 @@ public partial class DatabasesPaneView : UserControl
         if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
         (_press, _dragNode) = (null, null);
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(NodeFormat, node));
-        await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
+        data.Add(DataTransferItem.Create(NodeFormat, Vm?.Batch(node).ToArray() ?? [node]));
+        try { await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move); }
+        finally { ShowDrop(null, into: false); }
+    }
+
+    /// <summary>
+    /// Where a drop would land: groups and connections dropped on a connection go in front of it, on a group's top edge in front
+    /// of the group; anything else moves into the group (or script folder) under the pointer; empty space is the top level.
+    /// </summary>
+    (ListBoxItem? Item, DbNode? Target, bool Before)? DropAt(DragEventArgs e)
+    {
+        if (Vm is not { } vm || e.DataTransfer.TryGetValue(NodeFormat) is not { } dragged) return null;
+        var item = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+        var target = item?.DataContext as DbNode;
+        if (target is { Kind: DbNodeKind.Connection or DbNodeKind.Group } && (target.Kind == DbNodeKind.Connection || e.GetPosition(item!).Y < BeforeEdge)
+            && vm.CanPlaceBefore(dragged, target))
+            return (item, target, true);
+        return vm.CanDrop(dragged, target) ? (target is null ? null : item, target, false) : null;
     }
 
     void List_DragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = e.DataTransfer.TryGetValue(NodeFormat) is not null ? DragDropEffects.Move : DragDropEffects.None;
+        var drop = DropAt(e);
+        e.DragEffects = drop is null ? DragDropEffects.None : DragDropEffects.Move;
+        ShowDrop(drop?.Item, into: drop is { Before: false });
         e.Handled = true;
     }
 
     void List_Drop(object? sender, DragEventArgs e)
     {
-        if (Vm is not { } vm || e.DataTransfer.TryGetValue(NodeFormat) is not { } dragged) return;
-        _ = vm.DropOnto(dragged, Node(e.Source));
+        var drop = DropAt(e);
+        ShowDrop(null, into: false);
+        if (Vm is not { } vm || drop is not { } d || e.DataTransfer.TryGetValue(NodeFormat) is not { } dragged) return;
+        _ = d.Before ? vm.PlaceBeforeAsync(dragged, d.Target!) : vm.DropOnto(dragged, d.Target);
         e.Handled = true;
+    }
+
+    /// <summary>Drop indicator: an accent line on top of the row ("before") or an accent outline on it ("into").</summary>
+    void ShowDrop(ListBoxItem? item, bool into)
+    {
+        if (_dropTarget is not null)
+        {
+            _dropTarget.Classes.Remove("dropBefore");
+            _dropTarget.Classes.Remove("dropInto");
+        }
+        _dropTarget = item;
+        item?.Classes.Add(into ? "dropInto" : "dropBefore");
     }
 }

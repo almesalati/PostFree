@@ -47,9 +47,18 @@ public static partial class Exporter
         new(ExportFormat.Curl, "cURL script", "A bash script with one curl command per HTTP request.", ".sh", false),
     ];
 
+    /// <summary>A copy of <paramref name="env"/> with its folders' shared variables as its own (its own win).</summary>
+    static EnvironmentModel Flatten(EnvironmentModel env) => env.Inherited.Count == 0 ? env : new()
+    {
+        Id = env.Id, Name = env.Name, Path = env.Path, Folder = env.Folder,
+        Variables = [.. env.Inherited.Where(i => env.Variables.All(v => v.Key != i.Key)).GroupBy(i => i.Key).Select(g => g.Last()), .. env.Variables],
+    };
+
     /// <summary>The export as files: usually one; Postman adds one file per environment, <c>.http</c> an <c>http-client.env.json</c>.</summary>
     public static IReadOnlyList<ExportFile> Export(Workspace workspace, ExportOptions options)
     {
+        // An exported environment carries what it inherits from its folders, so it resolves the same anywhere.
+        if (options.Environments.Any(e => e.Inherited.Count > 0)) options = options with { Environments = [.. options.Environments.Select(Flatten)] };
         var job = new Job(workspace, options);
         List<Folder> roots = [.. workspace.Collections.Select(c => job.Filter(c, options.ResolveVariables ? job.Context(c) : null)).OfType<Folder>()];
         foreach (var root in roots) Link(root);

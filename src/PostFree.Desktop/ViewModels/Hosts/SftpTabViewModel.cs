@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Ssh;
+using PostFree.Core.Text;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -70,20 +72,28 @@ public sealed partial class TransferRow(TransferJob job) : ObservableObject
 }
 
 /// <summary>
-/// A host's files over SFTP in a document tab: a path bar with a breadcrumb, a folder tree, the folder's files (sorted, filtered,
-/// hidden files optional), file operations, and a transfer queue (uploads by drop or picker, downloads to a folder or by drag).
-/// Listings run off the UI thread and are cached per folder until Refresh or a change made here. One SFTP session per tab.
+/// A host's files over SFTP in a document tab: a path bar with a breadcrumb, back / forward history, bookmarks and recent folders,
+/// a folder tree, the folder's files (sorted, filtered, hidden files optional), file operations, and a transfer queue (uploads by
+/// drop or picker, downloads to a folder or by drag). Listings run off the UI thread and are cached per folder until Refresh or a
+/// change made here. One SFTP session per tab.
 /// </summary>
 public sealed partial class SftpTabViewModel : TabViewModel
 {
+    const int MaxHistory = 100, MaxRecent = 10;
+
     readonly Func<CancellationToken, Task<IRemoteFiles>> _connect;
     readonly Dictionary<string, IReadOnlyList<RemoteEntry>> _cache = new(StringComparer.Ordinal);
     readonly CancellationTokenSource _closing = new();
+    readonly List<string> _back = [], _forward = [], _recent = [];
     IRemoteFiles? _files;
     IReadOnlyList<RemoteEntry> _listing = [];
+    FileRow[]? _listingRows; // the listing's rows, built once (off the UI thread) and reused by every filter and sort
+    IReadOnlyList<FileRow> _selection = [];
     FolderNode? _root;
     IDisposable? _ticker;
     int _version;
+
+    enum NavStep { New, Back, Forward }
 
     /// <param name="connect">Opens the session (called on the UI thread, at open and on Reconnect).</param>
     public SftpTabViewModel(WorkspaceViewModel owner, string hostName, Guid hostId, Func<CancellationToken, Task<IRemoteFiles>> connect) : base(owner)
@@ -106,33 +116,72 @@ public sealed partial class SftpTabViewModel : TabViewModel
     [ObservableProperty] public partial string PathText { get; set; } = "";
     [ObservableProperty] public partial IReadOnlyList<Crumb> Crumbs { get; private set; } = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmptyFolder))]
+    [NotifyPropertyChangedFor(nameof(IsEmptyFolder), nameof(IsLoading))]
     public partial IReadOnlyList<FileRow> Rows { get; private set; } = [];
     [ObservableProperty] public partial IReadOnlyList<FolderNode> Folders { get; private set; } = [];
     /// <summary>The tree's node of the current folder (selected in the tree).</summary>
     [ObservableProperty] public partial FolderNode? CurrentFolder { get; private set; }
     [ObservableProperty] public partial string Filter { get; set; } = "";
     [ObservableProperty] public partial bool ShowHidden { get; set; }
-    [ObservableProperty] public partial FileSort SortBy { get; set; }
-    [ObservableProperty] public partial bool SortDescending { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmptyFolder))]
+    [NotifyPropertyChangedFor(nameof(SortGlyph))]
+    public partial FileSort SortBy { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SortGlyph))]
+    public partial bool SortDescending { get; set; }
+    /// <summary>The sorted column header's arrow (an icon name).</summary>
+    public string SortGlyph => SortDescending ? "ChevronDown" : "ChevronUp";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmptyFolder), nameof(IsLoading))]
     public partial bool IsBusy { get; private set; }
     /// <summary>"12 items", the last operation's result or error.</summary>
     [ObservableProperty] public partial string Status { get; private set; } = "Connecting…";
+    /// <summary>"3 selected · 1.2 MB" (the files' total size); empty with nothing selected.</summary>
+    [ObservableProperty] public partial string SelectionText { get; private set; } = "";
     /// <summary>Why the session isn't open (shown with Reconnect); null while it is.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasError), nameof(IsEmptyFolder))]
+    [NotifyPropertyChangedFor(nameof(HasError), nameof(IsEmptyFolder), nameof(IsLoading))]
     public partial string? Error { get; private set; }
     public bool HasError => Error is not null;
+    /// <summary>Why the last folder asked for couldn't be listed (the list stays on the folder before it); null once one opens.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFolderError))]
+    public partial string? FolderError { get; private set; }
+    public bool HasFolderError => FolderError is not null;
     /// <summary>The folder is open and shows nothing (empty, or nothing matches the filter): the list says so.</summary>
     public bool IsEmptyFolder => Rows.Count == 0 && !IsBusy && Error is null && CurrentPath.Length > 0;
+    /// <summary>Connecting or listing with nothing to show yet: the list shows a spinner.</summary>
+    public bool IsLoading => Rows.Count == 0 && IsBusy && Error is null;
 
     public ObservableCollection<TransferRow> Transfers { get; } = [];
     [ObservableProperty] public partial bool HasTransfers { get; private set; }
 
-    /// <summary>The list's selected rows (the view keeps it up to date).</summary>
-    public IReadOnlyList<FileRow> Selection { get; set; } = [];
+    /// <summary>The list's selected rows (the view keeps it up to date; a new listing keeps the selected names selected).</summary>
+    public IReadOnlyList<FileRow> Selection
+    {
+        get => _selection;
+        set
+        {
+            _selection = value;
+            long bytes = 0;
+            foreach (var r in value) if (!r.IsDirectory) bytes += r.Entry.Size;
+            SelectionText = value.Count == 0 ? "" : $"{value.Count:N0} selected" + (bytes > 0 ? $" · {Core.Sql.SqlTypes.Size(bytes)}" : "");
+        }
+    }
+
+    /// <summary>A listing is shown (<see cref="Rows"/>): the indexes in it to select (the names selected before, the folder just left).</summary>
+    public event Action<IReadOnlyList<FileRow>, int[]>? RowsShown;
+
+    public bool CanGoBack => _back.Count > 0;
+    public bool CanGoForward => _forward.Count > 0;
+
+    /// <summary>Folders opened in this tab, most recent first (the current one left out).</summary>
+    public IReadOnlyList<string> RecentFolders => [.. _recent.Where(p => p != CurrentPath)];
+
+    /// <summary>This host's bookmarked folders (kept on this computer, in the app settings).</summary>
+    public IReadOnlyList<string> Bookmarks => AppSettings.Current?.SftpBookmarks.GetValueOrDefault(HostId.ToString()) ?? [];
+
+    [ObservableProperty] public partial bool IsBookmarked { get; private set; }
 
     // ---- Session ----
 
@@ -184,7 +233,9 @@ public sealed partial class SftpTabViewModel : TabViewModel
     }
 
     /// <summary>Shows <paramref name="path"/>: its listing (cached unless <paramref name="force"/>), breadcrumb and tree position.</summary>
-    public async Task NavigateAsync(string path, bool force = false)
+    public Task NavigateAsync(string path, bool force = false) => NavigateAsync(path, force, NavStep.New);
+
+    async Task NavigateAsync(string path, bool force, NavStep step, IEnumerable<string>? select = null)
     {
         if (_files is null) return;
         path = RemotePath.Normalize(path);
@@ -192,40 +243,98 @@ public sealed partial class SftpTabViewModel : TabViewModel
         try
         {
             var entries = await ListAsync(path, force);
+            var from = CurrentPath;
+            if (from != path || step != NavStep.New)
+            {
+                if (from.Length > 0) Record(from, step);
+                // Going up (or back up), the folder just left is selected, so the keyboard carries on from it.
+                select ??= ChildOnTheWay(from, path) is { } child ? [child] : [];
+                _recent.Remove(path);
+                _recent.Insert(0, path);
+                if (_recent.Count > MaxRecent) _recent.RemoveAt(MaxRecent);
+            }
             CurrentPath = PathText = path;
+            FolderError = null;
+            IsBookmarked = Bookmarks.Contains(path);
             Crumbs = [.. RemotePath.Segments(path).Select(s => new Crumb(s.Name, s.Path))];
-            _listing = entries;
-            await ApplyRowsAsync();
+            if (!ReferenceEquals(_listing, entries)) (_listing, _listingRows) = (entries, null);
+            await ApplyRowsAsync(select);
             await RevealInTreeAsync(path);
         }
         catch (Exception ex) when (RemoteText.IsFileError(ex))
         {
-            Status = $"{path}: {SshConnections.Describe(ex)}";
+            FolderError = $"{path}: {SshConnections.Describe(ex)}";
             PathText = CurrentPath;
         }
         finally { IsBusy = false; }
     }
 
-    /// <summary>Filter, hidden files and sort over the current listing, off the UI thread; a newer call wins.</summary>
-    async Task ApplyRowsAsync()
+    void Record(string from, NavStep step)
     {
-        var (listing, filter, hidden, sort, descending, version) = (_listing, Filter.Trim(), ShowHidden, SortBy, SortDescending, ++_version);
-        var rows = await Task.Run(() => BuildRows(listing, filter, hidden, sort, descending));
+        switch (step)
+        {
+            case NavStep.Back when _back.Count > 0:
+                _back.RemoveAt(_back.Count - 1);
+                _forward.Add(from);
+                break;
+            case NavStep.Forward when _forward.Count > 0:
+                _forward.RemoveAt(_forward.Count - 1);
+                _back.Add(from);
+                break;
+            case NavStep.New:
+                _back.Add(from);
+                if (_back.Count > MaxHistory) _back.RemoveAt(0);
+                _forward.Clear();
+                break;
+        }
+        OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(CanGoForward));
+        BackCommand.NotifyCanExecuteChanged();
+        ForwardCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>The name of <paramref name="to"/>'s child that leads to <paramref name="from"/>: "/a/b/c" from "/a" is "b"; null when <paramref name="from"/> isn't under it.</summary>
+    public static string? ChildOnTheWay(string from, string to)
+    {
+        var prefix = to == "/" ? "/" : to + "/";
+        if (from.Length <= prefix.Length || !from.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var rest = from[prefix.Length..];
+        var slash = rest.IndexOf('/', StringComparison.Ordinal);
+        return slash < 0 ? rest : rest[..slash];
+    }
+
+    /// <summary>
+    /// Filter, hidden files and sort over the current listing, off the UI thread; a newer call wins. The rows named in
+    /// <paramref name="select"/> (by default, the selected ones) are selected again in the new rows.
+    /// </summary>
+    async Task ApplyRowsAsync(IEnumerable<string>? select = null)
+    {
+        var keep = (select ?? _selection.Select(r => r.Name)).ToHashSet(StringComparer.Ordinal);
+        var (listing, built, filter, hidden, sort, descending, version) = (_listing, _listingRows, Filter.Trim(), ShowHidden, SortBy, SortDescending, ++_version);
+        var (all, rows, picked, hiddenCount) = await Task.Run(() =>
+        {
+            var all = built ?? [.. listing.Select(e => new FileRow(e))];
+            var rows = BuildRows(all, filter, hidden, sort, descending);
+            int[] picked = keep.Count == 0 ? [] : [.. Enumerable.Range(0, rows.Count).Where(i => keep.Contains(rows[i].Name))];
+            return (all, rows, picked, hidden ? 0 : listing.Count(e => e.IsHidden));
+        });
         if (version != _version) return;
+        if (ReferenceEquals(listing, _listing)) _listingRows = all;
         Rows = rows;
-        var hiddenCount = hidden ? 0 : listing.Count(e => e.IsHidden);
+        Selection = [.. picked.Select(i => rows[i])];
+        RowsShown?.Invoke(rows, picked);
         Status = $"{rows.Count:N0} item{(rows.Count == 1 ? "" : "s")}" + (hiddenCount > 0 ? $" · {hiddenCount:N0} hidden" : "");
     }
 
-    /// <summary>Folders first, then by the sort column (name as the tie-break).</summary>
-    public static IReadOnlyList<FileRow> BuildRows(IReadOnlyList<RemoteEntry> entries, string filter, bool showHidden, FileSort sort, bool descending)
+    /// <summary>Folders first, then by the sort column (the name, digits by value, as the tie-break).</summary>
+    public static IReadOnlyList<FileRow> BuildRows(IReadOnlyList<FileRow> all, string filter, bool showHidden, FileSort sort, bool descending)
     {
-        IEnumerable<RemoteEntry> q = entries;
-        if (!showHidden) q = q.Where(e => !e.IsHidden);
-        if (filter.Length > 0) q = q.Where(e => e.Name.Contains(filter, StringComparison.OrdinalIgnoreCase));
-        var list = q.ToList();
-        list.Sort((a, b) =>
+        var list = new List<FileRow>(all.Count);
+        foreach (var r in all)
+            if ((showHidden || !r.Entry.IsHidden) && (filter.Length == 0 || r.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))) list.Add(r);
+        list.Sort((x, y) =>
         {
+            RemoteEntry a = x.Entry, b = y.Entry;
             if (a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
             var c = sort switch
             {
@@ -235,10 +344,10 @@ public sealed partial class SftpTabViewModel : TabViewModel
                 FileSort.Owner => a.UserId != b.UserId ? a.UserId.CompareTo(b.UserId) : a.GroupId.CompareTo(b.GroupId),
                 _ => 0,
             };
-            if (c == 0) c = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            if (c == 0) c = NaturalComparer.Instance.Compare(a.Name, b.Name);
             return descending ? -c : c;
         });
-        return [.. list.Select(e => new FileRow(e))];
+        return list;
     }
 
     CancellationTokenSource? _filterDelay;
@@ -334,9 +443,87 @@ public sealed partial class SftpTabViewModel : TabViewModel
         else await EditAsync(new FileRow(e));
     }
 
-    [RelayCommand] Task GoTo(string? path) => NavigateAsync(string.IsNullOrWhiteSpace(path) ? PathText : path);
+    /// <summary>A typed path: absolute, <c>~</c> or <c>~/…</c> (the home folder), or relative to the current folder.</summary>
+    string Resolve(string typed)
+    {
+        typed = typed.Trim();
+        if (typed == "~" || typed.StartsWith("~/", StringComparison.Ordinal)) typed = (_files?.Home is { Length: > 0 } home ? home : "/") + typed[1..];
+        return RemotePath.Combine(CurrentPath.Length > 0 ? CurrentPath : "/", typed);
+    }
 
-    [RelayCommand] Task Up() => NavigateAsync(RemotePath.Parent(CurrentPath));
+    /// <summary>Goes to a typed or pasted path; a file's path opens its folder with the file selected, and edits it.</summary>
+    [RelayCommand]
+    async Task GoTo(string? path)
+    {
+        var target = Resolve(string.IsNullOrWhiteSpace(path) ? PathText : path);
+        if (_files is not { } files) return;
+        RemoteEntry? file = null;
+        if (!_cache.ContainsKey(target))
+        {
+            try { file = await Task.Run(() => files.StatAsync(target, _closing.Token)); }
+            catch (Exception ex) when (RemoteText.IsFileError(ex)) { } // listing it says why
+        }
+        if (file is { Kind: RemoteEntryKind.File })
+        {
+            await NavigateAsync(RemotePath.Parent(target), false, NavStep.New, [file.Name]);
+            await EditAsync(new FileRow(file));
+        }
+        else await NavigateAsync(target);
+    }
+
+    [RelayCommand] Task Up() => CurrentPath is "" or "/" ? Task.CompletedTask : NavigateAsync(RemotePath.Parent(CurrentPath));
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    Task Back() => _back.Count == 0 ? Task.CompletedTask : NavigateAsync(_back[^1], false, NavStep.Back);
+
+    [RelayCommand(CanExecute = nameof(CanGoForward))]
+    Task Forward() => _forward.Count == 0 ? Task.CompletedTask : NavigateAsync(_forward[^1], false, NavStep.Forward);
+
+    [RelayCommand] void DismissFolderError() => FolderError = null;
+
+    // ---- Bookmarks ----
+
+    /// <summary>Bookmarks the current folder, or removes its bookmark.</summary>
+    [RelayCommand]
+    void ToggleBookmark()
+    {
+        if (CurrentPath.Length == 0 || AppSettings.Current is not { } settings) return;
+        var key = HostId.ToString();
+        if (!settings.SftpBookmarks.TryGetValue(key, out var list)) settings.SftpBookmarks[key] = list = [];
+        if (!list.Remove(CurrentPath)) list.Add(CurrentPath);
+        if (list.Count == 0) settings.SftpBookmarks.Remove(key);
+        settings.Save();
+        IsBookmarked = list.Contains(CurrentPath);
+        OnPropertyChanged(nameof(Bookmarks));
+    }
+
+    // ---- Terminal ----
+
+    /// <summary>A terminal tab on the host, in the current folder (a <c>cd</c> is typed once the shell starts).</summary>
+    [RelayCommand]
+    void OpenTerminalHere()
+    {
+        if (Owner.Hosts.Tree.Find(HostId) is not { } host)
+        {
+            _ = Ui.AlertAsync("Open terminal here", $"{HostName} isn't in the Remote hosts pane any more.");
+            return;
+        }
+        var terminal = Owner.Hosts.OpenTerminal(host);
+        if (CurrentPath.Length == 0) return; // not listed yet: the shell's own start folder
+        var cd = $"cd {RemotePath.Quote(CurrentPath)}\r";
+        if (terminal.Session is { } open)
+        {
+            open.Send(cd);
+            return;
+        }
+        void Started(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(TerminalTabViewModel.Session) || terminal.Session is not { } session) return;
+            terminal.PropertyChanged -= Started;
+            session.Send(cd);
+        }
+        terminal.PropertyChanged += Started;
+    }
 
     [RelayCommand] Task Home() => _files is null ? Task.CompletedTask : NavigateAsync(_files.Home);
 
@@ -359,8 +546,11 @@ public sealed partial class SftpTabViewModel : TabViewModel
 
     // ---- File operations ----
 
-    /// <summary>Runs <paramref name="work"/> on the session (off the UI thread), then lists <paramref name="dirs"/> again.</summary>
-    async Task<bool> RunAsync(string what, Func<IRemoteFiles, Task> work, params string[] dirs)
+    /// <summary>
+    /// Runs <paramref name="work"/> on the session (off the UI thread), then lists the current folder (and <paramref name="otherDir"/>)
+    /// again, with <paramref name="select"/> selected (by default, the selection as it was).
+    /// </summary>
+    async Task<bool> RunAsync(string what, Func<IRemoteFiles, Task> work, string? select = null, string? otherDir = null)
     {
         if (_files is not { } files) return false;
         IsBusy = true;
@@ -377,9 +567,10 @@ public sealed partial class SftpTabViewModel : TabViewModel
         }
         finally
         {
-            foreach (var d in dirs.Append(CurrentPath).Distinct()) Invalidate(d);
+            Invalidate(CurrentPath);
+            if (otherDir is not null) Invalidate(otherDir);
             IsBusy = false;
-            await NavigateAsync(CurrentPath, force: true);
+            await NavigateAsync(CurrentPath, true, NavStep.New, select is null ? null : [select]);
         }
     }
 
@@ -390,6 +581,12 @@ public sealed partial class SftpTabViewModel : TabViewModel
         if (Folders.FirstOrDefault(f => f.Path == dir) is { } node) node.Children = null;
     }
 
+    /// <summary>Drops the cached listings of a folder that moved or went, and of everything under it.</summary>
+    void Forget(string path)
+    {
+        foreach (var key in _cache.Keys.Where(k => k == path || k.StartsWith(path + "/", StringComparison.Ordinal)).ToList()) _cache.Remove(key);
+    }
+
     static bool ValidName(string name) => name.Length > 0 && !name.Contains('/') && name is not ("." or "..");
 
     [RelayCommand]
@@ -397,7 +594,7 @@ public sealed partial class SftpTabViewModel : TabViewModel
     {
         if (await Ui.InputAsync("New folder", $"A folder in {CurrentPath}.", "Folder name", "", "Create") is not { } name || !ValidName(name = name.Trim())) return;
         var path = RemotePath.Combine(CurrentPath, name);
-        await RunAsync("New folder", f => f.CreateDirectoryAsync(path, _closing.Token));
+        await RunAsync("New folder", f => f.CreateDirectoryAsync(path, _closing.Token), select: name);
     }
 
     [RelayCommand]
@@ -405,7 +602,7 @@ public sealed partial class SftpTabViewModel : TabViewModel
     {
         if (await Ui.InputAsync("New file", $"An empty file in {CurrentPath}.", "File name", "", "Create") is not { } name || !ValidName(name = name.Trim())) return;
         var path = RemotePath.Combine(CurrentPath, name);
-        if (await RunAsync("New file", f => f.CreateFileAsync(path, _closing.Token)))
+        if (await RunAsync("New file", f => f.CreateFileAsync(path, _closing.Token), select: name))
             await EditAsync(new FileRow(new RemoteEntry(name, path, RemoteEntryKind.File, 0, default, 0x1A4, 0, 0)));
     }
 
@@ -416,7 +613,29 @@ public sealed partial class SftpTabViewModel : TabViewModel
         if (row is null) return;
         if (await Ui.InputAsync("Rename", "New name:", "Name", row.Name, "Rename") is not { } name || !ValidName(name = name.Trim()) || name == row.Name) return;
         var to = RemotePath.Combine(RemotePath.Parent(row.Entry.Path), name);
-        await RunAsync("Rename", f => f.RenameAsync(row.Entry.Path, to, overwrite: false, _closing.Token));
+        Forget(row.Entry.Path);
+        await RunAsync("Rename", f => f.RenameAsync(row.Entry.Path, to, overwrite: false, _closing.Token), select: name);
+    }
+
+    /// <summary>Moves the selection to another folder (a typed path: absolute, <c>~/…</c> or relative to this folder).</summary>
+    [RelayCommand]
+    async Task Move(FileRow? row)
+    {
+        var rows = Targets(row);
+        if (rows.Count == 0) return;
+        var what = rows.Count == 1 ? $"\"{rows[0].Name}\"" : $"{rows.Count} items";
+        if (await Ui.InputAsync("Move", $"Move {what} to the folder (absolute, ~/…, or relative to this one):", "Folder", CurrentPath, "Move") is not { } typed) return;
+        var dest = Resolve(typed);
+        if (dest == CurrentPath) return;
+        if (rows.FirstOrDefault(r => r.IsDirectory && (dest == r.Entry.Path || dest.StartsWith(r.Entry.Path + "/", StringComparison.Ordinal))) is { } into)
+        {
+            await Ui.AlertAsync("Move", $"\"{into.Name}\" can't move into itself.");
+            return;
+        }
+        var moves = rows.Select(r => (From: r.Entry.Path, To: RemotePath.Combine(dest, r.Name))).ToList();
+        foreach (var m in moves) Forget(m.From);
+        if (await RunAsync("Move", async f => { foreach (var (from, to) in moves) await f.RenameAsync(from, to, overwrite: false, _closing.Token); }, otherDir: dest))
+            Status = $"Moved {what} to {dest}";
     }
 
     IReadOnlyList<FileRow> Targets(FileRow? row) => row is not null && !Selection.Contains(row) ? [row] : Selection;
@@ -429,6 +648,7 @@ public sealed partial class SftpTabViewModel : TabViewModel
         var what = rows.Count == 1 ? (rows[0].IsDirectory ? $"the folder \"{rows[0].Name}\" and everything in it" : $"\"{rows[0].Name}\"") : $"{rows.Count} items";
         if (!await Ui.ConfirmAsync("Delete", $"Delete {what} on {HostName}? This can't be undone.", "Delete", danger: true)) return;
         var entries = rows.Select(r => r.Entry).ToList();
+        foreach (var e in entries) Forget(e.Path);
         await RunAsync("Delete", async f => { foreach (var e in entries) await f.DeleteAsync(e, _closing.Token); });
     }
 

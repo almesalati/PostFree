@@ -69,8 +69,16 @@ internal static class Ui
 
     public static async Task CopyTextAsync(string text)
     {
+        if (CopyOverride is { } record)
+        {
+            record(text);
+            return;
+        }
         if (Owner.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
     }
+
+    /// <summary>Tests: receives what would go on the clipboard.</summary>
+    internal static Action<string>? CopyOverride { get; set; }
 
     /// <summary>The clipboard's text, or null when it holds none.</summary>
     public static async Task<string?> GetClipboardTextAsync() =>
@@ -156,6 +164,24 @@ internal static class Ui
         return await ShowAsync(dialog) == FAContentDialogResult.Primary ? (box.Text ?? "", check?.IsChecked == true) : null;
     }
 
+    /// <summary>Several lines of text (monospace): what was typed when the user picked <paramref name="primary"/>, else null.</summary>
+    public static async Task<string?> TextAsync(string title, string message, string initial, string placeholder = "", string primary = "Save")
+    {
+        var box = new TextBox { Text = initial, PlaceholderText = placeholder, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, MinHeight = 180, MaxHeight = 360 };
+        if (Application.Current?.TryGetResource("MonoTextBoxTheme", null, out var theme) == true && theme is ControlTheme mono) box.Theme = mono;
+        AutomationProperties.SetName(box, title);
+        var dialog = new FAContentDialog
+        {
+            Title = title,
+            Content = new StackPanel { Spacing = 8, MinWidth = 460, MaxWidth = 560, Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, box } },
+            PrimaryButtonText = primary,
+            CloseButtonText = "Cancel",
+            DefaultButton = FAContentDialogButton.Primary,
+        };
+        dialog.Opened += (_, _) => box.Focus();
+        return await ShowAsync(dialog) == FAContentDialogResult.Primary ? box.Text ?? "" : null;
+    }
+
     public static async Task AlertAsync(string title, string message) =>
         await ShowAsync(new FAContentDialog { Title = title, Content = message, CloseButtonText = "OK", DefaultButton = FAContentDialogButton.Close });
 
@@ -193,13 +219,18 @@ internal static class Ui
         return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
     }
 
-    public static async Task<string?> PickSaveFileAsync(string title, string suggestedName, string? filter = null)
+    /// <summary>The save dialog; <paramref name="startFolder"/> (when it still exists) is where it opens.</summary>
+    public static async Task<string?> PickSaveFileAsync(string title, string suggestedName, string? filter = null, string? startFolder = null)
     {
+        if (SaveFileOverride is { } answer) return answer(title, suggestedName, startFolder);
         var types = ParseFilter(filter);
-        var file = await Owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var provider = Owner.StorageProvider;
+        var start = startFolder is { Length: > 0 } && Directory.Exists(startFolder) ? await provider.TryGetFolderFromPathAsync(startFolder) : null;
+        var file = await provider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
             SuggestedFileName = suggestedName,
+            SuggestedStartLocation = start,
             FileTypeChoices = types,
             // As the WPF SaveFileDialog: a name typed without an extension gets the first filter's.
             DefaultExtension = types?.FirstOrDefault()?.Patterns?.FirstOrDefault() is { } p && p.StartsWith("*.", StringComparison.Ordinal) && p != "*.*" ? p[2..] : null,
@@ -207,6 +238,9 @@ internal static class Ui
         });
         return file?.TryGetLocalPath();
     }
+
+    /// <summary>Tests: answers the save dialog (title, suggested name, start folder) with a path, or null for Cancel.</summary>
+    internal static Func<string, string, string?, string?>? SaveFileOverride { get; set; }
 
     /// <summary>Opens <paramref name="path"/> in the OS file manager; false when nothing could open it.</summary>
     public static async Task<bool> OpenFolderAsync(string path) => await Owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
@@ -299,6 +333,8 @@ internal static class Ui
         [typeof(PreferencesViewModel)] = _ => new PreferencesWindow(),
         [typeof(PullRequestsViewModel)] = _ => new PullRequestsWindow(),
         [typeof(ExportViewModel)] = _ => new ExportWindow(),
+        [typeof(EnvironmentCompareViewModel)] = _ => new EnvironmentCompareWindow(),
+        [typeof(VariablesCheckViewModel)] = _ => new VariablesCheckWindow(),
         [typeof(CellViewerViewModel)] = _ => new CellViewerWindow(),
         [typeof(ExtensionsViewModel)] = _ => new ExtensionsWindow(),
     };
@@ -372,8 +408,8 @@ internal static class Ui
     /// <summary>Non-blocking error toast at the bottom of the main window.</summary>
     public static void NotifyError(string title, string message) => Notify(title, message, UiNotice.Error);
 
-    /// <summary>Non-blocking toast at the bottom of the main window.</summary>
-    public static void Notify(string title, string message, UiNotice kind)
+    /// <summary>Non-blocking toast at the bottom of the main window; <paramref name="onClick"/> runs when it is clicked.</summary>
+    public static void Notify(string title, string message, UiNotice kind, Action? onClick = null)
     {
         if (NotifyOverride is { } record)
         {
@@ -388,7 +424,7 @@ internal static class Ui
             UiNotice.Warning => NotificationType.Warning,
             UiNotice.Error => NotificationType.Error,
             _ => NotificationType.Information,
-        }));
+        }, onClick: onClick));
     }
 
     /// <summary>The manager drops what it is asked to show until its template is applied, which would otherwise be a layout pass later: that is the first toast of every session.</summary>

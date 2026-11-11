@@ -1,6 +1,12 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
 using PostFree.Desktop.ViewModels;
+using PostFree.Desktop.Views;
 
 namespace PostFree.Desktop.Tests;
 
@@ -86,6 +92,78 @@ public sealed class CommandPaletteTests
         }
         finally
         {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    });
+
+    /// <summary>
+    /// On a wide window the palette opens over the toolbar's search box, its query box where the search box was (not centred far
+    /// away), stays inside a narrow window, and shows its keys as keycaps with the result count.
+    /// </summary>
+    [Fact]
+    public Task Palette_opens_over_the_search_box_and_stays_in_the_window() => Sta.Run(async () =>
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-palette-" + Guid.NewGuid().ToString("N"));
+        var settings = new AppSettings { FilePath = Path.Combine(root, ".settings.json") };
+        AppSettings.Current = settings;
+        var main = new MainViewModel(settings, new ServerSession(settings));
+        var window = new MainWindow(main, settings) { Width = 2400, Height = 800 };
+        try
+        {
+            var created = WorkspaceStore.Create(root, "Palette");
+            var store = new WorkspaceStore(root);
+            var col = store.CreateCollection(created, "Shop");
+            foreach (var name in new[] { "List orders", "Create order" }) store.CreateRequest(col, name);
+            window.Show();
+            await main.OpenRecentCommand.ExecuteAsync(root);
+            async Task Settle()
+            {
+                for (var i = 0; i < 8; i++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    await Sta.Idle(10);
+                }
+            }
+            await Settle();
+            var palette = window.GetVisualDescendants().OfType<CommandPalette>().Single();
+            var search = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SearchBox");
+
+            main.Palette.Open(PaletteMode.Requests);
+            await Settle();
+            var query = palette.GetVisualDescendants().OfType<TextBox>().First();
+            var at = search.TranslatePoint(default, window)!.Value;
+            var box = query.TranslatePoint(default, window)!.Value;
+            Assert.InRange(box.X - at.X, -2, 2); // the query box sits where the search box was
+            Assert.InRange(box.Y - at.Y, -1, 6); // the toolbar leaves only a few pixels above the box: the card sits at the top edge
+            Assert.Equal("2 results", main.Palette.CountText);
+            Assert.Contains(palette.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "open and send");
+            if (Environment.GetEnvironmentVariable("PF_SHOTS") is { Length: > 0 } shots)
+            {
+                using var frame = window.CaptureRenderedFrame()!;
+                frame.Save(Path.Combine(shots, "palette-wide.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            }
+            main.Palette.IsOpen = false;
+
+            window.Width = 760; // narrow: the 640 card is pushed back inside the window
+            await Settle();
+            main.Palette.Open(PaletteMode.Commands);
+            await Settle();
+            var card = palette.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Card");
+            var left = card.TranslatePoint(default, window)!.Value.X;
+            Assert.True(left >= 0 && left + card.Bounds.Width <= window.Bounds.Width, $"card at {left}+{card.Bounds.Width} in {window.Bounds.Width}");
+            if (Environment.GetEnvironmentVariable("PF_SHOTS") is { Length: > 0 } shots2)
+            {
+                using var frame = window.CaptureRenderedFrame()!;
+                frame.Save(Path.Combine(shots2, "palette-narrow.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            }
+            main.Palette.IsOpen = false;
+            await main.Workspace!.FlushOnExit();
+        }
+        finally
+        {
+            window.Close();
             try { Directory.Delete(root, recursive: true); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }

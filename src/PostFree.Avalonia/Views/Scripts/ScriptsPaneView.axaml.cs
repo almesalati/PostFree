@@ -15,7 +15,7 @@ namespace PostFree.Desktop.Views;
 /// Drag a script or folder onto a folder (or a file in it) to move it there; onto the empty space below the tree for the top.</summary>
 public partial class ScriptsPaneView : UserControl
 {
-    static readonly DataFormat<ScriptNode> NodeFormat = DataFormat.CreateInProcessFormat<ScriptNode>("PostFree.ScriptNode");
+    static readonly DataFormat<ScriptNode[]> NodeFormat = DataFormat.CreateInProcessFormat<ScriptNode[]>("PostFree.ScriptNodes");
     PointerPressedEventArgs? _press;
     Point _pressAt;
     ScriptNode? _dragNode;
@@ -31,6 +31,7 @@ public partial class ScriptsPaneView : UserControl
             e.Handled = true;
         };
         Tree.ContextRequested += Tree_ContextRequested;
+        Tree.SelectionChanged += (_, _) => { if (Vm is { } vm) vm.Selection = [.. Tree.SelectedItems.OfType<ScriptNode>()]; };
         Tree.AddHandler(PointerPressedEvent, Tree_PointerPressed, RoutingStrategies.Tunnel);
         Tree.AddHandler(PointerMovedEvent, Tree_PointerMoved, RoutingStrategies.Tunnel);
         Tree.AddHandler(PointerReleasedEvent, (_, _) => (_press, _dragNode) = (null, null), RoutingStrategies.Tunnel);
@@ -56,7 +57,7 @@ public partial class ScriptsPaneView : UserControl
     {
         if (Vm is not { } vm) return;
         var node = Node(e.Source);
-        if (node is not null) vm.Selected = node;
+        if (node is not null && !Tree.SelectedItems.Contains(node)) vm.Selected = node; // outside the selection: just that row
         var menu = new ContextMenu();
         void Add(string header, Symbol icon, ICommand command) =>
             menu.Items.Add(new MenuItem { Header = header, Command = command, CommandParameter = node, Icon = new SymbolIcon { Symbol = icon, Theme = AppThemes.Get("InlineIconTheme") } });
@@ -73,10 +74,10 @@ public partial class ScriptsPaneView : UserControl
         {
             menu.Items.Add(new Separator());
             Add("Rename…", Symbol.Rename, vm.RenameCommand);
-            Add("Move to folder…", Symbol.FolderArrowRight, vm.MoveToCommand);
+            Add(vm.Batch(node).Count is var n and > 1 ? $"Move {n} to folder…" : "Move to folder…", Symbol.FolderArrowRight, vm.MoveToCommand);
             Add("Delete…", Symbol.Delete, vm.DeleteCommand);
         }
-        menu.Open(Tree);
+        MenuKeys.Hint(menu, ("Open", "Enter"), ("Rename", "F2"), ("Delete", "Delete")).Open(Tree);
         e.Handled = true;
     }
 
@@ -96,7 +97,7 @@ public partial class ScriptsPaneView : UserControl
         if (Math.Abs(delta.X) < 4 && Math.Abs(delta.Y) < 4) return;
         (_press, _dragNode) = (null, null);
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(NodeFormat, node));
+        data.Add(DataTransferItem.Create(NodeFormat, Vm?.Batch(node).ToArray() ?? [node]));
         await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move);
     }
 

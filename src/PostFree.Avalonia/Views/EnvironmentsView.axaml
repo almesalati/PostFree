@@ -32,7 +32,11 @@
                              AutomationProperties.Name="Environments">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:EnvironmentViewModel">
-                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                <StackPanel ToolTip.Tip="{Binding Model.Display}">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Model.Folder}" TextTrimming="CharacterEllipsis"
+                                               IsVisible="{Binding !!Model.Folder.Length}" />
+                                </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>

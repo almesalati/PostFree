@@ -183,10 +183,21 @@ Flags for compression, TLS checks, redirects, output and verbosity (such as `--c
 | Export | Where | Result |
 | --- | --- | --- |
 | Collections, folders and requests | File > **Export…**, or **Export…** in the context menu of a collection, folder or request, opens the Export dialog | One of the formats below. |
+| One collection, folder or request in one step | **Export as** > a format in its context menu in the sidebar | That item and what is under it, in the format, saved where you choose. |
+| To the clipboard | **Copy as** > a format in the context menu of a collection, folder or request | The same text Export as writes (the first file of a format that writes several), on the clipboard. |
+| PostFree bundle | **Export as** > **PostFree bundle (.zip)…** on a collection, folder or request; **Export…** on rows of the Databases, Message brokers and Remote hosts panes; **Export snippets…** in the Snippets menu; File > **Export workspace as a bundle…** | A zip of the items' workspace files, for another PostFree workspace. See [PostFree bundles](#postfree-bundles). |
 | cURL command | **Copy as cURL** in the request's send menu (Ctrl+Shift+C), or **Copy** > **As cURL** on a request in the sidebar | A bash `curl` command on the clipboard, with variables resolved. |
 | Code snippet | **Generate code** in the request's send menu (Ctrl+Alt+C) | See [Code snippets](code-snippets.md). |
 | Response body | **Save to file…** in the response pane, or **Send and download** | See [Responses](responses.md). |
 | Preferences | Preferences > Data > **Export…** | See [Preferences](preferences.md). |
+
+### PostFree bundles
+
+A bundle is a `.zip` of workspace files at their places in the workspace (`collections/…`, `environments/…`, `databases/…`, `brokers/…`, `hosts/…`, `scripts/…`, `ansible/…`) with a `postfree-bundle.json` manifest, for handing items to a workspace that doesn't share your git repository. It holds what the files hold: no passwords, tokens or other secrets (those stay in `.postfree/` on your computer), so the receiver enters their own.
+
+- A collection, folder or request goes with the workspace's environments; anything goes with the folder and group files above it, so it lands in the same folders.
+- **File > Import…** takes a bundle (drop it on the window, too). Items that aren't in the workspace yet are added. For items it already has (the same id, whatever their name or folder now), you choose: **Keep mine**, or **Replace** with the bundle's. A folder or group it already has receives the bundle's new items wherever it is now, even renamed or moved. Files without an id (scripts, playbooks) match by their path.
+- The import is committed like any change, and teammates get it through sync.
 
 ### Export dialog
 
@@ -218,7 +229,13 @@ Open it with **File** > **Export…** (also in the command palette) or with **Ex
 - **Resolve variables with the active environment**: see *Variables* above. Disabled while no environment is active.
 - **Include secret values**: off by default. While it is on, the dialog warns that secrets will be written in plain text.
 
-The footer shows what will be exported, such as "12 requests in 2 collections and 3 folders". **Export…** asks where to save, suggesting the file name. When a format produces several files, the first goes where you chose and the others are saved next to it under their own names. The tree is the workspace as it was when the dialog opened.
+The footer shows what will be exported, such as "12 requests in 2 collections and 3 folders". **Preview**, under the options, lists the files the export will write with their sizes and shows the start of the first, a moment after each change (and **Export…** writes exactly those). **Export…** asks where to save, suggesting the file name and opening in the folder you exported to last. When a format produces several files, the first goes where you chose and the others are saved next to it under their own names. After saving, **Show in folder** opens that folder. The dialog starts on the format you used last. The tree is the workspace as it was when the dialog opened.
+
+#### Export as
+
+**Export as** in the sidebar context menu of a collection, folder or request lists the formats. Picking one exports that item (with everything under it) in one step: it asks where to save (the folder you exported to last), writes the files, and a notification says where they went; click it to open the folder. It exports no environments, keeps `{{variables}}` as they are and leaves secrets out; for those options use **Export…**.
+
+**Again.** An export of one collection from the dialog is remembered for that collection (on this computer): its format, the items and environments checked, whether variables were resolved, and the file. The dialog opened on that collection starts with those choices, and **Export as** > **Again: … to …** writes the same export to the same file in one click (secrets are always left out of it, even if they were included that time).
 
 ### Postman v2.1 export
 

@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace PostFree.Core.Brokers;
 
 // Message brokers on disk, under <workspace>/brokers/ (WorkspaceStore.Brokers.cs):
-//   <name>.broker.json     a RabbitMQ broker (never its password: that lives in .postfree/state.json)
+//   <group>/group.json               a group (folder) of brokers; groups nest
+//   [<group>/]<name>.broker.json     a RabbitMQ broker (never its password: that lives in .postfree/state.json)
 // Property order is the on-disk key order and is pinned by a test: append new properties, never reorder.
 
 /// <summary>
@@ -28,6 +29,8 @@ public sealed class BrokerModel
     public int Seq { get; set; }
 
     [JsonIgnore] public string Path { get; set; } = "";
+    /// <summary>The group it is in (<see cref="BrokerList.Root"/> at the top level).</summary>
+    [JsonIgnore] public BrokerGroup? Group { get; set; }
 
     /// <summary>"localhost:15672" for the pane and tab headers.</summary>
     [JsonIgnore] public string Summary => Uri.TryCreate(ApiUrl, UriKind.Absolute, out var u) ? u.Authority : ApiUrl;
@@ -61,12 +64,50 @@ public sealed record BrokerTarget(Uri ApiUrl, Uri AmqpUrl, string? Username, str
     }
 }
 
-/// <summary>Everything under brokers/, in order.</summary>
+/// <summary>A group of brokers: a folder of brokers and other groups. Identity is <see cref="Id"/>; the directory name follows the name.</summary>
+public sealed class BrokerGroup
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public int Seq { get; set; }
+    /// <summary>Defaults for a new broker made in this group (or a group inside it, unless that one sets its own); omitted when unset.</summary>
+    public string? DefaultApiUrl { get; set; }
+    public string? DefaultUsername { get; set; }
+    public string? DefaultVhost { get; set; }
+
+    /// <summary>A copy to edit and save (a rename, a move, new defaults); the tree's object stays as it is until the reload.</summary>
+    public BrokerGroup Copy() => new()
+    {
+        Id = Id, Name = Name, Seq = Seq, DefaultApiUrl = DefaultApiUrl, DefaultUsername = DefaultUsername, DefaultVhost = DefaultVhost, Path = Path,
+    };
+
+    /// <summary>The nearest value along this group and the groups it is in.</summary>
+    public string? Nearest(Func<BrokerGroup, string?> pick)
+    {
+        for (var g = this; g is not null; g = g.Parent)
+            if (pick(g) is { Length: > 0 } value) return value;
+        return null;
+    }
+
+    [JsonIgnore] public string Path { get; set; } = "";
+    [JsonIgnore] public BrokerGroup? Parent { get; set; }
+    [JsonIgnore] public List<BrokerGroup> Groups { get; } = [];
+    [JsonIgnore] public List<BrokerModel> Brokers { get; } = [];
+}
+
+/// <summary>Everything under brokers/, in order: the top level is an unnamed root group.</summary>
 public sealed class BrokerList
 {
+    public BrokerGroup Root { get; } = new();
+    /// <summary>Every broker, depth-first in tree order (groups first, then the group's own brokers).</summary>
     public List<BrokerModel> Brokers { get; } = [];
     /// <summary>Files that could not be read (skipped, not fatal).</summary>
     public List<string> Notices { get; } = [];
 
     public BrokerModel? Find(Guid id) => Brokers.FirstOrDefault(b => b.Id == id);
+
+    /// <summary>Every group below the root, depth-first.</summary>
+    public IEnumerable<BrokerGroup> AllGroups() => Walk(Root).Skip(1);
+
+    static IEnumerable<BrokerGroup> Walk(BrokerGroup g) => g.Groups.SelectMany(Walk).Prepend(g);
 }

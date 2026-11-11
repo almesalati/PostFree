@@ -3,12 +3,20 @@ using PostFree.Core.Ansible;
 
 namespace PostFree.Core.Storage;
 
-public enum AnsibleFileKind { Playbook, Inventory, Role }
+/// <summary><see cref="PlaybookFolder"/>: a folder of playbooks (<c>web/</c>, <c>web/prod/</c>), listed even when empty.</summary>
+public enum AnsibleFileKind { Playbook, Inventory, Role, PlaybookFolder }
 
-/// <summary>A playbook (<c>site.yml</c>), an inventory (<c>inventory/prod.yml</c>) or a role (<c>roles/web</c>), by its path under ansible/.</summary>
+/// <summary>
+/// A playbook (<c>site.yml</c>, <c>web/deploy.yml</c>), an inventory (<c>inventory/prod.yml</c>), a role (<c>roles/web</c>) or a
+/// playbook folder (<c>web</c>), by its path under ansible/.
+/// </summary>
 public sealed record AnsibleFile(string Path, AnsibleFileKind Kind)
 {
-    public string Name => Kind == AnsibleFileKind.Role ? Path[(Path.LastIndexOf('/') + 1)..] : System.IO.Path.GetFileNameWithoutExtension(Path[(Path.LastIndexOf('/') + 1)..]);
+    public string Name => Kind is AnsibleFileKind.Role or AnsibleFileKind.PlaybookFolder ? Path[(Path.LastIndexOf('/') + 1)..]
+        : System.IO.Path.GetFileNameWithoutExtension(Path[(Path.LastIndexOf('/') + 1)..]);
+
+    /// <summary>The folder it is in under ansible/ ("web/prod"), "" at the top.</summary>
+    public string Folder => Path.LastIndexOf('/') is var i and > 0 ? Path[..i] : "";
 }
 
 /// <summary>
@@ -25,6 +33,14 @@ public sealed partial class WorkspaceStore
     /// <summary>Top-level YAML files that aren't playbooks.</summary>
     static readonly HashSet<string> AnsibleNotPlaybooks = new(StringComparer.OrdinalIgnoreCase) { "requirements.yml", "requirements.yaml", "galaxy.yml", ".ansible-lint.yml" };
 
+    /// <summary>Folders of Ansible's own layout (vars, roles, plugins…): never playbook folders, at any depth.</summary>
+    static readonly HashSet<string> AnsibleReservedDirs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        AnsibleInventoryDir, AnsibleRolesDir, "group_vars", "host_vars", "vars", "defaults", "tasks", "handlers", "meta", "files", "templates",
+        "collections", "library", "module_utils", "plugins", "filter_plugins", "lookup_plugins", "callback_plugins", "action_plugins",
+        "molecule", "tests", "venv", ".venv", "node_modules",
+    };
+
     public string AnsiblePath => System.IO.Path.Combine(Root, AnsibleDir);
 
     /// <summary>Is <paramref name="fullPath"/> (a file or folder) inside ansible/?</summary>
@@ -37,15 +53,30 @@ public sealed partial class WorkspaceStore
     public static bool IsYamlFile(string name) =>
         name.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The playbooks, inventories and roles, each kind by name.</summary>
-    // NOTE: playbooks are the top level of ansible/ only (where Ansible finds roles/ beside them); playbooks in subfolders would
-    // need a roles path per folder.
+    /// <summary>
+    /// The playbooks (and their folders), inventories and roles, each kind by name. Playbooks sit at the top of ansible/ or in folders
+    /// below it (not Ansible's own: <see cref="AnsibleReservedDirs"/>); in a folder only YAML that is a list (of plays) counts, so a
+    /// vars file there isn't taken for one. Runs find roles/ through ANSIBLE_ROLES_PATH (<see cref="Ansible.AnsibleCommandLine"/>),
+    /// so a playbook in a folder uses the same roles as one at the top.
+    /// </summary>
+    // NOTE: group_vars/ and host_vars/ beside a playbook load only beside that playbook (Ansible's rule): a playbook in a folder
+    // doesn't see the top level's. Keep those next to the inventory (inventory/group_vars/), which every playbook sees.
     public IReadOnlyList<AnsibleFile> LoadAnsible()
     {
         List<AnsibleFile> files = [];
         if (!Directory.Exists(AnsiblePath)) return files;
         foreach (var f in Names(Directory.EnumerateFiles(AnsiblePath)).Where(n => IsYamlFile(n) && !AnsibleNotPlaybooks.Contains(n)))
             files.Add(new(f, AnsibleFileKind.Playbook));
+        void Folder(string dir, string rel)
+        {
+            files.Add(new(rel, AnsibleFileKind.PlaybookFolder));
+            foreach (var f in Names(Directory.EnumerateFiles(dir)).Where(n => IsYamlFile(n) && IsPlaybookText(System.IO.Path.Combine(dir, n))))
+                files.Add(new($"{rel}/{f}", AnsibleFileKind.Playbook));
+            foreach (var d in Names(Directory.EnumerateDirectories(dir)).Where(d => !AnsibleReservedDirs.Contains(d)))
+                Folder(System.IO.Path.Combine(dir, d), $"{rel}/{d}");
+        }
+        foreach (var d in Names(Directory.EnumerateDirectories(AnsiblePath)).Where(d => !AnsibleReservedDirs.Contains(d)))
+            Folder(System.IO.Path.Combine(AnsiblePath, d), d);
         var inventory = System.IO.Path.Combine(AnsiblePath, AnsibleInventoryDir);
         if (Directory.Exists(inventory))
             foreach (var f in Names(Directory.EnumerateFiles(inventory)).Where(IsYamlFile))
@@ -58,6 +89,23 @@ public sealed partial class WorkspaceStore
 
         static IEnumerable<string> Names(IEnumerable<string> paths) =>
             paths.Select(System.IO.Path.GetFileName).OfType<string>().Where(n => n.Length > 0 && n[0] != '.').Order(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether a YAML file looks like a playbook: its first content line (after comments and <c>---</c>) starts a list.</summary>
+    static bool IsPlaybookText(string path)
+    {
+        try
+        {
+            using var reader = new StreamReader(path);
+            for (var n = 0; n < 200 && reader.ReadLine() is { } line; n++)
+            {
+                var t = line.Trim();
+                if (t.Length == 0 || t[0] == '#' || t.StartsWith("---", StringComparison.Ordinal)) continue;
+                return t[0] == '-';
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return false;
     }
 
     /// <summary>The full path of <paramref name="relativePath"/> under ansible/. Throws <see cref="ArgumentException"/> for an empty
@@ -85,6 +133,12 @@ public sealed partial class WorkspaceStore
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         if (WriteAtomic(path, new UTF8Encoding(false).GetBytes(text.ReplaceLineEndings("\n")))) Mutated?.Invoke(StoreMutation.Written, path, null);
     }
+
+    /// <summary>Makes a folder under ansible/ (a playbook folder); nothing to commit until a file is in it (git keeps folders with their files).</summary>
+    public void CreateAnsibleFolder(string relativePath) => Directory.CreateDirectory(AnsibleFullPath(relativePath));
+
+    /// <summary>Whether <paramref name="name"/> is one of Ansible's own folder names (roles, group_vars…), never a playbook folder.</summary>
+    public static bool IsReservedAnsibleDir(string name) => AnsibleReservedDirs.Contains(name);
 
     /// <summary>Renames or moves a file or folder within ansible/. Refuses to overwrite.</summary>
     public void MoveAnsible(string from, string to)

@@ -9,9 +9,9 @@ using YamlDotNet.Core;
 
 namespace PostFree.Desktop.ViewModels;
 
-public enum AnsibleNodeKind { Section, Playbook, Inventory, Role }
+public enum AnsibleNodeKind { Section, Playbook, Inventory, Role, Folder }
 
-/// <summary>A row of the Ansible pane: a section (Playbooks, Inventories, Roles) or a file in it.</summary>
+/// <summary>A row of the Ansible pane: a section (Playbooks, Inventories, Roles), a playbook folder, or a file in it.</summary>
 public sealed partial class AnsibleNode(AnsibleNodeKind kind, string name, AnsibleFile? file, AnsibleFileKind section) : ObservableObject
 {
     public AnsibleNodeKind Kind { get; } = kind;
@@ -24,8 +24,15 @@ public sealed partial class AnsibleNode(AnsibleNodeKind kind, string name, Ansib
     public bool IsPlaybook => Kind == AnsibleNodeKind.Playbook;
     public bool IsInventory => Kind == AnsibleNodeKind.Inventory;
     public bool IsRole => Kind == AnsibleNodeKind.Role;
+    /// <summary>A folder of playbooks under ansible/.</summary>
+    public bool IsFolder => Kind == AnsibleNodeKind.Folder;
+    /// <summary>A folder icon: a section or a playbook folder.</summary>
+    public bool ShowsFolder => Kind is AnsibleNodeKind.Section or AnsibleNodeKind.Folder;
     public string Tip => File is null ? Name : $"ansible/{File.Path}";
-    public string KindName => Kind switch { AnsibleNodeKind.Playbook => "Playbook", AnsibleNodeKind.Inventory => "Inventory", AnsibleNodeKind.Role => "Role", _ => "Section" };
+    public string KindName => Kind switch
+    {
+        AnsibleNodeKind.Playbook => "Playbook", AnsibleNodeKind.Inventory => "Inventory", AnsibleNodeKind.Role => "Role", AnsibleNodeKind.Folder => "Folder", _ => "Section",
+    };
     public ObservableCollection<AnsibleNode> Children { get; } = [];
     [ObservableProperty] public partial bool IsExpanded { get; set; } = true;
 }
@@ -46,12 +53,22 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
     {
         Owner = owner;
         WeakReferenceMessenger.Default.Register(this);
-        Roots = [new(AnsibleNodeKind.Section, "Playbooks", null, AnsibleFileKind.Playbook), new(AnsibleNodeKind.Section, "Inventories", null, AnsibleFileKind.Inventory),
+        PlaybooksSection = new(AnsibleNodeKind.Section, "Playbooks", null, AnsibleFileKind.Playbook);
+        Roots = [PlaybooksSection, new(AnsibleNodeKind.Section, "Inventories", null, AnsibleFileKind.Inventory),
             new(AnsibleNodeKind.Section, "Roles", null, AnsibleFileKind.Role)];
+        owner.Pins.Changed += key => { if (Files.Count > 0 && key.StartsWith(Pins.PlaybookKind, StringComparison.Ordinal)) Build(Files); };
     }
 
     public WorkspaceViewModel Owner { get; }
-    public IReadOnlyList<AnsibleNode> Roots { get; }
+    /// <summary>The sections: Playbooks, Inventories, Roles, and Pinned at the top while this user has pinned playbooks.</summary>
+    public ObservableCollection<AnsibleNode> Roots { get; }
+    public AnsibleNode PlaybooksSection { get; }
+    /// <summary>The pinned playbooks (copies; each stays in its folder too). Its kind is no playbook folder, so nothing drops on it.</summary>
+    readonly AnsibleNode _pinned = new(AnsibleNodeKind.Section, "Pinned", null, AnsibleFileKind.PlaybookFolder);
+
+    public bool IsPinned(AnsibleNode node) => node is { IsPlaybook: true, Path: { } p } && Owner.Pins.IsPinned(Pins.Playbook(p));
+
+    [RelayCommand] void TogglePin(AnsibleNode? node) { if (node is { IsPlaybook: true, Path: { } p }) Owner.Pins.Toggle(Pins.Playbook(p)); }
     public IReadOnlyList<AnsibleFile> Files { get; private set; } = [];
     [ObservableProperty] public partial AnsibleNode? Selected { get; set; }
     [ObservableProperty] public partial bool IsEmpty { get; private set; } = true;
@@ -117,22 +134,46 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
     void Build(IReadOnlyList<AnsibleFile> files)
     {
         var selected = Selected?.Path;
+        // Folders keep being open or closed across reloads.
+        var closed = All().Where(n => n is { IsFolder: true, IsExpanded: false }).Select(n => n.Path!).ToHashSet(StringComparer.Ordinal);
         Files = files;
-        AnsibleNode? keep = null;
+        _pinned.Children.Clear();
+        foreach (var f in files.Where(f => f.Kind == AnsibleFileKind.Playbook && Owner.Pins.IsPinned(Pins.Playbook(f.Path))))
+            _pinned.Children.Add(new AnsibleNode(AnsibleNodeKind.Playbook, f.Name, f, f.Kind));
+        if (_pinned.Children.Count > 0 && !Roots.Contains(_pinned)) Roots.Insert(0, _pinned);
+        else if (_pinned.Children.Count == 0) Roots.Remove(_pinned);
         foreach (var section in Roots)
         {
+            if (section == _pinned) continue;
             section.Children.Clear();
-            foreach (var f in files.Where(f => f.Kind == section.Section))
+            if (section.Section == AnsibleFileKind.Playbook)
             {
-                var node = new AnsibleNode(f.Kind switch { AnsibleFileKind.Playbook => AnsibleNodeKind.Playbook, AnsibleFileKind.Inventory => AnsibleNodeKind.Inventory, _ => AnsibleNodeKind.Role },
-                    f.Name, f, f.Kind);
-                section.Children.Add(node);
-                if (f.Path == selected) keep = node;
+                // Folders first at each level, then the playbooks filed there.
+                Dictionary<string, AnsibleNode> folders = new(StringComparer.Ordinal);
+                ObservableCollection<AnsibleNode> Into(string folder) => folder.Length == 0 ? section.Children : folders.TryGetValue(folder, out var f) ? f.Children : section.Children;
+                foreach (var f in files.Where(f => f.Kind == AnsibleFileKind.PlaybookFolder))
+                {
+                    var node = new AnsibleNode(AnsibleNodeKind.Folder, f.Name, f, AnsibleFileKind.Playbook) { IsExpanded = !closed.Contains(f.Path) };
+                    folders[f.Path] = node;
+                    Into(f.Folder).Add(node);
+                }
+                foreach (var f in files.Where(f => f.Kind == AnsibleFileKind.Playbook))
+                    Into(f.Folder).Add(new AnsibleNode(AnsibleNodeKind.Playbook, f.Name, f, f.Kind));
+                continue;
             }
+            foreach (var f in files.Where(f => f.Kind == section.Section))
+                section.Children.Add(new AnsibleNode(f.Kind == AnsibleFileKind.Inventory ? AnsibleNodeKind.Inventory : AnsibleNodeKind.Role, f.Name, f, f.Kind));
         }
-        Selected = keep;
+        Selected = selected is null ? null : Find(selected);
         IsEmpty = files.Count == 0;
         OnPropertyChanged(nameof(Inventories));
+    }
+
+    /// <summary>Every row below the sections, depth-first.</summary>
+    IEnumerable<AnsibleNode> All()
+    {
+        static IEnumerable<AnsibleNode> Walk(AnsibleNode n) => n.Children.SelectMany(Walk).Prepend(n);
+        return Roots.Where(r => r != _pinned).Append(_pinned).SelectMany(r => r.Children).SelectMany(Walk); // a pinned copy last: Find returns the row in its folder
     }
 
     // ---- Validation context (shared by the tabs) ----
@@ -180,15 +221,56 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
 
     // ---- Commands ----
 
-    [RelayCommand]
-    async Task NewPlaybook()
+    /// <summary>The playbook folder a new playbook or folder goes in: a folder row, a playbook's folder, else the top of ansible/.</summary>
+    static string FolderOf(AnsibleNode? node) => node switch
     {
-        if (CleanName(await Ui.InputAsync("New playbook", "A playbook in ansible/: plays of tasks run against hosts. Build it here; it's a plain Ansible YAML file.",
-                "Name", "site", "Create")) is not { } name) return;
-        var path = WithYml(name);
+        { IsFolder: true, Path: { } p } => p,
+        { IsPlaybook: true, File: { } f } => f.Folder,
+        _ => "",
+    };
+
+    static string Join(string folder, string name) => folder.Length == 0 ? name : folder + "/" + name;
+
+    /// <summary>A new playbook: in the chosen folder; a name with slashes ("web/deploy") files it in folders made as needed.</summary>
+    [RelayCommand]
+    async Task NewPlaybook(AnsibleNode? at)
+    {
+        var folder = FolderOf(at ?? Selected);
+        var where = folder.Length == 0 ? "ansible/" : $"ansible/{folder}/";
+        if (await Ui.InputAsync("New playbook", $"A playbook in {where}: plays of tasks run against hosts. Build it here; it's a plain Ansible YAML file. "
+                + "Use slashes to file it in folders (web/deploy).", "Name", "site", "Create") is not { } typed) return;
+        var slash = typed.Replace('\\', '/').LastIndexOf('/');
+        var sub = slash < 0 ? "" : WorkspaceStore.CleanFolder(typed[..slash]);
+        if (sub is null || CleanName(typed[(slash + 1)..]) is not { } name || sub.Split('/').Any(WorkspaceStore.IsReservedAnsibleDir))
+        {
+            _ = Ui.AlertAsync("New playbook", $"'{typed}' isn't a playbook name: use folder names separated by /, not Ansible's own (roles, group_vars…).");
+            return;
+        }
+        var path = Join(Join(folder, sub), WithYml(name));
         var book = new AnsiblePlaybook();
         book.Plays.Add(AnsiblePlay.New(Path.GetFileNameWithoutExtension(path)));
         await CreateAsync(path, book.ToYaml(), $"Add playbook ansible/{path}");
+    }
+
+    /// <summary>A folder for playbooks: in the chosen folder, else at the top of ansible/.</summary>
+    [RelayCommand]
+    async Task NewFolder(AnsibleNode? at)
+    {
+        var parent = FolderOf(at ?? Selected);
+        if (CleanName(await Ui.InputAsync("New folder", $"A folder for playbooks in ansible/{(parent.Length == 0 ? "" : parent + "/")}. Runs find roles/ from any folder.",
+                "Folder name", "web", "Create")) is not { } name) return;
+        if (WorkspaceStore.IsReservedAnsibleDir(name))
+        {
+            _ = Ui.AlertAsync("New folder", $"{name} is one of Ansible's own folders; pick another name.");
+            return;
+        }
+        var path = Join(parent, name);
+        if (!await Locked(() =>
+            {
+                if (Owner.Store.AnsibleExists(path)) throw new IOException($"ansible/{path} already exists");
+                Owner.Store.CreateAnsibleFolder(path);
+            })) return; // nothing to commit: git keeps folders with their files
+        Selected = Find(path);
     }
 
     [RelayCommand]
@@ -222,7 +304,29 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
         await OpenAsync(Find(path));
     }
 
-    AnsibleNode? Find(string path) => Roots.SelectMany(r => r.Children).FirstOrDefault(n => n.Path == path);
+    /// <summary>
+    /// Adds the samples (<see cref="AnsibleSamples"/>) that aren't there yet, in one commit, and opens the first playbook. A file
+    /// of the same name already in ansible/ is left as it is.
+    /// </summary>
+    [RelayCommand]
+    async Task AddSamples()
+    {
+        var files = AnsibleSamples.Files();
+        var added = 0;
+        if (!await Locked(() =>
+            {
+                foreach (var (path, text) in files)
+                {
+                    if (Owner.Store.AnsibleExists(path)) continue;
+                    Owner.Store.SaveAnsible(path, text);
+                    added++;
+                }
+            }, "Add Ansible samples")) return;
+        Owner.Notice = added == 0 ? "The Ansible samples are already in ansible/." : $"Added {added} Ansible sample file{(added == 1 ? "" : "s")} to ansible/.";
+        await OpenAsync(Find(files[0].Path));
+    }
+
+    AnsibleNode? Find(string path) => All().FirstOrDefault(n => n.Path == path);
 
     /// <summary>Imports playbooks (or inventories, by their shape) from YAML files: checked, then copied into ansible/ as they are.</summary>
     [RelayCommand]
@@ -257,7 +361,7 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
         if (imported.Count > 0) await OpenAsync(Find(imported[0]));
     }
 
-    /// <summary>Double-click / Enter: opens the playbook, inventory or role editor (a section opens or closes).</summary>
+    /// <summary>Double-click / Enter: opens the playbook, inventory or role editor (a section or folder opens or closes).</summary>
     [RelayCommand]
     public Task Open(AnsibleNode? node) => OpenAsync(node ?? Selected);
 
@@ -267,7 +371,7 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
         Selected = n;
         switch (n.Kind)
         {
-            case AnsibleNodeKind.Section: n.IsExpanded = !n.IsExpanded; return Task.CompletedTask;
+            case AnsibleNodeKind.Section or AnsibleNodeKind.Folder: n.IsExpanded = !n.IsExpanded; return Task.CompletedTask;
             case AnsibleNodeKind.Playbook: return Owner.OpenAnsiblePlaybookAsync(n.Path!);
             case AnsibleNodeKind.Inventory: return Owner.OpenAnsibleInventoryAsync(n.Path!);
             default: return Owner.OpenAnsibleRoleAsync(n.Name);
@@ -282,11 +386,25 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
         if ((node ?? Selected) is not { File: { } file } n) return;
         if (CleanName(await Ui.InputAsync("Rename", n.IsRole ? "New role name (plays that name the role need the new name):" : "New name:", "Name", n.Name, "Rename")) is not { } name
             || name == n.Name) return;
+        if (n.IsFolder && WorkspaceStore.IsReservedAnsibleDir(name))
+        {
+            _ = Ui.AlertAsync("Rename", $"{name} is one of Ansible's own folders; pick another name.");
+            return;
+        }
         var dir = file.Path.LastIndexOf('/') is var i and > 0 ? file.Path[..(i + 1)] : "";
-        var to = n.IsRole ? dir + name : dir + (WorkspaceStore.IsYamlFile(name) ? name : name + Path.GetExtension(file.Path));
-        if (!await Locked(() => Owner.Store.MoveAnsible(file.Path, to), $"Rename ansible/{file.Path} to ansible/{to}")) return;
-        foreach (var tab in Owner.Tabs.OfType<AnsibleTabViewModel>().Where(t => t.Path == file.Path).ToList()) tab.Relocate(to);
-        foreach (var run in Owner.Tabs.OfType<AnsibleRunTabViewModel>().Where(t => t.Playbook == file.Path).ToList()) run.Playbook = to;
+        var to = n.IsRole || n.IsFolder ? dir + name : dir + (WorkspaceStore.IsYamlFile(name) ? name : name + Path.GetExtension(file.Path));
+        await MoveFileAsync(file.Path, to, $"Rename ansible/{file.Path} to ansible/{to}");
+    }
+
+    /// <summary>Moves a playbook, folder or role within ansible/; open editors and run tabs of it (or of files in the folder) follow.</summary>
+    async Task MoveFileAsync(string from, string to, string commit)
+    {
+        if (!await Locked(() => Owner.Store.MoveAnsible(from, to), commit)) return;
+        string? Moved(string path) => path == from ? to : path.StartsWith(from + "/", StringComparison.Ordinal) ? to + path[from.Length..] : null;
+        foreach (var tab in Owner.Tabs.OfType<AnsibleTabViewModel>().ToList())
+            if (tab.Path is { } p && Moved(p) is { } moved) tab.Relocate(moved);
+        foreach (var run in Owner.Tabs.OfType<AnsibleRunTabViewModel>().ToList())
+            if (run.Playbook is { } p && Moved(p) is { } moved) run.Playbook = moved;
         Selected = Find(to);
     }
 
@@ -294,9 +412,10 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
     async Task Delete(AnsibleNode? node)
     {
         if ((node ?? Selected) is not { File: { } file } n) return;
-        if (!await Ui.ConfirmAsync($"Delete {n.KindName.ToLowerInvariant()}", $"Delete ansible/{file.Path}{(n.IsRole ? " and everything in it" : "")}?", "Delete", danger: true)) return;
+        if (!await Ui.ConfirmAsync($"Delete {n.KindName.ToLowerInvariant()}", $"Delete ansible/{file.Path}{(n.IsRole || n.IsFolder ? " and everything in it" : "")}?", "Delete", danger: true)) return;
         if (!await Locked(() => Owner.Store.DeleteAnsible(file.Path), $"Delete ansible/{file.Path}")) return;
-        foreach (var tab in Owner.Tabs.OfType<AnsibleTabViewModel>().Where(t => !t.IsDirty && t.Path == file.Path).ToList()) _ = Owner.CloseTabAsync(tab);
+        foreach (var tab in Owner.Tabs.OfType<AnsibleTabViewModel>().Where(t => !t.IsDirty && (t.Path == file.Path || t.Path?.StartsWith(file.Path + "/", StringComparison.Ordinal) == true)).ToList())
+            _ = Owner.CloseTabAsync(tab);
     }
 
     [RelayCommand]
@@ -325,12 +444,94 @@ public sealed partial class AnsibleViewModel : ObservableObject, IRecipient<Work
         }
     }
 
-    /// <summary>Drag and drop: a role dropped on a playbook is added to its first play (to the open tab's edits when it is open).</summary>
-    public static bool CanMove(AnsibleNode dragged, AnsibleNode? target) => dragged.IsRole && target is { IsPlaybook: true };
+    /// <summary>
+    /// Drag and drop: a role dropped on a playbook is added to its first play (to the open tab's edits when it is open); a playbook or
+    /// playbook folder dropped on a folder (or a playbook in it) moves there, on the Playbooks section to the top of ansible/.
+    /// </summary>
+    public static bool CanMove(AnsibleNode dragged, AnsibleNode? target) =>
+        dragged.IsRole ? target is { IsPlaybook: true } : FileTarget(dragged, target) is not null;
+
+    /// <summary>The folder a playbook or folder dropped on <paramref name="target"/> goes to; null when it can't go there.</summary>
+    static string? FileTarget(AnsibleNode dragged, AnsibleNode? target)
+    {
+        if (dragged is not { IsPlaybook: true } and not { IsFolder: true } || dragged.File is not { } file) return null;
+        string? folder = target switch
+        {
+            { IsSection: true, Section: AnsibleFileKind.Playbook } => "",
+            { IsFolder: true, Path: { } p } => p,
+            { IsPlaybook: true, File: { } f } => f.Folder,
+            _ => null,
+        };
+        if (folder is null || folder == file.Folder) return null;
+        if (dragged.IsFolder && (folder == file.Path || folder.StartsWith(file.Path + "/", StringComparison.Ordinal))) return null; // not into itself
+        return folder;
+    }
+
+    /// <summary>Move to ▸ for playbooks and folders: the top of ansible/ and every playbook folder they can go to.</summary>
+    public IReadOnlyList<(string Label, string Folder)> MoveTargets(IReadOnlyList<AnsibleNode> nodes) =>
+        nodes.Count > 0 && nodes.All(n => n is { IsPlaybook: true } or { IsFolder: true })
+            ? [.. Files.Where(f => f.Kind == AnsibleFileKind.PlaybookFolder).Select(f => f.Path).Prepend("")
+                .Where(f => CanMove(nodes, f.Length == 0 ? PlaybooksSection : Find(f))).Select(f => (f.Length == 0 ? "Top of ansible/" : f, f))]
+            : [];
+
+    public IReadOnlyList<(string Label, string Folder)> MoveTargets(AnsibleNode node) => MoveTargets([node]);
+
+    /// <summary>Move to for several: each that changes place (their commits merge into one).</summary>
+    public async Task MoveToFolderAsync(IReadOnlyList<AnsibleNode> nodes, string folder)
+    {
+        foreach (var n in Outermost(nodes).ToList())
+            if (n.File is { } f && (n.IsFolder ? f.Path[..Math.Max(0, f.Path.LastIndexOf('/'))] : f.Folder) != folder) await MoveToFolderAsync(n, folder);
+    }
+
+    /// <summary>The pane's selected rows (several with Ctrl or Shift); the view keeps it current.</summary>
+    public IReadOnlyList<AnsibleNode> Selection { get; set; } = [];
+
+    /// <summary>What a move of <paramref name="node"/> applies to: the selected playbooks and folders when the row is one of them, else the row.</summary>
+    public IReadOnlyList<AnsibleNode> Batch(AnsibleNode node) =>
+        Selection.Count > 1 && Selection.Contains(node) ? [.. Selection.Where(n => n.IsPlaybook || n.IsFolder)] : [node];
+
+    /// <summary>The rows not inside another of them (a playbook in a moved folder goes with it).</summary>
+    static List<AnsibleNode> Outermost(IReadOnlyList<AnsibleNode> nodes) =>
+        [.. nodes.Where(n => !nodes.Any(o => o != n && o.IsFolder && n.Path is { } p && p.StartsWith(o.Path + "/", StringComparison.Ordinal)))];
+
+    /// <summary>Several playbooks and folders dropped on <paramref name="target"/>: none into itself, one at least moves.</summary>
+    public static bool CanMove(IReadOnlyList<AnsibleNode> dragged, AnsibleNode? target)
+    {
+        if (dragged is [var one]) return CanMove(one, target);
+        if (dragged.Count == 0 || dragged.Any(d => d is not ({ IsPlaybook: true } or { IsFolder: true }))) return false;
+        string? folder = target switch
+        {
+            { IsSection: true, Section: AnsibleFileKind.Playbook } => "",
+            { IsFolder: true, Path: { } p } => p,
+            { IsPlaybook: true, File: { } f } => f.Folder,
+            _ => null,
+        };
+        if (folder is null || dragged.Any(d => d.IsFolder && (folder == d.Path || folder.StartsWith(d.Path + "/", StringComparison.Ordinal)))) return false;
+        return Outermost(dragged).Any(d => FileTarget(d, target) is not null);
+    }
+
+    /// <summary>Moves playbooks and folders dropped on <paramref name="target"/> (a role on a playbook joins its first play).</summary>
+    public async Task MoveAsync(IReadOnlyList<AnsibleNode> dragged, AnsibleNode? target)
+    {
+        if (dragged is [var one]) { await MoveAsync(one, target); return; }
+        if (!CanMove(dragged, target)) return;
+        foreach (var d in Outermost(dragged).ToList())
+            if (FileTarget(d, target) is { } folder) await MoveToFolderAsync(d, folder);
+    }
+
+    /// <summary>Moves a playbook or folder into <paramref name="folder"/> ("" for the top of ansible/).</summary>
+    public Task MoveToFolderAsync(AnsibleNode node, string folder) =>
+        node.File is { } file ? MoveFileAsync(file.Path, Join(folder, file.Path[(file.Path.LastIndexOf('/') + 1)..]),
+            $"Move ansible/{file.Path} to ansible/{(folder.Length == 0 ? "" : folder + "/")}") : Task.CompletedTask;
 
     public async Task MoveAsync(AnsibleNode dragged, AnsibleNode? target)
     {
         if (!CanMove(dragged, target)) return;
+        if (!dragged.IsRole)
+        {
+            await MoveToFolderAsync(dragged, FileTarget(dragged, target)!);
+            return;
+        }
         var path = target!.Path!;
         if (Owner.Tabs.OfType<PlaybookTabViewModel>().FirstOrDefault(t => t.Path == path) is { } open)
         {

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
@@ -25,6 +26,27 @@ public sealed partial class CodeEditor
         _menu.Opening += (_, _) => { if (ContextMenu == _menu) BuildMenu(_menu); };
         TextArea.TextEntering += OnTextEntering;
         TextArea.TextEntered += OnTextEntered;
+        TextArea.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (AvaloniaEdit.ApplicationCommands.Copy.Gesture?.Matches(e) == true && CopySelection()) e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>
+    /// The selection as the document's source has it: a response document breaks long lines for display
+    /// (<see cref="ResponseViewModel.DisplayLines(string)"/>) and those breaks must not end up inside a copied token.
+    /// </summary>
+    string SelectionText => SelectionWithoutDisplayBreaks ?? SelectedText;
+
+    string? SelectionWithoutDisplayBreaks => SelectionLength == 0 || TextArea.Selection is AvaloniaEdit.Editing.RectangleSelection ? null
+        : ResponseViewModel.TextWithoutDisplayBreaks(Document, SelectionStart, SelectionLength);
+
+    /// <summary>Copies a selection that spans display breaks; false (AvaloniaEdit's own copy) for any other.</summary>
+    bool CopySelection()
+    {
+        if (SelectionWithoutDisplayBreaks is not { } text || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
+        _ = clipboard.SetTextAsync(text);
+        return true;
     }
 
     bool AutoPairs => !IsReadOnly && Syntax is "Json" or "JavaScript";
@@ -45,13 +67,14 @@ public sealed partial class CodeEditor
         }
 
         menu.Items.Add(Action("Cut", Cut, AvaloniaEdit.ApplicationCommands.Cut.Gesture, editable && CanCut));
-        menu.Items.Add(Action("Copy", Copy, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy));
+        menu.Items.Add(Action("Copy", () => { if (!CopySelection()) Copy(); }, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy));
         menu.Items.Add(Action("Paste", Paste, AvaloniaEdit.ApplicationCommands.Paste.Gesture, editable));
         menu.Items.Add(Action("Select all", SelectAll, AvaloniaEdit.ApplicationCommands.SelectAll.Gesture));
         // The selection (or the whole text) in the Developer tools tab, on the tool that recognizes it.
         if (TopLevel.GetTopLevel(this)?.DataContext is MainViewModel { HasWorkspace: true } main && Document.TextLength > 0)
         {
-            var text = SelectionLength > 0 ? SelectedText : Document.TextLength <= 1024 * 1024 ? Text : null;
+            var text = SelectionLength > 0 ? SelectionText
+                : Document.TextLength <= 1024 * 1024 ? ResponseViewModel.TextWithoutDisplayBreaks(Document, 0, Document.TextLength) ?? Text : null;
             if (text is not null)
             {
                 var tool = Core.Tools.ToolCatalog.Detect(text, 1) is [var t] ? t.Name : null;

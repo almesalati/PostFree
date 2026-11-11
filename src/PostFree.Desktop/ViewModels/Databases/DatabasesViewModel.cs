@@ -61,6 +61,16 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
         if (m.Workspace == Owner && m.Kind == ChangeKind.Reloaded) _ = ReloadAsync();
     }
 
+    bool _pinsWatched;
+
+    /// <summary>Pinning or unpinning a connection rebuilds the rows (the Pinned section); hooked on the first load.</summary>
+    void WatchPins()
+    {
+        if (_pinsWatched) return;
+        _pinsWatched = true;
+        Owner.Pins.Changed += key => { if (IsLoaded && key.StartsWith(Pins.ConnectionKind, StringComparison.Ordinal)) RebuildRows(); };
+    }
+
     /// <summary>Runs <paramref name="write"/> on the pool under the gate, then re-reads the tree; file errors become an alert.</summary>
     async Task Locked(Func<Task> write, string? commit = null)
     {
@@ -88,6 +98,7 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
 
     void Apply(DatabaseTree tree)
     {
+        WatchPins();
         Tree = tree;
         IsLoaded = true;
         Connections = [.. tree.AllConnections()];
@@ -177,6 +188,107 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
         }), $"Move connection {connection.Name}"));
     }
 
+    /// <summary>
+    /// Moves a group, connection, saved query or diagram into <paramref name="target"/> (null: the top level). Nothing happens when
+    /// it is already there, or a group would go into itself.
+    /// </summary>
+    public Task MoveToGroupAsync(DbNode node, DbGroup? target)
+    {
+        if (target == Tree.Root) target = null;
+        if (!CanMoveTo(node, target)) return Task.CompletedTask;
+        var dir = DirOf(target);
+        switch (node.Kind)
+        {
+            case DbNodeKind.Connection:
+                return MoveAsync(node.Connection!, target);
+            case DbNodeKind.Group:
+                var g = new DbGroup { Id = node.Group!.Id, Name = node.Group.Name, Seq = NextSeq(target), Path = node.Group.Path };
+                return Track(Locked(() => Task.Run(() => Owner.Store.Save(g, dir)), $"Move database group {g.Name}"));
+            case DbNodeKind.Query:
+                var q = CloneQuery(node.Query!);
+                return Track(Locked(() => Task.Run(() => Owner.Store.Save(q, dir)), $"Move query {q.Name}"));
+            case DbNodeKind.Diagram:
+                return RelocateDiagramAsync(node.Diagram!, node.Diagram!.Name, dir, $"Move diagram {node.Diagram.Name}");
+            default:
+                return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// Puts groups and connections in front of <paramref name="before"/> (a group or connection row), in its group: only the files
+    /// whose place changed are written; a connection that changes group takes its saved queries in the same folder along.
+    /// </summary>
+    public Task PlaceBeforeAsync(IReadOnlyList<DbNode> nodes, DbNode before)
+    {
+        if (!CanPlaceBefore(nodes, before)) return Task.CompletedTask;
+        var target = (before.Kind == DbNodeKind.Group ? before.Group!.Parent : before.Connection!.Group) is { } p && p != Tree.Root ? p : null;
+        var parent = target ?? Tree.Root;
+        var keys = nodes.Select(n => n.Key).ToHashSet(StringComparer.Ordinal);
+        bool Inside(DbNode n) { for (var q = n.Parent; q is not null; q = q.Parent) if (keys.Contains(q.Key)) return true; return false; }
+        var outer = nodes.Where(n => !Inside(n)).ToList();
+        var groups = outer.Where(n => n.Kind == DbNodeKind.Group).Select(n => n.Group!).ToList();
+        var connections = outer.Where(n => n.Kind == DbNodeKind.Connection).Select(n => n.Connection!).ToList();
+        var moved = groups.Select(g => g.Id).Concat(connections.Select(c => c.Id)).ToHashSet();
+        var beforeId = before.Kind == DbNodeKind.Group ? before.Group!.Id : before.Connection!.Id;
+        var groupOrder = SeqOrder.Arrange(parent.Groups, groups, g => g.Id, beforeId);
+        var connectionOrder = SeqOrder.Arrange(parent.Connections, connections, c => c.Id, beforeId);
+        var queries = connections.Where(c => !ReferenceEquals(c.Group, parent))
+            .SelectMany(c => Tree.AllQueries().Where(q => q.ConnectionId == c.Id && q.Group == c.Group)).Select(CloneQuery).ToList();
+        var dir = DirOf(target);
+        return Track(Locked(() => Task.Run(() =>
+        {
+            SeqOrder.Renumber(groupOrder, g => g.Id, g => g.Seq, moved, (g, seq) => Owner.Store.Save(new DbGroup { Id = g.Id, Name = g.Name, Seq = seq, Path = g.Path }, dir));
+            SeqOrder.Renumber(connectionOrder, c => c.Id, c => c.Seq, moved, (c, seq) =>
+            {
+                var copy = Clone(c);
+                copy.Seq = seq;
+                Owner.Store.Save(copy, dir);
+            });
+            foreach (var q in queries) Owner.Store.Save(q, dir);
+        }), outer.Count == 1 ? $"Move {outer[0].Name}" : $"Move {outer.Count} database items"));
+    }
+
+    /// <summary>Groups and connections only (the rows with an order), not in front of themselves, no group into itself.</summary>
+    public bool CanPlaceBefore(IReadOnlyList<DbNode> nodes, DbNode before)
+    {
+        if (before.Kind is not (DbNodeKind.Group or DbNodeKind.Connection) || nodes.Count == 0) return false;
+        if (nodes.Any(n => n.Kind is not (DbNodeKind.Group or DbNodeKind.Connection) || n.Key == before.Key)) return false;
+        var into = before.Kind == DbNodeKind.Group ? before.Group!.Parent : before.Connection!.Group;
+        foreach (var n in nodes.Where(n => n.Kind == DbNodeKind.Group))
+            for (var g = into; g is not null; g = g.Parent)
+                if (ReferenceEquals(g, n.Group)) return false;
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="node"/> can move into <paramref name="target"/> (null: the top level).</summary>
+    public bool CanMoveTo(DbNode node, DbGroup? target)
+    {
+        var current = node.Kind switch
+        {
+            DbNodeKind.Group => node.Group!.Parent,
+            DbNodeKind.Connection => node.Connection!.Group,
+            DbNodeKind.Query => node.Query!.Group,
+            DbNodeKind.Diagram => node.Diagram!.Group,
+            _ => null,
+        };
+        if (node.Kind is not (DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query or DbNodeKind.Diagram)) return false;
+        if (current == Tree.Root) current = null;
+        if (target == Tree.Root) target = null;
+        if (ReferenceEquals(current, target)) return false;
+        if (node.Kind == DbNodeKind.Group) // not into itself or a group inside it
+            for (var g = target; g is not null; g = g.Parent)
+                if (ReferenceEquals(g, node.Group)) return false;
+        return true;
+    }
+
+    /// <summary>Every group, depth-first with its path ("Production / EU"), for the Move to menu.</summary>
+    public IEnumerable<(DbGroup Group, string Label)> AllGroups()
+    {
+        IEnumerable<(DbGroup, string)> Walk(DbGroup g, string prefix) =>
+            g.Groups.SelectMany(c => Walk(c, prefix + c.Name + " / ").Prepend((c, prefix + c.Name)));
+        return Walk(Tree.Root, "");
+    }
+
     /// <summary>Saves a query (new: in its connection's folder); returns the saved copy (its path and id), or null on failure.</summary>
     public async Task<SavedQuery?> SaveQueryAsync(SavedQuery query)
     {
@@ -193,6 +305,11 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
 
     public async Task RenameAsync(DbNode node)
     {
+        if (node.ScriptPath is { } scriptPath) // the script library's own rename (open tabs follow)
+        {
+            if (Owner.Scripts.Find(scriptPath) is { } entry) await Owner.Scripts.RenameCommand.ExecuteAsync(entry);
+            return;
+        }
         var current = node.Kind == DbNodeKind.Diagram ? node.Diagram?.Name : node.Group?.Name ?? node.Connection?.Name ?? node.Query?.Name;
         if (current is null || !node.IsEditable) return;
         if (await Ui.InputAsync("Rename", "New name:", "Name", current, "Rename") is not { Length: > 0 } name || name == current) return;
@@ -222,6 +339,11 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
 
     public async Task DeleteAsync(DbNode node)
     {
+        if (node.ScriptPath is { Length: > 0 } scriptPath)
+        {
+            if (Owner.Scripts.Find(scriptPath) is { } entry) await Owner.Scripts.DeleteCommand.ExecuteAsync(entry);
+            return;
+        }
         var (what, name, path) = node.Kind switch
         {
             DbNodeKind.Group => ("group", node.Group!.Name, node.Group.Path),

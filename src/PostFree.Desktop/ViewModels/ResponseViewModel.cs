@@ -95,9 +95,35 @@ public sealed partial class ResponseViewModel : ObservableObject
     /// <summary>A document owned by the UI thread (AvalonEdit checks thread access), even when built on the pool.</summary>
     internal static TextDocument Document(string text, Thread? owner)
     {
-        var doc = new TextDocument(DisplayLines(text)) { UndoStack = { SizeLimit = 0 } };
+        var doc = new TextDocument(DisplayLines(text, out var breaks)) { UndoStack = { SizeLimit = 0 } };
+        if (breaks.Length > 0) DisplayBreaks.AddOrUpdate(doc, breaks);
         if (owner is not null && owner != Thread.CurrentThread) doc.SetOwnerThread(owner);
         return doc;
+    }
+
+    /// <summary>Offsets of the line breaks <see cref="DisplayLines(string)"/> added to a document (ascending).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextDocument, int[]> DisplayBreaks = [];
+
+    /// <summary>
+    /// Text of a document range as the body has it: without the display breaks, so a long token copied from the response
+    /// (a JWT, a base64 value) stays intact. Null when the range holds no display break (its text is the source's own).
+    /// </summary>
+    internal static string? TextWithoutDisplayBreaks(TextDocument document, int offset, int length)
+    {
+        if (!DisplayBreaks.TryGetValue(document, out var breaks)) return null;
+        var (from, to) = (Index(offset), Index(offset + length));
+        if (from == to) return null;
+        var text = document.GetText(offset, length);
+        var sb = new System.Text.StringBuilder(length - (to - from));
+        var last = offset;
+        for (var i = from; i < to; last = breaks[i++] + 1) sb.Append(text, last - offset, breaks[i] - last);
+        return sb.Append(text, last - offset, offset + length - last).ToString();
+
+        int Index(int at)
+        {
+            var i = Array.BinarySearch(breaks, at);
+            return i < 0 ? ~i : i;
+        }
     }
 
     public ResponseData? Data { get; }
@@ -262,10 +288,15 @@ public sealed partial class ResponseViewModel : ObservableObject
 
     /// <summary>
     /// AvalonEdit lays out a whole line at once, so a minified multi-MB body on one line freezes the UI.
-    /// Lines longer than <see cref="MaxLine"/> are broken for display only (copy from Raw shows the breaks; the saved body is untouched).
+    /// Lines longer than <see cref="MaxLine"/> are broken for display only: copying from the editor drops the breaks again
+    /// (<see cref="TextWithoutDisplayBreaks"/>), and the saved body is untouched. Measured with word wrap on, one 4K-character line
+    /// already takes ~45 ms to lay out and an 8K one ~110 ms, so the limit stays low.
     /// </summary>
-    // NOTE: hard breaks rather than a custom visual-line splitter; Save as example and scripts still see the original body.
-    internal static string DisplayLines(string text)
+    // NOTE: hard breaks rather than a custom visual-line splitter: a long string reads as two lines and Find doesn't match across
+    // a break. A splitter (VisualLineElementGenerator) would remove both.
+    internal static string DisplayLines(string text) => DisplayLines(text, out _);
+
+    static string DisplayLines(string text, out int[] offsets)
     {
         var breaks = 0;
         for (var rest = text.AsSpan(); ;)
@@ -276,11 +307,13 @@ public sealed partial class ResponseViewModel : ObservableObject
             if (nl < 0) break;
             rest = rest[(nl + 1)..];
         }
-        return breaks == 0 ? text : string.Create(text.Length + breaks, text, Fill);
+        offsets = breaks == 0 ? [] : new int[breaks];
+        return breaks == 0 ? text : string.Create(text.Length + breaks, (text, offsets), Fill);
 
-        static void Fill(Span<char> dest, string text)
+        static void Fill(Span<char> dest, (string Text, int[] Offsets) state)
         {
-            for (var rest = text.AsSpan(); ;)
+            var (length, k) = (dest.Length, 0);
+            for (var rest = state.Text.AsSpan(); ;)
             {
                 var nl = rest.IndexOf('\n');
                 var line = rest[..(nl < 0 ? rest.Length : nl)];
@@ -288,6 +321,7 @@ public sealed partial class ResponseViewModel : ObservableObject
                 {
                     line[..MaxLine].CopyTo(dest);
                     dest[MaxLine] = '\n';
+                    state.Offsets[k++] = length - dest.Length + MaxLine;
                 }
                 line.CopyTo(dest);
                 dest = dest[line.Length..];

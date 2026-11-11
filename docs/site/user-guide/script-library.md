@@ -11,7 +11,7 @@ Open it from the sidebar's **Scripts** tab (`Ctrl+Alt+J`), or **Workspace > Scri
 | New module, SQL script or folder | The buttons at the top, or right-click. It goes in the selected folder (or the selected file's folder). |
 | Open | Double-click or `Enter`. A module opens in its editor tab; a SQL script opens in a query tab. A folder opens or closes. |
 | Rename | `F2` or right-click > **Rename…**. A module keeps its `.js`, a SQL script its `.sql`; open tabs follow the file. |
-| Move | Drag a script or folder onto another folder (or onto a file in it); drop it on the empty space below the tree to move it to the top. Or right-click > **Move to folder…** and type the folder's path, such as `auth/tokens` (made if missing; empty for the top). Open tabs follow the file. |
+| Move | Drag a script or folder onto another folder (or onto a file in it); drop it on the empty space below the tree to move it to the top. Or right-click > **Move to folder…** and type the folder's path, such as `auth/tokens` (made if missing; empty for the top). Open tabs follow the file. Ctrl+click or Shift+click selects several rows; dragging one of them, or **Move to** on it, moves them all (a row inside a selected folder goes with its folder). |
 | Delete | `Delete` or right-click > **Delete…** (a folder goes with everything in it). |
 | Copy the `require` line | Right-click a module > **Copy require(…)**. |
 | Reload | The reload button reads `scripts/` again. Pulls and teammates' changes show up by themselves. |

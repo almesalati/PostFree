@@ -29,7 +29,7 @@
             </Button>
         </StackPanel>
         <Panel Grid.Row="1">
-            <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Ansible" DragDrop.AllowDrop="True">
+            <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" SelectionMode="Multiple" AutomationProperties.Name="Ansible" DragDrop.AllowDrop="True">
                 <TreeView.Styles>
                     <Style Selector="TreeViewItem" x:DataType="vm:AnsibleNode">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -39,7 +39,7 @@
                     <TreeDataTemplate x:DataType="vm:AnsibleNode" ItemsSource="{Binding Children}">
                         <StackPanel Theme="{StaticResource IconLabelTheme}" Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
                                     AutomationProperties.HelpText="{Binding KindName}">
-                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding IsSection}" />
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding ShowsFolder}" />
                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentBulletList" IsVisible="{Binding IsPlaybook}" />
                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ServerMultiple" IsVisible="{Binding IsInventory}" />
                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PuzzlePiece" IsVisible="{Binding IsRole}" />
@@ -57,6 +57,13 @@
                     <StackPanel Theme="{StaticResource IconLabelTheme}">
                         <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
                         <TextBlock Text="New playbook" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button HorizontalAlignment="Center" Command="{Binding AddSamplesCommand}" AutomationProperties.Name="Add samples"
+                        ToolTip.Tip="Three playbooks, a role and two inventories (this computer, and the docker/sshd lab) to try and copy from">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BookOpen" />
+                        <TextBlock Text="Add samples" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </StackPanel>

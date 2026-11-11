@@ -33,8 +33,12 @@
             <MenuItem Header="Run collection…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
             <MenuItem Header="Monitor…" Icon="{icm:SymbolIcon Symbol=Pulse}" Command="{Binding MonitorCommand}" />
             <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
+            <MenuItem Classes="moveTo" Header="Default environment" Icon="{icm:SymbolIcon Symbol=Globe}" ItemsSource="{Binding DefaultEnvironmentTargets}"
+                      ToolTip.Tip="Opening this collection's requests switches to it (your choice, on this computer)" />
             <Separator />
-            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" />
+            <MenuItem Classes="moveTo" Header="Export as" Icon="{icm:SymbolIcon Symbol=ArrowExport}" ItemsSource="{Binding ExportTargets}" />
+            <MenuItem Classes="moveTo" Header="Copy as" Icon="{icm:SymbolIcon Symbol=ClipboardCode}" ItemsSource="{Binding CopyTargets}" />
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" ToolTip.Tip="Pick requests, format, environments and options" />
             <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
                 <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
@@ -64,7 +68,9 @@
             <MenuItem Header="Run folder…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
             <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
             <Separator />
-            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" />
+            <MenuItem Classes="moveTo" Header="Export as" Icon="{icm:SymbolIcon Symbol=ArrowExport}" ItemsSource="{Binding ExportTargets}" />
+            <MenuItem Classes="moveTo" Header="Copy as" Icon="{icm:SymbolIcon Symbol=ClipboardCode}" ItemsSource="{Binding CopyTargets}" />
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" ToolTip.Tip="Pick requests, format, environments and options" />
             <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
                 <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
                 <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
@@ -89,7 +95,9 @@
                 <MenuItem Header="URL" Command="{Binding CopyUrlCommand}" />
                 <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
             </MenuItem>
-            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" />
+            <MenuItem Classes="moveTo" Header="Export as" Icon="{icm:SymbolIcon Symbol=ArrowExport}" ItemsSource="{Binding ExportTargets}" />
+            <MenuItem Classes="moveTo" Header="Copy as" Icon="{icm:SymbolIcon Symbol=ClipboardCode}" ItemsSource="{Binding CopyTargets}" />
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" ToolTip.Tip="Pick requests, format, environments and options" />
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
             <MenuItem Classes="moveTo" Header="Move to collection" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" IsVisible="{Binding !!CollectionTargets.Count}" />
             <Separator />
@@ -117,7 +125,20 @@
             <MenuItem Header="Edit" Icon="{icm:SymbolIcon Symbol=Edit}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding EditCommand}" />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <MenuItem Header="{Binding PinHeader}" Icon="{icm:SymbolIcon Symbol=Pin}" Command="{Binding TogglePinCommand}" />
+            <MenuItem Header="Compare with…" Icon="{icm:SymbolIcon Symbol=BranchCompare}" Command="{Binding CompareCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="EnvironmentFolderMenu" x:DataType="vm:SidebarEnvironmentFolder">
+            <MenuItem Header="New environment here" Icon="{icm:SymbolIcon Symbol=Add}" Command="{Binding NewEnvironmentCommand}" />
+            <MenuItem Header="Shared variables…" Icon="{icm:SymbolIcon Symbol=BracesVariable}" Command="{Binding EditVariablesCommand}"
+                      ToolTip.Tip="Variables every environment in this folder has, unless it sets its own" />
+            <Separator />
+            <MenuItem Header="Rename folder…" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding RenameCommand}" />
+            <MenuItem Header="Ungroup" Icon="{icm:SymbolIcon Symbol=FolderArrowUp}" Command="{Binding UngroupCommand}"
+                      ToolTip.Tip="Move the folder's environments up one level; the folder goes" />
         </ContextMenu>
         <!-- A tree row. The list's items are long-lived slots (SidebarRows) re-pointed at nodes. The row is the container's own
              template (a control theme), not an item template: the list panel clears the content of every container it recycles,
@@ -205,7 +226,7 @@
             </Style>
         </ContainerQuery>
 
-        <!-- "Move to ▸" entries are MoveTarget view-models: a folder, or a submenu of its sub-folders (any depth). -->
+        <!-- "Move to ▸" (and "Export as ▸") entries are MoveTarget view-models: a folder, or a submenu of its sub-folders (any depth). -->
         <Style Selector="MenuItem.moveTo MenuItem" x:DataType="vm:MoveTarget">
             <Setter Property="Header" Value="{Binding Label}" />
             <Setter Property="Command" Value="{Binding Command}" />
@@ -457,10 +478,23 @@
                 </Border>
                 <ListBox x:Name="EnvironmentList" Grid.Row="1" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Workspace.Sidebar.Environments, FallbackValue={x:Null}}"
                          Height="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=Height}" AutomationProperties.Name="Environments"
-                         IsTextSearchEnabled="True" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}">
-                    <ListBox.ItemTemplate>
+                         IsTextSearchEnabled="True" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}"
+                         SelectionMode="Multiple" DragDrop.AllowDrop="True">
+                    <ListBox.DataTemplates>
+                        <DataTemplate x:DataType="vm:SidebarEnvironmentFolder">
+                            <Grid Background="Transparent" ColumnDefinitions="22,Auto,*,Auto" ColumnSpacing="{StaticResource Spacing6}" Tapped="EnvironmentFolder_Tapped"
+                                  Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" ToolTip.Tip="{Binding Tip}">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               HorizontalAlignment="Center" IsVisible="{Binding IsExpanded}" />
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               HorizontalAlignment="Center" IsVisible="{Binding !IsExpanded}" />
+                                <ic:SymbolIcon Grid.Column="1" Theme="{StaticResource InlineIconTheme}" Symbol="Folder" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Text="{Binding Count}" />
+                            </Grid>
+                        </DataTemplate>
                         <DataTemplate x:DataType="vm:SidebarEnvironment">
-                            <Grid Background="Transparent" ColumnDefinitions="22,*" Tapped="Environment_Tapped">
+                            <Grid Background="Transparent" ColumnDefinitions="22,*,Auto" Tapped="Environment_Tapped" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}">
                                 <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton" Width="20" Height="20" HorizontalAlignment="Left"
                                         ToolTip.Tip="Set active" AutomationProperties.Name="Set active" Command="{Binding SetActiveCommand}" IsVisible="{Binding !IsActive}">
                                     <ic:SymbolIcon Symbol="Circle" />
@@ -472,12 +506,14 @@
                                 </Button>
                                 <TextBlock Grid.Column="1" Classes="name" Classes.active="{Binding IsActive}" Text="{Binding Name}" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !IsEditing}" />
+                                <ic:SymbolIcon Grid.Column="2" Theme="{StaticResource InlineIconTheme}" Symbol="Pin" IsVisible="{Binding IsPinnedCopy}" ToolTip.Tip="Pinned"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                 <TextBox Grid.Column="1" Theme="{StaticResource RenameBoxTheme}" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
                                          AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
                                          PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />
                             </Grid>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
+                    </ListBox.DataTemplates>
                 </ListBox>
                 <Thumb Grid.RowSpan="2" Theme="{StaticResource SectionGripTheme}" Tag="{x:Static vm:SidebarLayout.Environments}" ToolTip.Tip="Drag to resize"
                        DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted"

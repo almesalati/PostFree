@@ -25,7 +25,7 @@
             </Button>
         </StackPanel>
         <Panel Grid.Row="1">
-            <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Script library" DragDrop.AllowDrop="True">
+            <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding Selected}" SelectionMode="Multiple" AutomationProperties.Name="Script library" DragDrop.AllowDrop="True">
                 <TreeView.Styles>
                     <Style Selector="TreeViewItem" x:DataType="vm:ScriptNode">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />

@@ -69,8 +69,36 @@ public sealed partial class ExportNode : ObservableObject
 public sealed partial class ExportEnvironment(EnvironmentModel model) : ObservableObject
 {
     public EnvironmentModel Model { get; } = model;
-    public string Name => Model.Name;
+    public string Name => Model.Display;
     [ObservableProperty] public partial bool IsChecked { get; set; }
+}
+
+/// <summary>
+/// A collection's last export from the dialog (local state, under the collection's id): the format, the checked items and
+/// environments, whether variables were resolved, and the file it went to. Secrets are never part of it.
+/// </summary>
+public sealed record ExportPreset(ExportFormat Format, IReadOnlyList<Guid> Items, IReadOnlyList<Guid> Environments, bool ResolveVariables, string Path)
+{
+    const string Key = "exportPreset";
+
+    /// <summary>"Postman|1|env,env|item,item|C:\out\shop.json": the path last, so it may hold any character.</summary>
+    string Text => string.Join('|', Format, ResolveVariables ? "1" : "0", string.Join(',', Environments), string.Join(',', Items), Path);
+
+    public static ExportPreset? For(WorkspaceViewModel ws, Guid collectionId)
+    {
+        if (ws.State.CurrentValue(collectionId, Key) is not { } text || text.Split('|', 5) is not [var f, var r, var e, var i, var p]
+            || !Enum.TryParse<ExportFormat>(f, out var format)) return null;
+        static List<Guid> Ids(string s) => [.. s.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+        return new(format, Ids(i), Ids(e), r == "1", p);
+    }
+
+    public void Save(WorkspaceViewModel ws, Guid collectionId)
+    {
+        ws.State.Set(collectionId, Key, Text);
+        ws.SaveState();
+    }
+
+    public string Label => $"Again: {Exporter.Formats.FirstOrDefault(x => x.Format == Format)?.Name ?? Format.ToString()} to {System.IO.Path.GetFileName(Path)}";
 }
 
 /// <summary>A flat, virtualizable row list that swaps its contents with one Reset (no per-row change events).</summary>
@@ -88,7 +116,10 @@ public sealed class ExportRows : ObservableCollection<ExportNode>
 
 /// <summary>
 /// Export dialog: a checkbox tree of the workspace's collections, folders and requests (flattened into <see cref="Rows"/>, a virtualized
-/// list), a debounced fuzzy search, the formats from <see cref="Exporter.Formats"/>, environments, options and a live summary.
+/// list), a debounced fuzzy search, the formats from <see cref="Exporter.Formats"/> (the last one used preselected), environments,
+/// options, a live summary and a preview of the files it will write (built on the pool, debounced; Export reuses it). Saving starts
+/// in the folder the last export went to, and offers Show in folder after. <see cref="QuickExportAsync"/> is the one-step export of
+/// the sidebar's Export as menu.
 /// </summary>
 // NOTE: the tree is a snapshot of the workspace when the dialog opens; items added or removed meanwhile show after reopening it.
 public sealed partial class ExportViewModel : ObservableObject
@@ -112,11 +143,27 @@ public sealed partial class ExportViewModel : ObservableObject
         _texts = [.. _all.Select(n => (n.Name, n.Url))];
         Environments = [.. ws.Workspace.Environments.Select(e => new ExportEnvironment(e))];
         Formats = Exporter.Formats;
-        SelectedFormat = Formats.FirstOrDefault();
+        SelectedFormat = Formats.FirstOrDefault(f => f.Format.ToString() == AppSettings.Current?.ExportFormat) ?? Formats.FirstOrDefault();
+        foreach (var e in Environments) e.PropertyChanged += (_, _) => SchedulePreview();
         if (preselect is not null && _all.FirstOrDefault(n => n.Item.Id == preselect.Id) is { } node)
         {
             for (var p = node.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
-            SetChecked(node, true);
+            // The collection's last export, when there is one: its format, environments and option; its items too when the dialog
+            // opens on the collection itself.
+            if (ExportPreset.For(ws, preselect.Collection.Id) is { } preset)
+            {
+                SelectedFormat = Formats.FirstOrDefault(f => f.Format == preset.Format) ?? SelectedFormat;
+                foreach (var e in Environments) e.IsChecked = preset.Environments.Contains(e.Model.Id);
+                ResolveVariables = preset.ResolveVariables && ws.ActiveEnvironment is not null;
+                var items = preselect == preselect.Collection ? _all.Where(n => preset.Items.Contains(n.Item.Id)).ToList() : [];
+                foreach (var n in items)
+                {
+                    for (var p = n.Parent; p is not null; p = p.Parent) p.IsExpanded = true;
+                    SetChecked(n, true);
+                }
+                if (items.Count == 0) SetChecked(node, true);
+            }
+            else SetChecked(node, true);
         }
         BuildRows();
         UpdateSummary();
@@ -158,6 +205,79 @@ public sealed partial class ExportViewModel : ObservableObject
     [ObservableProperty] public partial bool IncludeSecrets { get; set; }
     [ObservableProperty] public partial string Summary { get; private set; } = "";
     [ObservableProperty] public partial string Status { get; private set; } = "";
+    /// <summary>The folder the last export in this dialog went to (Show in folder); null before one.</summary>
+    [ObservableProperty] public partial string? SavedFolder { get; private set; }
+
+    partial void OnSelectedFormatChanged(ExportFormatInfo? value) => SchedulePreview();
+    partial void OnResolveVariablesChanged(bool value) => SchedulePreview();
+    partial void OnIncludeSecretsChanged(bool value) => SchedulePreview();
+
+    // ---- Preview ----
+
+    /// <summary>The files the export will write: "users.postman_collection.json · 12.4 KB".</summary>
+    [ObservableProperty] public partial IReadOnlyList<string> PreviewFiles { get; private set; } = [];
+    /// <summary>The start of the first file (at most <see cref="PreviewLines"/> lines).</summary>
+    [ObservableProperty] public partial string PreviewText { get; private set; } = "";
+    [ObservableProperty] public partial bool IsPreviewing { get; private set; }
+    public bool HasPreview => PreviewFiles.Count > 0;
+    partial void OnPreviewFilesChanged(IReadOnlyList<string> value) => OnPropertyChanged(nameof(HasPreview));
+
+    const int PreviewLines = 60, PreviewChars = 8 * 1024;
+
+    /// <summary>Preview debounce; tests set it to zero.</summary>
+    internal static TimeSpan PreviewDelay { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The last scheduled preview (tests await it).</summary>
+    internal Task Previewing { get; private set; } = Task.CompletedTask;
+
+    CancellationTokenSource? _previewDelay;
+    /// <summary>The files of the last preview and the options they were made with: Export reuses them when nothing changed.</summary>
+    (ExportOptions Options, IReadOnlyList<ExportFile> Files)? _built;
+
+    void SchedulePreview()
+    {
+        _previewDelay?.Cancel();
+        _previewDelay?.Dispose();
+        _previewDelay = new CancellationTokenSource();
+        Previewing = PreviewAfterDelayAsync(_previewDelay.Token);
+    }
+
+    async Task PreviewAfterDelayAsync(CancellationToken ct)
+    {
+        try { if (PreviewDelay > TimeSpan.Zero) await Task.Delay(PreviewDelay, ct); }
+        catch (OperationCanceledException) { return; }
+        if (Options() is not { } options)
+        {
+            (PreviewFiles, PreviewText, _built) = ([], "", null);
+            return;
+        }
+        IsPreviewing = true;
+        try
+        {
+            var workspace = _ws.Workspace;
+            var files = await Task.Run(() => Exporter.Export(workspace, options), CancellationToken.None);
+            if (ct.IsCancellationRequested) return; // a newer preview is on its way
+            _built = (options, files);
+            PreviewFiles = [.. files.Select(f => $"{Path.GetFileName(f.Name)} · {Size(f.Content.Length)}")];
+            PreviewText = files.Count == 0 ? "" : Head(files[0].Content);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            (PreviewFiles, PreviewText, _built) = ([], ex.Message, null);
+        }
+        finally { if (!ct.IsCancellationRequested) IsPreviewing = false; }
+    }
+
+    /// <summary>The first lines of a file, cut at a line end.</summary>
+    static string Head(string text)
+    {
+        var end = 0;
+        for (var line = 0; line < PreviewLines && end < text.Length && end < PreviewChars; line++)
+            end = text.IndexOf('\n', end) is var nl and >= 0 ? nl + 1 : text.Length;
+        return end >= text.Length ? text : text[..end] + "…";
+    }
+
+    static string Size(int chars) => chars < 1024 ? $"{chars} B" : chars < 1024 * 1024 ? $"{chars / 1024.0:0.#} KB" : $"{chars / 1048576.0:0.#} MB";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ExportCommand))]
@@ -242,6 +362,7 @@ public sealed partial class ExportViewModel : ObservableObject
         HasSelection = requests + collections + folders > 0;
         Summary = !HasSelection ? "Nothing selected"
             : $"{Plural(requests, "request")} in {Plural(collections, "collection")}" + (folders > 0 ? $" and {Plural(folders, "folder")}" : "");
+        SchedulePreview();
     }
 
     static string Plural(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
@@ -322,33 +443,156 @@ public sealed partial class ExportViewModel : ObservableObject
 
     bool CanExport() => SelectedFormat is not null && HasSelection && !IsBusy;
 
-    /// <summary>Exports on the pool, asks where to save (suggesting the first file's name), and writes the files there.</summary>
+    /// <summary>What the dialog would export now; null with nothing selected or no format.</summary>
+    ExportOptions? Options()
+    {
+        if (SelectedFormat is not { } format || !HasSelection) return null;
+        var active = _ws.ActiveEnvironment;
+        return new ExportOptions(format.Format, SelectedIds(),
+            format.SupportsEnvironments ? [.. Environments.Where(e => e.IsChecked).Select(e => e.Model)] : [],
+            ResolveVariables && active is not null, IncludeSecrets, active,
+            active is null ? null : _ws.State.CurrentValues(active.Id));
+    }
+
+    /// <summary>Same selection, format and settings as <paramref name="b"/> (the preview's files can be written as they are).</summary>
+    static bool Same(ExportOptions a, ExportOptions b) => a.Format == b.Format && a.Items.SetEquals(b.Items) && a.Environments.SequenceEqual(b.Environments)
+        && a.ResolveVariables == b.ResolveVariables && a.IncludeSecrets == b.IncludeSecrets && a.ActiveEnvironment == b.ActiveEnvironment;
+
+    /// <summary>Exports on the pool (or takes the preview's files), asks where to save (the last export's folder, the first file's name), writes them.</summary>
     [RelayCommand(CanExecute = nameof(CanExport))]
     async Task Export()
     {
         var format = SelectedFormat!;
-        var active = _ws.ActiveEnvironment;
-        var options = new ExportOptions(format.Format, SelectedIds(),
-            format.SupportsEnvironments ? [.. Environments.Where(e => e.IsChecked).Select(e => e.Model)] : [],
-            ResolveVariables && active is not null, IncludeSecrets, active,
-            active is null ? null : _ws.State.CurrentValues(active.Id));
+        var options = Options()!;
         IsBusy = true;
         Status = "";
         try
         {
             var workspace = _ws.Workspace;
-            var files = await Task.Run(() => Exporter.Export(workspace, options));
+            var files = _built is { } built && Same(built.Options, options) ? built.Files : await Task.Run(() => Exporter.Export(workspace, options));
             if (files.Count == 0) { Status = "Nothing to export."; return; }
-            var ext = format.Extension.TrimStart('.');
-            if (await Ui.PickSaveFileAsync($"Export as {format.Name}", files[0].Name, $"{format.Name} (*.{ext})|*.{ext}") is not { } path) return;
-            await Task.Run(() => Write(files, path));
-            Status = files.Count == 1 ? $"Saved {Path.GetFileName(path)}." : $"Saved {files.Count} files to {Path.GetDirectoryName(path)}.";
+            if (await SaveAsync(format, files) is not { } path) return;
+            SavedFolder = Path.GetDirectoryName(path);
+            // One collection exported: remember how, for next time and for Export as ▸ Again (never the secrets option).
+            var ids = options.Items;
+            if (_all.Where(n => ids.Contains(n.Item.Id)).Select(n => n.Item.Collection).Distinct().ToList() is [var collection])
+                new ExportPreset(format.Format, [.. ids], [.. options.Environments.Select(e => e.Id)], ResolveVariables, path).Save(_ws, collection.Id);
+            Status = files.Count == 1 ? $"Saved {Path.GetFileName(path)}." : $"Saved {files.Count} files to {SavedFolder}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException)
         {
             await Ui.AlertAsync("Export failed", ex.Message);
         }
         finally { IsBusy = false; }
+    }
+
+    [RelayCommand] Task ShowInFolder() => SavedFolder is { } dir ? Ui.OpenFolderAsync(dir) : Task.CompletedTask;
+
+    /// <summary>
+    /// Asks where to save (starting in the folder the last export went to) and writes the files there; remembers the format and the
+    /// folder. The saved path, or null when the user cancelled.
+    /// </summary>
+    static async Task<string?> SaveAsync(ExportFormatInfo format, IReadOnlyList<ExportFile> files)
+    {
+        var ext = format.Extension.TrimStart('.');
+        var settings = AppSettings.Current;
+        if (await Ui.PickSaveFileAsync($"Export as {format.Name}", files[0].Name, $"{format.Name} (*.{ext})|*.{ext}", settings?.ExportFolder) is not { } path) return null;
+        await Task.Run(() => Write(files, path));
+        if (settings is not null)
+        {
+            (settings.ExportFormat, settings.ExportFolder) = (format.Format.ToString(), Path.GetDirectoryName(path));
+            settings.Save();
+        }
+        return path;
+    }
+
+    /// <summary>
+    /// Export as ▸ Again: the collection's last export from the dialog (<see cref="ExportPreset"/>) to the same file, without asking
+    /// (secrets left out, variables resolved with the active environment when that was chosen). Items deleted since are left out.
+    /// </summary>
+    public static async Task ExportAgainAsync(WorkspaceViewModel ws, Folder collection)
+    {
+        if (ExportPreset.For(ws, collection.Id) is not { } preset) return;
+        var known = ws.Workspace.AllItems().Select(i => i.Id).ToHashSet();
+        var active = ws.ActiveEnvironment;
+        var options = new ExportOptions(preset.Format, preset.Items.Where(known.Contains).ToHashSet(),
+            [.. ws.Workspace.Environments.Where(e => preset.Environments.Contains(e.Id))], preset.ResolveVariables && active is not null, false, active,
+            active is null ? null : ws.State.CurrentValues(active.Id));
+        try
+        {
+            var workspace = ws.Workspace;
+            var files = await Task.Run(() => Exporter.Export(workspace, options));
+            if (files.Count == 0)
+            {
+                Ui.Notify("Nothing to export", $"What {collection.Name} exported last time is gone.", UiNotice.Warning);
+                return;
+            }
+            var path = preset.Path;
+            await Task.Run(() =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                Write(files, path);
+            });
+            var dir = Path.GetDirectoryName(path)!;
+            Ui.Notify($"Exported {collection.Name} again", $"Saved {Path.GetFileName(path)} in {dir}. Click to show the folder.", UiNotice.Success,
+                () => _ = Ui.OpenFolderAsync(dir));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            await Ui.AlertAsync("Export failed", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// The sidebar's Copy as ▸ format: <paramref name="item"/> exported as for Export as (no environments, placeholders kept, no
+    /// secrets) and put on the clipboard (a format that writes several files: the first).
+    /// </summary>
+    public static async Task CopyAsAsync(WorkspaceViewModel ws, TreeItem item, ExportFormatInfo format)
+    {
+        var options = new ExportOptions(format.Format, new HashSet<Guid> { item.Id }, []);
+        try
+        {
+            var workspace = ws.Workspace;
+            var files = await Task.Run(() => Exporter.Export(workspace, options));
+            if (files.Count == 0)
+            {
+                Ui.Notify("Nothing to copy", $"{item.Name} has nothing {format.Name} can hold.", UiNotice.Warning);
+                return;
+            }
+            await Ui.CopyTextAsync(files[0].Content);
+            Ui.Notify($"Copied {item.Name}", $"As {format.Name} ({Size(files[0].Content.Length)}).", UiNotice.Success);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            await Ui.AlertAsync("Copy failed", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// The sidebar's Export as ▸ format: <paramref name="item"/> (a collection, folder or request with what is under it) in one step,
+    /// without environments, variables kept as placeholders and secrets left out. A toast says where it went (click: show the folder).
+    /// </summary>
+    public static async Task QuickExportAsync(WorkspaceViewModel ws, TreeItem item, ExportFormatInfo format)
+    {
+        var options = new ExportOptions(format.Format, new HashSet<Guid> { item.Id }, []);
+        try
+        {
+            var workspace = ws.Workspace;
+            var files = await Task.Run(() => Exporter.Export(workspace, options));
+            if (files.Count == 0)
+            {
+                Ui.Notify("Nothing to export", $"{item.Name} has nothing {format.Name} can hold.", UiNotice.Warning);
+                return;
+            }
+            if (await SaveAsync(format, files) is not { } path) return;
+            var dir = Path.GetDirectoryName(path)!;
+            Ui.Notify($"Exported {item.Name}", (files.Count == 1 ? $"Saved {Path.GetFileName(path)}" : $"Saved {files.Count} files") + $" in {dir}. Click to show the folder.",
+                UiNotice.Success, () => _ = Ui.OpenFolderAsync(dir));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            await Ui.AlertAsync("Export failed", ex.Message);
+        }
     }
 
     /// <summary>The first file goes to <paramref name="path"/>; any others keep their names next to it.</summary>

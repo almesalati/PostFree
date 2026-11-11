@@ -102,4 +102,79 @@ public sealed class ExportDialogTests
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     });
+
+    [Fact]
+    public Task Preview_remembered_format_and_folder_and_the_one_step_export() => Sta.Run(async () =>
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-export-" + Guid.NewGuid().ToString("N"));
+        var outDir = Directory.CreateDirectory(Path.Combine(root, "..", "pf-export-out-" + Guid.NewGuid().ToString("N"))).FullName;
+        List<(string Title, string? Start)> asked = [];
+        List<string> toasts = [];
+        try
+        {
+            var created = WorkspaceStore.Create(root, "Export");
+            var store = new WorkspaceStore(root);
+            var shop = store.CreateCollection(created, "Shop");
+            var ping = store.CreateRequest(shop, "Ping");
+            ping.Url = "https://shop.example/ping";
+            store.Save(ping);
+            var settings = new AppSettings();
+            AppSettings.Current = settings;
+            var main = new MainViewModel(settings, new ServerSession(settings));
+            await main.OpenRecentCommand.ExecuteAsync(root);
+            var ws = main.Workspace!;
+            ExportViewModel.PreviewDelay = TimeSpan.Zero;
+            Ui.SaveFileOverride = (title, name, start) =>
+            {
+                asked.Add((title, start));
+                return Path.Combine(outDir, name);
+            };
+            Ui.NotifyOverride = (title, message, _) => toasts.Add(title + ": " + message);
+
+            // The preview lists the files and shows the start of the first; Export writes them and remembers format and folder.
+            var vm = new ExportViewModel(ws, shop);
+            vm.SelectedFormat = vm.Formats.Single(f => f.Format == Core.Export.ExportFormat.Http);
+            await vm.Previewing;
+            var file = Assert.Single(vm.PreviewFiles);
+            Assert.StartsWith("Shop.http · ", file);
+            Assert.Contains("https://shop.example/ping", vm.PreviewText);
+            await vm.ExportCommand.ExecuteAsync(null);
+            Assert.True(File.Exists(Path.Combine(outDir, "Shop.http")));
+            Assert.Equal((outDir, "Http"), (settings.ExportFolder, settings.ExportFormat));
+            Assert.Equal(outDir, vm.SavedFolder);
+            Assert.Equal(("Export as HTTP file (.http)", (string?)null), asked[0]);
+
+            // Next time: the format picked last; the save dialog opens in the folder used last.
+            Assert.Equal(Core.Export.ExportFormat.Http, new ExportViewModel(ws, shop).SelectedFormat?.Format);
+
+            // The collection remembers that export: Export as ▸ Again writes the same file without asking.
+            var loadedShop = ws.Workspace.Collections.Single(c => c.Name == "Shop");
+            var again = ws.FindNode(loadedShop)!.ExportTargets[0];
+            Assert.Equal("Again: HTTP file (.http) to Shop.http", again.Label);
+            File.Delete(Path.Combine(outDir, "Shop.http"));
+            var asks = asked.Count;
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)again.Command!).ExecuteAsync(null);
+            Assert.True(File.Exists(Path.Combine(outDir, "Shop.http")));
+            Assert.Equal(asks, asked.Count);
+            toasts.Clear();
+
+            // Export as ▸ Postman from the collection's menu: one step, a toast says where it went.
+            var node = ws.FindNode(ws.Workspace.Collections.Single(c => c.Name == "Shop"))!;
+            var postman = node.ExportTargets.Single(t => t.Label.StartsWith("Postman", StringComparison.Ordinal));
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)postman.Command!).ExecuteAsync(null);
+            Assert.Equal(outDir, asked[^1].Start);
+            var written = Assert.Single(Directory.GetFiles(outDir, "*.json"));
+            Assert.Contains("https://shop.example/ping", File.ReadAllText(written));
+            Assert.StartsWith("Exported Shop: Saved ", Assert.Single(toasts));
+            await ws.FlushOnExit();
+        }
+        finally
+        {
+            ExportViewModel.PreviewDelay = TimeSpan.FromMilliseconds(250);
+            (Ui.SaveFileOverride, Ui.NotifyOverride) = (null, null);
+            foreach (var dir in new[] { root, outDir })
+                try { Directory.Delete(dir, recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    });
 }

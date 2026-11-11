@@ -393,6 +393,28 @@ public sealed class EnvironmentModel
     public List<EnvVariable> Variables { get; set; } = [];
 
     [JsonIgnore] public string Path { get; set; } = "";
+    /// <summary>Its folder under environments/ ("staging/eu"), "" at the top; from the file's place, not stored in it.</summary>
+    [JsonIgnore] public string Folder { get; set; } = "";
+    /// <summary>"staging / eu / Frankfurt" where a list shows environments of every folder at once.</summary>
+    [JsonIgnore] public string Display => Folder.Length == 0 ? Name : Folder.Replace("/", " / ", StringComparison.Ordinal) + " / " + Name;
+    /// <summary>
+    /// The shared variables of the folders it is in (<see cref="EnvironmentFolderVariables"/>), outer folder first: they apply under
+    /// its own variables, which win. Set by the store (<c>WorkspaceStore.ApplyFolderVariables</c>), not stored in the file.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<EnvVariable> Inherited { get; set; } = [];
+}
+
+/// <summary>
+/// Variables shared by every environment in a folder of environments (<c>environments/&lt;folder&gt;/folder.vars.json</c>), and by
+/// those in its subfolders; an environment's own variable of the same name wins. Plain shared values: secrets belong in environments.
+/// </summary>
+public sealed class EnvironmentFolderVariables
+{
+    public List<EnvVariable> Variables { get; set; } = [];
+
+    /// <summary>The folder under environments/ ("staging/eu").</summary>
+    [JsonIgnore] public string Folder { get; set; } = "";
+    [JsonIgnore] public string Path { get; set; } = "";
 }
 
 /// <summary>Scheduled collection run. Stored in monitors/&lt;name&gt;.monitor.json; run by the server (and the desktop app while open).</summary>
@@ -423,6 +445,8 @@ public sealed class Workspace
     public required WorkspaceInfo Info { get; set; }
     public List<Folder> Collections { get; } = [];
     public List<EnvironmentModel> Environments { get; } = [];
+    /// <summary>Shared variables of environment folders (only folders that have some).</summary>
+    public List<EnvironmentFolderVariables> EnvironmentFolders { get; } = [];
     public List<MonitorModel> Monitors { get; } = [];
     /// <summary>Infrastructure inventory values ({{infra.&lt;slug&gt;.ip}}...), the lowest-priority variables; replaced as a whole by the app.</summary>
     [JsonIgnore] public IReadOnlyDictionary<string, string> Infra { get; set; } = new Dictionary<string, string>();

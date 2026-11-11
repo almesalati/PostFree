@@ -39,7 +39,7 @@
                 <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
             </LayoutTransformControl.LayoutTransform>
             <Grid RowDefinitions="Auto,*,Auto">
-                <views:ShellToolbar />
+                <views:ShellToolbar x:Name="Toolbar" />
 
                 <!-- Holds the DockShell, built after the first frame (BuildOutAsync). Without a workspace it is transparent and
                      hit-test invisible rather than collapsed, so the dock keeps its layout. -->

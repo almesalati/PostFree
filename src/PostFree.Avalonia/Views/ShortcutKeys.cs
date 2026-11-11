@@ -31,6 +31,10 @@ public static class ShortcutKeys
 
     public static KeyGesture? Gesture(Shortcut shortcut) => Gestures(shortcut) is [var first, ..] ? first : null;
 
+    /// <summary>A gesture as menus show it: "Enter", "Ctrl+D" (Cmd on macOS), in the cheat sheet's names.</summary>
+    public static IValueConverter GestureText { get; } = new FuncValueConverter<KeyGesture?, string>(g =>
+        g is null ? "" : ShortcutText.Display(Format(g.Key, g.KeyModifiers) ?? g.ToString()));
+
     /// <summary>For key handlers: does this key press trigger <paramref name="shortcut"/>?</summary>
     public static bool Matches(Shortcut shortcut, KeyEventArgs e) => Gestures(shortcut).Any(g => g.Matches(e));
 

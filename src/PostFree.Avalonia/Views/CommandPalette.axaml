@@ -8,7 +8,8 @@
              x:Name="Root"
              IsVisible="{Binding IsOpen}">
     <!-- Quick open (Ctrl+P), command palette (Ctrl+Shift+P) and environment switcher (Ctrl+E) as an overlay over the shell.
-         DataContext: CommandPaletteViewModel (MainViewModel.Palette). A click outside the card closes it. -->
+         DataContext: CommandPaletteViewModel (MainViewModel.Palette). The card opens over the toolbar's search box (Anchor), where the
+         eye already is; without one it is centred. A click outside the card closes it. -->
     <UserControl.Styles>
         <!-- Rows are not focusable: focus stays in the query box, which drives the selection. -->
         <Style Selector="ListBox#List ListBoxItem">
@@ -18,8 +19,7 @@
     </UserControl.Styles>
 
     <Grid x:Name="Backdrop" Background="Transparent">
-        <Border x:Name="Card" Theme="{StaticResource PaletteCardTheme}" Width="640" MaxHeight="460" VerticalAlignment="Top" HorizontalAlignment="Center"
-                Margin="0,8,0,0" Padding="{StaticResource Space8}">
+        <Border x:Name="Card" Theme="{StaticResource PaletteCardTheme}" MaxHeight="480" VerticalAlignment="Top" Padding="{StaticResource Space8}">
             <Grid RowDefinitions="Auto,*,Auto">
                 <TextBox x:Name="QueryBox" Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{Binding Placeholder}"
                          AutomationProperties.Name="Search">
@@ -55,8 +55,29 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
                 <TextBlock Grid.Row="1" Margin="8,12" Theme="{StaticResource HintTextTheme}" Text="No matches" IsVisible="{Binding !Items.Count}" />
-                <TextBlock Grid.Row="2" Margin="6,6,6,0" Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Text="{Binding Footer, Converter={x:Static views:ShortcutText.Converter}}" />
+                <!-- Key hints as keycaps (Cmd on macOS), and how many results there are. -->
+                <Border Grid.Row="2" Margin="0,6,0,0" Padding="2,8,2,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <ItemsControl ItemsSource="{Binding Footer}" ClipToBounds="True">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="14" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PaletteKey">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Border Theme="{StaticResource KbdTheme}">
+                                            <TextBlock Theme="{StaticResource KbdTextTheme}" Text="{Binding Keys, Converter={x:Static views:ShortcutText.Converter}}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Label}" Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Grid.Column="1" Margin="12,0,0,0" Theme="{StaticResource CaptionTextTheme}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding CountText}" />
+                    </Grid>
+                </Border>
             </Grid>
         </Border>
     </Grid>

@@ -346,7 +346,9 @@ public sealed class BrokersTests(BrokersRabbit mq) : IClassFixture<BrokersRabbit
         {
             Close(window, root);
             await mq.DeclareQueuesAsync("load.", 5000, delete: true);
-            await api.DeleteQueueAsync("/", "orders", CancellationToken.None);
+            // Cleanup must not hide the test's own failure: the queue is missing when the test stopped before declaring it.
+            try { await api.DeleteQueueAsync("/", "orders", CancellationToken.None); }
+            catch (RabbitApiException) { }
         }
     });
 }

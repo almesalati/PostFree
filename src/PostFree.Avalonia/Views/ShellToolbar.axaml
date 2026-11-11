@@ -181,7 +181,7 @@
                           ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SwitchEnvironment}, Label='Active environment; switch'}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="model:EnvironmentModel">
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Display}" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
@@ -259,7 +259,7 @@
                 <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
 
                 <!-- Search: opens quick open. -->
-                <Button Classes="searchBox" Focusable="False" Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static vm:PaletteMode.Requests}"
+                <Button x:Name="SearchBox" Classes="searchBox" Focusable="False" Command="{Binding OpenPaletteCommand}" CommandParameter="{x:Static vm:PaletteMode.Requests}"
                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.QuickOpen}, Label='Go to a request, host or database; type &gt; for commands'}">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                         <ic:SymbolIcon Symbol="Search" Classes="searchIcon" />

@@ -123,6 +123,25 @@ public sealed class HostsScreenshots
                 await Settle(10);
                 Save(window, $"04-table-{t}.png");
 
+                // The table's menu on a host, rendered on its own (a popup is a window of its own).
+                var tableView = window.GetVisualDescendants().OfType<HostsTableView>().First(v => v.IsEffectivelyVisible);
+                var grid = tableView.GetVisualDescendants().OfType<HostsTableGrid>().Single();
+                var keyRow = grid.Tab!.Rows.First(r => r.Name == "sshd-key");
+                grid.SelectRows([keyRow]);
+                var menu = tableView.MenuFor(keyRow);
+                menu.Open(grid);
+                await Settle(6);
+                if (TopLevel.GetTopLevel(menu) is { } popup) Save(popup, $"06-host-menu-{t}.png");
+                menu.Close();
+
+                // The Ansible pane with the samples.
+                if (t == "light") await main.Workspace.Ansible.AddSamplesCommand.ExecuteAsync(null);
+                main.TogglePanelCommand.Execute(MainViewModel.AnsiblePanel);
+                await Settle(10);
+                Save(window, $"07-ansible-{t}.png");
+                main.TogglePanelCommand.Execute(MainViewModel.AnsiblePanel);
+                await Settle(4);
+
                 Ui.ShowDialogOverride = async w =>
                 {
                     w.Show(window);

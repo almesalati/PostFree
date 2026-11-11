@@ -152,12 +152,15 @@ public sealed partial class ScriptLibraryViewModel : ObservableObject, IRecipien
 
     // ---- Commands ----
 
-    [RelayCommand] Task NewScript(ScriptNode? at) => CreateAsync(at, sql: false);
-    [RelayCommand] Task NewSqlScript(ScriptNode? at) => CreateAsync(at, sql: true);
+    [RelayCommand] Task NewScript(ScriptNode? at) => CreateAsync(FolderOf(at ?? Selected), sql: false);
+    [RelayCommand] Task NewSqlScript(ScriptNode? at) => CreateAsync(FolderOf(at ?? Selected), sql: true);
 
-    async Task CreateAsync(ScriptNode? at, bool sql)
+    /// <summary>The script or folder at <paramref name="path"/> (under scripts/), or null.</summary>
+    internal ScriptNode? Find(string path) => All().FirstOrDefault(n => n.Path == path);
+
+    /// <summary>Asks for a name and creates a script in <paramref name="folder"/> (a path under scripts/, empty for the top), then opens it.</summary>
+    internal async Task CreateAsync(string folder, bool sql)
     {
-        var folder = FolderOf(at ?? Selected);
         var where = folder.Length == 0 ? "scripts/" : $"scripts/{folder}/";
         var hint = sql
             ? $"A SQL script in {where}. It opens in a query tab: pick a connection and run it; Save writes it back here."
@@ -188,10 +191,11 @@ public sealed partial class ScriptLibraryViewModel : ObservableObject, IRecipien
         return id.Length > 0 && (char.IsLetter(id[0]) || id[0] is '_' or '$') && id.All(c => char.IsLetterOrDigit(c) || c is '_' or '$') ? id : "lib";
     }
 
-    [RelayCommand]
-    async Task NewFolder(ScriptNode? at)
+    [RelayCommand] Task NewFolder(ScriptNode? at) => NewFolderAsync(FolderOf(at ?? Selected));
+
+    /// <summary>Asks for a name and creates a folder in <paramref name="parent"/> (a path under scripts/, empty for the top).</summary>
+    internal async Task NewFolderAsync(string parent)
     {
-        var parent = FolderOf(at ?? Selected);
         if (CleanName(await Ui.InputAsync("New folder", $"A folder in scripts/{(parent.Length == 0 ? "" : parent + "/")} for modules and SQL scripts.", "Folder name", "New folder", "Create")) is not { } name)
             return;
         var path = Join(parent, name);
@@ -219,10 +223,37 @@ public sealed partial class ScriptLibraryViewModel : ObservableObject, IRecipien
     /// Drag and drop: moves <paramref name="dragged"/> into <paramref name="target"/>'s folder (a folder itself, a file's folder, or
     /// the top of the library when dropped on no row). Nothing happens when it is already there or a folder would go into itself.
     /// </summary>
-    public Task MoveAsync(ScriptNode dragged, ScriptNode? target) => MoveToFolderAsync(dragged, FolderOf(target));
+    public Task MoveAsync(ScriptNode dragged, ScriptNode? target) => MoveAllAsync([dragged], FolderOf(target));
 
     /// <summary>Whether <paramref name="dragged"/> may be dropped on <paramref name="target"/> (the pane's drag feedback).</summary>
     public static bool CanMove(ScriptNode dragged, ScriptNode? target) => CanMoveTo(dragged, FolderOf(target));
+
+    /// <summary>The pane's selected rows (several with Ctrl or Shift); the view keeps it current.</summary>
+    public IReadOnlyList<ScriptNode> Selection { get; set; } = [];
+
+    /// <summary>What a move of <paramref name="node"/> applies to: the selection when the row is part of it, else the row.</summary>
+    public IReadOnlyList<ScriptNode> Batch(ScriptNode node) => Selection.Count > 1 && Selection.Contains(node) ? Selection : [node];
+
+    /// <summary>Several rows dropped on <paramref name="target"/>: allowed when none is a folder going into itself and one at least moves.</summary>
+    public static bool CanMove(IReadOnlyList<ScriptNode> dragged, ScriptNode? target)
+    {
+        var folder = FolderOf(target);
+        if (dragged.Any(d => d.IsFolder && (folder == d.Path || folder.StartsWith(d.Path + "/", StringComparison.Ordinal)))) return false;
+        return Outermost(dragged).Any(d => CanMoveTo(d, folder));
+    }
+
+    public Task MoveAsync(IReadOnlyList<ScriptNode> dragged, ScriptNode? target) => CanMove(dragged, target) ? MoveAllAsync(dragged, FolderOf(target)) : Task.CompletedTask;
+
+    /// <summary>The rows not inside another of them (a file in a moved folder goes with it).</summary>
+    static List<ScriptNode> Outermost(IReadOnlyList<ScriptNode> nodes) =>
+        [.. nodes.Where(n => !nodes.Any(o => o != n && o.IsFolder && n.Path.StartsWith(o.Path + "/", StringComparison.Ordinal)))];
+
+    /// <summary>Moves each row that changes place into <paramref name="folder"/>, one after another (their commits merge into one).</summary>
+    async Task MoveAllAsync(IReadOnlyList<ScriptNode> nodes, string folder)
+    {
+        foreach (var n in Outermost(nodes).Where(n => CanMoveTo(n, folder)).ToList())
+            if (Find(n.Path) is { } current) await MoveToFolderAsync(current, folder);
+    }
 
     static bool CanMoveTo(ScriptNode dragged, string folder) =>
         folder != dragged.Entry.Parent && !(dragged.IsFolder && (folder == dragged.Path || folder.StartsWith(dragged.Path + "/", StringComparison.Ordinal)));
@@ -238,11 +269,12 @@ public sealed partial class ScriptLibraryViewModel : ObservableObject, IRecipien
         Selected = All().FirstOrDefault(x => x.Path == to);
     }
 
-    /// <summary>The keyboard way to move: asks for the folder (a path under scripts/, made if missing; empty for the top).</summary>
+    /// <summary>The keyboard way to move: asks for the folder (a path under scripts/, made if missing; empty for the top); the selection moves together.</summary>
     [RelayCommand]
     async Task MoveTo(ScriptNode? node)
     {
         if ((node ?? Selected) is not { } n) return;
+        var batch = Batch(n);
         var folders = string.Join(", ", All().Where(x => x.IsFolder && x != n).Select(x => x.Path).Take(8));
         if (await Ui.InputAsync("Move to folder", $"Folder under scripts/ to move {n.Name} into, such as auth/tokens (empty: the top of the library)."
                 + (folders.Length > 0 ? $"\nFolders: {folders}" : ""), "Folder", n.Entry.Parent, "Move") is not { } typed) return;
@@ -252,7 +284,13 @@ public sealed partial class ScriptLibraryViewModel : ObservableObject, IRecipien
             _ = Ui.AlertAsync("Move to folder", $"'{typed}' isn't a folder name: use names separated by /, without . or ..");
             return;
         }
-        await MoveToFolderAsync(n, string.Join('/', parts));
+        var folder = string.Join('/', parts);
+        if (batch.Any(d => d.IsFolder && (folder == d.Path || folder.StartsWith(d.Path + "/", StringComparison.Ordinal))))
+        {
+            _ = Ui.AlertAsync("Move to folder", "A folder can't go into itself.");
+            return;
+        }
+        await MoveAllAsync(batch, folder);
     }
 
     /// <summary>What request scripts can require: every module's name (<c>scripts/auth/login</c>), for autocomplete.</summary>

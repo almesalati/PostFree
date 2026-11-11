@@ -33,7 +33,7 @@
                  PlaceholderText="Filter loaded names" AutomationProperties.Name="Filter the explorer"
                  ToolTip.Tip="Filters the names shown so far (expand a level to search inside it)" />
         <Panel Grid.Row="2">
-            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}"
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Multiple"
                      AutomationProperties.Name="Databases" AutoScrollToSelectedItem="False" DragDrop.AllowDrop="True">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:DbNode">

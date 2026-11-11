@@ -55,10 +55,13 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
     public ObservableCollection<TabViewModel> Tabs { get; } = [];
-    public ObservableCollection<EnvironmentModel> EnvironmentOptions { get; } = [];
+    public RowList<EnvironmentModel> EnvironmentOptions { get; } = [];
 
     /// <summary>Active environment and env "current values" (incl. secrets), persisted in .postfree/state.json.</summary>
     public LocalState State { get; }
+
+    /// <summary>What this user pinned to the top of the panes (local state only).</summary>
+    public Pins Pins => field ??= new Pins(this);
 
     [ObservableProperty] public partial TabViewModel? SelectedTab { get; set; }
     [ObservableProperty] public partial string SearchText { get; set; } = "";
@@ -93,14 +96,36 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Perf.Frame("tab switch → next frame", Perf.Now);
         _ = Perf.Rendered("tab switch → rendered", Perf.Now);
         SessionChanged();
+        if (value?.Item is TreeItem item) FollowDefaultEnvironment(item.Collection);
+    }
+
+    const string DefaultEnvironmentKey = "defaultEnvironment";
+
+    /// <summary>The environment a collection switches to when one of its requests is opened (this computer's choice; null: none).</summary>
+    public EnvironmentModel? DefaultEnvironmentOf(Folder collection) =>
+        State.CurrentValue(collection.Id, DefaultEnvironmentKey) is { } text && Guid.TryParse(text, out var id) ? Workspace.Environments.FirstOrDefault(e => e.Id == id) : null;
+
+    public void SetDefaultEnvironment(Folder collection, EnvironmentModel? env)
+    {
+        if (env is null) State.Remove(collection.Id, DefaultEnvironmentKey);
+        else State.Set(collection.Id, DefaultEnvironmentKey, env.Id.ToString());
+        SaveState();
+        FollowDefaultEnvironment(collection);
+    }
+
+    /// <summary>Switches to the collection's default environment when another is active, and says so.</summary>
+    void FollowDefaultEnvironment(Folder collection)
+    {
+        if (DefaultEnvironmentOf(collection) is not { } env || SelectedEnvironment.Id == env.Id) return;
+        SetActiveEnvironment(env);
+        Notice = $"Switched to {env.Display}, the environment of {collection.Name}.";
     }
 
     public void RefreshEnvironments()
     {
         var selectedId = SelectedEnvironment.Id;
-        EnvironmentOptions.Clear();
-        EnvironmentOptions.Add(NoEnvironment);
-        foreach (var e in Workspace.Environments) EnvironmentOptions.Add(e);
+        // Pinned environments first (Pins), then the rest in their folders' order; one notification for the whole list.
+        EnvironmentOptions.ReplaceAll(Workspace.Environments.OrderBy(e => Pins.IsPinned(Pins.Environment(e.Id)) ? 0 : 1).Prepend(NoEnvironment).ToList());
         SelectedEnvironment = EnvironmentOptions.FirstOrDefault(e => e.Id == selectedId) ?? NoEnvironment;
     }
 

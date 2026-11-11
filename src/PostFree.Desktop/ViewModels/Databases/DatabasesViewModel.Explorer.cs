@@ -6,8 +6,11 @@ using PostFree.Core.Sql;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary><see cref="Library"/>: the script library's SQL scripts (scripts/), under it as <see cref="Script"/> rows.</summary>
-public enum DbNodeKind { Group, Connection, Database, Schema, Folder, Object, Column, Query, Message, Diagram, Library, Script }
+/// <summary>
+/// <see cref="Library"/>: the script library's SQL scripts (scripts/) and its folders, holding <see cref="Script"/> rows.
+/// <see cref="Pinned"/>: the section at the top holding the connections this user pinned (copies; each stays in its group too).
+/// </summary>
+public enum DbNodeKind { Group, Connection, Database, Schema, Folder, Object, Column, Query, Message, Diagram, Library, Script, Pinned }
 
 /// <summary>
 /// One row of the database explorer. Groups, connections and saved queries come from the workspace files; databases, schemas,
@@ -38,8 +41,10 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     public DbObject? Object { get; init; }
     public SavedQuery? Query { get; init; }
     public Core.Erd.ErdDiagram? Diagram { get; init; }
-    /// <summary>A SQL script's path under scripts/.</summary>
+    /// <summary>A SQL script's or script folder's path under scripts/ ("" for the library's own row).</summary>
     public string? ScriptPath { get; init; }
+    /// <summary>A folder of the script library (not its top row).</summary>
+    public bool IsScriptFolder => Kind == DbNodeKind.Library && ScriptPath is { Length: > 0 };
 
     public bool CanExpand => Kind is not (DbNodeKind.Column or DbNodeKind.Query or DbNodeKind.Message or DbNodeKind.Diagram or DbNodeKind.Script)
         && !(Kind == DbNodeKind.Object && Object?.Kind is not (DbObjectKind.Table or DbObjectKind.View or DbObjectKind.MaterializedView));
@@ -51,8 +56,10 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
     public bool IsPostgres => Connection?.Engine == DbEngine.Postgres;
     public bool IsGroupOrRoot => Kind == DbNodeKind.Group;
     /// <summary>Starts open and remembers being closed: a group or the script library.</summary>
-    public bool IsFolderLike => Kind is DbNodeKind.Group or DbNodeKind.Library;
-    public bool IsEditable => Kind is DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query or DbNodeKind.Diagram;
+    public bool IsFolderLike => Kind is DbNodeKind.Group or DbNodeKind.Library or DbNodeKind.Pinned;
+    public bool IsEditable => Kind is DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query or DbNodeKind.Diagram or DbNodeKind.Script || IsScriptFolder;
+    /// <summary>Rows drag and drop (and Move to) can move: workspace items and script library entries.</summary>
+    public bool IsMovable => Kind is DbNodeKind.Group or DbNodeKind.Connection or DbNodeKind.Query or DbNodeKind.Diagram or DbNodeKind.Script || IsScriptFolder;
     /// <summary>A level "Open diagram" draws: a connection, a database or a schema.</summary>
     public bool CanDiagram => Connection is not null && Kind is DbNodeKind.Connection or DbNodeKind.Database or DbNodeKind.Schema;
 
@@ -67,6 +74,7 @@ public sealed partial class DbNode(DbNodeKind kind, string name, string icon, Db
         DbNodeKind.Query => Query?.Id.ToString(),
         DbNodeKind.Diagram => Diagram?.Id.ToString(),
         DbNodeKind.Script => ScriptPath,
+        DbNodeKind.Library when ScriptPath is { Length: > 0 } => ScriptPath,
         _ => null,
     } ?? Name);
 }
@@ -90,6 +98,7 @@ public sealed partial class DatabasesViewModel
         var old = _roots.SelectMany(Walk).Where(n => n.Kind is DbNodeKind.Connection && n.Children is not null).ToDictionary(n => n.Key);
         _roots = Children(Tree.Root, null);
         if (LibraryNode() is { } library) _roots.Add(library);
+        if (PinnedNode() is { } pinned) _roots.Insert(0, pinned);
         foreach (var n in _roots.SelectMany(Walk).ToList())
         {
             if (old.TryGetValue(n.Key, out var was) && n.Kind is DbNodeKind.Connection && was.Children is not null && SameTarget(was, n))
@@ -103,18 +112,81 @@ public sealed partial class DatabasesViewModel
         Flatten();
     }
 
-    /// <summary>The script library's SQL scripts (Scripts pane) as one folder row, each by name with its folder; null when there are none.</summary>
+    /// <summary>
+    /// The script library's SQL scripts (Scripts pane) as a folder row, nested by their folders under scripts/. Folders holding only
+    /// JavaScript modules are left out; empty ones show (made here to file scripts in). Null when nothing is left.
+    /// </summary>
     DbNode? LibraryNode()
     {
-        var scripts = Owner.Scripts.All().Where(n => n.IsSql).ToList();
-        if (scripts.Count == 0) return null;
-        var node = new DbNode(DbNodeKind.Library, "SQL scripts", "Code", null) { Detail = scripts.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) };
-        node.Children = [.. scripts.Select(s => new DbNode(DbNodeKind.Script, System.IO.Path.GetFileNameWithoutExtension(s.Name), "DocumentText", node)
-        {
-            ScriptPath = s.Path, Detail = s.Entry.Parent is { Length: > 0 } folder ? folder : null,
-        })];
+        var node = new DbNode(DbNodeKind.Library, "SQL scripts", "Code", null) { ScriptPath = "" };
+        node.Children = LibraryChildren(Owner.Scripts.Roots, node);
+        if (node.Children.Count == 0) return null;
+        node.Detail = Count(node);
         return node;
     }
+
+    static List<DbNode> LibraryChildren(IEnumerable<ScriptNode> entries, DbNode parent)
+    {
+        List<DbNode> list = [];
+        foreach (var e in entries)
+        {
+            if (e.IsFolder)
+            {
+                var folder = new DbNode(DbNodeKind.Library, e.Name, "Folder", parent) { ScriptPath = e.Path };
+                folder.Children = LibraryChildren(e.Children, folder);
+                if (folder.Children.Count == 0 && e.Children.Count > 0) continue; // JavaScript only
+                folder.Detail = Count(folder);
+                list.Add(folder);
+            }
+            else if (e.IsSql)
+                list.Add(new DbNode(DbNodeKind.Script, System.IO.Path.GetFileNameWithoutExtension(e.Name), "DocumentText", parent) { ScriptPath = e.Path });
+        }
+        return list;
+    }
+
+    /// <summary>A library folder's SQL script count (its subfolders' too), or null for none.</summary>
+    static string? Count(DbNode folder) =>
+        Walk(folder).Count(n => n.Kind == DbNodeKind.Script) is var n and > 0 ? n.ToString(System.Globalization.CultureInfo.CurrentCulture) : null;
+
+    /// <summary>The connections this user pinned, as a section at the top; null when none.</summary>
+    DbNode? PinnedNode()
+    {
+        var pinned = Tree.AllConnections().Where(c => Owner.Pins.IsPinned(Pins.Connection(c.Id))).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (pinned.Count == 0) return null;
+        var node = new DbNode(DbNodeKind.Pinned, "Pinned", "Pin", null);
+        node.Children = [.. pinned.Select(c => new DbNode(DbNodeKind.Connection, c.Name, c.Engine == DbEngine.Sqlite ? "DocumentDatabase" : "Server", node) { Connection = c, Detail = c.Summary })];
+        return node;
+    }
+
+    public bool IsPinned(DbNode node) => node.Connection is { } c && node.Kind == DbNodeKind.Connection && Owner.Pins.IsPinned(Pins.Connection(c.Id));
+
+    /// <summary>
+    /// Export… as a PostFree bundle: the selected groups (with everything in them), connections (with their saved queries beside
+    /// them), queries, diagrams and SQL scripts. Passwords aren't in the files, so they aren't in the bundle.
+    /// </summary>
+    [RelayCommand]
+    Task ExportItems(DbNode? node)
+    {
+        if (node is null) return Task.CompletedTask;
+        List<string> paths = [];
+        foreach (var n in Outermost(Batch(node)))
+        {
+            switch (n.Kind)
+            {
+                case DbNodeKind.Group: paths.Add(n.Group!.Path); break;
+                case DbNodeKind.Connection:
+                    paths.Add(n.Connection!.Path);
+                    paths.AddRange(Tree.AllQueries().Where(q => q.ConnectionId == n.Connection.Id && q.Group == n.Connection.Group).Select(q => q.Path));
+                    break;
+                case DbNodeKind.Query: paths.Add(n.Query!.Path); break;
+                case DbNodeKind.Diagram: paths.Add(n.Diagram!.Path); break;
+                case DbNodeKind.Script or DbNodeKind.Library when n.ScriptPath is { Length: > 0 } script: paths.Add(Owner.Store.ScriptFullPath(script)); break;
+            }
+        }
+        return Owner.ExportBundleAsync(paths.Count == 1 || Batch(node).Count == 1 ? node.Name : "databases", paths);
+    }
+
+    [RelayCommand] void TogglePin(DbNode? node) { if (node is { Kind: DbNodeKind.Connection, Connection: { } c }) Owner.Pins.Toggle(Pins.Connection(c.Id)); }
 
     /// <summary>The script library was read again (UI thread): its SQL scripts' rows follow.</summary>
     internal void ScriptsChanged() => RebuildRows();
@@ -423,18 +495,131 @@ public sealed partial class DatabasesViewModel
 
     [RelayCommand] Task Delete(DbNode? node) => node is null ? Task.CompletedTask : DeleteAsync(node);
 
-    /// <summary>Drag and drop: a connection onto a group (or a connection in it) moves it there; onto empty space, to the top level.</summary>
-    public Task DropOnto(DbNode dragged, DbNode? target)
+    /// <summary>The pane's selected rows (several with Ctrl or Shift); the view keeps it current.</summary>
+    public IReadOnlyList<DbNode> Selection { get; set; } = [];
+
+    /// <summary>What a move of <paramref name="node"/> applies to: the selection's movable rows when the node is one of them, else the node.</summary>
+    public IReadOnlyList<DbNode> Batch(DbNode node) =>
+        Selection.Count > 1 && Selection.Contains(node) ? [.. Selection.Where(n => n.IsMovable)] : [node];
+
+    /// <summary>The rows not inside another of them (a row in a moved group or script folder goes with it).</summary>
+    static List<DbNode> Outermost(IReadOnlyList<DbNode> nodes)
     {
-        if (dragged.Kind != DbNodeKind.Connection || dragged.Connection is not { } c) return Task.CompletedTask;
-        var group = target switch
-        {
-            { Kind: DbNodeKind.Group } => target.Group,
-            { Connection: { Group: var g } } when g != Tree.Root => g,
-            _ => null,
-        };
-        return MoveAsync(c, group);
+        var keys = nodes.Select(n => n.Key).ToHashSet(StringComparer.Ordinal);
+        bool Inside(DbNode n) { for (var p = n.Parent; p is not null; p = p.Parent) if (keys.Contains(p.Key)) return true; return false; }
+        return [.. nodes.Where(n => !Inside(n))];
     }
+
+    /// <summary>Rows that move together: all workspace items (groups, connections, queries, diagrams) or all script library rows.</summary>
+    static bool OneFamily(IReadOnlyList<DbNode> nodes) =>
+        nodes.Count > 0 && nodes.All(n => n.IsMovable) && nodes.All(n => (n.ScriptPath is null) == (nodes[0].ScriptPath is null));
+
+    /// <summary>Workspace items into <paramref name="group"/> (null: the top level): no group into itself, and one at least changes place.</summary>
+    bool CanMoveAllTo(IReadOnlyList<DbNode> nodes, DbGroup? group)
+    {
+        if (!OneFamily(nodes) || nodes[0].ScriptPath is not null) return false;
+        if (group == Tree.Root) group = null;
+        foreach (var n in nodes)
+            if (n.Kind == DbNodeKind.Group)
+                for (var g = group; g is not null; g = g.Parent)
+                    if (ReferenceEquals(g, n.Group)) return false;
+        return Outermost(nodes).Any(n => CanMoveTo(n, group));
+    }
+
+    /// <summary>Script library rows into <paramref name="folder"/> (a path under scripts/, "" for the top): no folder into itself, one at least moves.</summary>
+    static bool CanMoveAllToFolder(IReadOnlyList<DbNode> nodes, string folder)
+    {
+        if (!OneFamily(nodes) || nodes[0].ScriptPath is null) return false;
+        if (nodes.Any(n => n.IsScriptFolder && (folder == n.ScriptPath || folder.StartsWith(n.ScriptPath + "/", StringComparison.Ordinal)))) return false;
+        return Outermost(nodes).Any(n => ParentFolder(n.ScriptPath!) != folder);
+    }
+
+    static string ParentFolder(string path) => path.LastIndexOf('/') is var i and >= 0 ? path[..i] : "";
+
+    /// <summary>
+    /// Drag and drop. Groups, connections, saved queries and diagrams onto a group (or an item in it) move there; onto empty space, to
+    /// the top level. SQL scripts and script folders onto a script folder (or a script in it) move there under scripts/; onto the
+    /// library's row, to the top of scripts/. A row inside another dragged group or folder goes with it.
+    /// </summary>
+    public Task DropOnto(IReadOnlyList<DbNode> dragged, DbNode? target)
+    {
+        if (!CanDrop(dragged, target)) return Task.CompletedTask;
+        return dragged[0].ScriptPath is null ? MoveAllAsync(dragged, GroupOf(target), null) : MoveAllAsync(dragged, null, ScriptFolderOf(target!)!);
+    }
+
+    public Task DropOnto(DbNode dragged, DbNode? target) => DropOnto([dragged], target);
+
+    /// <summary>Whether a drop of <paramref name="dragged"/> on <paramref name="target"/> moves anything (the pane's drag feedback).</summary>
+    public bool CanDrop(IReadOnlyList<DbNode> dragged, DbNode? target)
+    {
+        if (!OneFamily(dragged) || target?.Kind == DbNodeKind.Pinned) return false;
+        if (dragged[0].ScriptPath is null) return (target is null || target.ScriptPath is null) && CanMoveAllTo(dragged, GroupOf(target));
+        return target is not null && ScriptFolderOf(target) is { } folder && CanMoveAllToFolder(dragged, folder); // script rows stay in the library
+    }
+
+    public bool CanDrop(DbNode dragged, DbNode? target) => CanDrop([dragged], target);
+
+    /// <summary>Moves the rows that change place, one after another (their commits are merged into one).</summary>
+    async Task MoveAllAsync(IReadOnlyList<DbNode> nodes, DbGroup? group, string? folder)
+    {
+        foreach (var n in Outermost(nodes))
+        {
+            if (folder is not null)
+            {
+                if (ParentFolder(n.ScriptPath!) == folder || Owner.Scripts.Find(n.ScriptPath!) is not { } entry) continue;
+                await Owner.Scripts.MoveAsync(entry, folder.Length == 0 ? null : Owner.Scripts.Find(folder));
+            }
+            else if (CanMoveTo(n, group)) await MoveToGroupAsync(n, group);
+        }
+    }
+
+    /// <summary>The group a drop on <paramref name="target"/> means: the group row itself, or the group an item there is in.</summary>
+    DbGroup? GroupOf(DbNode? target) => target switch
+    {
+        { Kind: DbNodeKind.Group } => target.Group,
+        { Kind: DbNodeKind.Connection } => target.Connection!.Group,
+        { Kind: DbNodeKind.Query } => target.Query!.Group,
+        { Kind: DbNodeKind.Diagram } => target.Diagram!.Group,
+        { Parent: { } p } => GroupOf(p), // a row under a connection
+        _ => null,
+    };
+
+    /// <summary>The script folder (path under scripts/, "" for the top) a library row stands for; null outside the library.</summary>
+    static string? ScriptFolderOf(DbNode node) => node.Kind switch
+    {
+        DbNodeKind.Library => node.ScriptPath ?? "",
+        DbNodeKind.Script when node.ScriptPath is { } p => p.LastIndexOf('/') is var i and >= 0 ? p[..i] : "",
+        _ => null,
+    };
+
+    /// <summary>A SQL script in the script library: in the chosen script folder, else at the top of scripts/.</summary>
+    [RelayCommand] Task NewSqlScript(DbNode? node) => Owner.Scripts.CreateAsync(node is null ? "" : ScriptFolderOf(node) ?? "", sql: true);
+
+    /// <summary>A folder in the script library for SQL scripts: in the chosen script folder, else at the top of scripts/.</summary>
+    [RelayCommand] Task NewScriptFolder(DbNode? node) => Owner.Scripts.NewFolderAsync(node is null ? "" : ScriptFolderOf(node) ?? "");
+
+    /// <summary>Move to ▸ (the keyboard way to drag): the rows and their destination (a group, or a script folder for script rows).</summary>
+    public sealed record MoveRequest(IReadOnlyList<DbNode> Nodes, DbGroup? Group, string? ScriptFolder);
+
+    [RelayCommand]
+    Task MoveTo(MoveRequest? request) => request is null ? Task.CompletedTask : MoveAllAsync(request.Nodes, request.Group, request.ScriptFolder);
+
+    /// <summary>Where Move to can send <paramref name="nodes"/>: "Top level" and every group, or the library's folders for script rows.</summary>
+    public IReadOnlyList<(string Label, MoveRequest Request)> MoveTargets(IReadOnlyList<DbNode> nodes)
+    {
+        if (!OneFamily(nodes)) return [];
+        if (nodes[0].ScriptPath is not null)
+        {
+            var library = _roots.FirstOrDefault(r => r.Kind == DbNodeKind.Library);
+            var folders = library is null ? [] : Walk(library).Where(n => n.IsScriptFolder).Select(n => n.ScriptPath!);
+            return [.. folders.Prepend("").Where(f => CanMoveAllToFolder(nodes, f))
+                .Select(f => (f.Length > 0 ? f : "SQL scripts (top)", new MoveRequest(nodes, null, f)))];
+        }
+        return [.. AllGroups().Select(g => (Group: (DbGroup?)g.Group, g.Label)).Prepend((Group: null, Label: "Top level"))
+            .Where(g => CanMoveAllTo(nodes, g.Group)).Select(g => (g.Label, new MoveRequest(nodes, g.Group, null)))];
+    }
+
+    public IReadOnlyList<(string Label, MoveRequest Request)> MoveTargets(DbNode node) => MoveTargets([node]);
 
     /// <summary>The New / Edit connection dialog; saves when it closes with Save.</summary>
     public async Task EditConnectionAsync(DbConnectionModel? existing, DbGroup? group)

@@ -60,7 +60,7 @@ public partial class HostsTableView : UserControl
         var vm = Vm!;
         var nodes = vm.SelectedNodes;
         ContextMenu menu = null!;
-        vm.Hosts.ActOn(nodes, () => menu = HostMenus.Context(vm.Hosts, row?.Node, row is null ? [] : vm.Hosts.SelectedHosts(), nodes.Count > 1));
+        vm.Hosts.ActOn(nodes, () => menu = HostMenus.Context(vm.Hosts, row?.Node, row is null ? [] : vm.Hosts.SelectedHosts(), nodes.Count > 1, table: true));
         HostMenus.Scope(menu.Items, vm.Scoped);
         return menu;
     }

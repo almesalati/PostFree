@@ -616,6 +616,14 @@ public sealed partial class HostsViewModel
 
     [RelayCommand] Task CopyAddress(HostNode? node) => node?.Host is { } h ? Ui.CopyTextAsync(h.Address) : Task.CompletedTask;
 
+    [RelayCommand] Task CopyName(HostNode? node) => node?.Host is { } h ? Ui.CopyTextAsync(h.Name) : Task.CompletedTask;
+
+    /// <summary>"deploy@web1.example.com:2222", as rows show it.</summary>
+    [RelayCommand] Task CopyLogin(HostNode? node) => node?.Host is { } h ? Ui.CopyTextAsync(h.Summary) : Task.CompletedTask;
+
+    /// <summary>The selected hosts' addresses, one per line (for a shell loop, an inventory, a firewall rule).</summary>
+    [RelayCommand] Task CopyAddresses() => SelectedHosts() is { Count: > 0 } hosts ? Ui.CopyTextAsync(string.Join('\n', hosts.Select(h => h.Address))) : Task.CompletedTask;
+
     /// <summary>The equivalent OpenSSH command line: <c>ssh -J bastion -p 2222 deploy@web1</c>.</summary>
     [RelayCommand]
     Task CopySshCommand(HostNode? node)

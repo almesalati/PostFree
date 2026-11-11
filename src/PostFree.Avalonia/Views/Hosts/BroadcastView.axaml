@@ -17,7 +17,7 @@
                       AutomationProperties.Name="Snippet" VerticalAlignment="Top">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="ssh:HostSnippet">
-                        <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Command}" />
+                        <TextBlock Text="{Binding Display}" ToolTip.Tip="{Binding Command}" />
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>

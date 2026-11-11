@@ -77,17 +77,159 @@ public sealed partial class WorkspaceViewModel
         if (SelectedTab is EnvironmentsTabViewModel tab && tab.Environments.FirstOrDefault(e => e.Model.Id == env.Id) is { } vm) tab.Selected = vm;
     }
 
-    public void NewEnvironment() => Try(() =>
+    /// <summary>A new environment in <paramref name="folder"/> (a path under environments/, "" for the top), renamed in place.</summary>
+    public void NewEnvironment(string folder = "") => Try(() =>
     {
-        var env = Store.CreateEnvironment(Workspace, "New Environment");
+        var env = Store.CreateEnvironment(Workspace, "New Environment", folder);
         EnvironmentAdded(env, "Add environment");
-        Sidebar.Environments.FirstOrDefault(e => e.Model == env)?.BeginRenameCommand.Execute(null);
+        Sidebar.Environments.OfType<SidebarEnvironment>().FirstOrDefault(e => e.Model == env)?.BeginRenameCommand.Execute(null);
     });
+
+    /// <summary>Every environment folder ("staging", "staging/eu"), sorted.</summary>
+    public IReadOnlyList<string> EnvironmentFolders() =>
+        [.. Workspace.Environments.SelectMany(e => FolderPrefixes(e.Folder)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+
+    static IEnumerable<string> FolderPrefixes(string folder)
+    {
+        for (var i = folder.IndexOf('/'); i >= 0; i = folder.IndexOf('/', i + 1)) yield return folder[..i];
+        if (folder.Length > 0) yield return folder;
+    }
+
+    /// <summary>Moves an environment's file into <paramref name="folder"/> ("" for the top of environments/).</summary>
+    public Task MoveEnvironment(EnvironmentModel env, string folder) => MoveEnvironmentsAsync([env], folder);
+
+    /// <summary>
+    /// Moves environments' files into <paramref name="folder"/> ("" for the top of environments/), one commit. The files move on the
+    /// pool (hundreds of them took a third of a second); the list follows here.
+    /// </summary>
+    public async Task MoveEnvironmentsAsync(IReadOnlyList<EnvironmentModel> envs, string folder)
+    {
+        var moving = envs.Where(e => !string.Equals(e.Folder, folder, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (moving.Count == 0 || !await OffThread(() =>
+            {
+                foreach (var env in moving) Store.MoveEnvironment(env, folder);
+                Core.Storage.WorkspaceStore.ApplyFolderVariables(Workspace); // the new folder's shared variables apply now
+            })) return;
+        RefreshEnvironments();
+        Publish(moving[0], ChangeKind.Renamed, remote: false); // one for the batch: listeners re-read the whole list
+        var where = folder.Length == 0 ? "the top level" : folder;
+        Changed(moving.Count == 1 ? $"Move environment {moving[0].Name} to {where}" : $"Move {moving.Count} environments to {where}");
+    }
+
+    public Task MoveEnvironmentToNewFolderAsync(EnvironmentModel env) => MoveEnvironmentsToNewFolderAsync([env]);
+
+    /// <summary>Asks for a folder path (made if missing) and moves the environments there.</summary>
+    public async Task MoveEnvironmentsToNewFolderAsync(IReadOnlyList<EnvironmentModel> envs)
+    {
+        if (await Ui.InputAsync("Move to a new folder", "A folder for environments, such as staging or regions/eu.", "Folder", "", "Move") is not { } typed) return;
+        if (Core.Storage.WorkspaceStore.CleanFolder(typed) is not { Length: > 0 } folder)
+        {
+            _ = Ui.AlertAsync("Move to a new folder", $"'{typed}' isn't a folder name: use names separated by /, without . or ..");
+            return;
+        }
+        await MoveEnvironmentsAsync(envs, folder);
+    }
+
+    /// <summary>Renames a folder: every environment in it (and its subfolders) moves to the new path, its shared variables too.</summary>
+    public async Task RenameEnvironmentFolderAsync(string path)
+    {
+        var name = path[(path.LastIndexOf('/') + 1)..];
+        if (await Ui.InputAsync("Rename folder", "New name:", "Name", name, "Rename") is not { } typed || typed.Trim() == name) return;
+        if (Core.Storage.WorkspaceStore.CleanFolder(typed) is not { Length: > 0 } clean || clean.Contains('/'))
+        {
+            _ = Ui.AlertAsync("Rename folder", $"'{typed}' isn't a folder name.");
+            return;
+        }
+        var renamed = (path.LastIndexOf('/') is var i and >= 0 ? path[..(i + 1)] : "") + clean;
+        List<EnvironmentModel> moved = [];
+        if (!await OffThread(() =>
+            {
+                moved = MoveFolderContents(path, renamed);
+                Store.MoveFolderVariables(Workspace, path, renamed);
+            })) return;
+        RefreshEnvironments();
+        if (moved.Count > 0) Publish(moved[0], ChangeKind.Renamed, remote: false);
+        Changed($"Rename environment folder {path} to {renamed}");
+    }
+
+    /// <summary>
+    /// Ungroup: the folder's environments (and subfolders) move up one level; the folder goes. Its shared variables would no longer
+    /// apply, so each environment that used one keeps the value as its own variable: nothing resolves differently.
+    /// </summary>
+    public async Task UngroupEnvironmentFolderAsync(string path)
+    {
+        var parent = path.LastIndexOf('/') is var i and >= 0 ? path[..i] : "";
+        var inside = Workspace.Environments.Where(e => InFolder(e.Folder, path)).ToList();
+        var before = inside.ToDictionary(e => e, Effective);
+        List<EnvironmentModel> kept = [];
+        if (!await OffThread(() =>
+            {
+                Store.SaveFolderVariables(Workspace, path, []);
+                MoveFolderContents(path, parent);
+                Store.MoveFolderVariables(Workspace, path, parent); // subfolders' shared variables move up with them
+                foreach (var env in inside)
+                {
+                    var after = Effective(env);
+                    var values = before[env].Where(kv => !after.TryGetValue(kv.Key, out var v) || v != kv.Value)
+                        .Where(kv => env.Variables.All(v => v.Key != kv.Key)).ToList();
+                    if (values.Count == 0) continue;
+                    env.Variables.AddRange(values.Select(kv => new EnvVariable { Key = kv.Key, Value = kv.Value }));
+                    Store.Save(env);
+                    kept.Add(env);
+                }
+            })) return;
+        RefreshEnvironments();
+        if (inside.Count > 0) Publish(inside[0], ChangeKind.Updated, remote: false);
+        Changed($"Ungroup environment folder {path}");
+    }
+
+    /// <summary>What an environment inherits from its folders, by name (an inner folder's value wins).</summary>
+    static Dictionary<string, string> Effective(EnvironmentModel env)
+    {
+        Dictionary<string, string> values = new(StringComparer.Ordinal);
+        foreach (var v in env.Inherited.Where(v => v.Enabled)) values[v.Key] = v.Value;
+        return values;
+    }
+
+    /// <summary>Moves every environment under <paramref name="from"/> to the same place under <paramref name="to"/> (file work: off the UI thread).</summary>
+    List<EnvironmentModel> MoveFolderContents(string from, string to)
+    {
+        var moved = Workspace.Environments.Where(e => InFolder(e.Folder, from)).ToList();
+        foreach (var env in moved)
+            Store.MoveEnvironment(env, to.Length == 0 ? env.Folder[from.Length..].TrimStart('/') : to + env.Folder[from.Length..]);
+        Core.Storage.WorkspaceStore.ApplyFolderVariables(Workspace);
+        return moved;
+    }
+
+    /// <summary>
+    /// Edits a folder's shared variables (every environment in it, and in its subfolders, has them unless it sets its own) as
+    /// <c>key: value</c> lines; <c>//</c> in front turns one off.
+    /// </summary>
+    public async Task EditEnvironmentFolderVariablesAsync(string path)
+    {
+        var current = Workspace.EnvironmentFolders.FirstOrDefault(f => f.Folder.Equals(path, StringComparison.OrdinalIgnoreCase))?.Variables ?? [];
+        var text = Core.Text.KeyValueText.Format(current.Select(v => new KeyValue { Key = v.Key, Value = v.Value, Enabled = v.Enabled }));
+        var count = Workspace.Environments.Count(e => InFolder(e.Folder, path));
+        if (await Ui.TextAsync($"Shared variables: {path}",
+                $"Every environment in {path} ({count}), and in its folders, has these unless it sets its own. One per line as key: value; // in front turns one off. "
+                + "They are shared through git: keep secrets in an environment.", text, "baseUrl: https://staging.example.com") is not { } typed) return;
+        var rows = Core.Text.KeyValueText.Parse(typed).Where(r => r.Key.Length > 0).Select(r => new EnvVariable { Key = r.Key, Value = r.Value, Enabled = r.Enabled }).ToList();
+        Try(() =>
+        {
+            Store.SaveFolderVariables(Workspace, path, rows);
+            RefreshEnvironments();
+            Publish(null, ChangeKind.Updated, remote: false);
+            Changed($"Edit shared variables of environment folder {path}");
+        });
+    }
+
+    static bool InFolder(string folder, string path) =>
+        folder.Equals(path, StringComparison.OrdinalIgnoreCase) || folder.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Copies the shared variables and this machine's current values (secrets stay local).</summary>
     public void DuplicateEnvironment(EnvironmentModel source) => Try(() =>
     {
-        var env = Store.CreateEnvironment(Workspace, source.Name + " Copy");
+        var env = Store.CreateEnvironment(Workspace, source.Name + " Copy", source.Folder);
         env.Variables = Clone(source.Variables);
         Store.Save(env);
         foreach (var (key, value) in State.CurrentValues(source.Id))
@@ -106,7 +248,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Same as the editor's rename: a file under the new name with the same Id (identity lives inside the file).</summary>
     public void RenameEnvironment(EnvironmentModel env, string name) => Try(() =>
     {
-        var renamed = Store.CreateEnvironment(Workspace, name);
+        var renamed = Store.CreateEnvironment(Workspace, name, env.Folder);
         (renamed.Id, renamed.Variables) = (env.Id, env.Variables);
         Store.Save(renamed);
         Store.Delete(Workspace, env);

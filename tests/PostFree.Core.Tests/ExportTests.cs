@@ -118,6 +118,20 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public void An_exported_environment_carries_its_folders_shared_variables()
+    {
+        var eu = _store.CreateEnvironment(_ws, "Frankfurt", "regions");
+        eu.Variables.Add(new EnvVariable { Key = "region", Value = "eu" });
+        _store.Save(eu);
+        _store.SaveFolderVariables(_ws, "regions", [new() { Key = "baseUrl", Value = "https://regions.api" }, new() { Key = "region", Value = "any" }]);
+
+        var file = Exporter.Export(_ws, new(ExportFormat.Postman, new HashSet<Guid> { _shop.Id }, [eu]))[1];
+        var values = JsonNode.Parse(file.Content)!["values"]!.AsArray().ToDictionary(v => (string)v!["key"]!, v => (string)v!["value"]!);
+        Assert.Equal(("https://regions.api", "eu"), (values["baseUrl"], values["region"])); // its own value wins
+        Assert.Single(eu.Variables); // the workspace's environment is untouched
+    }
+
+    [Fact]
     public void Resolving_uses_the_active_environment_but_keeps_secret_placeholders()
     {
         var options = new ExportOptions(ExportFormat.Curl, new HashSet<Guid> { _purge.Id }, [], ResolveVariables: true, ActiveEnvironment: _prod,

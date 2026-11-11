@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ic="using:FluentIcons.Avalonia">
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:views="using:PostFree.Desktop.Views">
     <!--
         Design system: shared control themes, ported from the WPF app's Themes/Controls.xaml. A WPF keyed style becomes a control
         theme with the same name and a Theme suffix: Style="{StaticResource IconButton}" → Theme="{StaticResource IconButtonTheme}".
@@ -1239,6 +1240,11 @@
     <Style Selector="MenuItem">
         <Setter Property="Padding" Value="{DynamicResource MenuFlyoutItemThemePadding}" />
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
+    </Style>
+    <!-- A menu entry's keys in the app's own names, as the shortcut cheat sheet writes them ("Enter", not Avalonia's "Return";
+         Cmd on macOS). The :not() makes it a triggered style, the only kind that outranks the template's own binding of the text. -->
+    <Style Selector="MenuItem:not(:pf-never) /template/ TextBlock#PART_InputGestureText">
+        <Setter Property="Text" Value="{Binding $parent[MenuItem].InputGesture, Converter={x:Static views:ShortcutKeys.GestureText}}" />
     </Style>
     <Style Selector="Menu > MenuItem">
         <Setter Property="Padding" Value="{DynamicResource MenuBarItemButtonPadding}" />

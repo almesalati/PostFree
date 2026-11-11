@@ -18,12 +18,15 @@ All reads and writes of these files go through `WorkspaceStore` in `PostFree.Cor
 │           ├── folder.json
 │           └── <request>.req.json
 ├── environments/
-│   └── <environment>.env.json
+│   ├── <environment>.env.json
+│   └── <folder>/                  optional folders of environments, nested to any depth
+│       └── <environment>.env.json
 ├── monitors/
 │   └── <monitor>.monitor.json
 ├── databases/                     SQL client connections, groups, saved queries
 ├── brokers/
-│   └── <broker>.broker.json       a RabbitMQ broker (message brokers)
+│   ├── <broker>.broker.json       a RabbitMQ broker (message brokers)
+│   └── <group>/                   a group of brokers: group.json, then brokers and groups
 └── .postfree/                     local only, never committed (see Local state)
 ```
 
@@ -33,18 +36,20 @@ All reads and writes of these files go through `WorkspaceStore` in `PostFree.Cor
 | `collections/<name>/folder.json` | A collection: a folder with no parent, plus collection variables | `Folder` |
 | `.../<name>/folder.json` below a collection | A folder | `Folder` |
 | `.../<name>.req.json` | A request (HTTP, GraphQL, WebSocket or gRPC) | `RequestItem` |
-| `environments/<name>.env.json` | An environment | `EnvironmentModel` |
+| `environments/[<folder>/]<name>.env.json` | An environment, at the top or in a folder | `EnvironmentModel` |
 | `monitors/<name>.monitor.json` | A scheduled collection run | `MonitorModel` |
 | `databases/…` | SQL connections, server groups and saved queries ([details](files.md#databases)) | `DbGroup`, `DbConnectionModel`, `SavedQuery` |
-| `brokers/<name>.broker.json` | A RabbitMQ broker ([details](files.md#message-brokers)) | `BrokerModel` |
+| `brokers/[<group>/]<name>.broker.json` | A RabbitMQ broker, in its groups ([details](files.md#message-brokers)) | `BrokerGroup`, `BrokerModel` |
 
 `collections/` and `environments/` are created with a new workspace. `monitors/`, `databases/` and `brokers/` are created when their first item is saved.
+
+A **PostFree bundle** (see [Import and export](../user-guide/import-export.md#postfree-bundles)) is a zip of these files at the same paths, plus `postfree-bundle.json` (`{ "format": "postfree-bundle", "version": 1, "files": n }`). `.postfree/` is never in one.
 
 ## How the tree is read
 
 - Every subdirectory of `collections/` that contains a `folder.json` is a collection. Inside a collection or folder, every subdirectory with a `folder.json` is a child folder and every `*.req.json` file is a request in it.
 - Directories without a `folder.json` are ignored, as are files that don't match the patterns above.
-- Environments are all `environments/*.env.json` files; monitors are all `monitors/*.monitor.json` files.
+- Environments are all `*.env.json` files under `environments/`, in subdirectories too: a subdirectory is a folder of environments (it has no file of its own, and an empty one is removed). Monitors are all `monitors/*.monitor.json` files.
 - Request files are deserialized in parallel, then attached in directory enumeration order, so the result is deterministic.
 - A UTF-8 byte order mark at the start of a hand-edited file is skipped.
 - Property names are matched case-insensitively and unknown properties are ignored (System.Text.Json web defaults).

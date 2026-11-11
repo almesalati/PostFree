@@ -12,6 +12,7 @@ public sealed partial class MainViewModel
     [RelayCommand] Task NewAnsibleInventory() => Workspace?.Ansible.NewInventoryCommand.ExecuteAsync(null) ?? Task.CompletedTask;
     [RelayCommand] Task NewAnsibleRole() => Workspace?.Ansible.NewRoleCommand.ExecuteAsync(null) ?? Task.CompletedTask;
     [RelayCommand] Task ImportAnsible() => Workspace?.Ansible.ImportCommand.ExecuteAsync(null) ?? Task.CompletedTask;
+    [RelayCommand] Task AddAnsibleSamples() => Workspace?.Ansible.AddSamplesCommand.ExecuteAsync(null) ?? Task.CompletedTask;
 
     /// <summary>Runs the playbook of the selected tab (or the pane's selection, or the first playbook).</summary>
     [RelayCommand]

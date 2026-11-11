@@ -158,6 +158,11 @@ public sealed partial class WorkspaceViewModel
             }
             switch (Kind(path))
             {
+                case FileKind.EnvironmentFolder:
+                    if (Workspace.EnvironmentFolders.RemoveAll(f => SamePath(f.Path, path)) == 0) return false;
+                    if (File.Exists(path)) File.Delete(path);
+                    EnvironmentFoldersChanged();
+                    break;
                 case FileKind.Environment:
                     if (Workspace.Environments.FirstOrDefault(e => SamePath(e.Path, path)) is not { } env) return false;
                     if (File.Exists(env.Path)) File.Delete(env.Path);
@@ -188,6 +193,14 @@ public sealed partial class WorkspaceViewModel
     {
         if (FullPath(oldPath) is not { } from || FullPath(newPath) is not { } to) return false;
         if (ApplyRemoteDatabases(from, null, to) || ApplyRemoteBrokers(from, null, to) || ApplyRemoteScripts(from, null, to) || ApplyRemoteHosts(from, null, to) || ApplyRemoteAnsible(from, null, to)) return true;
+        if (Kind(from) == FileKind.Environment) return ApplyRemoteEnvironmentMove(from, to);
+        if (Kind(from) == FileKind.EnvironmentFolder)
+        {
+            if (Workspace.EnvironmentFolders.FirstOrDefault(f => SamePath(f.Path, from)) is not { } moved || !ApplyRemoteFileMove(from, to)) return false;
+            (moved.Path, moved.Folder) = (to, Store.EnvironmentFolderOf(to));
+            EnvironmentFoldersChanged();
+            return true;
+        }
         if (Path.GetFileName(from) == WorkspaceStore.FolderFile) from = Path.GetDirectoryName(from)!;
         if (Path.GetFileName(to) == WorkspaceStore.FolderFile) to = Path.GetDirectoryName(to)!;
         if (TreeItemAt(from) is not { } item) return false;
@@ -219,13 +232,56 @@ public sealed partial class WorkspaceViewModel
         return true;
     }
 
-    enum FileKind { Other, Info, Folder, Request, Environment, Monitor }
+    static bool ApplyRemoteFileMove(string from, string to)
+    {
+        try
+        {
+            if (File.Exists(from) && !File.Exists(to))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Move(from, to);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Folders' shared variables changed: every environment's inherited ones follow.</summary>
+    void EnvironmentFoldersChanged()
+    {
+        WorkspaceStore.ApplyFolderVariables(Workspace);
+        RefreshEnvironments();
+        Publish(null, ChangeKind.Updated, remote: true);
+    }
+
+    /// <summary>A teammate moved an environment's file (another folder, a new name): follow it on disk and in the list.</summary>
+    bool ApplyRemoteEnvironmentMove(string from, string to)
+    {
+        if (Workspace.Environments.FirstOrDefault(e => SamePath(e.Path, from)) is not { } env) return false;
+        try
+        {
+            if (File.Exists(from) && !File.Exists(to))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Move(from, to);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        (env.Path, env.Folder) = (to, Store.EnvironmentFolderOf(to));
+        WorkspaceStore.ApplyFolderVariables(Workspace);
+        RefreshEnvironments();
+        Publish(env, ChangeKind.Renamed, remote: true);
+        return true;
+    }
+
+    enum FileKind { Other, Info, Folder, Request, Environment, Monitor, EnvironmentFolder }
 
     static FileKind Kind(string path) =>
         Path.GetFileName(path) switch
         {
             WorkspaceStore.WorkspaceFile => FileKind.Info,
             WorkspaceStore.FolderFile => FileKind.Folder,
+            WorkspaceStore.EnvFolderFile => FileKind.EnvironmentFolder,
             var n when n.EndsWith(WorkspaceStore.RequestExt, StringComparison.OrdinalIgnoreCase) => FileKind.Request,
             var n when n.EndsWith(WorkspaceStore.EnvExt, StringComparison.OrdinalIgnoreCase) => FileKind.Environment,
             var n when n.EndsWith(WorkspaceStore.MonitorExt, StringComparison.OrdinalIgnoreCase) => FileKind.Monitor,
@@ -266,16 +322,25 @@ public sealed partial class WorkspaceViewModel
                 Publish(info, ChangeKind.Updated, remote: true);
                 return true;
 
+            case FileKind.EnvironmentFolder:
+                var shared = Deserialize<EnvironmentFolderVariables>(json);
+                if (write) WriteFile(path, json);
+                (shared.Path, shared.Folder) = (path, Store.EnvironmentFolderOf(path));
+                Workspace.EnvironmentFolders.RemoveAll(f => SamePath(f.Path, path));
+                if (shared.Folder.Length > 0) Workspace.EnvironmentFolders.Add(shared);
+                EnvironmentFoldersChanged();
+                return true;
+
             case FileKind.Environment:
                 var env = Deserialize<EnvironmentModel>(json);
                 if (write) WriteFile(path, json);
-                env.Path = path;
+                (env.Path, env.Folder) = (path, Store.EnvironmentFolderOf(path));
                 var existingEnv = Workspace.Environments.FirstOrDefault(e => e.Id == env.Id);
                 if (existingEnv is null) Workspace.Environments.Add(env);
                 else
                 {
                     if (!SamePath(existingEnv.Path, path) && File.Exists(existingEnv.Path)) File.Delete(existingEnv.Path); // renamed
-                    (existingEnv.Name, existingEnv.Variables, existingEnv.Path) = (env.Name, env.Variables, env.Path);
+                    (existingEnv.Name, existingEnv.Variables, existingEnv.Path, existingEnv.Folder) = (env.Name, env.Variables, env.Path, env.Folder);
                 }
                 RefreshEnvironments();
                 Publish(existingEnv ?? env, existingEnv is null ? ChangeKind.Created : ChangeKind.Updated, remote: true);

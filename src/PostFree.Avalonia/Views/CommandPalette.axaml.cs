@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using PostFree.Desktop.ViewModels;
 
@@ -9,7 +10,7 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// Keyboard glue for the palette overlay: arrows / Page Up / Page Down move, Enter / Ctrl+Enter (Cmd+Enter on macOS) accept,
-/// Esc closes; focus goes to the query box on open and back where it was on close.
+/// Esc closes; focus goes to the query box on open and back where it was on close. The card opens over <see cref="Anchor"/>.
 /// </summary>
 public partial class CommandPalette : UserControl
 {
@@ -27,6 +28,33 @@ public partial class CommandPalette : UserControl
     }
 
     CommandPaletteViewModel? ViewModel => DataContext as CommandPaletteViewModel;
+
+    const double CardWidth = 640, Gap = 8;
+
+    /// <summary>
+    /// The toolbar's search box: the card opens on top of it, its query box where the search box was, so the eye stays put on wide
+    /// windows (kept inside the window). Without a visible anchor the card is centred at the top.
+    /// </summary>
+    public Control? Anchor { get; set; }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        // Same values on every pass after the first, so setting them doesn't loop the layout.
+        Card.Width = Math.Max(0, Math.Min(CardWidth, finalSize.Width - 2 * Gap));
+        if (Anchor is { IsEffectivelyVisible: true } anchor && anchor.TranslatePoint(default, this) is { } at)
+        {
+            Card.HorizontalAlignment = HorizontalAlignment.Left;
+            var inset = Card.Padding + Card.BorderThickness;
+            Card.Margin = new Thickness(Math.Clamp(at.X - inset.Left, Gap, Math.Max(Gap, finalSize.Width - Card.Width - Gap)),
+                Math.Max(0, at.Y - inset.Top), 0, 0);
+        }
+        else
+        {
+            Card.HorizontalAlignment = HorizontalAlignment.Center;
+            Card.Margin = new Thickness(0, Gap / 2, 0, 0);
+        }
+        return base.ArrangeOverride(finalSize);
+    }
 
     static bool Alternate(KeyModifiers modifiers) =>
         modifiers.HasFlag(Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control);

@@ -26,13 +26,13 @@ public sealed partial class HostsViewModel
         }
         if (hosts.Count + groups.Count == 0) return Task.CompletedTask;
         var moved = hosts.Select(h => h.Id).Concat(groups.Select(g => g.Id)).ToHashSet();
-        var hostOrder = Arrange(parent.Hosts, hosts, h => h.Id, before);
-        var groupOrder = Arrange(parent.Groups, groups, g => g.Id, before);
+        var hostOrder = SeqOrder.Arrange(parent.Hosts, hosts, h => h.Id, before);
+        var groupOrder = SeqOrder.Arrange(parent.Groups, groups, g => g.Id, before);
         var dir = DirOf(target);
         return Track(Locked(() => Task.Run(() => Owner.Store.WriteBatched(() =>
         {
-            Renumber(groupOrder, g => g.Id, g => g.Seq, moved, (g, seq) => SaveAt(g, seq, dir));
-            Renumber(hostOrder, h => h.Id, h => h.Seq, moved, (h, seq) => SaveAt(h, seq, dir));
+            SeqOrder.Renumber(groupOrder, g => g.Id, g => g.Seq, moved, (g, seq) => SaveAt(g, seq, dir));
+            SeqOrder.Renumber(hostOrder, h => h.Id, h => h.Seq, moved, (h, seq) => SaveAt(h, seq, dir));
         })), $"Move {hosts.Count + groups.Count} host item{(hosts.Count + groups.Count == 1 ? "" : "s")}"));
     }
 
@@ -57,29 +57,6 @@ public sealed partial class HostsViewModel
         return false;
     }
 
-    /// <summary>The siblings in their new order: <paramref name="moved"/> in front of <paramref name="before"/>, or last.</summary>
-    static List<T> Arrange<T>(List<T> siblings, List<T> moved, Func<T, Guid> id, Guid? before)
-    {
-        var ids = moved.Select(id).ToHashSet();
-        var order = siblings.Where(s => !ids.Contains(id(s))).ToList();
-        var at = before is { } b ? order.FindIndex(s => id(s) == b) : -1;
-        order.InsertRange(at < 0 ? order.Count : at, moved);
-        return order;
-    }
-
-    /// <summary>Saves the items whose position changed, keeping every other Seq: each rewritten file shows up in the workspace's git history.</summary>
-    static void Renumber<T>(List<T> order, Func<T, Guid> id, Func<T, int> seqOf, HashSet<Guid> moved, Action<T, int> save)
-    {
-        var previous = -1;
-        foreach (var item in order)
-        {
-            var isMoved = moved.Contains(id(item));
-            var seq = isMoved || seqOf(item) <= previous ? previous + 1 : seqOf(item);
-            if (isMoved || seq != seqOf(item)) save(item, seq);
-            previous = seq;
-        }
-    }
-
     /// <summary>Sorts a folder's hosts and subfolders by name (null: the top level).</summary>
     public Task SortAsync(HostGroup? group)
     {
@@ -89,8 +66,8 @@ public sealed partial class HostsViewModel
         List<HostModel> hosts = [.. parent.Hosts.OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)];
         return Track(Locked(() => Task.Run(() => Owner.Store.WriteBatched(() =>
         {
-            Renumber(groups, g => g.Id, g => g.Seq, [], (g, seq) => SaveAt(g, seq, dir));
-            Renumber(hosts, h => h.Id, h => h.Seq, [], (h, seq) => SaveAt(h, seq, dir));
+            SeqOrder.Renumber(groups, g => g.Id, g => g.Seq, [], (g, seq) => SaveAt(g, seq, dir));
+            SeqOrder.Renumber(hosts, h => h.Id, h => h.Seq, [], (h, seq) => SaveAt(h, seq, dir));
         })), $"Sort {(group is null ? "hosts" : group.Name)}"));
     }
 

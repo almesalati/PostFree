@@ -37,6 +37,8 @@ public sealed class BrokerTopologyMap : Control
 
     FormattedText?[] _names = [], _details = [], _keys = [];
     bool[] _keyShaped = [];
+    /// <summary>Each binding's curve and arrowhead, built once per layout (cleared when the map or a node's place changes).</summary>
+    StreamGeometry?[] _curves = [], _heads = [];
     Look? _theme;
     ScrollViewer? _scroller;
     int _hover = -1;
@@ -112,6 +114,8 @@ public sealed class BrokerTopologyMap : Control
         ToolTip.SetTip(this, null);
         var at = p - _drag.Grip;
         _moved[map.Nodes[_drag.Node].Key] = new(Math.Max(0, Math.Round(at.X / Snap) * Snap), Math.Max(0, Math.Round(at.Y / Snap) * Snap));
+        Array.Clear(_curves);
+        Array.Clear(_heads);
         InvalidateMeasure();
         InvalidateVisual();
     }
@@ -123,6 +127,8 @@ public sealed class BrokerTopologyMap : Control
         {
             _moved.Clear();
             foreach (var (key, (x, y)) in Positions ?? new Dictionary<string, (double X, double Y)>()) _moved[key] = new(x, y);
+            Array.Clear(_curves);
+            Array.Clear(_heads);
             InvalidateVisual();
             return;
         }
@@ -143,6 +149,7 @@ public sealed class BrokerTopologyMap : Control
     {
         var (nodes, edges) = (Topology?.Nodes.Count ?? 0, Topology?.Edges.Count ?? 0);
         (_names, _details, _keys, _keyShaped) = (new FormattedText?[nodes], new FormattedText?[nodes], new FormattedText?[edges], new bool[edges]);
+        (_curves, _heads) = (new StreamGeometry?[edges], new StreamGeometry?[edges]);
     }
 
     // Scrolling or resizing shows other nodes: draw again for the new view.
@@ -231,26 +238,29 @@ public sealed class BrokerTopologyMap : Control
             var (a, b) = (new Point(outward > 0 ? from.Right : from.Left, from.Center.Y), new Point(tip.X - 6 * dir, tip.Y));
             var bend = Math.Max(40, Math.Abs(b.X - a.X) / 2);
             var (c1, c2) = (new Point(a.X + outward * bend, a.Y), new Point(b.X - dir * Math.Min(bend, Gap / 2), b.Y));
-            var curve = new StreamGeometry();
-            using (var g = curve.Open())
+            if (_curves[i] is not { } curve)
             {
+                _curves[i] = curve = new StreamGeometry();
+                using var g = curve.Open();
                 g.BeginFigure(a, false);
                 g.CubicBezierTo(c1, c2, b);
                 g.EndFigure(false);
             }
             context.DrawGeometry(null, pen, curve);
-            var head = new StreamGeometry();
-            using (var g = head.Open())
+            if (view.Contains(tip))
             {
-                g.BeginFigure(tip, true);
-                g.LineTo(new Point(tip.X - 7 * dir, tip.Y - 4));
-                g.LineTo(new Point(tip.X - 7 * dir, tip.Y + 4));
-                g.EndFigure(true);
+                if (_heads[i] is not { } head)
+                {
+                    _heads[i] = head = new StreamGeometry();
+                    using var g = head.Open();
+                    g.BeginFigure(tip, true);
+                    g.LineTo(new Point(tip.X - 7 * dir, tip.Y - 4));
+                    g.LineTo(new Point(tip.X - 7 * dir, tip.Y + 4));
+                    g.EndFigure(true);
+                }
+                context.DrawGeometry(arrow, null, head);
             }
-            context.DrawGeometry(arrow, null, head);
-            if (e.Keys.Length > 0 && !_keyShaped[i])
-                (_keys[i], _keyShaped[i]) = (Text(e.Keys, t.Secondary, t.Mono, t.Size - 1, Gap - 20), true);
-            if (_keys[i] is { } key && (_hover < 0 || lit))
+            if (e.Keys.Length > 0 && (_hover < 0 || lit))
             {
                 // The label sits in the gap before the target, on the curve: the point of the curve closest to the gap's middle
                 // (a binding drawn backwards or looping: halfway along, stepped back the same way).
@@ -265,6 +275,11 @@ public sealed class BrokerTopologyMap : Control
                     }
                 }
                 else at = Bezier(a, c1, c2, b, Math.Max(0.2, 0.6 - step * 0.12));
+                // Only a label in view is shaped and drawn: a fan of bindings from one exchange crosses the view, but its labels sit
+                // by their (mostly off-screen) targets. A label is never wider than the gap.
+                if (!new Rect(at.X - Gap / 2, at.Y - 12, Gap, 24).Intersects(view)) continue;
+                if (!_keyShaped[i]) (_keys[i], _keyShaped[i]) = (Text(e.Keys, t.Secondary, t.Mono, t.Size - 1, Gap - 20), true);
+                if (_keys[i] is not { } key) continue;
                 var r = new Rect(at.X - key.Width / 2 - 4, at.Y - key.Height / 2 - 1, key.Width + 8, key.Height + 2);
                 context.DrawRectangle(t.Pill, null, r, 3, 3);
                 context.DrawText(key, new Point(r.X + 4, r.Y + 1));

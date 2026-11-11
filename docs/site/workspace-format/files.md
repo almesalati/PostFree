@@ -382,7 +382,9 @@ The `grpc` object of a gRPC request (`GrpcSettings`). The host address is the re
 
 ## Environment files (*.env.json)
 
-One file per environment in `environments/`. Model: `EnvironmentModel`.
+A folder of environments may have a `folder.vars.json`: `{ "variables": [ … ] }`, the same rows as an environment's, shared by every environment in the folder and its subfolders (an environment's own variable, or an inner folder's, wins). Model: `EnvironmentFolderVariables`.
+
+One file per environment in `environments/`, or in a folder under it (`environments/staging/eu/Frankfurt.env.json`). The folder is the file's place, not a field: moving an environment to another folder moves the file, and a folder left empty is removed. Model: `EnvironmentModel`.
 
 | Field | Type | Meaning | Default |
 | --- | --- | --- | --- |
@@ -527,7 +529,7 @@ A [database diagram](../user-guide/erd.md) is a file `<name>.erd.json` in the di
 
 ## Message brokers
 
-Each RabbitMQ broker is one file under `brokers/`, named after the broker (a rename moves it): `brokers/<name>.broker.json` (`BrokerModel` in `PostFree.Core.Brokers`; see [Message brokers](../user-guide/message-brokers.md)).
+Each RabbitMQ broker is one file under `brokers/`, named after the broker (a rename moves it): `brokers/<name>.broker.json` (`BrokerModel` in `PostFree.Core.Brokers`; see [Message brokers](../user-guide/message-brokers.md)). Brokers can sit in groups: a group is a directory with a `group.json` (`BrokerGroup`: `id`, `name`, `seq`, as a [database group](#databases), and optionally `defaultApiUrl`, `defaultUsername`, `defaultVhost` for new brokers made in it), holding brokers and other groups. A directory without `group.json` is ignored. Moving a broker or group moves its file or directory.
 
 | Field | Type | Meaning | Default |
 | --- | --- | --- | --- |
@@ -575,6 +577,7 @@ Files are UTF-8 without a BOM, with LF line endings. Other files and names start
 | File | Meaning |
 | --- | --- |
 | `ansible/<name>.yml` | A playbook: a list of plays. `requirements.yml` and `galaxy.yml` aren't playbooks. |
+| `ansible/<folder>/…/<name>.yml` | A playbook in a folder (any depth). Folders named like Ansible's own (`roles`, `inventory`, `group_vars`, `host_vars`, `vars`, `tasks`, `files`, `templates`, plugin folders…) aren't playbook folders, and in a folder only YAML that is a list counts, so a vars file there isn't taken for a playbook. Runs find `roles/` through `ANSIBLE_ROLES_PATH`, so a playbook in a folder uses the same roles. |
 | `ansible/inventory/<name>.yml` | A YAML inventory: `all:` with `hosts`, `vars` and `children` groups. |
 | `ansible/roles/<name>/tasks/main.yml`, `handlers/main.yml` | A role's tasks and handlers. |
 | `ansible/roles/<name>/defaults/main.yml`, `vars/main.yml` | A role's variables. |

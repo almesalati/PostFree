@@ -23,6 +23,12 @@ public sealed class ConsolePanelTests
         }
     }
 
+    /// <summary>Settles until <paramref name="done"/> (the flyout's content is built lazily, later under load), at most a few seconds.</summary>
+    static async Task SettleUntil(Func<bool> done)
+    {
+        for (var until = DateTime.UtcNow.AddSeconds(5); !done() && DateTime.UtcNow < until;) await Settle();
+    }
+
     static bool ConsoleShown(Window window) => window.GetVisualDescendants().OfType<PostFree.Desktop.Views.ConsoleView>()
         .Any(v => v.IsEffectivelyVisible && v.Bounds.Height > 0);
 
@@ -42,11 +48,11 @@ public sealed class ConsolePanelTests
             Assert.False(ConsoleShown(window));
 
             vm.TogglePanelCommand.Execute(MainViewModel.ConsolePanel);
-            await Settle();
+            await SettleUntil(() => ConsoleShown(window));
             Assert.True(ConsoleShown(window));
 
             vm.TogglePanelCommand.Execute(MainViewModel.ConsolePanel);
-            await Settle();
+            await SettleUntil(() => !ConsoleShown(window));
             Assert.False(ConsoleShown(window));
             Assert.True(vm.IsPanelVisible?.Invoke(MainViewModel.ConsolePanel)); // still at the edge, ready to open again
         }

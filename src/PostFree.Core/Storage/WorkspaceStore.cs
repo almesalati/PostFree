@@ -18,7 +18,7 @@ public sealed partial class WorkspaceStore(string root)
     public event Action<StoreMutation, string, string?>? Mutated;
 
     public const string WorkspaceFile = "workspace.json", FolderFile = "folder.json", RequestExt = ".req.json",
-        EnvExt = ".env.json", MonitorExt = ".monitor.json", LocalDir = ".postfree";
+        EnvExt = ".env.json", MonitorExt = ".monitor.json", LocalDir = ".postfree", EnvFolderFile = "folder.vars.json";
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -32,7 +32,7 @@ public sealed partial class WorkspaceStore(string root)
     public string Root { get; } = System.IO.Path.GetFullPath(root);
     public string LocalPath => System.IO.Path.Combine(Root, LocalDir);
     string CollectionsDir => System.IO.Path.Combine(Root, "collections");
-    string EnvironmentsDir => System.IO.Path.Combine(Root, "environments");
+    public string EnvironmentsDir => System.IO.Path.Combine(Root, "environments");
     string MonitorsDir => System.IO.Path.Combine(Root, "monitors");
 
     /// <summary>Creates the layout (and .gitignore) if missing, then loads.</summary>
@@ -78,7 +78,17 @@ public sealed partial class WorkspaceStore(string root)
         }
         foreach (var folder in folders) folder.Requests.Sort(BySeq);
 
-        ws.Environments.AddRange(ReadAll<EnvironmentModel>(EnvironmentsDir, EnvExt, (e, p) => e.Path = p).OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase));
+        // Environments may sit in folders (plain subdirectories): by folder (a folder's own before its subfolders'), then name.
+        ws.Environments.AddRange(ReadAll<EnvironmentModel>(EnvironmentsDir, EnvExt, (e, p) => (e.Path, e.Folder) = (p, EnvironmentFolderOf(p)), recursive: true)
+            .OrderBy(e => e.Folder, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase));
+        if (Directory.Exists(EnvironmentsDir))
+            foreach (var file in Directory.EnumerateFiles(EnvironmentsDir, EnvFolderFile, SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                var f = Read<EnvironmentFolderVariables>(file);
+                (f.Path, f.Folder) = (file, EnvironmentFolderOf(file));
+                if (f.Folder.Length > 0) ws.EnvironmentFolders.Add(f);
+            }
+        ApplyFolderVariables(ws);
         ws.Monitors.AddRange(ReadAll<MonitorModel>(MonitorsDir, MonitorExt, (m, p) => m.Path = p).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase));
         return ws;
     }
@@ -145,22 +155,136 @@ public sealed partial class WorkspaceStore(string root)
 
     public void Save(RequestItem request) => Write(request.Path, request);
 
-    public EnvironmentModel CreateEnvironment(Workspace ws, string name)
+    /// <summary>A new environment file in <paramref name="folder"/> (a path under environments/, "" for the top; made if missing).</summary>
+    /// <exception cref="ArgumentException">The folder isn't a usable path (<see cref="CleanFolder"/>).</exception>
+    public EnvironmentModel CreateEnvironment(Workspace ws, string name, string folder = "")
     {
-        Directory.CreateDirectory(EnvironmentsDir);
-        var env = new EnvironmentModel { Name = name, Path = UniquePath(EnvironmentsDir, name, EnvExt) };
+        var clean = CleanFolder(folder) ?? throw new ArgumentException($"'{folder}' isn't a folder name.", nameof(folder));
+        var dir = FolderDir(EnvironmentsDir, clean);
+        Directory.CreateDirectory(dir);
+        var env = new EnvironmentModel { Name = name, Folder = clean, Path = UniquePath(dir, name, EnvExt) };
         Save(env);
         ws.Environments.Add(env);
+        ApplyFolderVariables(ws);
         return env;
     }
 
     public void Save(EnvironmentModel env) => Write(env.Path, env);
+
+    /// <summary>Moves an environment's file into <paramref name="folder"/> (made if missing); a folder it leaves empty goes.</summary>
+    /// <exception cref="ArgumentException">The folder isn't a usable path (<see cref="CleanFolder"/>).</exception>
+    public void MoveEnvironment(EnvironmentModel env, string folder)
+    {
+        var clean = CleanFolder(folder) ?? throw new ArgumentException($"'{folder}' isn't a folder name.", nameof(folder));
+        var old = env.Path;
+        (env.Path, env.Folder) = (Place(old, FolderDir(EnvironmentsDir, clean), env.Name, EnvExt), clean);
+        PruneEmptyFolders(System.IO.Path.GetDirectoryName(old)!, EnvironmentsDir);
+    }
 
     public void Delete(Workspace ws, EnvironmentModel env)
     {
         File.Delete(env.Path);
         ws.Environments.Remove(env);
         Mutated?.Invoke(StoreMutation.Deleted, env.Path, null);
+        PruneEmptyFolders(System.IO.Path.GetDirectoryName(env.Path)!, EnvironmentsDir);
+    }
+
+    /// <summary>Gives every environment its folders' shared variables (outer folder first). Call after a load, a move or a folder edit.</summary>
+    public static void ApplyFolderVariables(Workspace ws)
+    {
+        var byFolder = ws.EnvironmentFolders.ToDictionary(f => f.Folder, f => f.Variables, StringComparer.OrdinalIgnoreCase);
+        foreach (var env in ws.Environments)
+        {
+            if (byFolder.Count == 0 || env.Folder.Length == 0) { env.Inherited = []; continue; }
+            List<EnvVariable> inherited = [];
+            var parts = env.Folder.Split('/');
+            for (var i = 1; i <= parts.Length; i++)
+                if (byFolder.TryGetValue(string.Join('/', parts[..i]), out var vars)) inherited.AddRange(vars);
+            env.Inherited = inherited;
+        }
+    }
+
+    /// <summary>
+    /// Writes a folder's shared variables (<c>environments/&lt;folder&gt;/folder.vars.json</c>), or deletes the file when there are none
+    /// left; the workspace's list and every environment's inherited variables follow.
+    /// </summary>
+    /// <exception cref="ArgumentException">The folder isn't a usable path (<see cref="CleanFolder"/>), or is the top level.</exception>
+    public void SaveFolderVariables(Workspace ws, string folder, List<EnvVariable> variables)
+    {
+        var clean = CleanFolder(folder) is { Length: > 0 } c ? c : throw new ArgumentException($"'{folder}' isn't a folder of environments.", nameof(folder));
+        var path = System.IO.Path.Combine(FolderDir(EnvironmentsDir, clean), EnvFolderFile);
+        ws.EnvironmentFolders.RemoveAll(f => string.Equals(f.Folder, clean, StringComparison.OrdinalIgnoreCase));
+        if (variables.Count == 0)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+                Mutated?.Invoke(StoreMutation.Deleted, path, null);
+                PruneEmptyFolders(System.IO.Path.GetDirectoryName(path)!, EnvironmentsDir);
+            }
+        }
+        else
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            var f = new EnvironmentFolderVariables { Variables = variables, Folder = clean, Path = path };
+            Write(path, f);
+            ws.EnvironmentFolders.Add(f);
+        }
+        ApplyFolderVariables(ws);
+    }
+
+    /// <summary>
+    /// Moves the shared-variable files of folder <paramref name="from"/> and its subfolders to <paramref name="to"/> (a renamed folder);
+    /// a target that already has one keeps its own.
+    /// </summary>
+    public void MoveFolderVariables(Workspace ws, string from, string to)
+    {
+        foreach (var f in ws.EnvironmentFolders.Where(f => f.Folder.Equals(from, StringComparison.OrdinalIgnoreCase)
+                     || f.Folder.StartsWith(from + "/", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            var rest = f.Folder[from.Length..];
+            var folder = to.Length == 0 ? rest.TrimStart('/') : to + rest;
+            if (folder.Length == 0 || ws.EnvironmentFolders.Any(o => o != f && o.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase))) continue;
+            var target = System.IO.Path.Combine(FolderDir(EnvironmentsDir, folder), EnvFolderFile);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+            if (File.Exists(f.Path) && !File.Exists(target))
+            {
+                File.Move(f.Path, target);
+                Mutated?.Invoke(StoreMutation.Moved, target, f.Path);
+                PruneEmptyFolders(System.IO.Path.GetDirectoryName(f.Path)!, EnvironmentsDir);
+            }
+            (f.Folder, f.Path) = (folder, target);
+        }
+        ApplyFolderVariables(ws);
+    }
+
+    /// <summary>The folder (under environments/, '/'-separated) an environment file at <paramref name="path"/> is in; "" at the top.</summary>
+    public string EnvironmentFolderOf(string path) =>
+        System.IO.Path.GetRelativePath(EnvironmentsDir, System.IO.Path.GetDirectoryName(path)!) is var rel && rel != "." && !rel.StartsWith("..", StringComparison.Ordinal)
+            ? rel.Replace('\\', '/') : "";
+
+    /// <summary>
+    /// A folder path as typed ("staging\eu ", "/ops/"): '/'-separated, trimmed segments; null when a segment can't be a folder name
+    /// (".", "..", a leading dot or a character the file system refuses).
+    /// </summary>
+    public static string? CleanFolder(string? folder)
+    {
+        var parts = (folder ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var p in parts)
+            if (p[0] == '.' || p.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0) return null;
+        return string.Join('/', parts);
+    }
+
+    /// <summary>The directory of a clean folder path under <paramref name="root"/>.</summary>
+    static string FolderDir(string root, string folder) => folder.Length == 0 ? root : System.IO.Path.Combine([root, .. folder.Split('/')]);
+
+    /// <summary>Removes <paramref name="dir"/> and its parents below <paramref name="root"/> while they are empty (git has no empty folders).</summary>
+    static void PruneEmptyFolders(string dir, string root)
+    {
+        root = System.IO.Path.GetFullPath(root);
+        for (var d = System.IO.Path.GetFullPath(dir); d.StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                 && Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any(); d = System.IO.Path.GetDirectoryName(d)!)
+            Directory.Delete(d);
     }
 
     public MonitorModel CreateMonitor(Workspace ws, string name, Guid collectionId)
@@ -302,10 +426,10 @@ public sealed partial class WorkspaceStore(string root)
         return safe.Length == 0 ? "untitled" : safe;
     }
 
-    static IEnumerable<T> ReadAll<T>(string dir, string ext, Action<T, string> setPath)
+    static IEnumerable<T> ReadAll<T>(string dir, string ext, Action<T, string> setPath, bool recursive = false)
     {
         if (!Directory.Exists(dir)) yield break;
-        foreach (var file in Directory.EnumerateFiles(dir, "*" + ext))
+        foreach (var file in Directory.EnumerateFiles(dir, "*" + ext, recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
         {
             var item = Read<T>(file);
             setPath(item, file);

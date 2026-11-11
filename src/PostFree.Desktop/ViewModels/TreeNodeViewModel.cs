@@ -168,6 +168,34 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     /// <summary>Opens the Export dialog with this item checked.</summary>
     [RelayCommand] void Export() => ExportViewModel.Open(owner, Item);
 
+    /// <summary>Default environment ▸ (a collection): None or an environment, the current one marked; opening its requests switches to it.</summary>
+    public IReadOnlyList<MoveTarget> DefaultEnvironmentTargets
+    {
+        get
+        {
+            if (Item is not Folder { Parent: null } collection) return [];
+            var current = owner.DefaultEnvironmentOf(collection);
+            string Mark(bool on, string label) => (on ? "✓ " : "") + label;
+            return
+            [
+                new MoveTarget(Mark(current is null, "None"), new RelayCommand(() => owner.SetDefaultEnvironment(collection, null))),
+                .. owner.Workspace.Environments.Select(e => new MoveTarget(Mark(current?.Id == e.Id, e.Display), new RelayCommand(() => owner.SetDefaultEnvironment(collection, e)))),
+            ];
+        }
+    }
+
+    /// <summary>Copy as ▸: the item (and what is under it) in a format, on the clipboard.</summary>
+    public IReadOnlyList<MoveTarget> CopyTargets =>
+        [.. Core.Export.Exporter.Formats.Select(f => new MoveTarget(f.Name, new AsyncRelayCommand(() => ExportViewModel.CopyAsAsync(owner, Item, f))))];
+
+    /// <summary>Export as ▸: one entry per format, each exporting this item (and what is under it) in one step.</summary>
+    public IReadOnlyList<MoveTarget> ExportTargets =>
+        [.. ExportPreset.For(owner, Item.Collection.Id) is { } preset
+                ? [new MoveTarget(preset.Label, new AsyncRelayCommand(() => ExportViewModel.ExportAgainAsync(owner, Item.Collection)))]
+                : Array.Empty<MoveTarget>(),
+            .. Core.Export.Exporter.Formats.Select(f => new MoveTarget(f.Name + "…", new AsyncRelayCommand(() => ExportViewModel.QuickExportAsync(owner, Item, f)))),
+            new MoveTarget("PostFree bundle (.zip)…", new AsyncRelayCommand(() => owner.ExportItemBundleAsync(Item)))];
+
     [RelayCommand]
     void BeginRename()
     {

@@ -44,6 +44,8 @@ Globals apply to every request in the workspace. Edit them in the environments t
 
 An environment is a named set of variables, such as `baseUrl` and `token`, stored as its own file in the workspace's `environments/` folder. Only one environment is active at a time; with **No environment** selected, only the other scopes apply.
 
+Environments can be grouped in folders (`staging`, `regions/eu`), which the sidebar's ENVIRONMENTS section shows as rows you open and close. The environment pickers (the toolbar, **Switch environment…**, monitors and export) show an environment with its folder: `regions / eu / Frankfurt`.
+
 ### Creating and managing environments
 
 | Action | How |
@@ -53,6 +55,20 @@ An environment is a named set of variables, such as `baseUrl` and `token`, store
 | Rename | **Rename** (F2) in the sidebar, or the name box in the environments tab. |
 | Duplicate | **Duplicate** in the sidebar's context menu creates "<name> Copy" with the same variables and your current values. |
 | Delete | **Delete** in the sidebar, or the delete button in the environments tab. Both ask first; deleting also removes the environment's local current values. |
+| File in a folder | **Move to** in the sidebar's context menu: the top level, an existing folder, or **New folder…** (a path such as `regions/eu`), or drag environments onto a folder (or an environment in it; empty space for the top level). Moving moves the file; a folder left empty goes. Ctrl+click or Shift+click selects several to move together. |
+| Manage a folder | Right-click the folder: **New environment here**, **Shared variables…**, **Rename folder…** (its subfolders and shared variables follow) and **Ungroup** (its environments move up one level). Click or `Enter` opens and closes it. |
+| Default for a collection | Right-click a collection > **Default environment** > an environment (or **None**). Opening or switching to one of its requests then makes that environment active, and the status bar says so. It's your choice, kept on this computer, not in the workspace. |
+| Compare two | **Compare with…** in an environment's context menu: every variable of the two side by side, as requests resolve it (folder variables, its own, your current values), secrets masked. **Differences only** (on at first) hides the ones that match; pick other environments at the top. |
+| Share variables in a folder | **Shared variables…** on a folder: one `key: value` per line (`//` in front turns one off). Every environment in the folder, and in its subfolders, has them unless it sets its own; an inner folder's value wins over an outer one's. They are plain shared values in the workspace (`environments/<folder>/folder.vars.json`): keep secrets in an environment. **Ungroup** copies a shared value into each environment that used it, so nothing resolves differently, and an exported environment includes the values it inherits. |
+
+### Check variables
+
+**Workspace > Check variables…** lists, with the environment you pick (the active one at first):
+
+- **Missing**: `{{names}}` that requests, folders or collections use but nothing defines for them: not the globals or the inventory, not their collection's variables, not the environment (its folder's shared variables and your current values included). Each shows where it is used; double-click one to open the first. A name a script mentions in quotes (`pm.environment.set("token", …)`) is marked *a script may set it*. Dynamic variables (`{{$guid}}`) and prompts never count as missing.
+- **Unused**: the environment's own variables, the globals and each collection's variables that nothing refers to: no `{{name}}` in a request, folder or collection (a collection's variable: in that collection), no script mentioning it in quotes, no other variable's value, database connection, broker, host or snippet using it.
+
+**Check again** re-reads after you change things.
 
 ### The environments tab
 
