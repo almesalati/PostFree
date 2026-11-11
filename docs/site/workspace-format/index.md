@@ -27,6 +27,9 @@ All reads and writes of these files go through `WorkspaceStore` in `PostFree.Cor
 ├── brokers/
 │   ├── <broker>.broker.json       a RabbitMQ broker (message brokers)
 │   └── <group>/                   a group of brokers: group.json, then brokers and groups
+├── proxmox/
+│   ├── <name>.pve.json            a Proxmox VE cluster or node
+│   └── <group>/                   a group of connections: group.json, then connections and groups
 └── .postfree/                     local only, never committed (see Local state)
 ```
 
@@ -40,8 +43,9 @@ All reads and writes of these files go through `WorkspaceStore` in `PostFree.Cor
 | `monitors/<name>.monitor.json` | A scheduled collection run | `MonitorModel` |
 | `databases/…` | SQL connections, server groups and saved queries ([details](files.md#databases)) | `DbGroup`, `DbConnectionModel`, `SavedQuery` |
 | `brokers/[<group>/]<name>.broker.json` | A RabbitMQ broker, in its groups ([details](files.md#message-brokers)) | `BrokerGroup`, `BrokerModel` |
+| `proxmox/[<group>/]<name>.pve.json` | A Proxmox VE connection, in its groups ([details](files.md#proxmox-ve)) | `PveGroup`, `PveConnection` |
 
-`collections/` and `environments/` are created with a new workspace. `monitors/`, `databases/` and `brokers/` are created when their first item is saved.
+`collections/` and `environments/` are created with a new workspace. `monitors/`, `databases/`, `brokers/` and `proxmox/` are created when their first item is saved.
 
 A **PostFree bundle** (see [Import and export](../user-guide/import-export.md#postfree-bundles)) is a zip of these files at the same paths, plus `postfree-bundle.json` (`{ "format": "postfree-bundle", "version": 1, "files": n }`). `.postfree/` is never in one.
 

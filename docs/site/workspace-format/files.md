@@ -559,6 +559,42 @@ Each RabbitMQ broker is one file under `brokers/`, named after the broker (a ren
 
 The password is never in this file: it is stored per machine, encrypted, in `.postfree/state.json` under the broker's id.
 
+## Proxmox VE
+
+Each Proxmox VE connection (a cluster or a single node) is one file under `proxmox/`, named after the connection (a rename moves it): `proxmox/<name>.pve.json` (`PveConnection` in `PostFree.Core.Proxmox`). Connections can sit in groups: a group is a directory with a `group.json` (`PveGroup`: `id`, `name`, `seq`), holding connections and other groups. A directory without `group.json` is ignored. Moving a connection or group moves its file or directory.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Connection id; local state and the session refer to it. | new GUID |
+| `name` | string | Display name. | `""` |
+| `url` | string | The API address, such as `https://pve.lan:8006` (port 8006 when none is given); may hold `{{variables}}`. | `https://localhost:8006` |
+| `user` | string | The user with its realm, such as `root@pam`. | `root@pam` |
+| `auth` | string | `Password` (a ticket from the user's password) or `ApiToken`. | `Password` |
+| `tokenId` | string | The API token's id (the part after `!`), for `ApiToken`. | omitted |
+| `fingerprint` | string | The SHA-256 fingerprint (`AA:BB:…`) of the server certificate trusted although no system root signs it (Proxmox's self-signed one). Not secret. | omitted |
+| `nodeHosts` | object: node name → host id | The host (`hosts/…/*.host.json`) to open SSH sessions on a node with. | `{}` |
+| `hostsFolderId` | GUID | The hosts folder the guests are synced into. | omitted |
+| `seq` | number | Order in the pane. | `0` |
+
+```json
+{
+  "id": "11111111-2222-3333-4444-555555555555",
+  "name": "homelab",
+  "url": "https://{{pveHost}}:8006",
+  "user": "root@pam",
+  "auth": "ApiToken",
+  "tokenId": "postfree",
+  "fingerprint": "AB:CD:EF",
+  "nodeHosts": {
+    "server": "22222222-2222-3333-4444-555555555555"
+  },
+  "hostsFolderId": "33333333-2222-3333-4444-555555555555",
+  "seq": 0
+}
+```
+
+The password or token secret is never in this file: it is stored per machine, encrypted, in `.postfree/state.json` under the connection's id.
+
 ## Script library
 
 The [script library](../user-guide/script-library.md) is the `scripts/` folder: plain files in folders of any depth, no JSON.

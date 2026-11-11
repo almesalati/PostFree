@@ -23,6 +23,8 @@ namespace PostFree.Core.Storage;
 [JsonSerializable(typeof(PostFree.Core.Erd.ErdDiagram))]
 [JsonSerializable(typeof(BrokerModel))]
 [JsonSerializable(typeof(BrokerGroup))]
+[JsonSerializable(typeof(PostFree.Core.Proxmox.PveConnection))]
+[JsonSerializable(typeof(PostFree.Core.Proxmox.PveGroup))]
 [JsonSerializable(typeof(PostFree.Core.Ssh.HostGroup))]
 [JsonSerializable(typeof(PostFree.Core.Ssh.HostModel))]
 [JsonSerializable(typeof(PostFree.Core.Ssh.HostLabels))]

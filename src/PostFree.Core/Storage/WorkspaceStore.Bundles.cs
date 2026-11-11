@@ -18,7 +18,7 @@ public sealed partial class WorkspaceStore
     public const string BundleManifest = "postfree-bundle.json";
 
     /// <summary>The top-level folders a bundle may hold files of.</summary>
-    static readonly string[] BundleRoots = ["collections", "environments", "monitors", DatabasesDir, BrokersDir, HostsDir, ScriptsDir, AnsibleDir];
+    static readonly string[] BundleRoots = ["collections", "environments", "monitors", DatabasesDir, BrokersDir, ProxmoxDir, HostsDir, ScriptsDir, AnsibleDir];
 
     /// <summary>Files that stand for their directory (a collection or folder, a group): matched by id to a directory here.</summary>
     static bool IsContainerFile(string name) => name is FolderFile or GroupFile;

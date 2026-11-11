@@ -30,8 +30,8 @@ public static class VariableUsage
         var scripts = string.Join('\n', ws.AllItems()
             .SelectMany(i => i.Scripts.Steps(ScriptStage.PreRequest).Concat(i.Scripts.Steps(ScriptStage.PostResponse)))
             .Select(step => step.Code).Append(library));
-        // Database connections, brokers, hosts and snippets use variables as {{name}} too.
-        var files = string.Join('\n', new[] { store.DatabasesPath, store.BrokersPath, store.HostsPath }.Where(Directory.Exists)
+        // Database connections, brokers, Proxmox connections, hosts and snippets use variables as {{name}} too.
+        var files = string.Join('\n', new[] { store.DatabasesPath, store.BrokersPath, store.ProxmoxPath, store.HostsPath }.Where(Directory.Exists)
             .SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)).Select(File.ReadAllText));
 
         // Missing: per item, with what resolves for it (its collection's variables, the environment, globals and the inventory).
