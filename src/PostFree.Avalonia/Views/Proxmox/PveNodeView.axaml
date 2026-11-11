@@ -1,0 +1,110 @@
+<views:PveTabView xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  x:Class="PostFree.Desktop.Views.PveNodeView"
+                  x:DataType="vm:PveNodeTabViewModel">
+    <!-- A Proxmox node's details: Summary (usage and charts), Storage, Network and Tasks, and its shell. Only the section on screen is
+         read, while the tab shows; F5 reads it again. DataContext: PveNodeTabViewModel. -->
+    <views:PveTabView.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </views:PveTabView.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Server" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Node}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding ShellCommand}" AutomationProperties.Name="Shell" ToolTip.Tip="The node's shell in the built-in terminal">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="WindowConsole" />
+                    <TextBlock Text="Shell" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+            <!-- ===== Summary ===== -->
+            <TabItem views:TabIcon.Symbol="Home" Header="Summary">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <ItemsControl ItemsSource="{Binding Facts}" AutomationProperties.Name="Summary">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="420">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <SelectableTextBlock Theme="{StaticResource SubtitleSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ComboBox ItemsSource="{Binding Timeframes}" SelectedItem="{Binding Timeframe}" AutomationProperties.Name="Time range" ToolTip.Tip="The last hour, day or week" />
+                        <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Metrics">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BrokerChart"><views:BrokerChartCard /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Storage ===== -->
+            <TabItem views:TabIcon.Symbol="Database" Header="Storage">
+                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Storages}" Margin="0,4,0,0" AutomationProperties.Name="Storage">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveStorageRow">
+                            <Grid ColumnDefinitions="2*,3*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Usage}">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Spacing4}">
+                                    <ProgressBar Value="{Binding Percent}" Maximum="100" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Usage}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Content}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </TabItem>
+
+            <!-- ===== Network ===== -->
+            <TabItem views:TabIcon.Symbol="Router" Header="Network">
+                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Networks}" Margin="0,4,0,0" AutomationProperties.Name="Network">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveNetworkRow">
+                            <Grid ColumnDefinitions="*,Auto,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Address}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </TabItem>
+
+            <!-- ===== Tasks ===== -->
+            <TabItem views:TabIcon.Symbol="History" Header="Tasks">
+                <views:PveTasksView />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</views:PveTabView>

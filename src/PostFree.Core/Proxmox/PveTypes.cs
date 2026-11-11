@@ -281,6 +281,10 @@ public sealed record PveNewLxc(string Node, int VmId, string Hostname, string Te
     public int MemoryMiB { get; init; } = 512;
     public int DiskGiB { get; init; } = 8;
     public string? Bridge { get; init; } = "vmbr0";
+    /// <summary>A static address with its prefix ("192.168.1.50/24"); null: DHCP.</summary>
+    public string? Ip { get; init; }
+    /// <summary>The gateway of a static <see cref="Ip"/>.</summary>
+    public string? Gateway { get; init; }
     /// <summary>root's password; local only, sent to Proxmox and never saved.</summary>
     public string? Password { get; init; }
     public string? SshPublicKeys { get; init; }

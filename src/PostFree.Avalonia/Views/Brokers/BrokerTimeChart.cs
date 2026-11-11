@@ -226,8 +226,15 @@ public sealed class BrokerTimeChart : Control
         }
     }
 
-    /// <summary>"10 min ago", "1 min 50 s ago", "30 s ago".</summary>
-    static string Ago(int seconds) => seconds < 60 ? $"{seconds} s ago" : seconds % 60 == 0 ? $"{seconds / 60} min ago" : $"{seconds / 60} min {seconds % 60} s ago";
+    /// <summary>"10 min ago", "1 min 50 s ago", "30 s ago"; "5 h ago", "7 d ago" for the long ranges (Proxmox metrics).</summary>
+    static string Ago(int seconds) => seconds switch
+    {
+        < 60 => $"{seconds} s ago",
+        >= 2 * 86400 => $"{seconds / 86400} d ago",
+        >= 2 * 3600 => $"{seconds / 3600} h ago",
+        _ when seconds % 60 == 0 => $"{seconds / 60} min ago",
+        _ => $"{seconds / 60} min {seconds % 60} s ago",
+    };
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {

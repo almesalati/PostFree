@@ -487,7 +487,8 @@ public sealed class PveClient : IDisposable
             P("vmid", lxc.VmId), P("hostname", lxc.Hostname), P("ostemplate", lxc.Template), P("cores", lxc.Cores), P("memory", lxc.MemoryMiB),
             P("rootfs", $"{lxc.Storage}:{lxc.DiskGiB}"), P("unprivileged", lxc.Unprivileged),
         ];
-        if (lxc.Bridge is { Length: > 0 } bridge) form.Add(P("net0", $"name=eth0,bridge={bridge},ip=dhcp"));
+        if (lxc.Bridge is { Length: > 0 } bridge)
+            form.Add(P("net0", lxc.Ip is { Length: > 0 } ip ? $"name=eth0,bridge={bridge},ip={ip}{(lxc.Gateway is { Length: > 0 } gw ? $",gw={gw}" : "")}" : $"name=eth0,bridge={bridge},ip=dhcp"));
         if (lxc.Password is { Length: > 0 } password) form.Add(P("password", password));
         if (lxc.SshPublicKeys is { Length: > 0 } keys) form.Add(P("ssh-public-keys", keys));
         if (lxc.Start) form.Add(P("start", true));

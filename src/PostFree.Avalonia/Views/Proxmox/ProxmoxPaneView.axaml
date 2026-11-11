@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.ProxmoxPaneView"
+             x:DataType="vm:ProxmoxViewModel">
+    <!-- The sidebar's Proxmox VE pane: connections (proxmox/ files) in their groups, each with its nodes, virtual machines, containers
+         and templates, live while the pane shows. Double-click or Enter: a running guest's console, else its details; right click: the
+         row's actions (several guests with Ctrl or Shift). DataContext: Workspace.Proxmox. -->
+    <Grid Margin="6,0,2,6" RowDefinitions="Auto,Auto,*">
+        <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="0,0,0,4">
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New Proxmox VE connection…" AutomationProperties.Name="New connection" Command="{Binding NewCommand}">
+                <ic:SymbolIcon Symbol="Add" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="New group… (inside the selected group)" AutomationProperties.Name="New group"
+                    Command="{Binding NewGroupCommand}" CommandParameter="{Binding SelectedRow}">
+                <ic:SymbolIcon Symbol="FolderAdd" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Details of the selected guest or node (Ctrl+Enter)" AutomationProperties.Name="Details"
+                    Command="{Binding OpenDetailsCommand}" CommandParameter="{Binding SelectedRow}">
+                <ic:SymbolIcon Symbol="Info" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Console of the selected guest, shell of the selected node" AutomationProperties.Name="Console"
+                    Command="{Binding OpenConsoleCommand}" CommandParameter="{Binding SelectedRow}">
+                <ic:SymbolIcon Symbol="WindowConsole" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Start the selected guests" AutomationProperties.Name="Start"
+                    Command="{Binding StartCommand}" CommandParameter="{Binding SelectedRow}">
+                <ic:SymbolIcon Symbol="Play" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Shut down the selected guests" AutomationProperties.Name="Shut down"
+                    Command="{Binding ShutdownCommand}" CommandParameter="{Binding SelectedRow}">
+                <ic:SymbolIcon Symbol="Power" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+            <Button Theme="{StaticResource SidebarButtonTheme}" ToolTip.Tip="Connect the selected connection now (F5)" AutomationProperties.Name="Connect"
+                    Command="{Binding ConnectCommand}" CommandParameter="{Binding SelectedRow}">
+                <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
+            </Button>
+        </StackPanel>
+        <TextBox Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4" PlaceholderText="Filter guests (name, id, tag, node)"
+                 AutomationProperties.Name="Filter guests" />
+        <Panel Grid.Row="2">
+            <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Multiple"
+                     AutomationProperties.Name="Proxmox VE">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PveRow">
+                        <Grid Background="Transparent" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" ToolTip.Tip="{Binding Tip}"
+                              Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Tip}">
+                            <Panel Width="{StaticResource IconSizeSmall}" Background="Transparent" Tapped="Chevron_Tapped" IsVisible="{Binding CanExpand}">
+                                <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsExpanded}" />
+                                <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding !IsExpanded}" />
+                            </Panel>
+                            <Panel Grid.Column="1" VerticalAlignment="Center">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding IsFolder}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" IsVisible="{Binding IsConnection}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Server" IsVisible="{Binding IsNode}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Desktop" IsVisible="{Binding IsVm}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Box" IsVisible="{Binding IsContainer}" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentCopy" IsVisible="{Binding IsTemplate}" />
+                            </Panel>
+                            <Panel Grid.Column="2" VerticalAlignment="Center">
+                                <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding IsRunning}" ToolTip.Tip="{Binding Status}" />
+                                <Ellipse Theme="{StaticResource SetDotTheme}" Fill="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding IsPaused}" ToolTip.Tip="{Binding Status}" />
+                                <Ellipse Theme="{StaticResource SetDotTheme}" Fill="{DynamicResource TextFillColorDisabledBrush}" IsVisible="{Binding IsDown}" ToolTip.Tip="{Binding Status}" />
+                                <Ellipse Theme="{StaticResource SetDotTheme}" Fill="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding IsFailed}" ToolTip.Tip="{Binding Status}" />
+                            </Panel>
+                            <TextBlock Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="4" Theme="{StaticResource CountTextTheme}" Text="{Binding Tags}" MaxWidth="90" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding Tags, Converter={StaticResource NullToBool}}" />
+                            <TextBlock Grid.Column="5" Theme="{StaticResource CountTextTheme}" Text="{Binding Detail}" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                            <ui:FAProgressRing Grid.Column="6" IsIndeterminate="True" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
+                                               IsVisible="{Binding IsBusy}" ToolTip.Tip="{Binding Busy}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Theme="{StaticResource EmptyStateTheme}" Margin="{StaticResource Space12}" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+                <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Server" />
+                <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No Proxmox VE connections yet" />
+                <TextBlock Theme="{StaticResource EmptyStateHintTheme}"
+                           Text="Add a cluster or node (its API on port 8006). Connections are workspace files shared through git; passwords and token secrets stay on this computer." />
+                <Button HorizontalAlignment="Center" Margin="0,8,0,0" Command="{Binding NewCommand}" AutomationProperties.Name="New connection">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="New connection" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Panel>
+    </Grid>
+</UserControl>

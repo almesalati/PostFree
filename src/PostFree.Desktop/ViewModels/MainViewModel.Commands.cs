@@ -140,6 +140,8 @@ public sealed partial class MainViewModel
                 { IsChecked = () => IsPanelVisible?.Invoke(DatabasesPanel) == true },
             new("View/Panels/Message brokers", TogglePanelCommand, AppShortcuts.Brokers, BrokersPanel, "BranchFork24")
                 { IsChecked = () => IsPanelVisible?.Invoke(BrokersPanel) == true },
+            new("View/Panels/Proxmox VE", TogglePanelCommand, AppShortcuts.Proxmox, ProxmoxPanel, "Server24")
+                { IsChecked = () => IsPanelVisible?.Invoke(ProxmoxPanel) == true },
             new("View/Panels/Scripts", TogglePanelCommand, AppShortcuts.Scripts, ScriptsPanel, "Code24")
                 { IsChecked = () => IsPanelVisible?.Invoke(ScriptsPanel) == true },
             new("View/Panels/Remote hosts", TogglePanelCommand, AppShortcuts.Hosts, HostsPanel, "ServerMultiple24")
@@ -201,6 +203,8 @@ public sealed partial class MainViewModel
             new("Workspace/Message brokers/New broker…", NewBrokerCommand, null, null, "Add24"),
             new("Workspace/Message brokers/Open broker", OpenBrokerCommand, null, null, "BranchFork24"),
             new("Workspace/Message brokers/Brokers pane", TogglePanelCommand, null, BrokersPanel, "BranchFork24"),
+            new("Workspace/Proxmox VE/New connection…", NewProxmoxConnectionCommand, null, null, "Add24"),
+            new("Workspace/Proxmox VE/Proxmox pane", TogglePanelCommand, null, ProxmoxPanel, "Server24"),
             new("Workspace/Scripts/New script…", NewLibraryScriptCommand, null, null, "Code24"),
             new("Workspace/Scripts/New SQL script…", NewLibrarySqlScriptCommand, null, null, "DocumentText24"),
             new("Workspace/Scripts/New folder…", NewLibraryFolderCommand, null, null, "FolderAdd24"),

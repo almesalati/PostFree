@@ -213,6 +213,9 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         return Track(Locked(() => Task.Run(() => Owner.Store.Save(host, dir)), $"Save host {host.Name}"));
     }
 
+    /// <summary>Runs <paramref name="write"/> (file writes through the store) on the pool with the other host writes, then reads the tree again and commits.</summary>
+    public Task WriteAsync(Action write, string commit) => Track(Locked(() => Task.Run(write), commit));
+
     /// <summary>Changes several hosts at once (bulk labels, environment, sign-in) in one write and one commit.</summary>
     public Task UpdateHostsAsync(IReadOnlyList<HostModel> hosts, Action<HostModel> change, string commit)
     {

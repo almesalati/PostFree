@@ -22,7 +22,7 @@ public sealed partial class PaletteRow : ObservableObject
 }
 
 /// <summary>
-/// Quick open (Ctrl+P, fuzzy over request name / method / URL, and the workspace's hosts and database connections), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
+/// Quick open (Ctrl+P, fuzzy over request name / method / URL, and the workspace's hosts, database connections and Proxmox guests), the command palette (Ctrl+Shift+P, or "&gt;" in quick open; built
 /// from the shell's command registry), the environment switcher (Ctrl+E) and the sidebar's collection switcher.
 /// </summary>
 public sealed partial class CommandPaletteViewModel(MainViewModel main) : ObservableObject
@@ -202,6 +202,14 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
             var pinned = pins.IsPinned(Pins.Broker(b.Id));
             yield return new RequestEntry(new PaletteItem(b.Name, Where("Message brokers", pinned), "MQ", b.Summary, null, b), b.Name, $"MQ {b.Name}", b.ApiUrl, pinned);
         }
+        foreach (var c in ws.Proxmox.Connections)
+            yield return new RequestEntry(new PaletteItem(c.Name, "Proxmox VE", "PVE", c.Summary, null, c), c.Name, $"PVE {c.Name}", c.Url, false);
+        foreach (var g in ws.Proxmox.GuestRows())
+        {
+            var badge = g.IsTemplate ? "TPL" : g.IsContainer ? "CT" : "VM";
+            yield return new RequestEntry(new PaletteItem(g.Name, $"Proxmox › {g.Session!.Connection.Name} › {g.Resource?.Node}", badge, $"{g.VmId} · {g.Status}", null, g),
+                g.Name, $"{badge} {g.Name}", $"{g.VmId} {g.Tags}", false);
+        }
         foreach (var f in ws.Ansible.Files.Where(f => f.Kind == Core.Storage.AnsibleFileKind.Playbook))
         {
             var pinned = pins.IsPinned(Pins.Playbook(f.Path));
@@ -304,6 +312,13 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     break;
                 case Core.Brokers.BrokerModel b when main.Workspace is { } ws:
                     ws.OpenBroker(b);
+                    break;
+                case Core.Proxmox.PveConnection c when main.Workspace is { } ws:
+                    if (main.IsPanelVisible?.Invoke(MainViewModel.ProxmoxPanel) != true) main.TogglePanelCommand.Execute(MainViewModel.ProxmoxPanel);
+                    ws.Proxmox.Reveal(c);
+                    break;
+                case PveRow g when main.Workspace is { } ws:
+                    _ = ws.Proxmox.ActivateCommand.ExecuteAsync(g);
                     break;
                 case Core.Storage.AnsibleFile { Kind: Core.Storage.AnsibleFileKind.Playbook } f when main.Workspace is { } ws:
                     _ = ws.OpenAnsiblePlaybookAsync(f.Path);

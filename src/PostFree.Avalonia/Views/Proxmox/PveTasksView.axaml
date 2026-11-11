@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PveTasksView"
+             x:DataType="vm:PveTabBase">
+    <!-- A details tab's Tasks section: the guest's or node's recent tasks (newest first) and the selected one's log, which grows while
+         the task runs. DataContext: the details tab. -->
+    <views:SplitPane Margin="0,4,0,0" Key="pvetasks" MinFirst="80" MinSecond="80">
+            <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}" AutomationProperties.Name="Tasks">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PveTaskRow">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Status}">
+                            <Panel VerticalAlignment="Center">
+                                <ic:SymbolIcon Theme="{StaticResource CautionIconTheme}" Symbol="ArrowSync" IsVisible="{Binding IsRunning}" />
+                                <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IsVisible="{Binding IsOk}" />
+                                <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsFailed}" />
+                            </Panel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" />
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Status}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Started}" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding TaskLog, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                     PlaceholderText="Select a task to see its log" AutomationProperties.Name="Task log" />
+    </views:SplitPane>
+</UserControl>

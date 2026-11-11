@@ -142,6 +142,7 @@ public sealed partial class WorkspaceViewModel
         Mocks?.Stop();
         _databases?.Close();
         _brokers?.Close();
+        _proxmox?.Close();
         flushed = Task.WhenAll(flushed, CloseHosts());
         _ansible?.Close();
         // After the final commit, so a reopen (this or another window) never races it.

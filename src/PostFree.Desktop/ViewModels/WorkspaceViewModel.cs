@@ -38,6 +38,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         StartInfrastructure();
         StartDatabases();
         StartBrokers();
+        StartProxmox();
         StartScripts();
         StartHosts();
         StartAnsible();

@@ -1,0 +1,325 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using PostFree.Core.Brokers;
+using PostFree.Core.Proxmox;
+
+namespace PostFree.Desktop.ViewModels;
+
+/// <summary>A snapshot in the list, indented under its parent; "current" is the running state (not a snapshot).</summary>
+public sealed record PveSnapshotRow(PveSnapshot Snapshot, int Depth)
+{
+    public string Name => Snapshot.IsCurrent ? "Now (running state)" : Snapshot.Name;
+    public double Indent => Depth * 14;
+    public string When => Snapshot.SnapTime is { } t ? DateTimeOffset.FromUnixTimeSeconds(t).ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : "";
+    public string? Description => Snapshot.Description?.Trim();
+    public bool IsCurrent => Snapshot.IsCurrent;
+    public bool WithRam => Snapshot.WithRam;
+}
+
+/// <summary>A backup of the guest on one of the node's backup storages.</summary>
+public sealed record PveBackupRow(PveVolume Volume, string Storage)
+{
+    public string Name => Volume.FileName;
+    public string When => Volume.CTime is { } t ? DateTimeOffset.FromUnixTimeSeconds(t).ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : "";
+    public string Size => Volume.Size is { } b ? RabbitTables.Size(b) : "";
+    public string? Notes => Volume.Notes;
+    public bool IsProtected => Volume.Protected == 1;
+}
+
+/// <summary>
+/// A guest's details tab: Summary (status, addresses, usage, settings to edit, disk resize), Metrics (rrddata charts, hour / day /
+/// week), Snapshots (as a tree: take, roll back, delete, describe), Backups (across the node's backup storages: back up now,
+/// restore, delete) and Tasks (with a running task's log as it grows). Only the section on screen is read, while the tab shows.
+/// </summary>
+public sealed partial class PveGuestTabViewModel : PveTabBase
+{
+    public const int SummaryTab = 0, MetricsTab = 1, SnapshotsTab = 2, BackupsTab = 3, GuestTasksTab = 4;
+    bool _configStale = true, _snapshotsStale = true, _backupsStale = true;
+
+    public PveGuestTabViewModel(WorkspaceViewModel owner, Guid connectionId, int vmId) : base(owner, connectionId)
+    {
+        VmId = vmId;
+        Title = Row?.Name is { } name ? $"{name} ({vmId})" : $"Guest {vmId}";
+        Facts = BuildFacts();
+    }
+
+    public int VmId { get; }
+
+    /// <summary>The guest's live row in the pane (null while the connection hasn't been read, or once the guest is gone).</summary>
+    public PveRow? Row => Session?.GuestRows.GetValueOrDefault(VmId);
+
+    protected override int TasksTab => GuestTasksTab;
+    protected override int ChartsTab => MetricsTab;
+
+    [ObservableProperty] public partial PveGuestConfig? Config { get; private set; }
+    [ObservableProperty] public partial string? Addresses { get; private set; }
+    [ObservableProperty] public partial IReadOnlyList<NetworkField> Facts { get; private set; }
+    [ObservableProperty] public partial IReadOnlyList<PveSnapshotRow> Snapshots { get; private set; } = [];
+    [ObservableProperty] public partial PveSnapshotRow? SelectedSnapshot { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<PveBackupRow> Backups { get; private set; } = [];
+    [ObservableProperty] public partial PveBackupRow? SelectedBackup { get; set; }
+
+    protected override bool Mine(PveTask task) => task.Id == VmId.ToString(CultureInfo.InvariantCulture);
+
+    protected override void OnSessionPolled(PveSession s)
+    {
+        if (Row is { } row) Title = $"{row.Name} ({VmId})";
+        OnPropertyChanged(nameof(Row));
+        Facts = BuildFacts();
+    }
+
+    protected override async Task RefreshCoreAsync(PveClient client, PveSession s, bool all, bool charts)
+    {
+        if (Row is not { Resource: { } r }) return;
+        var guest = r.Guest;
+        if (SubTab == SummaryTab && (all || _configStale))
+        {
+            _configStale = false;
+            Config = await client.ConfigAsync(guest, CancellationToken.None);
+            var nics = r.Status == "running" ? await client.InterfacesAsync(guest, CancellationToken.None) : [];
+            Addresses = string.Join(", ", nics.SelectMany(n => n.Addresses).Where(a => !System.Net.IPAddress.IsLoopback(a) && !a.IsIPv6LinkLocal).Select(a => a.ToString()));
+            Facts = BuildFacts();
+        }
+        if (charts) ShowCharts(await client.GuestMetricsAsync(guest, Timeframe, CancellationToken.None), node: false);
+        if (SubTab == SnapshotsTab && (all || _snapshotsStale) && !Row.IsTemplate)
+        {
+            _snapshotsStale = false;
+            Snapshots = Tree(await client.SnapshotsAsync(guest, CancellationToken.None));
+        }
+        if (SubTab == BackupsTab && (all || _backupsStale))
+        {
+            _backupsStale = false;
+            var storages = await client.StoragesAsync(r.Node!, CancellationToken.None, "backup");
+            var lists = await Task.WhenAll(storages.Where(x => x.Active != 0).Select(async x =>
+                (await client.ContentAsync(r.Node!, x.Storage, "backup", CancellationToken.None, VmId)).Select(v => new PveBackupRow(v, x.Storage))));
+            Backups = [.. lists.SelectMany(l => l).OrderByDescending(b => b.Volume.CTime)];
+            BackupStorages = [.. storages.Select(x => x.Storage)];
+        }
+    }
+
+    IReadOnlyList<string> BackupStorages { get; set; } = [];
+
+    /// <summary>Snapshots as a tree, depth-first from the oldest; "current" last under its parent.</summary>
+    static List<PveSnapshotRow> Tree(PveSnapshot[] all)
+    {
+        List<PveSnapshotRow> rows = [];
+        var byParent = all.ToLookup(x => string.IsNullOrEmpty(x.Parent) ? "" : x.Parent);
+        void Walk(string parent, int depth)
+        {
+            foreach (var x in byParent[parent].OrderBy(x => x.IsCurrent).ThenBy(x => x.SnapTime))
+            {
+                rows.Add(new(x, depth));
+                if (!x.IsCurrent) Walk(x.Name, depth + 1);
+            }
+        }
+        Walk("", 0);
+        return rows;
+    }
+
+    IReadOnlyList<NetworkField> BuildFacts()
+    {
+        if (Row is not { Resource: { } r } row) return [new("Status", Session?.Error ?? "Waiting for the connection…")];
+        List<NetworkField> facts =
+        [
+            new("Status", r.Status == "running" && r.Uptime is > 0 ? $"running · up {PveGuestValues.Uptime(r.Uptime.Value)}" : r.Status ?? ""),
+            new("Node", r.Node ?? ""),
+            new("Kind", row.IsTemplate ? "Template" : row.IsContainer ? "Container (LXC)" : "Virtual machine (QEMU)"),
+        ];
+        if (Config?.OsType is { } os) facts.Add(new("OS type", PveClient.OsOf(os) is { } hostOs ? $"{os} ({hostOs})" : os));
+        if (!string.IsNullOrEmpty(Addresses)) facts.Add(new("Addresses", Addresses));
+        facts.Add(new("CPU", $"{PveGuestValues.Percent(r.Cpu)} of {r.MaxCpu?.ToString(CultureInfo.CurrentCulture) ?? "?"} core(s)"));
+        facts.Add(new("Memory", $"{PveGuestValues.Gib(r.Mem)} of {PveGuestValues.Gib(r.MaxMem)}"));
+        facts.Add(new("Disk", r.Disk is > 0 ? $"{PveGuestValues.Gib(r.Disk)} of {PveGuestValues.Gib(r.MaxDisk)}" : PveGuestValues.Gib(r.MaxDisk)));
+        if (row.Tags is { } tags) facts.Add(new("Tags", tags));
+        if (Config is { } c) facts.Add(new("Start at boot", c.OnBoot ? "yes" : "no"));
+        if (r.HaState is { Length: > 0 } ha) facts.Add(new("HA", ha));
+        if (r.Lock is { Length: > 0 } l) facts.Add(new("Lock", l));
+        return facts;
+    }
+
+    // ---- Summary: settings and disk ----
+
+    /// <summary>Edit settings: name, cores, memory, tags, description, start at boot (the config's digest guards against a change since it was read).</summary>
+    [RelayCommand]
+    async Task EditSettings()
+    {
+        if (Row is not { } row || Config is not { } c) return;
+        var form = new BrokerFormViewModel($"Settings of {row.Name}", "Save", "Cores and memory of a running guest apply at once where Proxmox can (hotplug), else at the next start.")
+        {
+            BrokerField.Text("Name", c.Name ?? row.Name),
+            BrokerField.Text("Cores", c.Cores?.ToString(CultureInfo.InvariantCulture) ?? "1"),
+            BrokerField.Text("Memory (MiB)", c.MemoryMiB?.ToString(CultureInfo.InvariantCulture) ?? "512"),
+            BrokerField.Text("Tags", (c.Tags ?? "").Replace(';', ' '), "web prod", "Separated by spaces"),
+            BrokerField.Multiline("Description", c.Description ?? ""),
+            BrokerField.Check("Start at boot", c.OnBoot),
+        };
+        form.Validate = f => f.Value("Name").Trim().Length == 0 ? "Give it a name."
+            : !int.TryParse(f.Value("Cores"), out var cores) || cores < 1 ? "Cores: a number from 1."
+            : !int.TryParse(f.Value("Memory (MiB)"), out var mem) || mem < 16 ? "Memory: a number of MiB from 16." : null;
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        var update = new PveConfigUpdate
+        {
+            Name = form.Value("Name").Trim() is var n && n != c.Name ? n : null,
+            Cores = int.Parse(form.Value("Cores"), CultureInfo.InvariantCulture) is var cr && cr != c.Cores ? cr : null,
+            MemoryMiB = int.Parse(form.Value("Memory (MiB)"), CultureInfo.InvariantCulture) is var m && m != c.MemoryMiB ? m : null,
+            Tags = string.Join(';', form.Value("Tags").Split([' ', ';', ','], StringSplitOptions.RemoveEmptyEntries)) is var t && t != (c.Tags ?? "") ? t : null,
+            Description = form.Value("Description") is var d && d != (c.Description ?? "") ? d : null,
+            OnBoot = form.Checked("Start at boot") is var b && b != c.OnBoot ? b : null,
+            Digest = c.Digest,
+        };
+        _configStale = true;
+        await RunAsync(row, "Saving settings…", $"Settings of {row.Name}", async (client, ct) =>
+        {
+            await client.UpdateConfigAsync(row.Guest, update, ct);
+            return null;
+        });
+    }
+
+    /// <summary>The guest's disks a resize can grow: a VM's scsi/virtio/sata/ide disks (not CD drives), a container's rootfs and mount points.</summary>
+    internal static IReadOnlyList<string> Disks(PveGuestConfig c) => [.. c.All.Where(kv => DiskKey().IsMatch(kv.Key) && !kv.Value.Contains("media=cdrom", StringComparison.Ordinal))
+        .Select(kv => kv.Key).Order(StringComparer.Ordinal)];
+
+    [GeneratedRegex(@"^((scsi|virtio|sata|ide)\d+|rootfs|mp\d+)$")]
+    private static partial Regex DiskKey();
+
+    [RelayCommand]
+    async Task ResizeDisk()
+    {
+        if (Row is not { } row || Config is not { } c) return;
+        var disks = Disks(c);
+        if (disks.Count == 0) return;
+        var form = new BrokerFormViewModel($"Resize a disk of {row.Name}", "Resize", "Disks only grow. The file system inside grows by itself in a container; in a VM, extend the partition there.")
+        {
+            BrokerField.Choice("Disk", disks, help: string.Join("\n", disks.Select(d => $"{d}: {c.All[d]}"))),
+            BrokerField.Text("Grow by", "+10G", "+10G, or the new size: 64G"),
+        };
+        form.Validate = f => SizeText().IsMatch(f.Value("Grow by").Trim()) ? null : "A size such as +10G or 64G.";
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        var (disk, size) = (form.Value("Disk"), form.Value("Grow by").Trim());
+        _configStale = true;
+        await RunAsync(row, "Resizing…", $"Resize {disk} of {row.Name}", (client, ct) => client.ResizeDiskAsync(row.Guest, disk, size, ct));
+    }
+
+    [GeneratedRegex(@"^\+?\d+(\.\d+)?[KMGT]?$")]
+    private static partial Regex SizeText();
+
+    // ---- Snapshots ----
+
+    [RelayCommand]
+    async Task TakeSnapshot()
+    {
+        if (Row is not { } row) return;
+        await Proxmox.SnapshotCommand.ExecuteAsync(row);
+        _snapshotsStale = true;
+        Soon();
+    }
+
+    [RelayCommand]
+    async Task Rollback(PveSnapshotRow? snap)
+    {
+        if (Row is not { } row || (snap ?? SelectedSnapshot) is not { IsCurrent: false } s) return;
+        if (!await Ui.ConfirmAsync("Roll back", $"Roll {row.Name} back to \"{s.Name}\"? Everything since then is lost (the running state too).", "Roll back", danger: true)) return;
+        _snapshotsStale = true;
+        await RunAsync(row, "Rolling back…", $"Roll back {row.Name}", (client, ct) => client.RollbackSnapshotAsync(row.Guest, s.Snapshot.Name, ct)!);
+    }
+
+    [RelayCommand]
+    async Task DeleteSnapshot(PveSnapshotRow? snap)
+    {
+        if (Row is not { } row || (snap ?? SelectedSnapshot) is not { IsCurrent: false } s) return;
+        if (!await Ui.ConfirmAsync("Delete snapshot", $"Delete the snapshot \"{s.Name}\" of {row.Name}? The guest stays as it is now.", "Delete", danger: true)) return;
+        _snapshotsStale = true;
+        await RunAsync(row, "Deleting a snapshot…", $"Delete snapshot {s.Name}", (client, ct) => client.DeleteSnapshotAsync(row.Guest, s.Snapshot.Name, ct)!);
+    }
+
+    [RelayCommand]
+    async Task DescribeSnapshot(PveSnapshotRow? snap)
+    {
+        if (Row is not { } row || (snap ?? SelectedSnapshot) is not { IsCurrent: false } s) return;
+        if (await Ui.TextAsync($"Description of {s.Name}", "What this snapshot is.", s.Description ?? "") is not { } text) return;
+        _snapshotsStale = true;
+        await RunAsync(null, "", $"Describe snapshot {s.Name}", async (client, ct) =>
+        {
+            await client.SetSnapshotDescriptionAsync(row.Guest, s.Snapshot.Name, text, ct);
+            return null;
+        });
+    }
+
+    // ---- Backups ----
+
+    static readonly string[] Modes = ["snapshot", "suspend", "stop"], Compressions = ["zstd", "lzo", "gzip", "none"];
+
+    [RelayCommand]
+    async Task BackupNow()
+    {
+        if (Row is not { } row) return;
+        if (BackupStorages.Count == 0)
+        {
+            _ = Ui.AlertAsync("Back up now", "No storage of this node holds backups (Datacenter > Storage: content VZDump backup file).");
+            return;
+        }
+        var form = new BrokerFormViewModel($"Back up {row.Name}", "Back up")
+        {
+            BrokerField.Choice("Storage", BackupStorages),
+            BrokerField.Choice("Mode", Modes, help: "snapshot: while it runs; suspend: pauses it briefly; stop: shuts it down for the backup"),
+            BrokerField.Choice("Compression", Compressions),
+            BrokerField.Text("Notes", "{{guestname}}", help: "Shown with the backup; {{guestname}}, {{node}}, {{vmid}} are filled in"),
+        };
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        var (storage, mode, notes) = (form.Value("Storage"), form.Value("Mode"), form.Value("Notes").Trim());
+        var compress = form.Value("Compression") is var c && c == "none" ? "0" : c;
+        _backupsStale = true;
+        await RunAsync(row, "Backing up…", $"Back up {row.Name}", (client, ct) => client.BackupNowAsync(row.Guest, storage, ct, mode, compress, notes)!);
+    }
+
+    [RelayCommand]
+    async Task Restore(PveBackupRow? backup)
+    {
+        if (Row is not { Resource: { } r } row || (backup ?? SelectedBackup) is not { } b || Session is not { } s) return;
+        const string Same = "Over this guest (same id)", New = "As a new guest";
+        const string AsBackup = "(as in the backup)";
+        int next;
+        string[] storages;
+        try
+        {
+            var client = Proxmox.Client(s);
+            next = await client.NextIdAsync(CancellationToken.None);
+            storages = [.. (await client.StoragesAsync(r.Node!, CancellationToken.None, row.IsContainer ? "rootdir" : "images")).Select(x => x.Storage)];
+        }
+        catch (Exception ex) when (ex is ArgumentException || ProxmoxViewModel.IsNetworkError(ex))
+        {
+            _ = Ui.AlertAsync("Restore", ex.Message);
+            return;
+        }
+        var form = new BrokerFormViewModel($"Restore {b.Name}", "Restore")
+        {
+            BrokerField.Choice("Restore", [New, Same], New, $"Over this guest replaces {row.Name} ({VmId}) with the backup: it must be stopped"),
+            BrokerField.Text("New id", next.ToString(CultureInfo.InvariantCulture), help: "For a new guest"),
+            BrokerField.Choice("Storage", [AsBackup, .. storages], AsBackup),
+        };
+        form.Validate = f => f.Value("Restore") == New && !(int.TryParse(f.Value("New id"), out var id) && id >= 100) ? "The new id is a number from 100." : null;
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        var over = form.Value("Restore") == Same;
+        if (over && !await Ui.ConfirmAsync("Restore over the guest", $"Replace {row.Name} ({VmId}) with {b.Name}? What it holds now is lost.", "Restore", danger: true)) return;
+        var id = over ? VmId : int.Parse(form.Value("New id"), CultureInfo.InvariantCulture);
+        var storage = form.Value("Storage") is var st && st != AsBackup ? st : null;
+        var kind = b.Volume.Subtype == "lxc" || row.IsContainer ? PveGuestKind.Lxc : PveGuestKind.Qemu;
+        await RunAsync(over ? row : null, "Restoring…", $"Restore {b.Name}", (client, ct) => client.RestoreAsync(r.Node!, kind, id, b.Volume.VolId, ct, storage, force: over, unique: !over)!);
+    }
+
+    [RelayCommand]
+    async Task DeleteBackup(PveBackupRow? backup)
+    {
+        if (Row is not { Resource: { } r } || (backup ?? SelectedBackup) is not { } b) return;
+        if (b.IsProtected)
+        {
+            _ = Ui.AlertAsync("Delete backup", $"{b.Name} is protected: remove the protection in Proxmox first.");
+            return;
+        }
+        if (!await Ui.ConfirmAsync("Delete backup", $"Delete {b.Name} from {b.Storage}? This can't be undone.", "Delete", danger: true)) return;
+        _backupsStale = true;
+        await RunAsync(null, "", $"Delete backup {b.Name}", (client, ct) => client.DeleteVolumeAsync(r.Node!, b.Volume.VolId, ct));
+    }
+}

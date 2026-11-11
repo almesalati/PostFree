@@ -71,6 +71,11 @@ public sealed class HostModel
     public List<HostTunnel> Tunnels { get; set; } = [];
     public HostProtocols Protocols { get; set; } = new();
     public int Seq { get; set; }
+    /// <summary>
+    /// What made the host when a sync did: <c>pve:&lt;connection id&gt;:&lt;vmid&gt;</c> for a Proxmox VE guest. Null for a host made by
+    /// hand, which no sync changes or deletes.
+    /// </summary>
+    public string? Source { get; set; }
 
     [JsonIgnore] public string Path { get; set; } = "";
     [JsonIgnore] public HostGroup? Group { get; set; }

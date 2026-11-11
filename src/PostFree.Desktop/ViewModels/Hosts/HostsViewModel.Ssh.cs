@@ -20,15 +20,22 @@ public sealed partial class HostsViewModel
     /// <summary>
     /// A terminal tab on <paramref name="host"/>: a shell on its pooled connection (several tabs share it), titled with the host's name.
     /// The target is read again (UI thread) at each start, so Restart picks up an edited host or another environment.
+    /// <paramref name="command"/> runs in place of the shell once it starts (<c>exec</c>: the tab ends with it), such as a Proxmox
+    /// node's <c>pct enter 101</c>.
     /// </summary>
-    public TerminalTabViewModel OpenTerminal(HostModel host)
+    public TerminalTabViewModel OpenTerminal(HostModel host, string? command = null, string? title = null)
     {
         var id = host.Id;
-        return Owner.OpenTerminal(host.Name, size =>
+        return Owner.OpenTerminal(title ?? host.Name, size =>
         {
             SshTarget? target = null;
             Ui.InvokeAsync(() => target = Target(Tree.Find(id) ?? host)).GetAwaiter().GetResult(); // a pool thread: waiting is fine
-            try { return SshShellConnection.OpenAsync(Connections, target!, size).GetAwaiter().GetResult(); }
+            try
+            {
+                var shell = SshShellConnection.OpenAsync(Connections, target!, size).GetAwaiter().GetResult();
+                if (command is { Length: > 0 }) shell.Write(System.Text.Encoding.UTF8.GetBytes($"exec {command}\n"));
+                return shell;
+            }
             catch (Exception ex) when (SshConnections.IsConnectError(ex)) { throw new IOException(SshConnections.Describe(ex), ex); }
         });
     }

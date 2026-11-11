@@ -1,0 +1,56 @@
+using Avalonia;
+using Avalonia.Controls;
+using PostFree.Desktop.ViewModels;
+
+namespace PostFree.Desktop.Views;
+
+/// <summary>A Proxmox details tab (<see cref="PveTabBase"/>): live while it is in the window (attached), still when hidden or closed.</summary>
+public class PveTabView : UserControl
+{
+    PveTabBase? _live;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Follow(true);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Follow(false);
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        Follow(VisualRoot is not null);
+    }
+
+    void Follow(bool attached)
+    {
+        var vm = attached ? DataContext as PveTabBase : null;
+        if (vm == _live) return;
+        _live?.Stop();
+        _live = vm;
+        vm?.Start();
+    }
+}
+
+/// <summary>A guest's details (<see cref="PveGuestTabViewModel"/>).</summary>
+public partial class PveGuestView : PveTabView
+{
+    public PveGuestView() => InitializeComponent();
+}
+
+/// <summary>A node's details (<see cref="PveNodeTabViewModel"/>).</summary>
+public partial class PveNodeView : PveTabView
+{
+    public PveNodeView() => InitializeComponent();
+}
+
+/// <summary>A details tab's Tasks section.</summary>
+public partial class PveTasksView : UserControl
+{
+    public PveTasksView() => InitializeComponent();
+}

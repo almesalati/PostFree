@@ -1,0 +1,184 @@
+<views:PveTabView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PveGuestView"
+             x:DataType="vm:PveGuestTabViewModel">
+    <!-- A Proxmox guest's details: Summary, Metrics, Snapshots, Backups and Tasks. Only the section on screen is read, while the tab
+         shows; F5 reads it again. The toolbar's power and console actions are the pane's. DataContext: PveGuestTabViewModel. -->
+    <views:PveTabView.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </views:PveTabView.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Desktop" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Row.Name, FallbackValue=''}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding VmId}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="{Binding Row.Status, FallbackValue=''}" IsVisible="{Binding Row.IsRunning, FallbackValue=False}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="{Binding Row.Status, FallbackValue=''}" IsVisible="{Binding Row.IsPaused, FallbackValue=False}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="{Binding Row.Status, FallbackValue=''}" IsVisible="{Binding Row.IsDown, FallbackValue=False}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding Proxmox.StartCommand}" CommandParameter="{Binding Row}" ToolTip.Tip="Start" AutomationProperties.Name="Start">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Play" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding Proxmox.ShutdownCommand}" CommandParameter="{Binding Row}" ToolTip.Tip="Shut down" AutomationProperties.Name="Shut down">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Power" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding Proxmox.RebootCommand}" CommandParameter="{Binding Row}" ToolTip.Tip="Reboot" AutomationProperties.Name="Reboot">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding Proxmox.StopCommand}" CommandParameter="{Binding Row}" ToolTip.Tip="Stop (asks first)" AutomationProperties.Name="Stop">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Stop" />
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Proxmox.OpenConsoleCommand}" CommandParameter="{Binding Row}" AutomationProperties.Name="Console"
+                    ToolTip.Tip="Text console in the built-in terminal (a VM needs a serial port)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="WindowConsole" />
+                    <TextBlock Text="Console" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding Proxmox.GraphicalConsoleCommand}" CommandParameter="{Binding Row}" AutomationProperties.Name="Graphical console">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Desktop" />
+                    <TextBlock Text="Graphical console" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding Row.IsBusy, FallbackValue=False}" />
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Row.Busy, FallbackValue=''}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+            <!-- ===== Summary ===== -->
+            <TabItem views:TabIcon.Symbol="Home" Header="Summary">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <ItemsControl ItemsSource="{Binding Facts}" AutomationProperties.Name="Summary">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="420">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <SelectableTextBlock Theme="{StaticResource SubtitleSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                            <Button Command="{Binding EditSettingsCommand}" AutomationProperties.Name="Edit settings">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Edit" />
+                                    <TextBlock Text="Edit settings…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding ResizeDiskCommand}" AutomationProperties.Name="Resize disk">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowExpand" />
+                                    <TextBlock Text="Resize disk…" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Description" IsVisible="{Binding Config.Description, Converter={StaticResource NullToBool}, FallbackValue=False}" />
+                        <SelectableTextBlock Text="{Binding Config.Description, FallbackValue=''}" TextWrapping="Wrap" IsVisible="{Binding Config.Description, Converter={StaticResource NullToBool}, FallbackValue=False}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Metrics ===== -->
+            <TabItem views:TabIcon.Symbol="DataLine" Header="Metrics">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing8}" Margin="0,4,8,8">
+                        <ComboBox ItemsSource="{Binding Timeframes}" SelectedItem="{Binding Timeframe}" AutomationProperties.Name="Time range" ToolTip.Tip="The last hour, day or week" />
+                        <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Metrics">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BrokerChart"><views:BrokerChartCard /></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Snapshots ===== -->
+            <TabItem views:TabIcon.Symbol="Camera" Header="Snapshots">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="{StaticResource Gap8B}">
+                        <Button Command="{Binding TakeSnapshotCommand}" AutomationProperties.Name="Take snapshot">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Camera" />
+                                <TextBlock Text="Take snapshot…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RollbackCommand}" CommandParameter="{Binding SelectedSnapshot}" Content="Roll back…" AutomationProperties.Name="Roll back" />
+                        <Button Command="{Binding DescribeSnapshotCommand}" CommandParameter="{Binding SelectedSnapshot}" Content="Edit description…" AutomationProperties.Name="Edit description" />
+                        <Button Command="{Binding DeleteSnapshotCommand}" CommandParameter="{Binding SelectedSnapshot}" Content="Delete…" AutomationProperties.Name="Delete snapshot" />
+                    </StackPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Snapshots}" SelectedItem="{Binding SelectedSnapshot}" AutomationProperties.Name="Snapshots">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveSnapshotRow">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="{StaticResource Spacing8}" Margin="{Binding Indent, Converter={StaticResource LeftMargin}}"
+                                      AutomationProperties.Name="{Binding Name}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Camera" IsVisible="{Binding !IsCurrent}" />
+                                    <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="Play" IsVisible="{Binding IsCurrent}" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="with RAM" IsVisible="{Binding WithRam}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding When}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Backups ===== -->
+            <TabItem views:TabIcon.Symbol="Archive" Header="Backups">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="{StaticResource Gap8B}">
+                        <Button Command="{Binding BackupNowCommand}" AutomationProperties.Name="Back up now">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Archive" />
+                                <TextBlock Text="Back up now…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RestoreCommand}" CommandParameter="{Binding SelectedBackup}" Content="Restore…" AutomationProperties.Name="Restore" />
+                        <Button Command="{Binding DeleteBackupCommand}" CommandParameter="{Binding SelectedBackup}" Content="Delete…" AutomationProperties.Name="Delete backup" />
+                    </StackPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup}" AutomationProperties.Name="Backups">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveBackupRow">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Notes}" IsVisible="{Binding Notes, Converter={StaticResource NullToBool}}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Storage}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Size}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding When}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Tasks ===== -->
+            <TabItem views:TabIcon.Symbol="History" Header="Tasks">
+                <views:PveTasksView />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</views:PveTabView>

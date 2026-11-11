@@ -1,0 +1,409 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using FluentAvalonia.UI.Controls;
+using PostFree.Core.Proxmox;
+using PostFree.Core.Ssh;
+using PostFree.Core.Storage;
+using PostFree.Desktop.ViewModels;
+using PostFree.Desktop.Views;
+using static PostFree.Desktop.Tests.DatabasesTests;
+
+namespace PostFree.Desktop.Tests;
+
+/// <summary>
+/// The Proxmox VE pane against a fake API: rows from a poll (nodes, VMs, containers, templates), a poll that changes values only
+/// (no rebuild), one that adds a guest, the filter; power actions with their task (a failure is a notification with the log), the
+/// graphical console's placeholder, Add to Hosts (folder made once, hosts found again by their marker, hand-made hosts untouched),
+/// the connection form (secret to local state only), and the guest's details tab (summary, snapshots tree, tasks). Plus the poll's
+/// UI-thread cost on a 500-guest cluster.
+/// </summary>
+[Collection(nameof(DatabasesTests))]
+public sealed class ProxmoxTests
+{
+    static readonly Guid ConnectionId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+
+    /// <summary>A Proxmox cluster in a handler: guests to list and change, every request kept.</summary>
+    sealed class FakePve : HttpMessageHandler
+    {
+        public List<string> Guests { get; } = [];
+        public ConcurrentQueue<string> Requests { get; } = new();
+        /// <summary>Power actions on this vmid fail as a task.</summary>
+        public int FailingVmId { get; set; } = -1;
+        public int ResourceCalls;
+
+        public static string Guest(int vmid, string name, string type = "qemu", string status = "running", int template = 0, string node = "server", double cpu = 0.05, string tags = "") =>
+            $$"""{"id":"{{type}}/{{vmid}}","type":"{{type}}","node":"{{node}}","vmid":{{vmid}},"name":"{{name}}","status":"{{status}}","cpu":{{cpu.ToString(System.Globalization.CultureInfo.InvariantCulture)}},"maxcpu":2,"mem":1073741824,"maxmem":4294967296,"disk":0,"maxdisk":34359738368,"uptime":3600,"template":{{template}},"tags":"{{tags}}"}""";
+
+        static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath["/api2/json/".Length..];
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            Requests.Enqueue($"{request.Method} {path} {body}".Trim());
+            if (path == "cluster/resources")
+            {
+                Interlocked.Increment(ref ResourceCalls);
+                string[] nodes = [.. Guests.Select(g => g.Contains("\"node\":\"other\"") ? "other" : "server").Append("server").Distinct()];
+                var all = nodes.Select(n => $$"""{"id":"node/{{n}}","type":"node","node":"{{n}}","status":"online","cpu":0.1,"maxcpu":8,"mem":8589934592,"maxmem":34359738368,"uptime":86400}""")
+                    .Concat(Guests).Append("""{"id":"storage/server/local","type":"storage","node":"server","storage":"local","status":"available"}""");
+                lock (Guests) return Json($"{{\"data\":[{string.Join(',', all)}]}}");
+            }
+            if (path.Contains("/status/", StringComparison.Ordinal) && request.Method == HttpMethod.Post)
+            {
+                var vmid = path.Split('/')[3];
+                return Json($"{{\"data\":\"UPID:server:0001:0002:65A1B2C3:qm{path.Split('/')[^1]}:{vmid}:root@pam:\"}}");
+            }
+            if (path.Contains("/tasks/", StringComparison.Ordinal) && path.EndsWith("/status", StringComparison.Ordinal))
+            {
+                var failed = Uri.UnescapeDataString(path).Contains($":{FailingVmId}:", StringComparison.Ordinal);
+                return Json($"{{\"data\":{{\"status\":\"stopped\",\"exitstatus\":\"{(failed ? "VM is locked (backup)" : "OK")}\"}}}}");
+            }
+            if (path.Contains("/tasks/", StringComparison.Ordinal) && path.EndsWith("/log", StringComparison.Ordinal))
+                return Json("""{"data":[{"n":1,"t":"trying to acquire lock..."},{"n":2,"t":"TASK ERROR: VM is locked (backup)"}]}""");
+            return path switch
+            {
+                "nodes/server/qemu/100/config" => Json("""{"data":{"name":"web","ostype":"l26","cores":2,"memory":2048,"digest":"d1","onboot":1,"scsi0":"local-lvm:vm-100-disk-0,size=32G","ide2":"none,media=cdrom"}}"""),
+                "nodes/server/qemu/102/config" => Json("""{"data":{"name":"win","ostype":"win11","cores":4,"memory":8192}}"""),
+                "nodes/server/lxc/101/config" => Json("""{"data":{"hostname":"db","ostype":"debian","cores":1,"memory":512}}"""),
+                "nodes/server/qemu/100/agent/network-get-interfaces" => Json("""{"data":{"result":[{"name":"lo","ip-addresses":[{"ip-address":"127.0.0.1"}]},{"name":"eth0","ip-addresses":[{"ip-address":"192.168.1.10"}]}]}}"""),
+                "nodes/server/qemu/102/agent/network-get-interfaces" => Json("""{"data":{"result":[{"name":"Ethernet","ip-addresses":[{"ip-address":"192.168.1.12"}]}]}}"""),
+                "nodes/server/lxc/101/interfaces" => Json("""{"data":[{"name":"eth0","inet":"192.168.1.11/24"}]}"""),
+                "nodes/server/qemu/100/snapshot" => Json("""{"data":[{"name":"current","parent":"upgrade","description":"You are here!"},{"name":"base","snaptime":1700000000,"description":"clean install"},{"name":"upgrade","parent":"base","snaptime":1700100000,"vmstate":1}]}"""),
+                "nodes/server/qemu/100/vncproxy" => Json("""{"data":{"port":5900,"ticket":"PVEVNC:abc","password":"secret12"}}"""),
+                "nodes/server/qemu/100/rrddata" => Json("""{"data":[{"time":1700000000,"cpu":0.1,"mem":1000,"maxmem":4000,"netin":10,"netout":20,"diskread":1,"diskwrite":2},{"time":1700000060,"cpu":0.2,"mem":1100,"maxmem":4000,"netin":12,"netout":22,"diskread":3,"diskwrite":4}]}"""),
+                "cluster/tasks" => Json("""{"data":[{"upid":"UPID:server:0001:0002:65A1B2C3:qmstart:100:root@pam:","node":"server","type":"qmstart","id":"100","user":"root@pam","starttime":1700000000,"endtime":1700000005,"status":"OK"},{"upid":"UPID:server:0003:0004:65A1B2C4:vzdump:101:root@pam:","node":"server","type":"vzdump","id":"101","user":"root@pam","starttime":1700000000}]}"""),
+                "cluster/nextid" => Json("""{"data":"9901"}"""),
+                _ => new HttpResponseMessage(HttpStatusCode.NotImplemented) { Content = new StringContent($"{{\"message\":\"not faked: {path}\"}}") },
+            };
+        }
+    }
+
+    static (string Root, WorkspaceStore Store) Workspace()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-pve-ui-" + Guid.NewGuid().ToString("N"));
+        WorkspaceStore.Create(root, "Proxmox");
+        var store = new WorkspaceStore(root);
+        var lab = new PveGroup { Name = "Lab" };
+        store.Save(lab, store.ProxmoxPath);
+        store.Save(new PveConnection { Id = ConnectionId, Name = "homelab", Url = "https://pve.lan:8006", User = "root@pam", Auth = PveAuthKind.ApiToken, TokenId = "pf" }, lab.Path);
+        return (root, store);
+    }
+
+    static FakePve Cluster()
+    {
+        var api = new FakePve();
+        api.Guests.AddRange([FakePve.Guest(100, "web", tags: "prod"), FakePve.Guest(101, "db", "lxc"), FakePve.Guest(102, "win", status: "stopped"), FakePve.Guest(9000, "debian-tpl", status: "stopped", template: 1)]);
+        return api;
+    }
+
+    static async Task<(Window Window, MainViewModel Main, WorkspaceViewModel Ws, ProxmoxViewModel Pve, PveSession Session)> OpenAsync(string root, FakePve api)
+    {
+        var (window, main, ws) = await Open(root);
+        var pve = ws.Proxmox;
+        await pve.WhenIdle;
+        pve.ClientFactory = t => new PveClient(t, api);
+        var c = pve.Connections.Single();
+        pve.SetSecret(c, "token-secret");
+        var s = pve.Session(c.Id)!;
+        await pve.PollAsync(s);
+        return (window, main, ws, pve, s);
+    }
+
+    /// <summary>Shows the pane (a toggle: the layout saved by an earlier test may show it already).</summary>
+    static async Task ShowPaneAsync(Window window, MainViewModel main)
+    {
+        await Settle(2);
+        if (!window.GetVisualDescendants().OfType<ProxmoxPaneView>().Any(v => v.IsEffectivelyVisible)) main.TogglePanelCommand.Execute(MainViewModel.ProxmoxPanel);
+        await Settle(6);
+    }
+
+    static string[] Names(ProxmoxViewModel vm) => [.. vm.Rows.Select(r => new string(' ', r.Depth) + r.Name)];
+
+    [Fact]
+    public Task Pane_rows_come_from_the_poll_and_later_polls_change_values_in_place() => Sta.Run(async () =>
+    {
+        var (root, store) = Workspace();
+        var api = Cluster();
+        var (window, main, ws, pve, s) = await OpenAsync(root, api);
+        try
+        {
+            Assert.Null(s.Error);
+            Assert.Equal(["Lab", " homelab", "  server", "   Virtual machines", "    web", "    win", "   Containers", "    db", "   Templates"], Names(pve));
+            var web = pve.Rows.Single(r => r.Name == "web");
+            Assert.True(web is { IsVm: true, IsRunning: true, Tags: "prod" });
+            Assert.Contains("GiB", web.Detail);
+            Assert.Equal("2/3", pve.Rows.Single(r => r.IsConnection).Detail); // running of guests (templates aside)
+
+            // Values change: same list, same row objects, new values.
+            var rows = pve.Rows;
+            api.Guests[0] = FakePve.Guest(100, "web", status: "stopped", tags: "prod");
+            await pve.PollAsync(s);
+            Assert.Same(rows, pve.Rows);
+            Assert.Same(web, pve.Rows.Single(r => r.Name == "web"));
+            Assert.True(web.IsDown);
+            Assert.Null(web.Detail);
+
+            // A new guest goes into the list; the rows that were there stay.
+            var count = pve.Rows.Count;
+            api.Guests.Add(FakePve.Guest(103, "cache", "lxc"));
+            await pve.PollAsync(s);
+            Assert.Equal(count + 1, pve.Rows.Count);
+            Assert.Same(web, pve.Rows.Single(r => r.Name == "web"));
+            Assert.Equal(["    db", "    cache"], Names(pve).SkipWhile(n => n != "   Containers").Skip(1).TakeWhile(n => n.StartsWith("    ", StringComparison.Ordinal)));
+
+            // Templates open on demand; the filter shows matches under their parents.
+            pve.ToggleCommand.Execute(pve.Rows.Single(r => r.Name == "Templates"));
+            Assert.Contains("    debian-tpl", Names(pve));
+            pve.Filter = "prod";
+            Assert.Equal(["Lab", " homelab", "  server", "   Virtual machines", "    web"], Names(pve));
+            pve.Filter = "";
+
+            // The pane renders its rows; quick open finds guests.
+            await ShowPaneAsync(window, main);
+            var pane = window.GetVisualDescendants().OfType<ProxmoxPaneView>().Single(v => v.IsEffectivelyVisible);
+            Assert.True(pve.IsPaneShown);
+            Assert.Contains(pane.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "web");
+            main.Palette.Open(PaletteMode.Requests);
+            main.Palette.Query = "cache";
+            Assert.Contains(main.Palette.Items, i => i.Payload is PveRow { Name: "cache" });
+            main.Palette.IsOpen = false;
+
+            // The secret is local state, never in the workspace files.
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !f.Contains(".postfree", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+                Assert.DoesNotContain("token-secret", File.ReadAllText(file));
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Power_actions_run_tasks_and_a_failure_notifies_with_the_log() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, _, pve, s) = await OpenAsync(root, api);
+        List<(string Title, string Message, UiNotice Kind)> notices = [];
+        Ui.NotifyOverride = (t, m, k) => notices.Add((t, m, k));
+        List<string> opened = [];
+        Ui.OpenUrlOverride = opened.Add;
+        try
+        {
+            var win = pve.Rows.Single(r => r.Name == "win");
+            await pve.StartCommand.ExecuteAsync(win);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/102/status/start", StringComparison.Ordinal));
+            Assert.Empty(notices);
+            Assert.Null(win.Busy);
+
+            // Stop asks first: declined, nothing is sent.
+            Ui.ContentDialogOverride = _ => Task.FromResult(FAContentDialogResult.None);
+            await pve.StopCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "web"));
+            Assert.DoesNotContain(api.Requests, r => r.Contains("100/status/stop", StringComparison.Ordinal));
+            Ui.ContentDialogOverride = null;
+
+            // A task that fails: a notification.
+            api.FailingVmId = 101;
+            await pve.ShutdownCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "db"));
+            var failure = Assert.Single(notices);
+            Assert.Equal(("Shut down db failed", UiNotice.Error), (failure.Title, failure.Kind));
+            Assert.Contains("VM is locked", failure.Message);
+
+            // Bulk: the selection's guests.
+            var web = pve.Rows.Single(r => r.Name == "web");
+            pve.Selection = [web, pve.Rows.Single(r => r.Name == "win")];
+            await pve.RebootCommand.ExecuteAsync(web);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/100/status/reboot", StringComparison.Ordinal));
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/102/status/reboot", StringComparison.Ordinal));
+            pve.Selection = [];
+
+            // The graphical console asks for a ticket, then (until the VNC tab) opens noVNC.
+            await pve.OpenGraphicalConsoleAsync(web.Guest);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/100/vncproxy", StringComparison.Ordinal));
+            Assert.Equal(["https://pve.lan:8006/?console=kvm&novnc=1&vmid=100&node=server"], opened);
+        }
+        finally
+        {
+            (Ui.NotifyOverride, Ui.OpenUrlOverride) = (null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Add_to_hosts_makes_the_folder_once_and_updates_synced_hosts_only() => Sta.Run(async () =>
+    {
+        var (root, store) = Workspace();
+        store.Save(new HostModel { Name = "web", Address = "10.9.9.9", Labels = ["mine"] }, store.HostsPath); // made by hand, same name
+        var api = Cluster();
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
+        Ui.NotifyOverride = (_, _, _) => { };
+        try
+        {
+            await ws.Hosts.WhenIdle;
+            await pve.SyncAllGuestsCommand.ExecuteAsync(pve.Rows.Single(r => r.IsConnection));
+            await ws.Hosts.WhenIdle;
+            await pve.WhenIdle;
+            var folder = Assert.Single(ws.Hosts.Tree.AllGroups());
+            Assert.Equal("Proxmox homelab", folder.Name);
+            Assert.Equal(folder.Id, pve.Connections.Single().HostsFolderId);
+            var synced = folder.Hosts.ToDictionary(h => h.Name);
+            Assert.Equal(["db", "web", "win"], synced.Keys.Order());
+            Assert.Equal("192.168.1.10", synced["web"].Address);
+            Assert.Equal("192.168.1.11", synced["db"].Address);
+            Assert.Equal("win", synced["win"].Address); // stopped: no address yet, the name for DNS
+            Assert.Equal(["pve", "node:server"], synced["web"].Labels);
+            Assert.Equal($"pve:{ConnectionId:N}:100", synced["web"].Source);
+            Assert.True(synced["win"] is { Os: HostOs.Windows, Protocols.Rdp: not null, Protocols.Ssh: false });
+            Assert.Equal(HostOs.Linux, synced["db"].Os);
+
+            // Again: updated in place (a rename follows), no duplicates; the hand-made host is as it was.
+            api.Guests[0] = FakePve.Guest(100, "web-renamed");
+            await pve.PollAsync(s);
+            await pve.AddToHostsCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "web-renamed"));
+            await ws.Hosts.WhenIdle;
+            Assert.Equal(["db", "web-renamed", "win"], ws.Hosts.Tree.AllGroups().Single().Hosts.Select(h => h.Name).Order());
+            var mine = ws.Hosts.Tree.Root.Hosts.Single();
+            Assert.True(mine is { Name: "web", Address: "10.9.9.9", Source: null });
+            Assert.Equal(["mine"], mine.Labels);
+        }
+        finally
+        {
+            Ui.NotifyOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Connection_form_keeps_the_secret_local_and_maps_node_hosts() => Sta.Run(async () =>
+    {
+        var (root, store) = Workspace();
+        var node = new HostModel { Name = "pve-node", Address = "192.168.1.2", User = "root" };
+        store.Save(node, store.HostsPath);
+        var api = Cluster();
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
+        try
+        {
+            await ws.Hosts.WhenIdle;
+            BrokerFormViewModel? seen = null;
+            Ui.ShowDialogOverride = async w =>
+            {
+                var form = seen = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                w.Show();
+                await Settle();
+                form[ProxmoxViewModel.SecretField].Value = "new-secret";
+                form[ProxmoxViewModel.NodeField("server")].Value = form[ProxmoxViewModel.NodeField("server")].Choices.Single(c => c.StartsWith("pve-node", StringComparison.Ordinal));
+                var ok = form.TryAccept();
+                w.Close();
+                return ok;
+            };
+            await pve.EditAsync(s.Connection);
+            Ui.ShowDialogOverride = null;
+            await pve.WhenIdle;
+            Assert.NotNull(seen);
+            var saved = pve.Connections.Single();
+            Assert.Equal(node.Id, saved.NodeHosts["server"]);
+            Assert.Equal("new-secret", pve.Secret(saved));
+            Assert.DoesNotContain("new-secret", File.ReadAllText(saved.Path));
+            Assert.Equal(node.Id, pve.NodeHost(s, "server")?.Id);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Guest_details_show_summary_snapshots_as_a_tree_and_tasks() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "web"));
+            var tab = Assert.IsType<PveGuestTabViewModel>(ws.SelectedTab);
+            Assert.Equal("web (100)", tab.Title);
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.Contains(tab.Facts, f => f is { Label: "Addresses", Value: "192.168.1.10" });
+            Assert.Contains(tab.Facts, f => f is { Label: "OS type", Value: "l26 (Linux)" });
+            Assert.Equal(["scsi0"], PveGuestTabViewModel.Disks(tab.Config!));
+            await Until(() => window.GetVisualDescendants().OfType<PveGuestView>().Any(v => v.IsEffectivelyVisible), "the details view");
+
+            tab.SubTab = PveGuestTabViewModel.SnapshotsTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal([("base", 0), ("upgrade", 1), ("Now (running state)", 2)], tab.Snapshots.Select(x => (x.Name, x.Depth)));
+            Assert.True(tab.Snapshots[1].WithRam);
+
+            tab.SubTab = PveGuestTabViewModel.MetricsTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(["CPU %", "Memory", "Network", "Disk IO"], tab.Charts.Select(c => c.Title));
+            Assert.Equal([10d, 20d], tab.Charts[0].Lines[0].Values.Select(v => Math.Round(v)));
+
+            tab.SubTab = PveGuestTabViewModel.GuestTasksTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            var task = Assert.Single(tab.Tasks); // the guest's only, not 101's
+            tab.SelectedTask = task;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.Contains("TASK ERROR", tab.TaskLog);
+
+            // One tab per guest.
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "web"));
+            Assert.Single(ws.Tabs.OfType<PveGuestTabViewModel>());
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task A_poll_of_500_guests_costs_the_ui_thread_little() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = new FakePve();
+        for (var i = 0; i < 500; i++)
+            api.Guests.Add(FakePve.Guest(1000 + i, $"guest-{i:D3}", i % 3 == 0 ? "lxc" : "qemu", i % 4 == 0 ? "stopped" : "running", node: i % 2 == 0 ? "server" : "other", tags: i % 5 == 0 ? "prod" : ""));
+        var (window, main, _, pve, s) = await OpenAsync(root, api);
+        try
+        {
+            await ShowPaneAsync(window, main);
+            Assert.True(pve.Rows.Count > 500);
+            var rng = new Random(1);
+            ConcurrentQueue<double> stalls = new();
+            Perf.StartWatchdog(Dispatcher.UIThread, stalls.Enqueue, 0, 2);
+            // The apply itself, and the worst UI-thread step after it (bindings, layout and render of the visible rows included).
+            async Task<(double Apply, double Step)> Worst(int rounds, bool reshape)
+            {
+                var (apply, step) = (0d, 0d);
+                for (var r = 0; r < rounds; r++)
+                {
+                    lock (api.Guests)
+                    {
+                        api.Guests.Clear();
+                        for (var i = 0; i < 500; i++)
+                            if (!reshape || i != 10 + r) // reshape: a different guest is missing each round (one goes, one comes back)
+                                api.Guests.Add(FakePve.Guest(1000 + i, $"guest-{i:D3}", i % 3 == 0 ? "lxc" : "qemu", rng.Next(4) == 0 ? "stopped" : "running",
+                                    node: i % 2 == 0 ? "server" : "other", cpu: rng.NextDouble()));
+                    }
+                    var view = await Task.Run(async () => ProxmoxViewModel.Build(await s.Client!.ResourcesAsync(CancellationToken.None)));
+                    await Settle(2);
+                    stalls.Clear();
+                    var sw = Stopwatch.StartNew();
+                    pve.Apply(s, view);
+                    apply = Math.Max(apply, sw.Elapsed.TotalMilliseconds);
+                    await Settle(3);
+                    step = Math.Max(step, stalls.IsEmpty ? 0 : stalls.Max());
+                }
+                return (apply, step);
+            }
+            await Worst(2, false);
+            await Worst(2, true); // warm up (JIT, first containers)
+            var values = await Worst(10, false);
+            var reshaped = await Worst(5, true);
+            // The UI step includes the headless platform's render, which the real app does on its render thread; a list change
+            // re-lays out and redraws the visible rows (Avalonia's list work, ~8 ms of the apply in Debug).
+            var line = $"PVEPERF 500 guests: values-only poll apply {values.Apply:0.0} ms (worst UI step {values.Step:0} ms); a guest comes and goes (list change) {reshaped.Apply:0.0} ms (worst UI step {reshaped.Step:0} ms)";
+            TestContext.Current.TestOutputHelper?.WriteLine(line);
+            Console.WriteLine(line);
+            Assert.True(values.Apply < 50 && reshaped.Apply < 50 && values.Step < 50, line);
+        }
+        finally { Close(window, root); }
+    });
+}

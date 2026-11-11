@@ -124,7 +124,7 @@ public sealed partial class WorkspaceViewModel
     public bool ApplyRemoteChange(string relativePath, string json)
     {
         if (FullPath(relativePath) is not { } path) return false;
-        if (ApplyRemoteDatabases(path, json) || ApplyRemoteBrokers(path, json) || ApplyRemoteScripts(path, json) || ApplyRemoteHosts(path, json) || ApplyRemoteAnsible(path, json)) return true;
+        if (ApplyRemoteDatabases(path, json) || ApplyRemoteBrokers(path, json) || ApplyRemoteProxmox(path, json) || ApplyRemoteScripts(path, json) || ApplyRemoteHosts(path, json) || ApplyRemoteAnsible(path, json)) return true;
         try
         {
             if (!ApplyFileContent(path, json, write: true)) return false;
@@ -141,7 +141,7 @@ public sealed partial class WorkspaceViewModel
     public bool ApplyRemoteDelete(string relativePath)
     {
         if (FullPath(relativePath) is not { } path) return false;
-        if (ApplyRemoteDatabases(path, null) || ApplyRemoteBrokers(path, null) || ApplyRemoteScripts(path, null) || ApplyRemoteHosts(path, null) || ApplyRemoteAnsible(path, null)) return true;
+        if (ApplyRemoteDatabases(path, null) || ApplyRemoteBrokers(path, null) || ApplyRemoteProxmox(path, null) || ApplyRemoteScripts(path, null) || ApplyRemoteHosts(path, null) || ApplyRemoteAnsible(path, null)) return true;
         try
         {
             if (TreeItemAt(path) is { } item)
@@ -192,7 +192,7 @@ public sealed partial class WorkspaceViewModel
     public bool ApplyRemoteMove(string oldPath, string newPath)
     {
         if (FullPath(oldPath) is not { } from || FullPath(newPath) is not { } to) return false;
-        if (ApplyRemoteDatabases(from, null, to) || ApplyRemoteBrokers(from, null, to) || ApplyRemoteScripts(from, null, to) || ApplyRemoteHosts(from, null, to) || ApplyRemoteAnsible(from, null, to)) return true;
+        if (ApplyRemoteDatabases(from, null, to) || ApplyRemoteBrokers(from, null, to) || ApplyRemoteProxmox(from, null, to) || ApplyRemoteScripts(from, null, to) || ApplyRemoteHosts(from, null, to) || ApplyRemoteAnsible(from, null, to)) return true;
         if (Kind(from) == FileKind.Environment) return ApplyRemoteEnvironmentMove(from, to);
         if (Kind(from) == FileKind.EnvironmentFolder)
         {

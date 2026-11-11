@@ -59,9 +59,9 @@ public sealed partial class WorkspaceViewModel
     /// <summary>A collection, folder or request as a bundle, with the workspace's environments (their files hold no secrets).</summary>
     public Task ExportItemBundleAsync(TreeItem item) => ExportBundleAsync(item.Name, [item.Path, Path.Combine(Workspace.Root, "environments")]);
 
-    /// <summary>Everything shareable in the workspace (collections, environments, monitors, databases, brokers, hosts, scripts, Ansible).</summary>
+    /// <summary>Everything shareable in the workspace (collections, environments, monitors, databases, brokers, Proxmox connections, hosts, scripts, Ansible).</summary>
     public Task ExportWorkspaceBundleAsync() => ExportBundleAsync(Name,
-        [.. new[] { "collections", "environments", "monitors", WorkspaceStore.DatabasesDir, WorkspaceStore.BrokersDir, WorkspaceStore.HostsDir,
+        [.. new[] { "collections", "environments", "monitors", WorkspaceStore.DatabasesDir, WorkspaceStore.BrokersDir, WorkspaceStore.ProxmoxDir, WorkspaceStore.HostsDir,
             WorkspaceStore.ScriptsDir, WorkspaceStore.AnsibleDir }.Select(d => Path.Combine(Workspace.Root, d)).Where(Directory.Exists)]);
 
     /// <summary>

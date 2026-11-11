@@ -44,7 +44,8 @@ public sealed partial class DockShell : UserControl
 {
     public const string SidebarId = MainViewModel.SidebarPanel, ConsoleId = MainViewModel.ConsolePanel, SourceControlId = MainViewModel.SourceControlPanel,
         ToolsPaneId = MainViewModel.ToolsPanel, NetworkPaneId = MainViewModel.NetworkPanel, DatabasesPaneId = MainViewModel.DatabasesPanel,
-        BrokersPaneId = MainViewModel.BrokersPanel, ScriptsPaneId = MainViewModel.ScriptsPanel, HostsPaneId = MainViewModel.HostsPanel, AnsiblePaneId = MainViewModel.AnsiblePanel, DocumentsId = "documents";
+        BrokersPaneId = MainViewModel.BrokersPanel, ScriptsPaneId = MainViewModel.ScriptsPanel, HostsPaneId = MainViewModel.HostsPanel, ProxmoxPaneId = MainViewModel.ProxmoxPanel, AnsiblePaneId = MainViewModel.AnsiblePanel,
+        DocumentsId = "documents";
 
     /// <summary>The panes that share the sidebar's tab strip, in order: id, title and icon (the strip shows the icon, and the title of
     /// the selected one; the others have it as a tooltip).</summary>
@@ -54,6 +55,7 @@ public sealed partial class DockShell : UserControl
         (ToolsPaneId, "Tools", Symbol.Wrench), (NetworkPaneId, "Network", Symbol.NetworkCheck), (DatabasesPaneId, "Databases", Symbol.Database),
         (BrokersPaneId, "Message brokers", Symbol.BranchFork), (ScriptsPaneId, "Scripts", Symbol.Code),
         (HostsPaneId, "Remote hosts", Symbol.ServerMultiple),
+        (ProxmoxPaneId, "Proxmox VE", Symbol.Server),
         (AnsiblePaneId, "Ansible", Symbol.Flowchart),
     ];
 
@@ -292,6 +294,7 @@ public sealed partial class DockShell : UserControl
             BrokersPaneId => Host("Workspace.Brokers", BrokersPaneTemplate),
             ScriptsPaneId => Host("Workspace.Scripts", ScriptsPaneTemplate),
             HostsPaneId => Host("Workspace.Hosts", HostsPaneTemplate),
+            ProxmoxPaneId => Host("Workspace.Proxmox", ProxmoxPaneTemplate),
             AnsiblePaneId => Host("Workspace.Ansible", AnsiblePaneTemplate),
             { } id when id.StartsWith(PluginService.ContributionPrefix, StringComparison.Ordinal) => PluginPane(id),
             _ => null,
@@ -383,6 +386,8 @@ public sealed partial class DockShell : UserControl
     static readonly IDataTemplate ScriptsPaneTemplate = new FuncDataTemplate<ScriptLibraryViewModel?>((_, _) => new ScriptsPaneView(), supportsRecycling: true);
     /// <summary>The workspace's Remote hosts pane.</summary>
     static readonly IDataTemplate HostsPaneTemplate = new FuncDataTemplate<HostsViewModel?>((_, _) => new HostsPaneView(), supportsRecycling: true);
+    /// <summary>The workspace's Proxmox VE pane.</summary>
+    static readonly IDataTemplate ProxmoxPaneTemplate = new FuncDataTemplate<ProxmoxViewModel?>((_, _) => new ProxmoxPaneView(), supportsRecycling: true);
 
     /// <summary>A tool pane's tab header: its icon, with the title beside it only while the tab is selected; always as the tooltip.</summary>
     static Control ToolHeader(IDockable? tool)
@@ -446,6 +451,8 @@ public sealed partial class DockShell : UserControl
             RemoteFileTabViewModel => new SymbolIcon { Symbol = Symbol.DocumentEdit, Theme = AppThemes.Get("TabIconTheme") },
             BroadcastTabViewModel => new SymbolIcon { Symbol = Symbol.ServerMultiple, Theme = AppThemes.Get("TabIconTheme") },
             HostsTableTabViewModel => new SymbolIcon { Symbol = Symbol.Table, Theme = AppThemes.Get("TabIconTheme") },
+            PveGuestTabViewModel => new SymbolIcon { Symbol = Symbol.Desktop, Theme = AppThemes.Get("TabIconTheme") },
+            PveNodeTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

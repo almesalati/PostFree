@@ -31,6 +31,7 @@ public sealed class HostsTests : IDisposable
             Environment = "prod", Description = "Front end", Os = HostOs.Linux, InfraItemId = Guid.Parse("99999999-0000-0000-0000-000000000000"),
             Tunnels = [new HostTunnel { Id = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001"), Name = "db", BindPort = 5433, TargetHost = "db", TargetPort = 5432 }],
             Protocols = new HostProtocols { Rdp = new RdpSettings { User = "admin", Domain = "CORP" } },
+            Source = "pve:11111111222233334444555555555555:101",
         };
         store.Save(web, group.Path);
         store.Save(new HostLabels { Colors = { ["web"] = 3, ["db"] = 5 } });
@@ -73,7 +74,8 @@ public sealed class HostsTests : IDisposable
                   "domain": "CORP"
                 }
               },
-              "seq": 0
+              "seq": 0,
+              "source": "pve:11111111222233334444555555555555:101"
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(web.Path));

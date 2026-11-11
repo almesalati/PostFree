@@ -63,6 +63,12 @@ internal static class Ui
     /// <summary>The main window is minimized: live views skip their refreshes until it is back.</summary>
     public static bool IsMinimized => MainWindow?.WindowState == WindowState.Minimized;
 
+    /// <summary>One of the app's windows has the focus: background polls (the Proxmox pane) wait while another app is in front.</summary>
+    public static bool IsAppActive => IsAppActiveOverride?.Invoke() ?? Desktop?.Windows.Any(w => w.IsActive) == true;
+
+    /// <summary>Tests: the headless windows are never active.</summary>
+    internal static Func<bool>? IsAppActiveOverride { get; set; }
+
     /// <summary>Runs <paramref name="tick"/> on the UI thread every <paramref name="interval"/> until disposed.</summary>
     public static IDisposable StartTimer(TimeSpan interval, Action tick, UiPriority priority = UiPriority.Normal) =>
         DispatcherTimer.Run(() => { tick(); return true; }, interval, Map(priority));
@@ -247,6 +253,20 @@ internal static class Ui
 
     /// <summary>Opens <paramref name="path"/> in its default app (the browser for .html); false when nothing could open it.</summary>
     public static async Task<bool> OpenFileAsync(string path) => await Owner.Launcher.LaunchFileInfoAsync(new FileInfo(path));
+
+    /// <summary>Opens <paramref name="url"/> in the default browser; false when nothing could open it.</summary>
+    public static async Task<bool> OpenUrlAsync(string url)
+    {
+        if (OpenUrlOverride is { } record)
+        {
+            record(url);
+            return true;
+        }
+        return await Owner.Launcher.LaunchUriAsync(new Uri(url));
+    }
+
+    /// <summary>Tests: sees the URLs opened in the browser.</summary>
+    internal static Action<string>? OpenUrlOverride { get; set; }
 
     public static async Task<string?> PickFolderAsync(string title)
     {

@@ -39,6 +39,14 @@ public sealed partial class BrokerChart(string title, RabbitUnit unit) : Observa
     /// Updates the cards from the API's series (adds new ones, keeps the rest in place, drops those gone). A series without
     /// samples (statistics off, or an old broker) gets its history here, one point per refresh of <paramref name="pollSeconds"/>.
     /// </summary>
+    /// <summary>Lines gathered elsewhere (Proxmox rrddata): one point per <paramref name="stepSeconds"/>, the newest last.</summary>
+    public void Set(IReadOnlyList<BrokerChartLine> lines, int stepSeconds)
+    {
+        StepSeconds = stepSeconds;
+        Lines = lines;
+        Summary = string.Join(", ", lines.Select(l => $"{l.Title} {l.Text}"));
+    }
+
     public static void Update(ObservableCollection<BrokerChart> charts, IReadOnlyList<RabbitSeries> series, int pollSeconds)
     {
         var groups = RabbitCharts.Group(series);
