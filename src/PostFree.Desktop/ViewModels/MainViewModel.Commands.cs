@@ -398,12 +398,10 @@ public sealed partial class MainViewModel
 
     /// <summary>Duplicates the saved item behind the tab and opens the copy.</summary>
     [RelayCommand]
-    void DuplicateTab(TabViewModel? tab)
+    async Task DuplicateTab(TabViewModel? tab)
     {
         if (Workspace is not { } ws || TabOrSelected(tab)?.Item is not TreeItem item) return;
-        var before = ws.Workspace.AllItems().Select(i => i.Id).ToHashSet();
-        ws.Duplicate(item);
-        if (ws.Workspace.AllItems().FirstOrDefault(i => !before.Contains(i.Id) && i.GetType() == item.GetType()) is { } copy) ws.Open(copy);
+        if (await ws.DuplicateAsync(item) is { } copy) ws.Open(copy);
     }
 
     [RelayCommand]

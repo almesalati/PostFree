@@ -1,0 +1,70 @@
+<views:PveTabView xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  x:Class="PostFree.Desktop.Views.PveClusterView"
+                  x:DataType="vm:PveClusterTabViewModel">
+    <!-- A Proxmox connection's Datacenter tab: the cluster's storage configuration and its tasks. Only the section on screen is read,
+         while the tab shows; F5 reads it again. DataContext: PveClusterTabViewModel. -->
+    <views:PveTabView.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </views:PveTabView.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BuildingMultiple" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+            </Button>
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+            <!-- ===== Storage ===== -->
+            <TabItem views:TabIcon.Symbol="Database" Header="Storage">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddStorageCommand}" AutomationProperties.Name="Add storage">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditStorageCommand}" CommandParameter="{Binding SelectedConfig}" IsEnabled="{Binding SelectedConfig, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit storage" />
+                        <Button Command="{Binding ToggleStorageCommand}" CommandParameter="{Binding SelectedConfig}" IsEnabled="{Binding SelectedConfig, Converter={StaticResource NullToBool}}"
+                                Content="Enable / disable" AutomationProperties.Name="Enable or disable storage" />
+                        <Button Command="{Binding RemoveStorageCommand}" CommandParameter="{Binding SelectedConfig}" IsEnabled="{Binding SelectedConfig, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove storage" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding StorageConfigs}" SelectedItem="{Binding SelectedConfig}" AutomationProperties.Name="Storages">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveStorageConfigRow">
+                                <Grid ColumnDefinitions="2*,2*,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="disabled" IsVisible="{Binding IsDisabled}" />
+                                        </StackPanel>
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Content}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Tasks ===== -->
+            <TabItem views:TabIcon.Symbol="History" Header="Tasks">
+                <views:PveTasksView />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</views:PveTabView>

@@ -51,12 +51,13 @@ public sealed partial class WorkspaceViewModel
         }
         Perf.Command($"paste {source.Name}");
         var shape = Shape(source);
+        var edited = EditedRequests();
         var standInTarget = StandIn(target);
         TreeItem? copy = null;
         if (!await OffThread(() => copy = source switch
             {
-                Folder folder => CopyFolder(folder, Store.CreateFolder(standInTarget, folder.Name), shape),
-                RequestItem r => CopyRequest(r, standInTarget, r.Name),
+                Folder folder => CopyFolder(folder, Store.CreateFolder(standInTarget, folder.Name), shape, edited),
+                RequestItem r => CopyRequest(edited.GetValueOrDefault(r.Id) ?? r, standInTarget, r.Name),
                 _ => throw new InvalidOperationException(),
             }))
             return;

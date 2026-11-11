@@ -595,6 +595,30 @@ The [Proxmox VE pane](../user-guide/proxmox.md) reads these files. Each Proxmox 
 
 The password or token secret is never in this file: it is stored per machine, encrypted, in `.postfree/state.json` under the connection's id.
 
+### Cloud-init profiles
+
+The [cloud-init builder](../user-guide/proxmox.md#cloud-init-builder)'s profiles are `proxmox/cloud-init/<name>.cloudinit.json` (`PveCloudProfile`), shared by every connection. The directory has no `group.json`, so it isn't a group. A profile never holds a password.
+
+| Field | Type | Meaning | Default |
+| --- | --- | --- | --- |
+| `id` | GUID | Profile id. | new GUID |
+| `name` | string | Display name; the snippet is `postfree-<name as a slug>.yaml`. | `""` |
+| `timezone`, `locale` | string | `Europe/Berlin`, `en_US.UTF-8`. | omitted (the image's) |
+| `user` | string | The user to create (with the image's default user kept); omitted: the keys go to the default user. | omitted |
+| `sudo` | bool | The user may sudo without a password. | `true` |
+| `shell` | string | The user's shell. | `/bin/bash` |
+| `groups` | string | Extra groups, comma-separated. | omitted |
+| `sshKeys` | string[] | OpenSSH public keys. | `[]` |
+| `packageUpdate`, `packageUpgrade` | bool | Update the package lists; upgrade every package. | `true`, `false` |
+| `packages` | string[] | Packages to install. | `[]` |
+| `guestAgent` | bool | Install and start `qemu-guest-agent`. | `true` |
+| `sshPasswordAuth`, `disableRoot` | bool | SSH sign-in with a password; no SSH sign-in as root. | `false`, `true` |
+| `files` | object[] | Files to write: `path`, `content`, `permissions` (`0644`), `owner` (`root:root`). | `[]` |
+| `runCmd` | string[] | Commands run once at the end of the first boot. | `[]` |
+| `reboot` | bool | Reboot when done. | `false` |
+| `extra` | string | More cloud-config YAML, merged over the rest (lists add up, maps merge, values replace). | omitted |
+| `seq` | number | Order in menus. | `0` |
+
 ## Script library
 
 The [script library](../user-guide/script-library.md) is the `scripts/` folder: plain files in folders of any depth, no JSON.

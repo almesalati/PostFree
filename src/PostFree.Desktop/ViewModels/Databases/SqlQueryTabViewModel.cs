@@ -78,6 +78,17 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     public SavedQuery? Saved { get; private set; }
     public IReadOnlyList<DbConnectionModel> ConnectionOptions => Databases.Connections;
 
+    /// <summary>
+    /// The connection picker's selection. A re-read of the connections (a save writes a file under databases/ or scripts/) gives
+    /// new objects: while the picker still lists the old ones it can't find ours and clears its selection; that empty pick is
+    /// ignored (the picker offers no "none"), and the tab keeps its connection.
+    /// </summary>
+    public DbConnectionModel? PickedConnection
+    {
+        get => Connection;
+        set { if (value is not null) Connection = value; }
+    }
+
     [ObservableProperty] public partial string Sql { get; set; } = "";
     /// <summary>Set by the view: the caret and selection in <see cref="Sql"/>.</summary>
     public int Caret { get; set; }
@@ -126,6 +137,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     protected override void OnTargetChanged()
     {
         base.OnTargetChanged();
+        OnPropertyChanged(nameof(PickedConnection));
         if (_cts is null) return; // the base constructor: not built yet
         if (Connection?.Id != _lastConnection)
         {
@@ -186,6 +198,8 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
 
     protected override void OnTreeRead()
     {
+        OnPropertyChanged(nameof(ConnectionOptions)); // new connection objects (and new connections) for the picker
+        OnPropertyChanged(nameof(PickedConnection));
         if (Saved is not null || PendingSavedId is not { } id || Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == id) is not { } query) return;
         var draft = IsDirty ? Sql : null;
         Saved = query;

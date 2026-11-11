@@ -6,7 +6,7 @@
              xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.PveGuestView"
              x:DataType="vm:PveGuestTabViewModel">
-    <!-- A Proxmox guest's details: Summary, Metrics, Snapshots, Backups and Tasks. Only the section on screen is read, while the tab
+    <!-- A Proxmox guest's details: Summary, Metrics, Snapshots, Backups, Cloud-Init (VMs) and Tasks. Only the section on screen is read, while the tab
          shows; F5 reads it again. The toolbar's power and console actions are the pane's. DataContext: PveGuestTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -173,6 +173,56 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
+            </TabItem>
+
+            <!-- ===== Cloud-Init (VMs and VM templates) ===== -->
+            <TabItem views:TabIcon.Symbol="CloudArrowUp" Header="Cloud-Init" IsVisible="{Binding IsQemu}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                            <Button Command="{Binding EditCloudInitCommand}" IsEnabled="{Binding HasCloudInitDrive}" AutomationProperties.Name="Edit cloud-init">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Edit" />
+                                    <TextBlock Text="Edit…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding RegenerateCloudInitCommand}" IsEnabled="{Binding HasCloudInitDrive}" Content="Regenerate image" AutomationProperties.Name="Regenerate image"
+                                    ToolTip.Tip="Write the drive again now (Proxmox also does it at the next start)" />
+                            <Button Command="{Binding PreviewCloudInitCommand}" IsEnabled="{Binding HasCloudInitDrive}" Content="Preview…" AutomationProperties.Name="Preview cloud-init"
+                                    ToolTip.Tip="The user-data and network config the guest will read" />
+                            <Button Command="{Binding AddCloudInitDriveCommand}" IsVisible="{Binding !HasCloudInitDrive}" AutomationProperties.Name="Add cloud-init drive">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                    <TextBlock Text="Add cloud-init drive…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding RemoveCloudInitDriveCommand}" IsVisible="{Binding HasCloudInitDrive}" Content="Remove drive…" AutomationProperties.Name="Remove cloud-init drive" />
+                            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                            <Button Command="{Binding ApplyProfileCommand}" AutomationProperties.Name="Apply profile" ToolTip.Tip="A cloud-init builder profile as this VM's user-data">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Rocket" />
+                                    <TextBlock Text="Apply profile…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding DetachProfileCommand}" IsVisible="{Binding HasProfile}" Content="Detach profile…" AutomationProperties.Name="Detach profile" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding CloudInitFacts}" AutomationProperties.Name="Cloud-init settings">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="520">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <SelectableTextBlock Theme="{StaticResource SubtitleSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
 
             <!-- ===== Tasks ===== -->

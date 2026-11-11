@@ -19,6 +19,11 @@ public sealed partial class RequestTabViewModel
     GrpcSchema? _schema;
     string _schemaKey = "";
     string? _template;
+    // The method the editor's message is for, and each method's message from earlier in this tab, so switching methods swaps
+    // the message instead of leaving one written for another method's type (which only shows "unknown field" errors).
+    string? _messageFor;
+    string? _messageType; // its input type's full name
+    readonly Dictionary<string, string> _grpcMessages = [];
     GrpcSession? _grpc;
     CancellationTokenSource? _grpcCts;
     CancellationTokenSource? _grpcValidateCts;
@@ -142,11 +147,27 @@ public sealed partial class RequestTabViewModel
             GrpcErrors.Clear();
             return;
         }
-        // Pre-fill only an empty editor, or one still showing the previous template: the user's JSON stays.
         var template = GrpcTemplate.Skeleton(md.InputType);
-        if (GrpcMessage.Trim() is "" or "{}" || GrpcMessage == _template) GrpcMessage = template;
-        _template = template;
+        if (_messageFor is { } previous && previous != md.FullName)
+        {
+            // Another method: keep this message for when the user comes back, and show the new method's own (or its template;
+            // the same input type keeps the message as it is).
+            _grpcMessages[previous] = GrpcMessage;
+            if (_grpcMessages.TryGetValue(md.FullName, out var kept)) GrpcMessage = kept;
+            else if (_messageType != md.InputType.FullName) GrpcMessage = template;
+        }
+        // Pre-fill only an empty editor, or one still showing the previous template: the user's JSON stays.
+        else if (GrpcMessage.Trim() is "" or "{}" || GrpcMessage == _template) GrpcMessage = template;
+        (_template, _messageFor, _messageType) = (template, md.FullName, md.InputType.FullName);
         QueueGrpcValidation();
+    }
+
+    /// <summary>The message was loaded (open, revert, a teammate's change): it is the current method's, and earlier ones are gone.</summary>
+    void ResetGrpcMessages()
+    {
+        _grpcMessages.Clear();
+        var md = FindGrpcMethod();
+        (_messageFor, _messageType) = (md?.FullName, md?.InputType.FullName);
     }
 
     [RelayCommand]

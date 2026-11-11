@@ -27,12 +27,13 @@ public sealed record PveNetworkRow(PveNetwork Network)
 }
 
 /// <summary>
-/// A node's details tab: Summary (usage and its charts: CPU, memory, network, load), Storage (each storage's usage), Network
-/// (bridges, bonds, NICs) and Tasks (the cluster's task log on this node, a running task's log as it grows); the node shell.
+/// A node's details tab: Summary (usage and its charts: CPU, memory, network, load), Storage (each storage's usage and the selected
+/// one's content), Disks (physical disks, SMART, pools and volume groups on them), Network (bridges, bonds, NICs) and Tasks (the
+/// cluster's task log on this node, a running task's log as it grows); the node shell.
 /// </summary>
 public sealed partial class PveNodeTabViewModel : PveTabBase
 {
-    public const int SummaryTab = 0, StorageTab = 1, NetworkTab = 2, NodeTasksTab = 3;
+    public const int SummaryTab = 0, StorageTab = 1, DisksTab = 2, NetworkTab = 3, NodeTasksTab = 4;
     bool _listsStale = true;
 
     public PveNodeTabViewModel(WorkspaceViewModel owner, Guid connectionId, string node) : base(owner, connectionId)
@@ -58,8 +59,8 @@ public sealed partial class PveNodeTabViewModel : PveTabBase
     protected override async Task RefreshCoreAsync(PveClient client, PveSession s, bool all, bool charts)
     {
         if (charts) ShowCharts(await client.NodeMetricsAsync(Node, Timeframe, CancellationToken.None), node: true);
-        if (SubTab == StorageTab && (all || _listsStale || Storages.Count == 0))
-            Storages = [.. (await client.StoragesAsync(Node, CancellationToken.None)).OrderBy(x => x.Storage, StringComparer.Ordinal).Select(x => new PveStorageRow(x))];
+        if (SubTab == StorageTab) await RefreshStorageAsync(client, all || _listsStale);
+        if (SubTab == DisksTab) await RefreshDisksAsync(client, all || _listsStale);
         if (SubTab == NetworkTab && (all || _listsStale || Networks.Count == 0))
             Networks = [.. (await client.NetworkAsync(Node, CancellationToken.None)).OrderBy(x => x.Iface, StringComparer.Ordinal).Select(x => new PveNetworkRow(x))];
         _listsStale = false;

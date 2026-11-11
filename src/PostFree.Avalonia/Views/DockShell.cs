@@ -454,6 +454,8 @@ public sealed partial class DockShell : UserControl
             HostsTableTabViewModel => new SymbolIcon { Symbol = Symbol.Table, Theme = AppThemes.Get("TabIconTheme") },
             PveGuestTabViewModel => new SymbolIcon { Symbol = Symbol.Desktop, Theme = AppThemes.Get("TabIconTheme") },
             PveNodeTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },
+            PveCloudProfileTabViewModel => new SymbolIcon { Symbol = Symbol.CloudArrowUp, Theme = AppThemes.Get("TabIconTheme") },
+            PveClusterTabViewModel => new SymbolIcon { Symbol = Symbol.BuildingMultiple, Theme = AppThemes.Get("TabIconTheme") },
             _ => null,
         };
         if (badge is not null) root.Children.Add(badge);

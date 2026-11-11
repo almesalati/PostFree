@@ -6,12 +6,14 @@ namespace PostFree.Core.Storage;
 /// The Proxmox VE connections' files under proxmox/ (layout in Proxmox/PveModel.cs): one <c>.pve.json</c> per connection, in group
 /// directories (<c>group.json</c>) that nest, as the brokers'. Same rules as the rest of the workspace (LF, atomic writes, unchanged
 /// bytes skipped, <see cref="Mutated"/> raised for realtime). Callers read the list again after a write (<see cref="LoadProxmox"/>).
+/// The cloud-init profiles are in proxmox/cloud-init/ (<c>.cloudinit.json</c>; that directory has no group.json, so it isn't a group).
 /// </summary>
 public sealed partial class WorkspaceStore
 {
-    public const string ProxmoxDir = "proxmox", PveExt = ".pve.json";
+    public const string ProxmoxDir = "proxmox", PveExt = ".pve.json", CloudInitDir = "cloud-init", CloudInitExt = ".cloudinit.json";
 
     public string ProxmoxPath => System.IO.Path.Combine(Root, ProxmoxDir);
+    public string CloudInitPath => System.IO.Path.Combine(ProxmoxPath, CloudInitDir);
 
     /// <summary>Is <paramref name="fullPath"/> a file or group directory inside proxmox/?</summary>
     public bool IsProxmoxPath(string fullPath)
@@ -26,7 +28,25 @@ public sealed partial class WorkspaceStore
         var list = new PveList();
         list.Root.Path = ProxmoxPath;
         if (Directory.Exists(ProxmoxPath)) LoadPveGroup(list.Root, list, []);
+        if (Directory.Exists(CloudInitPath))
+        {
+            HashSet<Guid> ids = [];
+            foreach (var file in Directory.EnumerateFiles(CloudInitPath, "*" + CloudInitExt).Order(StringComparer.Ordinal))
+                if (TryRead(file, list.Notices, ids, (PveCloudProfile p) => p.Id) is { } profile)
+                {
+                    profile.Path = file;
+                    list.Profiles.Add(profile);
+                }
+            list.Profiles.Sort((a, b) => BySeq(a.Seq, a.Name, b.Seq, b.Name));
+        }
         return list;
+    }
+
+    /// <summary>Writes a cloud-init profile into proxmox/cloud-init/; a rename moves the file.</summary>
+    public void Save(PveCloudProfile profile)
+    {
+        profile.Path = Place(profile.Path, CloudInitPath, profile.Name, CloudInitExt);
+        Write(profile.Path, profile);
     }
 
     void LoadPveGroup(PveGroup group, PveList list, HashSet<Guid> ids)

@@ -5,6 +5,7 @@ namespace PostFree.Core.Proxmox;
 // Proxmox VE connections on disk, under <workspace>/proxmox/ (WorkspaceStore.Proxmox.cs):
 //   <group>/group.json            a group (folder) of connections; groups nest
 //   [<group>/]<name>.pve.json     a connection (never its password or token secret: those live in .postfree/state.json)
+//   cloud-init/<name>.cloudinit.json  a cloud-init profile (the builder's), shared by every connection; never a password
 // Property order is the on-disk key order and is pinned by a test: append new properties, never reorder.
 
 /// <summary>How the API signs in: an API token (<c>user@realm!tokenid</c> plus its secret) or the user's password (a ticket).</summary>
@@ -96,6 +97,8 @@ public sealed class PveList
     public List<PveConnection> Connections { get; } = [];
     /// <summary>Files that could not be read (skipped, not fatal).</summary>
     public List<string> Notices { get; } = [];
+    /// <summary>The cloud-init profiles (proxmox/cloud-init/), by order then name.</summary>
+    public List<PveCloudProfile> Profiles { get; } = [];
 
     public PveConnection? Find(Guid id) => Connections.FirstOrDefault(c => c.Id == id);
 
@@ -103,4 +106,69 @@ public sealed class PveList
     public IEnumerable<PveGroup> AllGroups() => Walk(Root).Skip(1);
 
     static IEnumerable<PveGroup> Walk(PveGroup g) => g.Groups.SelectMany(Walk).Prepend(g);
+}
+
+/// <summary>
+/// A cloud-init profile from the builder: what a VM sets up on its first boot (user and SSH keys, packages, the guest agent, SSH
+/// settings, files, commands), turned into a cloud-config (<see cref="PveCloudConfig.Yaml"/>) and applied as the VM's custom
+/// user-data snippet. Never holds a password: Proxmox's own cloud-init password (or keys) is for that.
+/// </summary>
+public sealed class PveCloudProfile
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    /// <summary>"Europe/Berlin"; null: the image's.</summary>
+    public string? Timezone { get; set; }
+    /// <summary>"en_US.UTF-8"; null: the image's.</summary>
+    public string? Locale { get; set; }
+    /// <summary>The user to create; null: the image's default user gets the keys.</summary>
+    public string? User { get; set; }
+    /// <summary>The user may sudo without a password.</summary>
+    public bool Sudo { get; set; } = true;
+    public string? Shell { get; set; } = "/bin/bash";
+    /// <summary>Extra groups of the user (","-separated: "docker,adm").</summary>
+    public string? Groups { get; set; }
+    /// <summary>OpenSSH public keys allowed to sign in.</summary>
+    public List<string> SshKeys { get; set; } = [];
+    public bool PackageUpdate { get; set; } = true;
+    public bool PackageUpgrade { get; set; }
+    public List<string> Packages { get; set; } = [];
+    /// <summary>Install and start the QEMU guest agent (addresses, clean shutdown, freeze for backups).</summary>
+    public bool GuestAgent { get; set; } = true;
+    /// <summary>Allow SSH sign-in with a password.</summary>
+    public bool SshPasswordAuth { get; set; }
+    /// <summary>No SSH sign-in as root.</summary>
+    public bool DisableRoot { get; set; } = true;
+    public List<PveCloudFile> Files { get; set; } = [];
+    /// <summary>Shell commands run once at the end of the first boot, in order.</summary>
+    public List<string> RunCmd { get; set; } = [];
+    /// <summary>Reboot once everything is done (after an upgrade, say).</summary>
+    public bool Reboot { get; set; }
+    /// <summary>More cloud-config (YAML), merged over the rest: lists add up, maps merge, values replace.</summary>
+    public string? Extra { get; set; }
+    public int Seq { get; set; }
+
+    [JsonIgnore] public string Path { get; set; } = "";
+
+    /// <summary>The snippet file it is applied as ("postfree-web-server.yaml").</summary>
+    [JsonIgnore] public string SnippetName => $"postfree-{PveCloudConfig.Slug(Name)}.yaml";
+
+    public PveCloudProfile Copy()
+    {
+        var copy = (PveCloudProfile)MemberwiseClone();
+        (copy.SshKeys, copy.Packages, copy.RunCmd) = ([.. SshKeys], [.. Packages], [.. RunCmd]);
+        copy.Files = [.. Files.Select(f => new PveCloudFile { Path = f.Path, Content = f.Content, Permissions = f.Permissions, Owner = f.Owner })];
+        return copy;
+    }
+}
+
+/// <summary>A file cloud-init writes (<c>write_files</c>).</summary>
+public sealed class PveCloudFile
+{
+    public string Path { get; set; } = "";
+    public string Content { get; set; } = "";
+    /// <summary>"0644".</summary>
+    public string? Permissions { get; set; }
+    /// <summary>"root:root".</summary>
+    public string? Owner { get; set; }
 }

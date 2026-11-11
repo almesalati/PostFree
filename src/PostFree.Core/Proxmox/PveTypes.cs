@@ -357,6 +357,7 @@ internal sealed class PveProxyTicket
 [JsonSerializable(typeof(PveData<PveNetwork[]>))]
 [JsonSerializable(typeof(PveData<PveRrdPoint[]>))]
 [JsonSerializable(typeof(PveData<PveMigrateCheck>))]
+[JsonSerializable(typeof(PveData<PveAplTemplate[]>))]
 [JsonSerializable(typeof(PveData<PveTicket>))]
 [JsonSerializable(typeof(PveData<PveProxyTicket>))]
 [JsonSerializable(typeof(PveData<System.Text.Json.JsonElement>))]

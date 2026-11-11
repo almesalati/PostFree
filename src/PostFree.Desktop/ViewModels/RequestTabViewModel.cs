@@ -106,6 +106,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         UseReflection = grpc.UseReflection;
         Plaintext = grpc.Plaintext;
         GrpcMessage = grpc.Message;
+        ResetGrpcMessages();
         SkipTlsVerify = grpc.SkipTlsVerify;
         GrpcTimeoutSeconds = grpc.TimeoutSeconds ?? DefaultGrpcTimeout;
         ProtoFiles.ReplaceAll(grpc.ProtoFiles.Select(p => new TextItemViewModel { Text = p }));

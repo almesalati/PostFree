@@ -122,7 +122,7 @@
                 </Button>
             </StackPanel>
             <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
-            <ComboBox ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding Connection}" MinWidth="160" MaxWidth="260"
+            <ComboBox ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding PickedConnection}" MinWidth="160" MaxWidth="260"
                       PlaceholderText="Connection" AutomationProperties.Name="Connection">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="sql:DbConnectionModel">

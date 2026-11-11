@@ -49,6 +49,18 @@ public partial class PveNodeView : PveTabView
     public PveNodeView() => InitializeComponent();
 }
 
+/// <summary>A connection's Datacenter tab (<see cref="PveClusterTabViewModel"/>).</summary>
+public partial class PveClusterView : PveTabView
+{
+    public PveClusterView() => InitializeComponent();
+}
+
+/// <summary>The cloud-init builder (<see cref="PveCloudProfileTabViewModel"/>).</summary>
+public partial class PveCloudProfileView : UserControl
+{
+    public PveCloudProfileView() => InitializeComponent();
+}
+
 /// <summary>A details tab's Tasks section.</summary>
 public partial class PveTasksView : UserControl
 {

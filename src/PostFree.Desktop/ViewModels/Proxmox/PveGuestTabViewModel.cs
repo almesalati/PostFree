@@ -31,11 +31,12 @@ public sealed record PveBackupRow(PveVolume Volume, string Storage)
 /// <summary>
 /// A guest's details tab: Summary (status, addresses, usage, settings to edit, disk resize), Metrics (rrddata charts, hour / day /
 /// week), Snapshots (as a tree: take, roll back, delete, describe), Backups (across the node's backup storages: back up now,
-/// restore, delete) and Tasks (with a running task's log as it grows). Only the section on screen is read, while the tab shows.
+/// restore, delete), Cloud-Init (VMs: user, keys, addresses, drive, regenerate, preview) and Tasks (with a running task's log as
+/// it grows). Only the section on screen is read, while the tab shows.
 /// </summary>
 public sealed partial class PveGuestTabViewModel : PveTabBase
 {
-    public const int SummaryTab = 0, MetricsTab = 1, SnapshotsTab = 2, BackupsTab = 3, GuestTasksTab = 4;
+    public const int SummaryTab = 0, MetricsTab = 1, SnapshotsTab = 2, BackupsTab = 3, CloudInitTab = 4, GuestTasksTab = 5;
     bool _configStale = true, _snapshotsStale = true, _backupsStale = true;
 
     public PveGuestTabViewModel(WorkspaceViewModel owner, Guid connectionId, int vmId) : base(owner, connectionId)
@@ -60,6 +61,14 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     [ObservableProperty] public partial PveSnapshotRow? SelectedSnapshot { get; set; }
     [ObservableProperty] public partial IReadOnlyList<PveBackupRow> Backups { get; private set; } = [];
     [ObservableProperty] public partial PveBackupRow? SelectedBackup { get; set; }
+    [ObservableProperty] public partial PveCloudInitSettings? CloudInit { get; private set; }
+    [ObservableProperty] public partial IReadOnlyList<NetworkField> CloudInitFacts { get; private set; } = [];
+
+    /// <summary>VMs and VM templates have cloud-init; containers don't.</summary>
+    public bool IsQemu => Row?.Resource?.Type == "qemu";
+    public bool HasCloudInitDrive => CloudInit?.Drive is not null;
+
+    partial void OnCloudInitChanged(PveCloudInitSettings? value) => OnPropertyChanged(nameof(HasCloudInitDrive));
 
     protected override bool Mine(PveTask task) => task.Id == VmId.ToString(CultureInfo.InvariantCulture);
 
@@ -67,6 +76,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     {
         if (Row is { } row) Title = $"{row.Name} ({VmId})";
         OnPropertyChanged(nameof(Row));
+        OnPropertyChanged(nameof(IsQemu));
         Facts = BuildFacts();
     }
 
@@ -74,13 +84,15 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     {
         if (Row is not { Resource: { } r }) return;
         var guest = r.Guest;
-        if (SubTab == SummaryTab && (all || _configStale))
+        if ((SubTab is SummaryTab or CloudInitTab) && (all || _configStale))
         {
             _configStale = false;
             Config = await client.ConfigAsync(guest, CancellationToken.None);
             var nics = r.Status == "running" ? await client.InterfacesAsync(guest, CancellationToken.None) : [];
             Addresses = string.Join(", ", nics.SelectMany(n => n.Addresses).Where(a => !System.Net.IPAddress.IsLoopback(a) && !a.IsIPv6LinkLocal).Select(a => a.ToString()));
             Facts = BuildFacts();
+            CloudInit = guest.Kind == PveGuestKind.Qemu ? PveCloudInitSettings.From(Config.All) : null;
+            CloudInitFacts = BuildCloudInitFacts();
         }
         if (charts) ShowCharts(await client.GuestMetricsAsync(guest, Timeframe, CancellationToken.None), node: false);
         if (SubTab == SnapshotsTab && (all || _snapshotsStale) && !Row.IsTemplate)
@@ -178,11 +190,7 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     }
 
     /// <summary>The guest's disks a resize can grow: a VM's scsi/virtio/sata/ide disks (not CD drives), a container's rootfs and mount points.</summary>
-    internal static IReadOnlyList<string> Disks(PveGuestConfig c) => [.. c.All.Where(kv => DiskKey().IsMatch(kv.Key) && !kv.Value.Contains("media=cdrom", StringComparison.Ordinal))
-        .Select(kv => kv.Key).Order(StringComparer.Ordinal)];
-
-    [GeneratedRegex(@"^((scsi|virtio|sata|ide)\d+|rootfs|mp\d+)$")]
-    private static partial Regex DiskKey();
+    internal static IReadOnlyList<string> Disks(PveGuestConfig c) => PveCloudInit.Disks(c.All);
 
     [RelayCommand]
     async Task ResizeDisk()
@@ -321,5 +329,153 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         if (!await Ui.ConfirmAsync("Delete backup", $"Delete {b.Name} from {b.Storage}? This can't be undone.", "Delete", danger: true)) return;
         _backupsStale = true;
         await RunAsync(null, "", $"Delete backup {b.Name}", (client, ct) => client.DeleteVolumeAsync(r.Node!, b.Volume.VolId, ct));
+    }
+
+    // ---- Cloud-init ----
+
+    IReadOnlyList<NetworkField> BuildCloudInitFacts()
+    {
+        if (CloudInit is not { } c) return [];
+        if (c.Drive is null) return [new("Cloud-init drive", "none: add one to configure the guest at boot")];
+        List<NetworkField> facts =
+        [
+            new("Drive", $"{c.Drive}: {Config?.All.GetValueOrDefault(c.Drive)}"),
+            new("User", c.User ?? "(the image's default)"),
+            new("Password", c.HasPassword ? "set" : "not set"),
+            new("SSH keys", c.SshKeys.Length == 0 ? "none" : string.Join("\n", c.SshKeys.Split('\n').Select(Short))),
+        ];
+        foreach (var nic in c.Nics.Count > 0 ? c.Nics : [.. c.IpConfigs.Keys])
+            facts.Add(new($"net{nic}", c.IpConfigs.GetValueOrDefault(nic)?.ToString() is { Length: > 0 } ip ? ip : "not configured"));
+        facts.Add(new("DNS", $"{c.Nameserver ?? "the node's"}{(c.SearchDomain is { } d ? $" · search {d}" : "")}"));
+        facts.Add(new("Upgrade on first boot", c.Upgrade ? "yes" : "no"));
+        if (PveCloudConfig.UserOf(Config?.All.GetValueOrDefault("cicustom")) is { } custom)
+            facts.Insert(1, new("Custom user-data", $"{custom}: it replaces the user, password and keys here"));
+        return facts;
+    }
+
+    /// <summary>"ssh-ed25519 AAAA…xyz me@pc": a key's type, the ends of its body and its comment.</summary>
+    static string Short(string key) => key.Split(' ', 3) is [var type, var body, ..] parts
+        ? $"{type} {(body.Length > 16 ? $"{body[..6]}…{body[^6..]}" : body)}{(parts.Length > 2 ? " " + parts[2] : "")}"
+        : key;
+
+    static IReadOnlyList<int> NicsOf(PveCloudInitSettings c) => c.Nics.Count > 0 ? c.Nics : [0];
+
+    [RelayCommand]
+    async Task EditCloudInit()
+    {
+        if (Row is not { } row || Config is not { } config || CloudInit is not { } c) return;
+        var keys = c.SshKeys.Length == 0 ? await Task.Run(LocalSshKeys.Read) : "";
+        var nics = NicsOf(c);
+        var form = new BrokerFormViewModel($"Cloud-init of {row.Name}", "Save",
+            "The guest reads it at boot: Proxmox writes the drive again at the next start (or Regenerate now). Most images apply it on their first boot only.");
+        foreach (var field in ProxmoxViewModel.CloudInitFields(c, keys, nics)) form.Add(field);
+        form.Validate = f => ProxmoxViewModel.CheckCloudInit(f, nics);
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        var update = ProxmoxViewModel.CloudInitUpdate(form, c, nics);
+        form[ProxmoxViewModel.CiPasswordLabel].Value = "";
+        _configStale = true;
+        await RunAsync(row, "Saving cloud-init…", $"Cloud-init of {row.Name}", async (client, ct) =>
+        {
+            await client.UpdateCloudInitAsync(row.Guest, update, ct, config.Digest);
+            return null;
+        });
+    }
+
+    [RelayCommand]
+    async Task RegenerateCloudInit()
+    {
+        if (Row is not { } row || !HasCloudInitDrive) return;
+        _configStale = true;
+        if (await RunAsync(row, "Regenerating…", $"Regenerate cloud-init of {row.Name}", async (client, ct) =>
+            {
+                await client.RegenerateCloudInitAsync(row.Guest, ct);
+                return null;
+            }))
+            Ui.Notify("Cloud-init regenerated", $"{row.Name} reads it at its next boot.", UiNotice.Success);
+    }
+
+    [RelayCommand]
+    async Task AddCloudInitDrive()
+    {
+        if (Row is not { Resource: { } r } row || Config is not { } config || Session is not { } s || HasCloudInitDrive) return;
+        string[] storages;
+        try { storages = [.. (await Proxmox.Client(s).StoragesAsync(r.Node!, CancellationToken.None, "images")).Select(x => x.Storage)]; }
+        catch (Exception ex) when (ex is ArgumentException || ProxmoxViewModel.IsNetworkError(ex))
+        {
+            _ = Ui.AlertAsync("Add cloud-init drive", ex.Message);
+            return;
+        }
+        var slot = PveCloudInit.FreeDriveSlot(config.All);
+        var form = new BrokerFormViewModel($"Add a cloud-init drive to {row.Name}", "Add", $"A small drive ({slot}) the guest's cloud-init reads its settings from at boot.")
+        {
+            BrokerField.Choice("Storage", storages),
+        };
+        form.Validate = f => f.Value("Storage").Length == 0 ? "Pick a storage." : null;
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        var value = $"{form.Value("Storage")}:cloudinit";
+        _configStale = true;
+        await RunAsync(row, "Adding the drive…", $"Add cloud-init drive to {row.Name}", async (client, ct) =>
+        {
+            await client.UpdateConfigAsync(row.Guest, new() { Other = new Dictionary<string, string> { [slot] = value }, Digest = config.Digest }, ct);
+            return null;
+        });
+    }
+
+    [RelayCommand]
+    async Task RemoveCloudInitDrive()
+    {
+        if (Row is not { } row || Config is not { } config || CloudInit?.Drive is not { } drive) return;
+        if (!await Ui.ConfirmAsync("Remove cloud-init drive", $"Remove the cloud-init drive ({drive}) of {row.Name}? Its settings stay in the config.", "Remove", danger: true)) return;
+        _configStale = true;
+        await RunAsync(row, "Removing the drive…", $"Remove cloud-init drive of {row.Name}", async (client, ct) =>
+        {
+            await client.UpdateConfigAsync(row.Guest, new() { Delete = [drive], Digest = config.Digest }, ct);
+            return null;
+        });
+    }
+
+    public bool HasProfile => PveCloudConfig.UserOf(Config?.All.GetValueOrDefault("cicustom")) is not null;
+
+    partial void OnConfigChanged(PveGuestConfig? value) => OnPropertyChanged(nameof(HasProfile));
+
+    /// <summary>A cloud-init builder profile as the VM's user-data (or a new profile, when there is none yet).</summary>
+    [RelayCommand]
+    async Task ApplyProfile()
+    {
+        if (Row is not { } row || Session is not { } s) return;
+        var profiles = Proxmox.Profiles;
+        if (profiles.Count == 0)
+        {
+            if (await Ui.ConfirmAsync("Apply a profile", "No cloud-init profile yet. Make one in the builder: user, keys, packages, files, commands.", "New profile…"))
+                await Proxmox.NewCloudProfileCommand.ExecuteAsync(null);
+            return;
+        }
+        var form = new BrokerFormViewModel($"Apply a profile to {row.Name}", "Next") { BrokerField.Choice("Profile", [.. profiles.Select(p => p.Name)]) };
+        if (await Ui.ShowDialogAsync(form) != true) return;
+        _configStale = true;
+        if (await Proxmox.ApplyProfileAsync(profiles.First(p => p.Name == form.Value("Profile")), s, row)) await RefreshCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    async Task DetachProfile()
+    {
+        if (Row is not { } row || Session is not { } s || Config is not { } c) return;
+        _configStale = true;
+        if (await Proxmox.DetachProfileAsync(s, row, c)) await RefreshCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>The user-data and network config Proxmox generates from the settings, as the guest will read them.</summary>
+    [RelayCommand]
+    async Task PreviewCloudInit()
+    {
+        if (Row is not { } row || Session is not { } s || !HasCloudInitDrive) return;
+        try
+        {
+            var client = Proxmox.Client(s);
+            var user = client.CloudInitDumpAsync(row.Guest, "user", CancellationToken.None);
+            var network = client.CloudInitDumpAsync(row.Guest, "network", CancellationToken.None);
+            await Ui.AlertAsync($"Cloud-init of {row.Name}", $"# user-data\n{(await user).TrimEnd()}\n\n# network-config\n{(await network).TrimEnd()}");
+        }
+        catch (Exception ex) when (ex is ArgumentException || ProxmoxViewModel.IsNetworkError(ex)) { _ = Ui.AlertAsync("Cloud-init preview", ex.Message); }
     }
 }

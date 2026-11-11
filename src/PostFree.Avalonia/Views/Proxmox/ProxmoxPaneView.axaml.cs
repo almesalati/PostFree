@@ -106,6 +106,7 @@ public partial class ProxmoxPaneView : UserControl
                     ssh.Items.Add(Item("Graphical console in the browser", Symbol.Globe, vm.OpenInBrowserCommand, row));
                     items.Add(ssh);
                 }
+                if (row is { IsTemplate: true, Resource.Type: "qemu" }) Add("Deploy from template…", Symbol.Rocket, vm.DeployFromTemplateCommand, row);
                 Add("Details", Symbol.Info, vm.OpenDetailsCommand, row);
                 Sep();
             }
@@ -149,15 +150,18 @@ public partial class ProxmoxPaneView : UserControl
             }
             Add("New virtual machine…", Symbol.Desktop, vm.CreateVmCommand, row);
             Add("New container…", Symbol.Box, vm.CreateContainerCommand, row);
+            Add("New template from cloud image…", Symbol.CloudArrowDown, vm.CreateCloudTemplateCommand, row);
             return items;
         }
         if (row is { IsConnection: true })
         {
             Add("Connect", Symbol.PlugConnected, vm.ConnectCommand, row);
+            Add("Datacenter", Symbol.BuildingMultiple, vm.OpenDetailsCommand, row);
             Add("Edit…", Symbol.Edit, vm.EditCommand, row);
             Add("Sync all guests to Hosts", Symbol.ServerMultiple, vm.SyncAllGuestsCommand, row);
             Add("New virtual machine…", Symbol.Desktop, vm.CreateVmCommand, row);
             Add("New container…", Symbol.Box, vm.CreateContainerCommand, row);
+            Add("New template from cloud image…", Symbol.CloudArrowDown, vm.CreateCloudTemplateCommand, row);
             Sep();
         }
         if (row is { IsGroup: true } or { IsConnection: true } && vm.MoveTargets(row) is { Count: > 0 } targets)
@@ -177,6 +181,12 @@ public partial class ProxmoxPaneView : UserControl
             Add("Delete…", Symbol.Delete, vm.DeleteConnectionCommand, row);
             Sep();
         }
+        var profiles = new MenuItem { Header = "Cloud-init profiles", Icon = new SymbolIcon { Symbol = Symbol.CloudArrowUp, Theme = AppThemes.Get("InlineIconTheme") } };
+        foreach (var p in vm.Profiles) profiles.Items.Add(new MenuItem { Header = p.Name, Command = vm.OpenCloudProfileCommand, CommandParameter = p });
+        if (vm.Profiles.Count > 0) profiles.Items.Add(new Separator());
+        profiles.Items.Add(Item("New profile…", Symbol.Add, vm.NewCloudProfileCommand, null));
+        items.Add(profiles);
+        Sep();
         Add(row is null ? "New connection…" : "New connection here…", Symbol.Add, vm.NewInCommand, row);
         Add(row is null ? "New group…" : "New group here…", Symbol.FolderAdd, vm.NewGroupCommand, row);
         return items;

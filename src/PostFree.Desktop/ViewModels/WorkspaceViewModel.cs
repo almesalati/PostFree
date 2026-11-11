@@ -230,10 +230,12 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     public void Duplicate(TreeItem item) => _ = DuplicateAsync(item);
 
-    internal async Task DuplicateAsync(TreeItem item)
+    /// <summary>Copies a request, folder or collection, with the unsaved edits of its open tabs; null when it failed.</summary>
+    internal async Task<TreeItem?> DuplicateAsync(TreeItem item)
     {
         Perf.Command($"duplicate {item.Name}");
         var shape = Shape(item);
+        var edited = EditedRequests();
         var parent = item.Parent;
         var standInParent = parent is null ? null : StandIn(parent);
         var scratch = new Workspace { Root = Workspace.Root, Info = Workspace.Info };
@@ -241,16 +243,21 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         TreeItem? copy = null;
         if (!await OffThread(() => copy = item switch
             {
-                Folder { Parent: null } c => CopyFolder(c, Store.CreateCollection(scratch, c.Name + " Copy"), shape),
-                Folder f => CopyFolder(f, Store.CreateFolder(standInParent!, f.Name + " Copy"), shape),
-                RequestItem r => CopyRequest(r, standInParent!, r.Name + " Copy"),
+                Folder { Parent: null } c => CopyFolder(c, Store.CreateCollection(scratch, c.Name + " Copy"), shape, edited),
+                Folder f => CopyFolder(f, Store.CreateFolder(standInParent!, f.Name + " Copy"), shape, edited),
+                RequestItem r => CopyRequest(edited.GetValueOrDefault(r.Id) ?? r, standInParent!, r.Name + " Copy"),
                 _ => throw new InvalidOperationException(),
             }))
-            return;
+            return null;
         Attach(copy!, parent);
         Committed(copy, ChangeKind.Created, $"Duplicate {item.Name}");
         Reveal(copy!);
+        return copy;
     }
+
+    /// <summary>UI thread: the open tabs' unsaved requests by id. A copy is what the user sees, not the file behind a dirty tab.</summary>
+    Dictionary<Guid, RequestItem> EditedRequests() =>
+        Tabs.OfType<RequestTabViewModel>().Where(t => t.IsDirty).ToDictionary(t => t.ItemModel.Id, t => t.BuildRequest());
 
     /// <summary>
     /// UI thread: snapshot of a folder subtree's child lists. Copies are built under stand-ins on the pool,
@@ -269,7 +276,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     /// <summary>Pool thread: reads the source items (not their lists, see <paramref name="shape"/>) and writes the copies.</summary>
-    Folder CopyFolder(Folder source, Folder target, Dictionary<Folder, (Folder[] Folders, RequestItem[] Requests)> shape)
+    Folder CopyFolder(Folder source, Folder target, Dictionary<Folder, (Folder[] Folders, RequestItem[] Requests)> shape,
+        Dictionary<Guid, RequestItem> edited)
     {
         target.Description = source.Description;
         target.Auth = Clone(source.Auth);
@@ -277,8 +285,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         target.Variables = Clone(source.Variables);
         Store.Save(target);
         var (folders, requests) = shape[source];
-        foreach (var sub in folders) CopyFolder(sub, Store.CreateFolder(target, sub.Name), shape);
-        foreach (var req in requests) CopyRequest(req, target, req.Name);
+        foreach (var sub in folders) CopyFolder(sub, Store.CreateFolder(target, sub.Name), shape, edited);
+        foreach (var req in requests) CopyRequest(edited.GetValueOrDefault(req.Id) ?? req, target, req.Name);
         return target;
     }
 

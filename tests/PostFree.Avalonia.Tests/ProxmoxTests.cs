@@ -66,8 +66,17 @@ public sealed class ProxmoxTests
             }
             if (path.Contains("/tasks/", StringComparison.Ordinal) && path.EndsWith("/log", StringComparison.Ordinal))
                 return Json("""{"data":[{"n":1,"t":"trying to acquire lock..."},{"n":2,"t":"TASK ERROR: VM is locked (backup)"}]}""");
+            if (request.Method == HttpMethod.Put) return Json("""{"data":null}""");
+            if (request.Method == HttpMethod.Post && path == "nodes/server/qemu/9000/clone") return Json("""{"data":"UPID:server:0005:0006:65A1B2C5:qmclone:9000:root@pam:"}""");
             return path switch
             {
+                "nodes/server/qemu/9000/config" or "nodes/server/qemu/9901/config" => Json("""{"data":{"name":"debian-tpl","ostype":"l26","cores":2,"memory":2048,"digest":"t1","scsi0":"local-lvm:base-9000-disk-0,size=3G","ide2":"local-lvm:vm-9000-cloudinit,media=cdrom","boot":"order=scsi0","net0":"virtio=AA:BB,bridge=vmbr0","ciuser":"debian","ipconfig0":"ip=dhcp","sshkeys":"ssh-ed25519%20AAAAtpl%20ops%40lab%0A"}}"""),
+                "storage" when request.Method == HttpMethod.Post => Json("""{"data":null}"""),
+                "storage" => Json("""{"data":[{"storage":"local-lvm","type":"lvmthin","vgname":"pve","thinpool":"data","content":"images,rootdir"},{"storage":"nas","type":"nfs","server":"10.0.0.2","export":"/pve","content":"backup","disable":1}]}"""),
+                "nodes/server/storage/local-lvm/content" => Json("""{"data":[{"volid":"local-lvm:vm-100-disk-0","content":"images","size":34359738368,"vmid":100,"format":"raw"}]}"""),
+                "nodes/server/disks/list" => Json("""{"data":[{"devpath":"/dev/sda","model":"SSD","size":512110190592,"type":"ssd","health":"PASSED","used":"LVM","gpt":1},{"devpath":"/dev/sdb","model":"HDD","size":1000204886016,"type":"hdd","health":"FAILED","used":""}]}"""),
+                "nodes/server/scan/nfs" => Json("""{"data":[{"path":"/pve"},{"path":"/media"}]}"""),
+                "nodes/server/storage" => Json("""{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1}]}"""),
                 "nodes/server/qemu/100/config" => Json("""{"data":{"name":"web","ostype":"l26","cores":2,"memory":2048,"digest":"d1","onboot":1,"scsi0":"local-lvm:vm-100-disk-0,size=32G","ide2":"none,media=cdrom"}}"""),
                 "nodes/server/qemu/102/config" => Json("""{"data":{"name":"win","ostype":"win11","cores":4,"memory":8192}}"""),
                 "nodes/server/lxc/101/config" => Json("""{"data":{"hostname":"db","ostype":"debian","cores":1,"memory":512}}"""),
@@ -76,6 +85,7 @@ public sealed class ProxmoxTests
                 "nodes/server/lxc/101/interfaces" => Json("""{"data":[{"name":"eth0","inet":"192.168.1.11/24"}]}"""),
                 "nodes/server/qemu/100/snapshot" => Json("""{"data":[{"name":"current","parent":"upgrade","description":"You are here!"},{"name":"base","snaptime":1700000000,"description":"clean install"},{"name":"upgrade","parent":"base","snaptime":1700100000,"vmstate":1}]}"""),
                 "nodes/server/qemu/100/vncproxy" => Json("""{"data":{"port":5900,"ticket":"PVEVNC:abc","password":"secret12"}}"""),
+                "nodes/server/rrddata" => Json("""{"data":[{"time":1700000000,"cpu":0.1,"memused":1000,"memtotal":4000,"loadavg":0.5}]}"""),
                 "nodes/server/qemu/100/rrddata" => Json("""{"data":[{"time":1700000000,"cpu":0.1,"mem":1000,"maxmem":4000,"netin":10,"netout":20,"diskread":1,"diskwrite":2},{"time":1700000060,"cpu":0.2,"mem":1100,"maxmem":4000,"netin":12,"netout":22,"diskread":3,"diskwrite":4}]}"""),
                 "cluster/tasks" => Json("""{"data":[{"upid":"UPID:server:0001:0002:65A1B2C3:qmstart:100:root@pam:","node":"server","type":"qmstart","id":"100","user":"root@pam","starttime":1700000000,"endtime":1700000005,"status":"OK"},{"upid":"UPID:server:0003:0004:65A1B2C4:vzdump:101:root@pam:","node":"server","type":"vzdump","id":"101","user":"root@pam","starttime":1700000000}]}"""),
                 "cluster/nextid" => Json("""{"data":"9901"}"""),
@@ -324,6 +334,174 @@ public sealed class ProxmoxTests
             Assert.Equal("new-secret", pve.Secret(saved));
             Assert.DoesNotContain("new-secret", File.ReadAllText(saved.Path));
             Assert.Equal(node.Id, pve.NodeHost(s, "server")?.Id);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Deploy_from_a_template_and_the_cloud_init_section_send_only_what_changed() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
+        List<(string, string, UiNotice)> notices = [];
+        Ui.NotifyOverride = (t, m, k) => notices.Add((t, m, k));
+        try
+        {
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal("ssh-ed25519 AAAAtpl ops@lab", form.Value("SSH public keys")); // the template's, not ~/.ssh
+                Assert.Equal(("dhcp", "3", "debian"), (form.Value("IPv4 (net0)"), form.Value("Disk size (GiB)"), form.Value("User")));
+                form["Name"].Value = "web-02";
+                form["Disk size (GiB)"].Value = "20";
+                form["IPv4 (net0)"].Value = "192.168.1.50/24";
+                form["Gateway (net0)"].Value = "192.168.1.1";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            pve.ToggleCommand.Execute(pve.Rows.Single(r => r.Name == "Templates"));
+            await pve.DeployFromTemplateCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "debian-tpl"));
+            var sent = api.Requests.ToArray();
+            Assert.Contains(sent, r => r.StartsWith("POST nodes/server/qemu/9000/clone newid=9901&full=0&name=web-02", StringComparison.Ordinal));
+            var config = Assert.Single(sent, r => r.StartsWith("PUT nodes/server/qemu/9901/config", StringComparison.Ordinal));
+            Assert.Equal("PUT nodes/server/qemu/9901/config ipconfig0=ip%3D192.168.1.50%2F24%2Cgw%3D192.168.1.1", config); // keys, user, size as the template's
+            Assert.Contains("PUT nodes/server/qemu/9901/resize disk=scsi0&size=20G", sent);
+            Assert.Contains(sent, r => r.StartsWith("POST nodes/server/qemu/9901/status/start", StringComparison.Ordinal));
+            Assert.Contains(notices, n => n.Item1 == "Deployed");
+
+            // The template's own Cloud-Init section.
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "debian-tpl"));
+            var tab = Assert.IsType<PveGuestTabViewModel>(ws.SelectedTab);
+            tab.SubTab = PveGuestTabViewModel.CloudInitTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.True(tab is { IsQemu: true, HasCloudInitDrive: true });
+            Assert.Contains(tab.CloudInitFacts, f => f is { Label: "net0", Value: "ip=dhcp" });
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                form["DNS servers"].Value = "1.1.1.1";
+                form["Upgrade packages on first boot"].IsChecked = false;
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.EditCloudInitCommand.ExecuteAsync(null);
+            Assert.Contains("PUT nodes/server/qemu/9000/config nameserver=1.1.1.1&ciupgrade=0&digest=t1", api.Requests);
+        }
+        finally
+        {
+            (Ui.ShowDialogOverride, Ui.NotifyOverride) = (null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Datacenter_storages_and_a_nodes_storage_content_and_disks() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "homelab"));
+            var dc = Assert.IsType<PveClusterTabViewModel>(ws.SelectedTab);
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(["local-lvm", "nas"], dc.StorageConfigs.Select(c => c.Name));
+            Assert.True(dc.StorageConfigs[1] is { IsDisabled: true, Kind: "NFS" });
+            Assert.Contains("10.0.0.2 /pve", dc.StorageConfigs[1].Detail);
+
+            var step = 0;
+            string? scanned = null;
+            Ui.ShowDialogOverride = async w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                if (step++ == 0)
+                {
+                    form["Type"].Value = "NFS";
+                    return form.TryAccept();
+                }
+                (form["ID"].Value, form["Server"].Value, form["Export"].Value, form["Content"].Value) = ("nas2", "10.0.0.2", "/pve", "backup,iso");
+                scanned = await form.Test!(form);
+                form["Content"].Value = "backup,images,bogus";
+                Assert.False(form.TryAccept()); // NFS can't hold "bogus"
+                form["Content"].Value = "backup,iso";
+                return form.TryAccept();
+            };
+            await dc.AddStorageCommand.ExecuteAsync(null);
+            Assert.Equal("server sees: /media, /pve", scanned);
+            Assert.Contains("POST storage storage=nas2&type=nfs&server=10.0.0.2&export=%2Fpve&content=backup%2Ciso", api.Requests);
+
+            await dc.ToggleStorageCommand.ExecuteAsync(dc.StorageConfigs.Single(c => c.Name == "nas"));
+            Assert.Contains("PUT storage/nas delete=disable", api.Requests);
+
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "server"));
+            var node = Assert.IsType<PveNodeTabViewModel>(ws.SelectedTab);
+            node.SubTab = PveNodeTabViewModel.StorageTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            node.SelectedStorage = Assert.Single(node.Storages);
+            Assert.Equal([PveNodeTabViewModel.AllContent, "images", "rootdir"], node.ContentKinds);
+            await node.RefreshCommand.ExecuteAsync(null);
+            var volume = Assert.Single(node.Volumes);
+            Assert.Equal(("vm-100-disk-0", "guest 100 · raw"), (volume.Name, volume.Detail));
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(node.Storages[0], node.SelectedStorage); // a refresh keeps the selection (an equal row) and its content
+            Assert.Single(node.Volumes);
+
+            node.SubTab = PveNodeTabViewModel.DisksTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(["/dev/sda", "/dev/sdb"], node.Disks.Select(d => d.Name));
+            Assert.True(node.Disks[1] is { Usage: "free", IsFailing: true });
+            Assert.Equal("LVM", node.Disks[0].Usage);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Cloud_init_builder_previews_live_saves_a_workspace_file_and_reopens_it() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            await pve.NewCloudProfileCommand.ExecuteAsync(null);
+            var tab = Assert.IsType<PveCloudProfileTabViewModel>(ws.SelectedTab);
+            Assert.Equal("New profile", tab.Title);
+            Assert.Contains("- qemu-guest-agent", tab.Preview);
+            await Until(() => window.GetVisualDescendants().OfType<PveCloudProfileView>().Any(v => v.IsEffectivelyVisible), "the builder");
+
+            (tab.ProfileName, tab.User, tab.Packages, tab.RunCmd) = ("Web", "ops", "nginx curl", "systemctl enable --now nginx");
+            tab.AddFileCommand.Execute(null);
+            (tab.Files[0].Path, tab.Files[0].Content) = ("/etc/motd", "Hi\nthere");
+            Assert.True(tab.IsDirty);
+            await Settle(2);
+            Assert.Contains("- name: ops", tab.Preview);
+            Assert.Contains("- nginx\n- curl", tab.Preview);
+            Assert.Contains("  content: |-\n    Hi\n    there", tab.Preview); // no final newline: |- keeps it that way
+            Assert.Equal("Web", tab.Title);
+
+            tab.Extra = "packages: [oops";
+            await Settle(2);
+            Assert.NotNull(tab.PreviewError);
+            tab.Extra = "";
+            await Settle(2);
+            Assert.Null(tab.PreviewError);
+
+            tab.SaveCommand.Execute(null);
+            await pve.WhenIdle;
+            var profile = Assert.Single(pve.Profiles);
+            Assert.Equal(("Web", "ops"), (profile.Name, profile.User));
+            Assert.Equal(["nginx", "curl"], profile.Packages);
+            Assert.Equal(Path.Combine(root, "proxmox", "cloud-init", "Web.cloudinit.json"), profile.Path);
+            Assert.False(tab.IsDirty);
+
+            ws.Tabs.Remove(tab);
+            pve.OpenCloudProfileCommand.Execute(profile);
+            var again = Assert.IsType<PveCloudProfileTabViewModel>(ws.SelectedTab);
+            Assert.Equal(("ops", "/etc/motd"), (again.User, again.Files.Single().Path));
+            Assert.Equal(again.Preview, PveCloudConfig.Yaml(profile).Yaml);
         }
         finally { Close(window, root); }
     });

@@ -6,8 +6,8 @@
                   xmlns:views="using:PostFree.Desktop.Views"
                   x:Class="PostFree.Desktop.Views.PveNodeView"
                   x:DataType="vm:PveNodeTabViewModel">
-    <!-- A Proxmox node's details: Summary (usage and charts), Storage, Network and Tasks, and its shell. Only the section on screen is
-         read, while the tab shows; F5 reads it again. DataContext: PveNodeTabViewModel. -->
+    <!-- A Proxmox node's details: Summary (usage and charts), Storage (and the selected storage's content), Disks, Network and Tasks,
+         and its shell. Only the section on screen is read, while the tab shows; F5 reads it again. DataContext: PveNodeTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
     </views:PveTabView.KeyBindings>
@@ -26,6 +26,7 @@
                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
             </Button>
             <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Progress}" IsVisible="{Binding Progress, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
             <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
         </WrapPanel>
 
@@ -62,25 +63,100 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- ===== Storage ===== -->
+            <!-- ===== Storage: the storages, then the selected one's content ===== -->
             <TabItem views:TabIcon.Symbol="Database" Header="Storage">
-                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Storages}" Margin="0,4,0,0" AutomationProperties.Name="Storage">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PveStorageRow">
-                            <Grid ColumnDefinitions="2*,3*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Usage}">
-                                <StackPanel>
-                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                <views:SplitPane Margin="0,4,0,0" Key="pvestorage" MinFirst="60" MinSecond="80">
+                    <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Storages}" SelectedItem="{Binding SelectedStorage}" AutomationProperties.Name="Storage">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveStorageRow">
+                                <Grid ColumnDefinitions="2*,3*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Usage}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Spacing4}">
+                                        <ProgressBar Value="{Binding Percent}" Maximum="100" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Usage}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Content}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Grid RowDefinitions="Auto,*">
+                        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}"
+                                   IsEnabled="{Binding SelectedStorage, Converter={StaticResource NullToBool}}">
+                            <ComboBox ItemsSource="{Binding ContentKinds}" SelectedItem="{Binding ContentKind}" AutomationProperties.Name="Content" ToolTip.Tip="What to list" />
+                            <Button Command="{Binding UploadCommand}" AutomationProperties.Name="Upload">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUpload" />
+                                    <TextBlock Text="Upload…" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource Spacing4}">
-                                    <ProgressBar Value="{Binding Percent}" Maximum="100" />
-                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Usage}" />
+                            </Button>
+                            <Button Command="{Binding DownloadUrlCommand}" AutomationProperties.Name="Download from URL">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowDown" />
+                                    <TextBlock Text="Download from URL…" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Content}" VerticalAlignment="Center" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                            </Button>
+                            <Button Command="{Binding ContainerTemplatesCommand}" Content="Container templates…" AutomationProperties.Name="Container templates" ToolTip.Tip="Proxmox's template catalogue" />
+                            <Button Command="{Binding EditVolumeCommand}" CommandParameter="{Binding SelectedVolume}" IsEnabled="{Binding SelectedVolume.IsBackup, FallbackValue=False}"
+                                    Content="Notes, protection…" AutomationProperties.Name="Edit backup" />
+                            <Button Command="{Binding DeleteVolumeCommand}" CommandParameter="{Binding SelectedVolume}" IsEnabled="{Binding SelectedVolume, Converter={StaticResource NullToBool}}"
+                                    Content="Delete…" AutomationProperties.Name="Delete volume" />
+                        </WrapPanel>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Volumes}" SelectedItem="{Binding SelectedVolume}" AutomationProperties.Name="Storage content">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PveVolumeRow">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Content}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Size}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding When}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </views:SplitPane>
+            </TabItem>
+
+            <!-- ===== Disks ===== -->
+            <TabItem views:TabIcon.Symbol="HardDrive" Header="Disks">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding SmartCommand}" CommandParameter="{Binding SelectedDisk}" IsEnabled="{Binding SelectedDisk, Converter={StaticResource NullToBool}}" Content="SMART…" AutomationProperties.Name="SMART" />
+                        <Button Command="{Binding InitGptCommand}" CommandParameter="{Binding SelectedDisk}" IsEnabled="{Binding SelectedDisk.Disk.IsFree, FallbackValue=False}" Content="Initialize with GPT"
+                                AutomationProperties.Name="Initialize with GPT" />
+                        <Button Command="{Binding WipeDiskCommand}" CommandParameter="{Binding SelectedDisk}" IsEnabled="{Binding SelectedDisk, Converter={StaticResource NullToBool}}" Content="Wipe…" AutomationProperties.Name="Wipe disk" />
+                        <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                        <Button Command="{Binding CreateZfsCommand}" Content="New ZFS pool…" AutomationProperties.Name="New ZFS pool" />
+                        <Button Command="{Binding CreateVolumeCommand}" CommandParameter="lvmthin" Content="New LVM-thin…" AutomationProperties.Name="New LVM-thin pool" />
+                        <Button Command="{Binding CreateVolumeCommand}" CommandParameter="lvm" Content="New LVM…" AutomationProperties.Name="New LVM volume group" />
+                        <Button Command="{Binding CreateVolumeCommand}" CommandParameter="directory" Content="New directory…" AutomationProperties.Name="New directory" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk}" AutomationProperties.Name="Disks">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveDiskRow">
+                                <Grid ColumnDefinitions="Auto,2*,Auto,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsFailing}" VerticalAlignment="Center" ToolTip.Tip="SMART reports a problem" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Model}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Size}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Usage}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
             </TabItem>
 
             <!-- ===== Network ===== -->

@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PveCloudProfileView"
+             x:DataType="vm:PveCloudProfileTabViewModel">
+    <!-- The cloud-init builder: a profile's settings on the left, the cloud-config they make on the right (live). Ctrl+S saves;
+         Apply to VM writes it to a VM as its user-data. DataContext: PveCloudProfileTabViewModel. -->
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowUp" VerticalAlignment="Center" />
+            <TextBox Text="{Binding ProfileName}" MinWidth="220" PlaceholderText="Profile name" AutomationProperties.Name="Profile name" />
+            <Button Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+S): a workspace file, shared through git" AutomationProperties.Name="Save">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Save" />
+                    <TextBlock Text="Save" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding ApplyToVmCommand}" Classes="accent" AutomationProperties.Name="Apply to VM"
+                    ToolTip.Tip="Write it to a VM as its cloud-init user-data (over the node's SSH host)">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Rocket" />
+                    <TextBlock Text="Apply to VM…" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding DeleteProfileCommand}" AutomationProperties.Name="Delete profile">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                    <TextBlock Text="Delete…" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <views:SplitPane Grid.Row="1" Key="cloudinitbuilder" IsHorizontal="True" MinFirst="320" MinSecond="240">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,0,12,8">
+                    <!-- System -->
+                    <Border Theme="{StaticResource CardTheme}">
+                        <StackPanel Spacing="{StaticResource Spacing8}">
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="System" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Time zone" />
+                                    <AutoCompleteBox Text="{Binding Timezone}" ItemsSource="{Binding Timezones}" FilterMode="Contains" PlaceholderText="The image's (UTC)" AutomationProperties.Name="Time zone" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Locale" />
+                                    <TextBox Text="{Binding Locale}" PlaceholderText="en_US.UTF-8" AutomationProperties.Name="Locale" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="The host name is the VM's name (Proxmox sends it)." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- User and SSH -->
+                    <Border Theme="{StaticResource CardTheme}">
+                        <StackPanel Spacing="{StaticResource Spacing8}">
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="User and SSH" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="User" />
+                                    <TextBox Text="{Binding User}" PlaceholderText="Blank: the image's default user" AutomationProperties.Name="User" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Shell" />
+                                    <TextBox Text="{Binding Shell}" PlaceholderText="/bin/bash" AutomationProperties.Name="Shell" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel>
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Extra groups" />
+                                <TextBox Text="{Binding Groups}" PlaceholderText="docker, adm" AutomationProperties.Name="Extra groups" />
+                            </StackPanel>
+                            <CheckBox IsChecked="{Binding Sudo}" Content="sudo without a password" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSH public keys (one per line)" />
+                                <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding AddMyKeysCommand}" Content="Add my keys" ToolTip.Tip="This computer's ~/.ssh/*.pub" />
+                            </Grid>
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding SshKeys}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="160"
+                                     PlaceholderText="ssh-ed25519 AAAA… me@pc" AutomationProperties.Name="SSH public keys" />
+                            <CheckBox IsChecked="{Binding SshPasswordAuth}" Content="Allow SSH sign-in with a password" />
+                            <CheckBox IsChecked="{Binding DisableRoot}" Content="No SSH sign-in as root" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="No password here: profiles are shared files. Sign in with the keys, or set a password with Proxmox's own cloud-init settings." />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Packages -->
+                    <Border Theme="{StaticResource CardTheme}">
+                        <StackPanel Spacing="{StaticResource Spacing8}">
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Packages" />
+                            <CheckBox IsChecked="{Binding GuestAgent}" Content="Install and start the QEMU guest agent" ToolTip.Tip="Addresses in Proxmox, clean shutdowns, consistent backups" />
+                            <CheckBox IsChecked="{Binding PackageUpdate}" Content="Update the package lists" />
+                            <CheckBox IsChecked="{Binding PackageUpgrade}" Content="Upgrade every package" />
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Install" />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Packages}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48"
+                                     PlaceholderText="nginx curl htop" AutomationProperties.Name="Packages" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Files -->
+                    <Border Theme="{StaticResource CardTheme}">
+                        <StackPanel Spacing="{StaticResource Spacing8}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Files" />
+                                <Button Grid.Column="1" Command="{Binding AddFileCommand}" AutomationProperties.Name="Add file">
+                                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                        <TextBlock Text="Add file" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Files}" AutomationProperties.Name="Files">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PveCloudFileRow">
+                                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="3*,*,*,Auto" ColumnSpacing="{StaticResource Spacing6}" RowSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+                                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Path}" PlaceholderText="/etc/motd" AutomationProperties.Name="File path" />
+                                            <TextBox Grid.Column="1" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Permissions}" PlaceholderText="0644" AutomationProperties.Name="Permissions" />
+                                            <TextBox Grid.Column="2" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Owner}" PlaceholderText="root:root" AutomationProperties.Name="Owner" />
+                                            <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding $parent[ItemsControl].((vm:PveCloudProfileTabViewModel)DataContext).RemoveFileCommand}"
+                                                    CommandParameter="{Binding}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove file">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                            </Button>
+                                            <TextBox Grid.Row="1" Grid.ColumnSpan="4" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Content}" AcceptsReturn="True" AcceptsTab="True"
+                                                     TextWrapping="NoWrap" MinHeight="60" MaxHeight="220" PlaceholderText="The file's content" AutomationProperties.Name="File content" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Commands -->
+                    <Border Theme="{StaticResource CardTheme}">
+                        <StackPanel Spacing="{StaticResource Spacing8}">
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Commands" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Run once, as root, at the end of the first boot (one per line)." />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding RunCmd}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="220"
+                                     PlaceholderText="systemctl enable --now nginx" AutomationProperties.Name="Commands" />
+                            <CheckBox IsChecked="{Binding Reboot}" Content="Reboot when done" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Extra -->
+                    <Border Theme="{StaticResource CardTheme}">
+                        <StackPanel Spacing="{StaticResource Spacing8}">
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="More cloud-config" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Any other cloud-config keys, as YAML: merged over the rest (lists add up, maps merge, values replace)." />
+                            <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Extra}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="260"
+                                     PlaceholderText="ntp:&#10;  enabled: true" AutomationProperties.Name="More cloud-config" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid RowDefinitions="Auto,Auto,*" Margin="12,0,0,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="cloud-config (user-data)" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CopyPreviewCommand}" AutomationProperties.Name="Copy cloud-config">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Copy" />
+                            <TextBlock Text="Copy" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <TextBlock Grid.Row="1" Theme="{StaticResource ErrorTextTheme}" Text="{Binding PreviewError}" IsVisible="{Binding PreviewError, Converter={StaticResource NullToBool}}" />
+                <TextBox Grid.Row="2" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                         AutomationProperties.Name="cloud-config preview" />
+            </Grid>
+        </views:SplitPane>
+    </Grid>
+</UserControl>

@@ -71,4 +71,38 @@ public sealed class SqlScriptsTests
             Close(window, root);
         }
     });
+
+    [Fact]
+    public Task Saving_a_script_keeps_the_connection_picked_in_its_tab() => Sta.Run(async () =>
+    {
+        var (root, connection) = Generate();
+        var store = new WorkspaceStore(root);
+        store.SaveScript("daily.sql", Encoding.UTF8.GetString(WorkspaceStore.QueryBytes(new SavedQuery { ConnectionId = connection.Id, Sql = "select 1;" })));
+        var (window, _, ws) = await Open(root);
+        try
+        {
+            await ws.Scripts.WhenIdle;
+            await ws.Databases.WhenIdle;
+            await ws.OpenSqlScriptAsync("daily.sql");
+            var tab = Assert.IsType<SqlQueryTabViewModel>(ws.SelectedTab);
+            var view = new SqlQueryView { DataContext = tab }; // the connection picker is bound
+            var host = new Window { Content = view, Width = 900, Height = 600 };
+            host.Show();
+            await Settle();
+            Assert.Equal(connection.Id, tab.Connection?.Id);
+
+            for (var i = 0; i < 2; i++) // each save re-reads the connections: the picker must keep its pick through both
+            {
+                tab.Sql = $"select {i + 2};";
+                await tab.SaveQueryCommand.ExecuteAsync(null);
+                await ws.Databases.WhenIdle;
+                await ws.Scripts.WhenIdle;
+                await Settle();
+                Assert.Equal(connection.Id, tab.Connection?.Id);
+            }
+            Assert.Equal(connection.Id, WorkspaceStore.ParseQuery(File.ReadAllText(store.ScriptFullPath("daily.sql"))).ConnectionId);
+            host.Close();
+        }
+        finally { Close(window, root); }
+    });
 }

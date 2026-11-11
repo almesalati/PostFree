@@ -41,7 +41,7 @@ Each connection opens to its nodes, and each node to **Virtual machines**, **Con
 | Action | Does |
 | --- | --- |
 | Double-click, `Enter` | A running VM: its graphical console. A running container: its console. Anything stopped, a template or a node: its details. A connection, group or category: opens or closes it. |
-| `Ctrl+Enter` | The guest's or node's details. |
+| `Ctrl+Enter` | The guest's or node's details; on a connection, its Datacenter tab. |
 | Right / Left | Open or close; Left on a guest goes to its category. |
 | `F2` | Edit the connection, rename the group. |
 | `Delete` | Delete the connection or group from the workspace (the servers are not touched). |
@@ -63,6 +63,8 @@ Each connection opens to its nodes, and each node to **Virtual machines**, **Con
 | **Convert to template…** | A stopped guest becomes a template (asks first; it can't be undone). |
 | **Migrate…** | Shows the precondition check (local disks, local resources, nodes that can't take it), then the target node. A running VM moves live; a running container shuts down, moves and starts again. |
 | **Delete…** | Type the guest's name to confirm; **Purge** also removes it from backup jobs, replication and HA and deletes its unreferenced disks. Backups stay. |
+| **Deploy from template…** (a VM template) | A new VM from the template in one step: id, name, target node, linked or full clone, cores, memory, the boot disk's size, and cloud-init (user, password, SSH keys, each NIC's address, DNS, upgrade on first boot); then it starts. Only what differs from the template is changed. |
+| **New template from cloud image…** (on a node) | Pick Debian, Ubuntu, Rocky Linux, AlmaLinux or any qcow2, raw or vmdk URL. Proxmox downloads it to a storage with the **Import** content type (once; Proxmox VE 8.4 or later), imports it as the boot disk, adds a cloud-init drive, a serial console and the guest agent, grows the disk and makes it a template. |
 | **New virtual machine…**, **New container…** (on a node) | Name, id, cores, memory, storage, disk, ISO or template, bridge, OS type; a container's root password is sent to Proxmox once and kept nowhere, and its address is DHCP or static (`192.168.1.50/24` and a gateway). |
 
 A task that fails shows a notification; click it for the task's log.
@@ -80,7 +82,7 @@ A task that fails shows a notification; click it for the task's log.
 
 ## Details
 
-**Details** opens a tab per guest or node. Only the section on screen is read, and only while the tab shows; `F5` reads it again.
+**Details** opens a tab per guest or node; **Datacenter** (on a connection, or `Ctrl+Enter`) opens the cluster's tab. Only the section on screen is read, and only while the tab shows; `F5` reads it again.
 
 A guest's tab:
 
@@ -90,9 +92,44 @@ A guest's tab:
 | Metrics | CPU, memory, network and disk IO charts over the last hour, day or week (hover for values). |
 | Snapshots | The snapshots as a tree, oldest first, with "Now" under the one it is based on. Take, roll back (asks first), delete and describe. |
 | Backups | The guest's backups on the node's backup storages. **Back up now…** (storage, mode, compression, notes), **Restore…** (as a new guest, or over this one after a confirmation) and **Delete…**. |
+| Cloud-Init | VMs and VM templates: the cloud-init drive, user, whether a password is set, SSH keys, each NIC's address, DNS and upgrade on first boot. **Edit…** changes them (SSH keys start from `~/.ssh/*.pub` when it has none; the password is sent to Proxmox once and kept nowhere). **Regenerate image** writes the drive now (Proxmox also does it at the next start), **Preview…** shows the user-data and network config the guest will read, and **Add cloud-init drive…** / **Remove drive…** manage the drive. |
 | Tasks | The guest's recent tasks; select one for its log, which grows while the task runs. |
 
-A node's tab has its summary and charts (CPU, memory, network, load and IO wait), its storages with their usage, its network interfaces, its tasks, and **Shell**.
+A node's tab:
+
+| Section | Shows |
+| --- | --- |
+| Summary | Usage and charts (CPU, memory, network, load and IO wait). |
+| Storage | The node's storages with their usage; select one for its content (filter by ISO, template, backup, disk…). **Upload…** sends an ISO, container template or disk image from this computer (with its progress and an optional SHA-256), **Download from URL…** has Proxmox fetch one itself, **Container templates…** downloads from Proxmox's catalogue, **Notes, protection…** edits a backup, **Delete…** removes a volume. |
+| Disks | The physical disks: model, size, what uses them, SMART health and wearout. **SMART…** shows the attributes, **Initialize with GPT** and **Wipe…** (type the disk to confirm) prepare a disk, and **New ZFS pool…** (RAID level, disks, compression, ashift), **New LVM-thin…**, **New LVM…** and **New directory…** (ext4 or xfs) build on free disks, as a storage too. |
+| Network | Bridges, bonds, VLANs and NICs. |
+| Tasks | The node's tasks and their logs. |
+
+**Shell** opens the node's shell.
+
+The Datacenter tab:
+
+| Section | Shows |
+| --- | --- |
+| Storage | The cluster's storages (type, content, where, nodes, retention, disabled). **Add…** asks for the type (Directory, NFS, SMB/CIFS, Proxmox Backup Server, LVM, LVM-thin, ZFS, iSCSI, BTRFS) and then its fields; **Test** asks the first node what it finds (NFS exports, SMB shares, volume groups, thin pools, ZFS pools, iSCSI targets). **Edit…** changes the content, nodes, retention (`keep-last=3,keep-weekly=4`), options and passwords; **Enable / disable** and **Remove…** (the data stays). |
+| Tasks | Every node's recent tasks and their logs. |
+
+## Cloud-init builder
+
+**Cloud-init profiles** (right-click a connection or the pane's empty space) opens or creates a profile in the builder tab: what a VM sets up on its first boot, as plain fields, with the cloud-config they make beside them as you type.
+
+| Card | Sets |
+| --- | --- |
+| System | Time zone and locale. The host name is the VM's name. |
+| User and SSH | A user to create (or none: the image's default user gets the keys), sudo without a password, shell, extra groups, SSH public keys (**Add my keys** adds this computer's `~/.ssh/*.pub`), password sign-in and root sign-in over SSH. |
+| Packages | The QEMU guest agent (installed and started), update and upgrade, packages to install. |
+| Files | Files to write: path, permissions, owner and content. |
+| Commands | Commands run once as root at the end of the first boot, and a reboot when done. |
+| More cloud-config | Any other cloud-config keys as YAML, merged over the rest; a mistake shows above the preview. |
+
+`Ctrl+S` saves the profile as a workspace file, shared through git; **Copy** copies the cloud-config. A profile never holds a password: sign in with the keys, or set one in the VM's Cloud-Init section.
+
+**Apply to VM…** (in the builder, or **Apply profile…** in a VM's Cloud-Init section) writes the cloud-config as a snippet (`postfree-<profile>.yaml`) to a storage of the VM's node that holds snippets, and makes it the VM's user-data (`cicustom`). It adds a cloud-init drive when the VM has none. Proxmox's API can't write snippet files, so this goes over the node's SSH host (set in the connection; its user needs root). The VM's own cloud-init user, password and keys then don't apply; its network settings still do. **Detach profile…** goes back to them; the snippet file stays.
 
 ## Guests as hosts
 
@@ -121,3 +158,8 @@ The file format is in [Workspace files](../workspace-format/files.md#proxmox-ve)
 - Connections and groups move with **Move to**; dragging them isn't supported.
 - The create dialogs list the storages, ISOs, templates and bridges of the node they were opened on.
 - Snapshot and backup lists refresh when shown and after an action, not on every poll.
+- An upload can't be cancelled; closing the app stops it.
+- Ceph storages (RBD, CephFS) aren't in **Add storage** yet.
+- **New template from cloud image** takes an `.img` image as qcow2 (as the Ubuntu images are); a raw `.img` fails to import, so give its URL a `.raw` name or convert it first.
+- A teammate's change to a profile that is open in the builder shows once you reopen it.
+- Most cloud images apply cloud-init on their first boot only: change the settings before the first start, or clean cloud-init inside the guest.

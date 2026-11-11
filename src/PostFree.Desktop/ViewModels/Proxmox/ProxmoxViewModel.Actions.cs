@@ -139,7 +139,7 @@ public sealed partial class ProxmoxViewModel
         }
     }
 
-    /// <summary>A guest's or node's details tab (one per guest or node).</summary>
+    /// <summary>A guest's or node's details tab, or a connection's Datacenter tab (one each).</summary>
     // NOTE: details tabs are not in the session, so they don't come back after a restart. The upgrade is a Capture/Restore pair as
     // the broker tabs have (connection id and vmid or node), restored once the connections are read.
     [RelayCommand]
@@ -153,6 +153,7 @@ public sealed partial class ProxmoxViewModel
                 ?? Add(new PveGuestTabViewModel(Owner, id, row.VmId)),
             { IsNode: true, Node: { } node } => Owner.Tabs.OfType<PveNodeTabViewModel>().FirstOrDefault(t => t.ConnectionId == id && t.Node == node)
                 ?? Add(new PveNodeTabViewModel(Owner, id, node)),
+            { IsConnection: true } => Owner.Tabs.OfType<PveClusterTabViewModel>().FirstOrDefault(t => t.ConnectionId == id) ?? Add(new PveClusterTabViewModel(Owner, id)),
             _ => null,
         };
         if (tab is not null) Owner.SelectedTab = tab;

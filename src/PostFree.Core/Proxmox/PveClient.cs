@@ -27,9 +27,11 @@ public enum PveTimeframe { Hour, Day, Week, Month, Year }
 /// with source-generated metadata on the pool, never on the caller's thread. Mutating calls return the task's UPID
 /// (<see cref="WaitForTaskAsync"/>). Dispose when the connection's settings change.
 /// </summary>
-public sealed class PveClient : IDisposable
+public sealed partial class PveClient : IDisposable
 {
     readonly HttpClient _http;
+    /// <summary>Uploads: the same handler (connections, TLS check) without the 60 s timeout.</summary>
+    readonly Lazy<HttpClient> _uploads;
     readonly SemaphoreSlim _login = new(1, 1);
     string? _ticket, _csrf;
     long _ticketAt;
@@ -61,6 +63,14 @@ public sealed class PveClient : IDisposable
         _http = new HttpClient(handler) { BaseAddress = target.ApiUrl, Timeout = TimeSpan.FromSeconds(60) };
         if (target.Auth == PveAuthKind.ApiToken)
             _http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"PVEAPIToken={AuthUser}={target.Secret}");
+        var shared = handler;
+        _uploads = new(() =>
+        {
+            var http = new HttpClient(shared, disposeHandler: false) { BaseAddress = target.ApiUrl, Timeout = Timeout.InfiniteTimeSpan };
+            if (target.Auth == PveAuthKind.ApiToken)
+                http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"PVEAPIToken={AuthUser}={target.Secret}");
+            return http;
+        });
     }
 
     public PveTarget Target { get; }
@@ -78,6 +88,7 @@ public sealed class PveClient : IDisposable
 
     public void Dispose()
     {
+        if (_uploads.IsValueCreated) _uploads.Value.Dispose();
         _http.Dispose();
         _login.Dispose();
     }
@@ -138,20 +149,24 @@ public sealed class PveClient : IDisposable
         return [new("Cookie", "PVEAuthCookie=" + _ticket)];
     }
 
-    async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, IEnumerable<KeyValuePair<string, string>>? form, CancellationToken ct)
+    Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, IEnumerable<KeyValuePair<string, string>>? form, CancellationToken ct) =>
+        SendAsync(method, path, () => form is not null || method == HttpMethod.Post || method == HttpMethod.Put ? new FormUrlEncodedContent(form ?? []) : null, _http, ct);
+
+    /// <param name="content">Made again for the retry after a renewed sign-in (an upload opens its file again).</param>
+    async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, Func<HttpContent?> content, HttpClient http, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
         {
             await EnsureTicketAsync(attempt > 0, ct).ConfigureAwait(false);
             using var request = new HttpRequestMessage(method, path);
-            if (form is not null || method == HttpMethod.Post || method == HttpMethod.Put) request.Content = new FormUrlEncodedContent(form ?? []);
+            request.Content = content();
             if (Target.Auth == PveAuthKind.Password)
             {
                 request.Headers.TryAddWithoutValidation("Cookie", "PVEAuthCookie=" + _ticket);
                 if (method != HttpMethod.Get) request.Headers.TryAddWithoutValidation("CSRFPreventionToken", _csrf);
             }
             HttpResponseMessage response;
-            try { response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
+            try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
             catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException) { throw Rejected(ex); }
             if (response.StatusCode == HttpStatusCode.Unauthorized && Target.Auth == PveAuthKind.Password && attempt == 0)
             {
