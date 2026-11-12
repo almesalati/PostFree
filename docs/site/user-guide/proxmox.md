@@ -68,7 +68,8 @@ Each connection opens to its nodes, and each node to **Virtual machines**, **Con
 | **Delete…** | Type the guest's name to confirm; **Purge** also removes it from backup jobs, replication and HA and deletes its unreferenced disks. Backups stay. |
 | **Deploy from template…** (a VM template) | A new VM from the template in one step: id, name, target node, linked or full clone, cores, memory, the boot disk's size, and cloud-init (user, password, SSH keys, each NIC's address, DNS, upgrade on first boot); then it starts. Only what differs from the template is changed. |
 | **New template from cloud image…** (on a node) | Pick Debian, Ubuntu, Rocky Linux, AlmaLinux or any qcow2, raw or vmdk URL. Proxmox downloads it to a storage with the **Import** content type (once; Proxmox VE 8.4 or later), imports it as the boot disk, adds a cloud-init drive, a serial console and the guest agent, grows the disk and makes it a template. |
-| **New virtual machine…**, **New container…** (on a node) | Name, id, cores, memory, storage, disk, ISO or template, bridge, OS type; a container's root password is sent to Proxmox once and kept nowhere, and its address is DHCP or static (`192.168.1.50/24` and a gateway). |
+| **New virtual machine…** (on a node) | The [New VM builder](#new-vm-builder), step by step. |
+| **New container…** (on a node) | Name, id, cores, memory, storage, disk, template, bridge; its root password is sent to Proxmox once and kept nowhere, and its address is DHCP or static (`192.168.1.50/24` and a gateway). |
 
 A task that fails shows a notification; click it for the task's log.
 
@@ -170,6 +171,21 @@ A guest's rules apply to its network devices that have **Firewall** ticked (Hard
 `Ctrl+S` saves the profile as a workspace file, shared through git; **Copy** copies the cloud-config. A profile never holds a password: sign in with the keys, or set one in the VM's Cloud-Init section.
 
 **Apply to VM…** (in the builder, or **Apply profile…** in a VM's Cloud-Init section) writes the cloud-config as a snippet (`postfree-<profile>.yaml`) to a storage of the VM's node that holds snippets, and makes it the VM's user-data (`cicustom`). It adds a cloud-init drive when the VM has none. Proxmox's API can't write snippet files, so this goes over the node's SSH host (set in the connection; its user needs root). The VM's own cloud-init user, password and keys then don't apply; its network settings still do. **Detach profile…** goes back to them; the snippet file stays.
+
+## New VM builder
+
+**New virtual machine…** opens a builder with its steps on the left; **Next** checks a step before the next one (a step done can be gone back to from the list), and **Create** on the last step creates the VM.
+
+| Step | Sets |
+| --- | --- |
+| General | The node (its storages, ISO images and bridges are read when you pick it), the VM id (the next free one), name, resource pool, tags, start at boot. |
+| OS | An ISO image picked from all the node's ISO storages (with their size), with a search; **Upload…** sends one from this computer and **From URL…** has the node download one, then picks it. Or no media. The OS type, guessed from the ISO's name; for Windows, a drivers ISO (virtio-win) in a second CD drive. |
+| System | BIOS (SeaBIOS or UEFI with an EFI disk and Secure Boot keys), machine (i440fx or q35), SCSI controller, a TPM 2.0, the QEMU guest agent. A Windows OS type sets UEFI, q35 and a TPM unless you changed them. |
+| Disks | Any number of disks: bus, storage (with its free space), size, format, cache, discard, SSD, IO thread, backup. |
+| CPU | Sockets, cores (the vCPU total shown), CPU type, NUMA. |
+| Memory | Memory with size buttons (1 to 32 GiB), ballooning and its minimum. |
+| Network | A bridge or SDN VNet picked from the node's (with its address), model, VLAN tag, MAC, firewall; or no network. |
+| Confirm | What the VM will be, and the configuration Proxmox gets; start it after creating. |
 
 ## Network map
 

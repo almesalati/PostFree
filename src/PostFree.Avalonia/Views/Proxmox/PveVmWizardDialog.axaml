@@ -1,0 +1,301 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.PveVmWizardDialog"
+                  x:DataType="vm:PveVmWizardViewModel"
+                  Title="{Binding Title}" Width="900" Height="640" MinWidth="720" MinHeight="520" CanMinimize="False">
+    <!-- The New VM builder: the steps on the left (a step done can be gone back to), the step on the right, Back / Next / Create
+         below. Enter = Next (Create on the last step), Esc = Cancel. Result: true = Create. DataContext: PveVmWizardViewModel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}" VerticalAlignment="Center">
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsLoading}" />
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" TextWrapping="Wrap" MaxWidth="460" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Back" Command="{Binding BackCommand}" IsEnabled="{Binding !IsFirst}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Next" Command="{Binding NextCommand}" IsVisible="{Binding !IsLast}" IsDefault="{Binding !IsLast}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Create" Click="Create_Click" IsVisible="{Binding IsLast}" IsDefault="{Binding IsLast}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" IsCancel="True" Click="OnCloseClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ===== Steps ===== -->
+        <Border DockPanel.Dock="Left" Width="180" Padding="8" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <ItemsControl ItemsSource="{Binding Steps}" AutomationProperties.Name="Steps">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PveWizardStep">
+                        <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,1"
+                                Command="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).GoToCommand}" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Title}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding IsCurrent}" />
+                                <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle" IsVisible="{Binding IsDone}" />
+                                <Border Width="22" Height="22" CornerRadius="11" BorderThickness="1" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
+                                    <Border.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="!IsCurrent" />
+                                            <Binding Path="!IsDone" />
+                                        </MultiBinding>
+                                    </Border.IsVisible>
+                                </Border>
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" IsVisible="{Binding IsCurrent}" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" IsVisible="{Binding !IsCurrent}" />
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <Carousel SelectedIndex="{Binding Step}" Margin="{DynamicResource DialogPadding}">
+            <!-- ===== General ===== -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="{StaticResource Spacing8}">
+                    <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="General" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Node" />
+                    <ComboBox ItemsSource="{Binding Nodes}" SelectedItem="{Binding Node}" HorizontalAlignment="Stretch" AutomationProperties.Name="Node" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Its storages, ISO images and bridges are read when you pick it." />
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="{StaticResource Spacing12}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="VM id" />
+                            <TextBox Text="{Binding VmId}" AutomationProperties.Name="VM id" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
+                            <TextBox Text="{Binding Name}" PlaceholderText="web-01" AutomationProperties.Name="Name" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Resource pool" />
+                    <ComboBox ItemsSource="{Binding Pools}" SelectedItem="{Binding Pool}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resource pool" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Tags" />
+                    <TextBox Text="{Binding Tags}" PlaceholderText="web prod" AutomationProperties.Name="Tags" />
+                    <CheckBox IsChecked="{Binding OnBoot}" Content="Start when the node boots" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== OS ===== -->
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Operating system" />
+                <CheckBox Grid.Row="1" IsChecked="{Binding UseIso}" Content="Install from an ISO image (unticked: no media)" Margin="0,8,0,4" />
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" IsEnabled="{Binding UseIso}" Margin="{StaticResource Gap4B}">
+                    <TextBox Text="{Binding IsoFilter}" PlaceholderText="Find an ISO image" AutomationProperties.Name="Find an ISO image" />
+                    <Button Grid.Column="1" Command="{Binding UploadIsoCommand}" AutomationProperties.Name="Upload ISO">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUpload" />
+                            <TextBlock Text="Upload…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Command="{Binding DownloadIsoCommand}" AutomationProperties.Name="Download ISO from URL">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowDown" />
+                            <TextBlock Text="From URL…" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ListBox Grid.Row="3" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Isos}" SelectedItem="{Binding Iso}" IsEnabled="{Binding UseIso}" MinHeight="120"
+                         AutomationProperties.Name="ISO images">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveIsoChoice">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Album" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="4" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Progress}" IsVisible="{Binding Progress, Converter={StaticResource NullToBool}}" Margin="0,4,0,0" />
+                <StackPanel Grid.Row="5" Spacing="2" Margin="0,8,0,0">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Type" />
+                    <ComboBox ItemsSource="{Binding OsTypes}" SelectedItem="{Binding OsType}" HorizontalAlignment="Stretch" AutomationProperties.Name="OS type" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Guessed from the ISO's name; it sets fitting defaults (Windows: UEFI, q35, a TPM)." />
+                </StackPanel>
+                <StackPanel Grid.Row="6" Spacing="2" Margin="0,8,0,0" IsVisible="{Binding IsWindows}">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Drivers ISO (a second CD drive)" />
+                    <ComboBox ItemsSource="{Binding AllIsos}" SelectedItem="{Binding DriversIso}" HorizontalAlignment="Stretch" PlaceholderText="(none)" AutomationProperties.Name="Drivers ISO">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveIsoChoice"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Text="virtio-win.iso: Windows needs its drivers to see VirtIO disks and network cards (Upload or From URL above)." />
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== System ===== -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="{StaticResource Spacing8}">
+                    <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="System" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="BIOS" />
+                            <ComboBox ItemsSource="{Binding Biosen}" SelectedItem="{Binding Bios}" HorizontalAlignment="Stretch" AutomationProperties.Name="BIOS" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Machine" />
+                            <ComboBox ItemsSource="{Binding Machines}" SelectedItem="{Binding Machine}" HorizontalAlignment="Stretch" AutomationProperties.Name="Machine" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SCSI controller" />
+                    <ComboBox ItemsSource="{Binding Controllers}" SelectedItem="{Binding Controller}" HorizontalAlignment="Stretch" AutomationProperties.Name="SCSI controller" />
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="virtio-scsi-single: the fastest, with an IO thread per disk." />
+                    <CheckBox IsChecked="{Binding AddEfiDisk}" Content="EFI disk (where UEFI keeps its settings)" IsVisible="{Binding IsUefi}" />
+                    <CheckBox IsChecked="{Binding PreEnrolledKeys}" Content="Secure Boot keys enrolled (Microsoft's)" IsVisible="{Binding IsUefi}" Margin="24,0,0,0" />
+                    <CheckBox IsChecked="{Binding AddTpm}" Content="TPM 2.0 (Windows 11 asks for one)" />
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Storage for the EFI disk and TPM" />
+                    <ComboBox ItemsSource="{Binding DiskStorages}" SelectedItem="{Binding StateStorage}" HorizontalAlignment="Stretch" AutomationProperties.Name="Storage for the EFI disk and TPM" />
+                    <CheckBox IsChecked="{Binding Agent}" Content="QEMU guest agent (addresses, clean shutdown, freeze for backups)" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Disks ===== -->
+            <Grid RowDefinitions="Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Disks" />
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="0,8,0,8">
+                    <ItemsControl ItemsSource="{Binding Disks}" AutomationProperties.Name="Disks">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveVmDiskRow">
+                                <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap8B}">
+                                    <StackPanel Spacing="{StaticResource Spacing6}">
+                                        <Grid ColumnDefinitions="Auto,2*,*,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                                            <ComboBox ItemsSource="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).Buses}" SelectedItem="{Binding Bus}"
+                                                      MinWidth="90" AutomationProperties.Name="Bus" ToolTip.Tip="Bus: scsi is the fastest with VirtIO drivers" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).DiskStorages}"
+                                                      SelectedItem="{Binding Storage}" HorizontalAlignment="Stretch" AutomationProperties.Name="Storage" ToolTip.Tip="Storage (with its free space)" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                                                <TextBox Text="{Binding Size}" MinWidth="70" AutomationProperties.Name="Size in GiB" />
+                                                <TextBlock Text="GiB" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Remove this disk" AutomationProperties.Name="Remove disk"
+                                                    Command="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).RemoveDiskCommand}" CommandParameter="{Binding}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                            </Button>
+                                        </Grid>
+                                        <WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing4}">
+                                            <ComboBox ItemsSource="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).Formats}" SelectedItem="{Binding Format}"
+                                                      AutomationProperties.Name="Format" ToolTip.Tip="Format: qcow2 and vmdk need a file storage" />
+                                            <ComboBox ItemsSource="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).Caches}" SelectedItem="{Binding Cache}"
+                                                      AutomationProperties.Name="Cache" ToolTip.Tip="Cache" />
+                                            <CheckBox IsChecked="{Binding Discard}" Content="Discard" ToolTip.Tip="Gives freed space back to a thin storage" />
+                                            <CheckBox IsChecked="{Binding Ssd}" IsEnabled="{Binding SsdApplies}" Content="SSD" ToolTip.Tip="Shows the disk as an SSD (not on virtio)" />
+                                            <CheckBox IsChecked="{Binding IoThread}" IsEnabled="{Binding IoThreadApplies}" Content="IO thread" ToolTip.Tip="scsi with virtio-scsi-single, and virtio" />
+                                            <CheckBox IsChecked="{Binding Backup}" Content="Backed up" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Button Grid.Row="2" Command="{Binding AddDiskCommand}" HorizontalAlignment="Left" AutomationProperties.Name="Add disk">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="Add disk" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- ===== CPU ===== -->
+            <StackPanel Spacing="{StaticResource Spacing8}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="CPU" />
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Sockets" />
+                        <TextBox Text="{Binding Sockets}" AutomationProperties.Name="Sockets" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Cores per socket" />
+                        <TextBox Text="{Binding Cores}" AutomationProperties.Name="Cores" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Theme="{StaticResource MetricTextTheme}" Text="{Binding CpuSummary}" VerticalAlignment="Bottom" />
+                </Grid>
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Type" />
+                <ComboBox ItemsSource="{Binding CpuTypes}" SelectedItem="{Binding CpuType}" HorizontalAlignment="Stretch" AutomationProperties.Name="CPU type" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Text="host: the fastest, but the VM then only migrates to nodes with the same CPU. x86-64-v2-AES runs on any recent node." />
+                <CheckBox IsChecked="{Binding Numa}" Content="NUMA (for VMs with more than one socket)" />
+            </StackPanel>
+
+            <!-- ===== Memory ===== -->
+            <StackPanel Spacing="{StaticResource Spacing8}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Memory" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Memory (MiB)" />
+                        <TextBox Text="{Binding Memory}" AutomationProperties.Name="Memory in MiB" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Theme="{StaticResource MetricTextTheme}" Text="{Binding MemorySummary}" VerticalAlignment="Bottom" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding MemoryPresets}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveMemoryPreset">
+                            <Button Content="{Binding Label}" Command="{Binding $parent[views:PveVmWizardDialog].((vm:PveVmWizardViewModel)DataContext).SetMemoryCommand}" CommandParameter="{Binding MiB}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <CheckBox IsChecked="{Binding Ballooning}" Content="Ballooning (the VM gives memory back to the node when it can)" />
+                <StackPanel Spacing="2" IsVisible="{Binding Ballooning}" Margin="24,0,0,0">
+                    <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Minimum memory (MiB)" />
+                    <TextBox Text="{Binding MinMemory}" PlaceholderText="As much as the memory" AutomationProperties.Name="Minimum memory in MiB" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ===== Network ===== -->
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Network" />
+                <CheckBox Grid.Row="1" IsChecked="{Binding UseNetwork}" Content="A network card (unticked: no network)" Margin="0,8,0,4" />
+                <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Bridges}" SelectedItem="{Binding Bridge}" IsEnabled="{Binding UseNetwork}" MinHeight="100"
+                         AutomationProperties.Name="Bridges">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveBridgeChoice">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSplit" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Grid Grid.Row="3" ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource Spacing12}" Margin="0,8,0,0" IsEnabled="{Binding UseNetwork}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Model" />
+                        <ComboBox ItemsSource="{Binding NicModels}" SelectedItem="{Binding NicModel}" HorizontalAlignment="Stretch" AutomationProperties.Name="Model" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="VLAN tag" />
+                        <TextBox Text="{Binding Vlan}" PlaceholderText="None" AutomationProperties.Name="VLAN tag" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="MAC address" />
+                        <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Mac}" PlaceholderText="Made up by Proxmox" AutomationProperties.Name="MAC address" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- ===== Confirm ===== -->
+            <Grid RowDefinitions="Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Confirm" />
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="0,8">
+                    <ItemsControl ItemsSource="{Binding Summary}" AutomationProperties.Name="Summary">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NetworkField">
+                                <Grid ColumnDefinitions="110,*" ColumnSpacing="{StaticResource Spacing12}" Margin="{StaticResource Gap8B}">
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                    <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <CheckBox Grid.Row="2" IsChecked="{Binding Start}" Content="Start it after creating" />
+            </Grid>
+        </Carousel>
+    </DockPanel>
+</views:ToolWindow>

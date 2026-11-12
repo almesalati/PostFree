@@ -413,10 +413,10 @@ public sealed partial class ProxmoxViewModel
         await RunTaskAsync(s, row, $"Migrating to {target}…", $"Migrate {row.Name}", (c, ct) => c.MigrateAsync(row.Guest, target, ct, local, timeout)!);
     }
 
-    /// <summary>The ISOs, container templates, storages and bridges of a node, for the create dialogs.</summary>
+    /// <summary>The container templates, storages and bridges of a node, for the create and clone dialogs (the New VM builder reads its own).</summary>
     // NOTE: read for one node (the create dialogs' node; Clone lists the source node's storages even for another target node, and
     // Proxmox refuses a storage the target lacks). The upgrade is a form field that reloads its choices when the node changes.
-    sealed record NodeChoices(string[] Images, string[] RootDirs, string[] Isos, string[] Templates, string[] Bridges);
+    sealed record NodeChoices(string[] Images, string[] RootDirs, string[] Templates, string[] Bridges);
 
     static async Task<NodeChoices> ChoicesAsync(PveClient client, string node)
     {
@@ -428,41 +428,35 @@ public sealed partial class ProxmoxViewModel
         }
         var bridges = await client.NetworkAsync(node, CancellationToken.None, "any_bridge");
         return new([.. storages.Where(x => x.Holds("images")).Select(x => x.Storage)], [.. storages.Where(x => x.Holds("rootdir")).Select(x => x.Storage)],
-            await Volumes("iso"), await Volumes("vztmpl"), [.. bridges.Select(b => b.Iface).Order(StringComparer.Ordinal)]);
+            await Volumes("vztmpl"), [.. bridges.Select(b => b.Iface).Order(StringComparer.Ordinal)]);
     }
 
-    static readonly string[] OsTypes = ["l26", "win11", "win10", "win2k22", "other"];
-    const string NoIso = "(no ISO)", NoBridge = "(no network)";
+    const string NoBridge = "(no network)";
 
-    /// <summary>New virtual machine on the node of <paramref name="row"/> (a node or anything under it).</summary>
+    /// <summary>
+    /// New virtual machine on the node of <paramref name="row"/> (a node or anything under it): the step-by-step builder
+    /// (<see cref="PveVmWizardViewModel"/>), then the create task.
+    /// </summary>
     [RelayCommand]
     async Task CreateVm(PveRow? row)
     {
-        if (await CreateContextAsync(row, "New virtual machine") is not ({ } s, _, { } node, var next, { } choices)) return;
-        var form = new BrokerFormViewModel($"New virtual machine on {node}", "Create")
+        if (row?.Session is not { } s) return;
+        if ((row.Node ?? row.Resource?.Node ?? s.Nodes.FirstOrDefault()) is not { } node)
         {
-            BrokerField.Text("VM id", next.ToString(CultureInfo.InvariantCulture)),
-            BrokerField.Text("Name", "", "web-01"),
-            BrokerField.Text("Cores", "2"),
-            BrokerField.Text("Memory (MiB)", "2048"),
-            BrokerField.Choice("Storage", choices.Images, help: "Where its disk goes"),
-            BrokerField.Text("Disk size (GiB)", "32"),
-            BrokerField.Choice("ISO image", [NoIso, .. choices.Isos], help: "In the CD drive, to install from"),
-            BrokerField.Choice("Bridge", [.. choices.Bridges, NoBridge], help: "Its network card's bridge"),
-            BrokerField.Choice("OS type", OsTypes, help: "l26: Linux; win11, win10, win2k22: Windows"),
-            BrokerField.Check("Start after creating", false),
-        };
-        form.Validate = f => Number(f, "VM id", 100) ?? (f.Value("Name").Trim().Length == 0 ? "Give it a name." : null) ?? Number(f, "Cores", 1) ?? Number(f, "Memory (MiB)", 16)
-            ?? Number(f, "Disk size (GiB)", 1);
-        if (await Ui.ShowDialogAsync(form) != true) return;
-        int I(string label) => int.Parse(form.Value(label), CultureInfo.InvariantCulture);
-        var vm = new PveNewVm(node, I("VM id"), form.Value("Name").Trim())
+            _ = Ui.AlertAsync("New virtual machine", "Connect first: the node isn't known yet.");
+            return;
+        }
+        int next;
+        try { next = await Client(s).NextIdAsync(CancellationToken.None); }
+        catch (Exception ex) when (ex is ArgumentException || IsNetworkError(ex))
         {
-            Cores = I("Cores"), MemoryMiB = I("Memory (MiB)"), Storage = form.Value("Storage") is { Length: > 0 } st ? st : null, DiskGiB = I("Disk size (GiB)"),
-            Iso = form.Value("ISO image") is var iso && iso != NoIso ? iso : null, Bridge = form.Value("Bridge") is var br && br != NoBridge ? br : null,
-            OsType = form.Value("OS type"), Start = form.Checked("Start after creating"),
-        };
-        await RunTaskAsync(s, null, "", $"Create {vm.Name}", (c, ct) => c.CreateVmAsync(vm, ct)!);
+            _ = Ui.AlertAsync("New virtual machine", ex.Message);
+            return;
+        }
+        var wizard = new PveVmWizardViewModel(this, s, node, next);
+        if (await Ui.ShowDialogAsync(wizard) != true) return;
+        var spec = wizard.Spec();
+        await RunTaskAsync(s, null, "", $"Create {spec.Name}", (c, ct) => c.CreateVmAsync(spec, ct)!);
     }
 
     /// <summary>New container: the template, hostname, root password (sent to Proxmox, kept nowhere), size, network.</summary>

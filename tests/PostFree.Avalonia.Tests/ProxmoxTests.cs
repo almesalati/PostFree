@@ -34,6 +34,8 @@ public sealed class ProxmoxTests
         public ConcurrentQueue<string> Requests { get; } = new();
         /// <summary>Power actions on this vmid fail as a task.</summary>
         public int FailingVmId { get; set; } = -1;
+        /// <summary>The node's storages answer, when a test needs others (an ISO storage).</summary>
+        public string? StoragesJson { get; set; }
         /// <summary>The Proxmox VE version the fake answers with (what the app offers follows it).</summary>
         public string Version { get; set; } = "8.3.1";
         public int ResourceCalls;
@@ -82,7 +84,9 @@ public sealed class ProxmoxTests
                 "nodes/server/storage/local-lvm/content" => Json("""{"data":[{"volid":"local-lvm:vm-100-disk-0","content":"images","size":34359738368,"vmid":100,"format":"raw"}]}"""),
                 "nodes/server/disks/list" => Json("""{"data":[{"devpath":"/dev/sda","model":"SSD","size":512110190592,"type":"ssd","health":"PASSED","used":"LVM","gpt":1},{"devpath":"/dev/sdb","model":"HDD","size":1000204886016,"type":"hdd","health":"FAILED","used":""}]}"""),
                 "nodes/server/scan/nfs" => Json("""{"data":[{"path":"/pve"},{"path":"/media"}]}"""),
-                "nodes/server/storage" => Json("""{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1}]}"""),
+                "nodes/server/storage" => Json(StoragesJson ?? """{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1}]}"""),
+                "nodes/server/storage/local/content" => Json("""{"data":[{"volid":"local:iso/Win11_23H2.iso","content":"iso","size":6000000000},{"volid":"local:iso/virtio-win.iso","content":"iso","size":700000000},{"volid":"local:iso/debian-12.iso","content":"iso","size":650000000}]}"""),
+                "nodes/server/qemu" when request.Method == HttpMethod.Post => Json("""{"data":"UPID:server:000D:000E:65A1B2CB:qmcreate:9901:root@pam:"}"""),
                 "nodes/server/qemu/100/config" => Json("""{"data":{"name":"web","ostype":"l26","cores":2,"memory":2048,"digest":"d1","onboot":1,"scsi0":"local-lvm:vm-100-disk-0,size=32G","ide2":"none,media=cdrom","net0":"virtio=BC:24:11:00:00:01,bridge=vmbr0","agent":"1"}}"""),
                 "nodes/server/qemu/100/pending" => Json("""{"data":[{"key":"name","value":"web"},{"key":"cores","value":2},{"key":"memory","value":2048,"pending":4096},{"key":"scsi0","value":"local-lvm:vm-100-disk-0,size=32G"},{"key":"ide2","value":"none,media=cdrom"},{"key":"net0","value":"virtio=BC:24:11:00:00:01,bridge=vmbr0"},{"key":"agent","value":"1"},{"key":"digest","value":"d1"}]}"""),
                 "nodes/server/network" when request.Method == HttpMethod.Post => Json("""{"data":null}"""),
@@ -1191,6 +1195,84 @@ public sealed class ProxmoxTests
             map.Focus();
             map.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Left });
             Assert.Equal("i:server:vmbr0", tab.SelectedId);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task New_vm_builder_walks_its_steps_and_creates_the_vm() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        api.StoragesJson = """{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1,"avail":500000000000,"total":1000000000000},{"storage":"local","content":"iso,vztmpl,backup","active":1,"avail":50000000000,"total":100000000000}]}""";
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        PveVmWizardViewModel? seen = null;
+        try
+        {
+            Ui.ShowDialogOverride = async w =>
+            {
+                var b = seen = Assert.IsType<PveVmWizardViewModel>(w.DataContext);
+                w.Show();
+                await b.Ready;
+                Assert.Equal(("server", "9901", "local-lvm", 3), (b.Node, b.VmId, b.Disks.Single().Storage!.Name, b.AllIsos.Count));
+                Assert.Equal("vmbr0", b.Bridge?.Name);
+
+                // A step checks itself: no name, no next step (and no jumping past it).
+                b.NextCommand.Execute(null);
+                Assert.Equal((0, "Give it a name."), (b.Step, b.Error));
+                b.GoToCommand.Execute(b.Steps[PveVmWizardViewModel.ConfirmStep]);
+                Assert.Equal(0, b.Step);
+                b.Name = "win-01";
+                b.NextCommand.Execute(null);
+
+                // OS: a Windows ISO sets the type, UEFI, q35, a TPM and the VirtIO drivers CD; the search narrows the list.
+                b.IsoFilter = "debian";
+                Assert.Equal(["debian-12.iso"], b.Isos.Select(i => i.Name));
+                b.IsoFilter = "";
+                b.Iso = b.Isos.Single(i => i.Name == "Win11_23H2.iso");
+                Assert.True(b is { IsWindows: true, IsUefi: true, AddTpm: true, Machine: "q35" });
+                Assert.Equal("virtio-win.iso", b.DriversIso?.Name);
+                b.NextCommand.Execute(null);
+                b.NextCommand.Execute(null); // System as Windows set it
+
+                b.Disks[0].Size = "64";
+                b.AddDiskCommand.Execute(null);
+                (b.Disks[1].Bus, b.Disks[1].Size) = ("sata", "x");
+                b.NextCommand.Execute(null);
+                Assert.Equal("Disk 2: a size in GiB from 1.", b.Error);
+                b.Disks[1].Size = "100";
+                b.NextCommand.Execute(null);
+                b.Cores = "4";
+                Assert.Equal("4 vCPUs", b.CpuSummary);
+                b.NextCommand.Execute(null);
+                b.SetMemoryCommand.Execute(8192);
+                Assert.Equal("8 GiB", b.MemorySummary);
+                b.NextCommand.Execute(null);
+                b.Vlan = "abc";
+                b.NextCommand.Execute(null);
+                Assert.Equal("VLAN tag: 1 to 4094.", b.Error);
+                b.Vlan = "10";
+                b.NextCommand.Execute(null);
+                Assert.Equal(PveVmWizardViewModel.ConfirmStep, b.Step);
+                Assert.Contains(b.Summary, f => f.Label == "Disks" && f.Value == "scsi0: 64 GiB on local-lvm\nsata0: 100 GiB on local-lvm");
+                b.Start = true;
+                await Settle(2);
+                Assert.True(b.TryFinish());
+                w.Close();
+                return true;
+            };
+            await pve.CreateVmCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "server"));
+            Assert.NotNull(seen);
+            var create = Assert.Single(api.Requests, r => r.StartsWith("POST nodes/server/qemu ", StringComparison.Ordinal));
+            foreach (var part in (string[])["vmid=9901", "name=win-01", "ostype=win11", "bios=ovmf", "machine=q35", "efidisk0=local-lvm%3A1%2Cefitype%3D4m%2Cpre-enrolled-keys%3D1",
+                         "tpmstate0=local-lvm%3A1%2Cversion%3Dv2.0", "cores=4", "memory=8192", "scsi0=local-lvm%3A64%2Cdiscard%3Don%2Ciothread%3D1", "sata0=local-lvm%3A100%2Cdiscard%3Don",
+                         "ide2=local%3Aiso%2FWin11_23H2.iso%2Cmedia%3Dcdrom", "ide0=local%3Aiso%2Fvirtio-win.iso%2Cmedia%3Dcdrom", "net0=virtio%2Cbridge%3Dvmbr0%2Ctag%3D10%2Cfirewall%3D1",
+                         "boot=order%3Dscsi0%3Bide2%3Bnet0", "start=1"])
+                Assert.Contains(part, create, StringComparison.Ordinal);
         }
         finally
         {
