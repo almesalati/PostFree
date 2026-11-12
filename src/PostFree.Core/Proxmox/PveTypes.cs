@@ -76,6 +76,10 @@ public sealed record PveResource
 public sealed record PveVersion
 {
     public string Version { get; init; } = "";
+
+    /// <summary>"8.2.4" as a number to compare (<see cref="PveFeatures"/>); null when it can't be read.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public System.Version? Number => System.Version.TryParse(new string([.. Version.TakeWhile(c => char.IsDigit(c) || c == '.')]).TrimEnd('.'), out var v) ? v : null;
     public string? Release { get; init; }
     public string? RepoId { get; init; }
 }
@@ -305,7 +309,11 @@ public sealed record VncEndpoint(Uri WebSocketUri, string Password, IReadOnlyLis
 /// <summary>Where a terminal over termproxy opens: a node's shell, a container's console, or a VM's serial port.</summary>
 public readonly record struct PveTermTarget(string Node, PveGuestKind? Kind = null, int VmId = 0, string Serial = "serial0")
 {
+    /// <summary>A node's shell running Proxmox's own command instead ("upgrade": the package upgrade).</summary>
+    public string? Command { get; init; }
+
     public static PveTermTarget NodeShell(string node) => new(node);
+    public static PveTermTarget NodeUpgrade(string node) => new(node) { Command = "upgrade" };
     public static PveTermTarget Console(PveGuest guest) => new(guest.Node, guest.Kind, guest.VmId);
 
     public string Path => Kind is { } k ? new PveGuest(Node, k, VmId).Path : $"nodes/{Uri.EscapeDataString(Node)}";

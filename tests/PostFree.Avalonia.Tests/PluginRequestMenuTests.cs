@@ -22,7 +22,7 @@ public sealed class PluginRequestMenuTests : IDisposable
         row!.RaiseEvent(new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent, Source = row });
         await PluginShellKit.Settle(2);
         var key = row.DataContext is SidebarRow { Node.IsRequest: true } ? "RequestMenu" : row.DataContext is SidebarRow { Node.IsCollection: true } ? "CollectionMenu" : "FolderMenu";
-        Assert.True(sidebar.Resources.TryGetResource(key, null, out var resource));
+        Assert.True(sidebar.TryFindResource(key, out var resource));
         var menu = Assert.IsType<ContextMenu>(resource);
         Assert.True(menu.IsOpen);
         return menu;
@@ -71,7 +71,7 @@ public sealed class PluginRequestMenuTests : IDisposable
         menu.Close();
 
         var sidebar = window.GetVisualDescendants().OfType<SidebarView>().Single();
-        Assert.True(sidebar.Resources.TryGetResource("CollectionMenu", null, out var other));
+        Assert.True(sidebar.TryFindResource("CollectionMenu", out var other));
         Assert.Null(Group((ContextMenu)other!));
         window.Close();
     });

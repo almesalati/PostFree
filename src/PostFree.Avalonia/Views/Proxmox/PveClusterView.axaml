@@ -6,7 +6,8 @@
                   xmlns:views="using:PostFree.Desktop.Views"
                   x:Class="PostFree.Desktop.Views.PveClusterView"
                   x:DataType="vm:PveClusterTabViewModel">
-    <!-- A Proxmox connection's Datacenter tab: the cluster's storage configuration, its backup jobs and its tasks. Only the section on screen is read,
+    <!-- A Proxmox connection's Datacenter tab: the cluster's storage configuration, backup jobs, users and API tokens,
+         groups, roles, permissions, pools, firewall, HA, replication, realms, ACME, resource mappings and its tasks. Only the section on screen is read,
          while the tab shows; F5 reads it again. DataContext: PveClusterTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -105,6 +106,458 @@
                     </ListBox>
                     <TextBlock Grid.Row="2" Theme="{StaticResource HintTextTheme}" Text="{Binding NotBackedUp}" TextWrapping="Wrap" Margin="0,8,0,0"
                                IsVisible="{Binding NotBackedUp, Converter={StaticResource NullToBool}}" />
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Users and their API tokens ===== -->
+            <TabItem views:TabIcon.Symbol="People" Header="Users">
+                <Grid RowDefinitions="Auto,2*,Auto,Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddUserCommand}" AutomationProperties.Name="Add user">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditUserCommand}" CommandParameter="{Binding SelectedUser}" IsEnabled="{Binding SelectedUser, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit user" />
+                        <Button Command="{Binding SetUserPasswordCommand}" CommandParameter="{Binding SelectedUser}" IsEnabled="{Binding SelectedUser, Converter={StaticResource NullToBool}}"
+                                Content="Password…" AutomationProperties.Name="Set password" />
+                        <Button Command="{Binding ToggleUserCommand}" CommandParameter="{Binding SelectedUser}" IsEnabled="{Binding SelectedUser, Converter={StaticResource NullToBool}}"
+                                Content="Enable / disable" AutomationProperties.Name="Enable or disable user" />
+                        <Button Command="{Binding RemoveUserCommand}" CommandParameter="{Binding SelectedUser}" IsEnabled="{Binding SelectedUser, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove user" />
+                        <Button Command="{Binding SecondFactorsCommand}" CommandParameter="{Binding SelectedUser}" IsEnabled="{Binding SelectedUser, Converter={StaticResource NullToBool}}"
+                                Content="Second factors…" AutomationProperties.Name="Second factors" ToolTip.Tip="Remove a user's second factor, or unlock a user locked out" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" AutomationProperties.Name="Users">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveUserRow">
+                                <Grid ColumnDefinitions="2*,2*,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="disabled" IsVisible="{Binding IsDisabled}" />
+                                        </StackPanel>
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Groups}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Tokens}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Factors}" IsVisible="{Binding HasFactors}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Expires}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="API tokens of the selected user" Margin="0,12,0,4" />
+                    <WrapPanel Grid.Row="3" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddTokenCommand}" IsEnabled="{Binding SelectedUser, Converter={StaticResource NullToBool}}" AutomationProperties.Name="Add API token">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Key" />
+                                <TextBlock Text="Add token…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RemoveTokenCommand}" CommandParameter="{Binding SelectedToken}" IsEnabled="{Binding SelectedToken, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove API token" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="4" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Tokens}" SelectedItem="{Binding SelectedToken}" AutomationProperties.Name="API tokens">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveTokenRow">
+                                <StackPanel AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Groups ===== -->
+            <TabItem views:TabIcon.Symbol="PeopleTeam" Header="Groups">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddUserGroupCommand}" AutomationProperties.Name="Add group">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditUserGroupCommand}" CommandParameter="{Binding SelectedUserGroup}" IsEnabled="{Binding SelectedUserGroup, Converter={StaticResource NullToBool}}"
+                                Content="Comment…" AutomationProperties.Name="Edit group" />
+                        <Button Command="{Binding RemoveUserGroupCommand}" CommandParameter="{Binding SelectedUserGroup}" IsEnabled="{Binding SelectedUserGroup, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove group" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding UserGroups}" SelectedItem="{Binding SelectedUserGroup}" AutomationProperties.Name="Groups">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveUserGroupRow">
+                                <Grid ColumnDefinitions="*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Members}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Members}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Roles ===== -->
+            <TabItem views:TabIcon.Symbol="ShieldKeyhole" Header="Roles">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddRoleCommand}" AutomationProperties.Name="Add role">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditRoleCommand}" CommandParameter="{Binding SelectedRole}" IsEnabled="{Binding SelectedRole, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit role" />
+                        <Button Command="{Binding RemoveRoleCommand}" CommandParameter="{Binding SelectedRole}" IsEnabled="{Binding SelectedRole, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove role" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}" AutomationProperties.Name="Roles">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveRoleRow">
+                                <Grid ColumnDefinitions="*,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Privileges}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}" VerticalAlignment="Center">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="built-in" IsVisible="{Binding BuiltIn}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Privileges}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Permissions ===== -->
+            <TabItem views:TabIcon.Symbol="LockClosed" Header="Permissions">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddPermissionCommand}" AutomationProperties.Name="Add permission">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RemovePermissionCommand}" CommandParameter="{Binding SelectedPermission}" IsEnabled="{Binding SelectedPermission, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove permission" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Permissions}" SelectedItem="{Binding SelectedPermission}" AutomationProperties.Name="Permissions">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PvePermissionRow">
+                                <Grid ColumnDefinitions="2*,2*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Path}" AutomationProperties.HelpText="{Binding Who}">
+                                    <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Path}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource BodyTextTheme}" Text="{Binding Who}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Role}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Pools ===== -->
+            <TabItem views:TabIcon.Symbol="Folder" Header="Pools">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddPoolCommand}" AutomationProperties.Name="Add pool">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditPoolCommand}" CommandParameter="{Binding SelectedPool}" IsEnabled="{Binding SelectedPool, Converter={StaticResource NullToBool}}"
+                                Content="Comment…" AutomationProperties.Name="Edit pool" />
+                        <Button Command="{Binding PoolMembersCommand}" CommandParameter="add" IsEnabled="{Binding SelectedPool, Converter={StaticResource NullToBool}}"
+                                Content="Add members…" AutomationProperties.Name="Add pool members" />
+                        <Button Command="{Binding PoolMembersCommand}" CommandParameter="remove" IsEnabled="{Binding SelectedPool, Converter={StaticResource NullToBool}}"
+                                Content="Take out…" AutomationProperties.Name="Take members out of the pool" />
+                        <Button Command="{Binding RemovePoolCommand}" CommandParameter="{Binding SelectedPool}" IsEnabled="{Binding SelectedPool, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove pool" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Pools}" SelectedItem="{Binding SelectedPool}" AutomationProperties.Name="Pools">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PvePoolRow">
+                                <Grid ColumnDefinitions="*,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Members}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Members}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Firewall ===== -->
+            <TabItem views:TabIcon.Symbol="Shield" Header="Firewall">
+                <views:PveFirewallView DataContext="{Binding Firewall}" />
+            </TabItem>
+
+            <!-- ===== HA: the manager's status, guests under HA, HA groups ===== -->
+            <TabItem views:TabIcon.Symbol="HeartPulse" Header="HA">
+                <Grid RowDefinitions="Auto,Auto,2*,Auto,Auto,Auto,*" Margin="0,4,0,0">
+                    <ItemsControl ItemsSource="{Binding HaFacts}" Margin="{StaticResource Gap8B}" AutomationProperties.Name="HA status">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NetworkField">
+                                <Border Theme="{StaticResource CardTheme}" MinWidth="120" MaxWidth="420">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Grid.Row="1" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddHaResourceCommand}" AutomationProperties.Name="Add guest to HA">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditHaResourceCommand}" CommandParameter="{Binding SelectedHaResource}" IsEnabled="{Binding SelectedHaResource, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit HA resource" />
+                        <Button Command="{Binding MoveHaResourceCommand}" CommandParameter="{Binding SelectedHaResource}" IsEnabled="{Binding SelectedHaResource, Converter={StaticResource NullToBool}}"
+                                Content="Move…" AutomationProperties.Name="Move HA resource" />
+                        <Button Command="{Binding RemoveHaResourceCommand}" CommandParameter="{Binding SelectedHaResource}" IsEnabled="{Binding SelectedHaResource, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove from HA" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding HaResources}" SelectedItem="{Binding SelectedHaResource}" AutomationProperties.Name="HA resources">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveHaResourceRow">
+                                <Grid ColumnDefinitions="2*,2*,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Live}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Sid}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource BodyTextTheme}" Text="{Binding Live}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="3" Theme="{StaticResource StrongFieldLabelTheme}" Text="HA groups" Margin="0,12,0,4" IsVisible="{Binding HaUsesGroups}" />
+                    <TextBlock Grid.Row="3" Theme="{StaticResource StrongFieldLabelTheme}" Text="HA rules" Margin="0,12,0,4" IsVisible="{Binding HaUsesRules}" />
+                    <TextBlock Grid.Row="4" Theme="{StaticResource HintTextTheme}" Text="{Binding HaGroupsNote}" IsVisible="{Binding HaGroupsNote, Converter={StaticResource NullToBool}}" TextWrapping="Wrap" />
+                    <WrapPanel Grid.Row="5" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}" IsVisible="{Binding HaUsesRules}">
+                        <Button Command="{Binding AddHaRuleCommand}" Content="Add rule…" AutomationProperties.Name="Add HA rule" />
+                        <Button Command="{Binding EditHaRuleCommand}" CommandParameter="{Binding SelectedHaRule}" IsEnabled="{Binding SelectedHaRule, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit HA rule" />
+                        <Button Command="{Binding RemoveHaRuleCommand}" CommandParameter="{Binding SelectedHaRule}" IsEnabled="{Binding SelectedHaRule, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove HA rule" />
+                    </WrapPanel>
+                    <WrapPanel Grid.Row="5" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}" IsVisible="{Binding HaUsesGroups}">
+                        <Button Command="{Binding AddHaGroupCommand}" Content="Add group…" AutomationProperties.Name="Add HA group" />
+                        <Button Command="{Binding EditHaGroupCommand}" CommandParameter="{Binding SelectedHaGroup}" IsEnabled="{Binding SelectedHaGroup, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit HA group" />
+                        <Button Command="{Binding RemoveHaGroupCommand}" CommandParameter="{Binding SelectedHaGroup}" IsEnabled="{Binding SelectedHaGroup, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove HA group" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="6" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding HaRules}" SelectedItem="{Binding SelectedHaRule}" AutomationProperties.Name="HA rules"
+                             IsVisible="{Binding HaUsesRules}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveHaRuleRow">
+                                <Grid ColumnDefinitions="*,*,2*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Guests}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="disabled" IsVisible="{Binding IsDisabled}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource BodyTextTheme}" Text="{Binding Guests}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <ListBox Grid.Row="6" Theme="{StaticResource FlatListTheme}" IsVisible="{Binding HaUsesGroups}" ItemsSource="{Binding HaGroups}" SelectedItem="{Binding SelectedHaGroup}" AutomationProperties.Name="HA groups">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveHaGroupRow">
+                                <Grid ColumnDefinitions="*,2*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Nodes}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Nodes}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Replication ===== -->
+            <TabItem views:TabIcon.Symbol="ArrowRepeatAll" Header="Replication">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddReplicationCommand}" AutomationProperties.Name="Add replication">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditReplicationCommand}" CommandParameter="{Binding SelectedReplication}" IsEnabled="{Binding SelectedReplication, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit replication" />
+                        <Button Command="{Binding RunReplicationCommand}" CommandParameter="{Binding SelectedReplication}" IsEnabled="{Binding SelectedReplication, Converter={StaticResource NullToBool}}"
+                                Content="Run now" AutomationProperties.Name="Run replication now" />
+                        <Button Command="{Binding ToggleReplicationCommand}" CommandParameter="{Binding SelectedReplication}" IsEnabled="{Binding SelectedReplication, Converter={StaticResource NullToBool}}"
+                                Content="Enable / disable" AutomationProperties.Name="Enable or disable replication" />
+                        <Button Command="{Binding RemoveReplicationCommand}" CommandParameter="{Binding SelectedReplication}" IsEnabled="{Binding SelectedReplication, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove replication" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Replications}" SelectedItem="{Binding SelectedReplication}" AutomationProperties.Name="Replication jobs">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveReplicationRow">
+                                <Grid ColumnDefinitions="2*,*,3*,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Last}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="disabled" IsVisible="{Binding IsDisabled}" />
+                                        </StackPanel>
+                                        <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Id}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Schedule}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Spacing6}" VerticalAlignment="Center">
+                                        <ic:SymbolIcon Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" IsVisible="{Binding IsFailing}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Last}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Next}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Realms ===== -->
+            <TabItem views:TabIcon.Symbol="PersonKey" Header="Realms">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddRealmCommand}" AutomationProperties.Name="Add realm">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditRealmCommand}" CommandParameter="{Binding SelectedRealm}" IsEnabled="{Binding SelectedRealm, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit realm" />
+                        <Button Command="{Binding SyncRealmCommand}" CommandParameter="{Binding SelectedRealm}" IsEnabled="{Binding SelectedRealm.CanSync, FallbackValue=False}"
+                                Content="Sync…" AutomationProperties.Name="Sync realm" ToolTip.Tip="Read an LDAP or AD directory's users and groups" />
+                        <Button Command="{Binding RemoveRealmCommand}" CommandParameter="{Binding SelectedRealm}" IsEnabled="{Binding !SelectedRealm.IsBuiltIn, FallbackValue=False}"
+                                Content="Remove…" AutomationProperties.Name="Remove realm" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Realms}" SelectedItem="{Binding SelectedRealm}" AutomationProperties.Name="Realms">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveRealmRow">
+                                <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Kind}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Comment}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== ACME: accounts and DNS plugins ===== -->
+            <TabItem views:TabIcon.Symbol="Certificate" Header="ACME">
+                <Grid RowDefinitions="Auto,*,Auto,Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding RegisterAcmeAccountCommand}" AutomationProperties.Name="Register ACME account">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Register account…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditAcmeAccountCommand}" CommandParameter="{Binding SelectedAcmeAccount}" IsEnabled="{Binding SelectedAcmeAccount, Converter={StaticResource NullToBool}}"
+                                Content="Email…" AutomationProperties.Name="Edit ACME account" />
+                        <Button Command="{Binding DeactivateAcmeAccountCommand}" CommandParameter="{Binding SelectedAcmeAccount}" IsEnabled="{Binding SelectedAcmeAccount, Converter={StaticResource NullToBool}}"
+                                Content="Deactivate…" AutomationProperties.Name="Deactivate ACME account" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding AcmeAccounts}" SelectedItem="{Binding SelectedAcmeAccount}" AutomationProperties.Name="ACME accounts">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveAcmeAccountRow">
+                                <StackPanel AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="DNS challenge plugins" Margin="0,12,0,4" />
+                    <WrapPanel Grid.Row="3" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddAcmePluginCommand}" AutomationProperties.Name="Add DNS plugin">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditAcmePluginCommand}" CommandParameter="{Binding SelectedAcmePlugin}" IsEnabled="{Binding SelectedAcmePlugin, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit DNS plugin" />
+                        <Button Command="{Binding RemoveAcmePluginCommand}" CommandParameter="{Binding SelectedAcmePlugin}" IsEnabled="{Binding SelectedAcmePlugin, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove DNS plugin" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="4" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding AcmePlugins}" SelectedItem="{Binding SelectedAcmePlugin}" AutomationProperties.Name="DNS challenge plugins">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveAcmePluginRow">
+                                <StackPanel AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Resource mappings (Proxmox 8) ===== -->
+            <TabItem views:TabIcon.Symbol="Usb" Header="Resource mappings">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddMappingCommand}" CommandParameter="usb" AutomationProperties.Name="Add USB mapping">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="USB mapping…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding AddMappingCommand}" CommandParameter="pci" AutomationProperties.Name="Add PCI mapping">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="PCI mapping…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditMappingCommand}" CommandParameter="{Binding SelectedMapping}" IsEnabled="{Binding SelectedMapping, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit mapping" />
+                        <Button Command="{Binding RemoveMappingCommand}" CommandParameter="{Binding SelectedMapping}" IsEnabled="{Binding SelectedMapping, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove mapping" />
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="{Binding MappingsNote}" IsVisible="{Binding MappingsNote, Converter={StaticResource NullToBool}}" TextWrapping="Wrap" />
+                    <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Mappings}" SelectedItem="{Binding SelectedMapping}" AutomationProperties.Name="Resource mappings">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveMappingRow">
+                                <Grid ColumnDefinitions="*,Auto,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Devices}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Kind}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Devices}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </Grid>
             </TabItem>
 

@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.PveFirewallRulesView"
+             x:DataType="vm:PveFirewallRulesViewModel">
+    <!-- A firewall's rules, tried from the top: add, edit, enable or disable, move, remove. DataContext: PveFirewallRulesViewModel
+         (a level's rules, or a security group's). -->
+    <Grid RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <Button Command="{Binding AddRuleCommand}" AutomationProperties.Name="Add rule">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                    <TextBlock Text="Add…" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding EditRuleCommand}" CommandParameter="{Binding SelectedRule}" IsEnabled="{Binding SelectedRule, Converter={StaticResource NullToBool}}"
+                    Content="Edit…" AutomationProperties.Name="Edit rule" />
+            <Button Command="{Binding ToggleRuleCommand}" CommandParameter="{Binding SelectedRule}" IsEnabled="{Binding SelectedRule, Converter={StaticResource NullToBool}}"
+                    Content="Enable / disable" AutomationProperties.Name="Enable or disable rule" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveRuleCommand}" CommandParameter="up" IsEnabled="{Binding SelectedRule, Converter={StaticResource NullToBool}}"
+                    ToolTip.Tip="Move up (tried earlier)" AutomationProperties.Name="Move rule up">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUp" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding MoveRuleCommand}" CommandParameter="down" IsEnabled="{Binding SelectedRule, Converter={StaticResource NullToBool}}"
+                    ToolTip.Tip="Move down (tried later)" AutomationProperties.Name="Move rule down">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowDown" />
+            </Button>
+            <Button Command="{Binding RemoveRuleCommand}" CommandParameter="{Binding SelectedRule}" IsEnabled="{Binding SelectedRule, Converter={StaticResource NullToBool}}"
+                    Content="Remove…" AutomationProperties.Name="Remove rule" />
+        </WrapPanel>
+        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Rules}" SelectedItem="{Binding SelectedRule}" AutomationProperties.Name="Firewall rules">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PveRuleRow">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,3*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Match}" AutomationProperties.HelpText="{Binding Comment}">
+                        <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Position}" VerticalAlignment="Center" MinWidth="20" />
+                        <TextBlock Grid.Column="1" Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Direction}" VerticalAlignment="Center" MinWidth="44" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Spacing6}" VerticalAlignment="Center" MinWidth="80">
+                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Action}" />
+                            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="off" IsVisible="{Binding IsDisabled}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="3" Theme="{StaticResource MonoTextTheme}" Text="{Binding Match}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="4" Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

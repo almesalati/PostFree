@@ -55,6 +55,21 @@ public static class PveOptions
         else pairs.Add(new(key, value));
         return Join(pairs);
     }
+
+    /// <summary>What an edit sends: the keys of <paramref name="keys"/> whose value changed, and those that are gone.</summary>
+    public static (Dictionary<string, string> Set, List<string> Delete) Changes(IReadOnlyDictionary<string, string>? was, IReadOnlyDictionary<string, string> want, IEnumerable<string> keys)
+    {
+        Dictionary<string, string> set = [];
+        List<string> delete = [];
+        foreach (var key in keys)
+        {
+            var before = was?.GetValueOrDefault(key) is { Length: > 0 } b ? b : null;
+            var after = want.GetValueOrDefault(key) is { Length: > 0 } a ? a : null;
+            if (after is not null && after != before) set[key] = after;
+            else if (after is null && before is not null) delete.Add(key);
+        }
+        return (set, delete);
+    }
 }
 
 /// <summary>A guest's hardware from its config: the list, free slots, the boot order and the agent setting.</summary>
@@ -188,7 +203,8 @@ public sealed record PveUsbDevice(string VendorId, string ProductId, string? Pro
 }
 
 /// <summary>A PCI device of a node (<c>/nodes/{n}/hardware/pci</c>).</summary>
-public sealed record PvePciDevice(string Id, string? Vendor, string? Device, int? IommuGroup)
+/// <param name="VendorDevice">"10de:1b80": its vendor and device ids (what a mapping checks).</param>
+public sealed record PvePciDevice(string Id, string? Vendor, string? Device, int? IommuGroup, string? VendorDevice = null)
 {
     public string Label => $"{Id} {Vendor} {Device}{(IommuGroup is >= 0 ? $" (IOMMU group {IommuGroup})" : "")}".Replace("  ", " ", StringComparison.Ordinal);
 }
@@ -237,7 +253,9 @@ public sealed partial class PveClient
     public async Task<PvePciDevice[]> PciDevicesAsync(string node, CancellationToken ct)
     {
         var data = await GetAsync($"nodes/{E(node)}/hardware/pci", PveJsonContext.Default.PveDataJsonElement, ct).ConfigureAwait(false);
+        static string Hex(string? s) => (s ?? "").StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? s![2..] : s ?? "";
         return [.. Items(data).Select(e => new PvePciDevice(Str(e, "id") ?? "", Str(e, "vendor_name"), Str(e, "device_name"),
-            int.TryParse(Str(e, "iommugroup"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var g) ? g : null)).Where(d => d.Id.Length > 0)];
+            int.TryParse(Str(e, "iommugroup"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var g) ? g : null,
+            Str(e, "vendor") is { } v && Str(e, "device") is { } dev ? $"{Hex(v)}:{Hex(dev)}" : null)).Where(d => d.Id.Length > 0)];
     }
 }

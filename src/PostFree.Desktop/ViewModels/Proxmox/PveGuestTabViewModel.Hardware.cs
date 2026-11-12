@@ -91,8 +91,8 @@ public sealed partial class PveGuestTabViewModel
     const string Bus = "Bus", Storage = "Storage", SizeGiB = "Size (GiB)", Discard = "Discard (TRIM)", Ssd = "SSD emulation", IoThread = "IO thread", Backup = "Include in backups";
     static readonly string[] Caches = ["Default (no cache)", "writeback", "writethrough", "directsync", "unsafe", "none"];
 
-    // NOTE: the disk takes the storage's default format (raw on block storages, qcow2 on directories); a Format choice for file
-    // storages is the upgrade path.
+    static readonly string[] Formats = ["Default", "raw", "qcow2", "vmdk"];
+
     async Task AddDiskAsync(PveRow row)
     {
         if (await StoragesAsync("Add disk", "images") is not { } storages) return;
@@ -101,6 +101,7 @@ public sealed partial class PveGuestTabViewModel
             BrokerField.Choice(Bus, PveHardware.Buses, "scsi"),
             BrokerField.Choice(Storage, storages),
             BrokerField.Text(SizeGiB, "32"),
+            BrokerField.Choice("Format", Formats, help: "Default: raw on block storages (LVM, ZFS, Ceph), qcow2 on file storages; qcow2 and vmdk need a file storage (directory, NFS, SMB)"),
             BrokerField.Choice("Cache", Caches),
             BrokerField.Check(Discard, true, "Gives freed space back to a thin storage"),
             BrokerField.Check(Ssd, false, "Shows the disk as an SSD (not on virtio)"),
@@ -113,6 +114,7 @@ public sealed partial class PveGuestTabViewModel
         var bus = form.Value(Bus);
         var key = PveHardware.FreeKey(Next, bus)!;
         var value = DiskOptions($"{form.Value(Storage)}:{I(form.Value(SizeGiB))}", form, bus);
+        if (form.Value("Format") is var format && format != Formats[0]) value = PveOptions.Set(value, "format", format);
         await SetAsync($"Add {key} to {row.Name}", key, value);
     }
 
@@ -333,7 +335,7 @@ public sealed partial class PveGuestTabViewModel
         double.TryParse(v.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n is >= 0 and <= 128 ? null : "CPU limit: a number such as 1.5 (0: no limit).";
 
     static (Dictionary<string, string> Set, List<string> Delete) Changes(IReadOnlyDictionary<string, string> was, Dictionary<string, string> want) =>
-        PveBackupJobs.Changes(was, want, want.Keys);
+        PveOptions.Changes(was, want, want.Keys);
 
     async Task EditBootOrderAsync(PveRow row)
     {
@@ -411,7 +413,7 @@ public sealed partial class PveGuestTabViewModel
     }
 
     static readonly string[] NicModels = ["virtio", "e1000", "e1000e", "rtl8139", "vmxnet3"];
-    const string Bridge = "Bridge", Vlan = "VLAN tag", Mac = "MAC address", Firewall = "Firewall", Down = "Disconnected", Rate = "Rate limit (MB/s)";
+    const string Bridge = "Bridge", Vlan = "VLAN tag", Mac = "MAC address", FirewallBox = "Firewall", Down = "Disconnected", Rate = "Rate limit (MB/s)";
 
     /// <summary>A network device of a VM or a container, or a new one (<paramref name="key"/> null).</summary>
     async Task EditNicAsync(PveRow row, string? key)
@@ -440,7 +442,7 @@ public sealed partial class PveGuestTabViewModel
         form.Add(BrokerField.Choice(Bridge, bridges.Contains(bridge) ? bridges : [.. bridges, bridge], bridge));
         form.Add(BrokerField.Text(Vlan, PveOptions.Get(value, "tag") ?? "", "None"));
         form.Add(BrokerField.Text(Rate, PveOptions.Get(value, "rate") ?? "", "No limit"));
-        form.Add(BrokerField.Check(Firewall, value is null || PveOptions.Get(value, "firewall") == "1", "Proxmox's firewall rules apply to it"));
+        form.Add(BrokerField.Check(FirewallBox, value is null || PveOptions.Get(value, "firewall") == "1", "Proxmox's firewall rules apply to it"));
         form.Add(BrokerField.Check(Down, PveOptions.Get(value, "link_down") == "1", "Unplugs the cable"));
         form.Validate = f => Optional(f.Value(Vlan), v => Positive(v, Vlan) ?? (int.Parse(v, CultureInfo.InvariantCulture) > 4094 ? "VLAN tag: 1 to 4094." : null))
             ?? Optional(f.Value(Rate), v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) && r > 0 ? null : "Rate limit: a number of MB/s.")
@@ -467,7 +469,7 @@ public sealed partial class PveGuestTabViewModel
         updated = PveOptions.Set(updated, "bridge", form.Value(Bridge));
         updated = PveOptions.Set(updated, "tag", form.Value(Vlan).Trim());
         updated = PveOptions.Set(updated, "rate", form.Value(Rate).Trim());
-        updated = PveOptions.Set(updated, "firewall", form.Checked(Firewall) ? "1" : null);
+        updated = PveOptions.Set(updated, "firewall", form.Checked(FirewallBox) ? "1" : null);
         updated = PveOptions.Set(updated, "link_down", form.Checked(Down) ? "1" : null);
         var slot = key ?? PveHardware.FreeKey(Next, "net")!;
         if (updated != value) await SetAsync(key is null ? $"Add {slot} to {row.Name}" : $"{slot} of {row.Name}", slot, updated);
@@ -475,51 +477,80 @@ public sealed partial class PveGuestTabViewModel
 
     const string Spice = "SPICE port (a device from the viewer)", ByPort = "Pass the port (whatever is plugged in there)";
 
-    // NOTE: USB and PCI devices are passed by their host ids (root@pam); Proxmox 8's cluster resource mappings (mapping=…, which
-    // also let a VM migrate between nodes with the same device) are the upgrade path, with a Mappings section in the Datacenter tab.
+    /// <summary>The cluster's resource mappings of a kind (Proxmox 8 on; none on an older server or when they can't be read).</summary>
+    async Task<PveMapping[]> MappingsForAsync(string kind)
+    {
+        if (Session is not { } s || !PveFeatures.Mappings(await Proxmox.VersionAsync(s))) return [];
+        try { return await Proxmox.Client(s).MappingsAsync(kind, CancellationToken.None); }
+        catch (Exception ex) when (ex is ArgumentException || ProxmoxViewModel.IsNetworkError(ex)) { return []; }
+    }
+
+    static string MappingLabel(PveMapping m) => $"Mapping: {m.Id}{(m.Description is { Length: > 0 } d ? $" ({d})" : "")}";
+
+    /// <summary>A device value's first part (the device, or mapping=…) replaced, its options kept.</summary>
+    static string WithDevice(string? value, KeyValuePair<string, string> device)
+    {
+        var pairs = PveOptions.Parse(value);
+        pairs.RemoveAll(p => p.Key is "" or "host" or "mapping");
+        pairs.Insert(0, device);
+        return PveOptions.Join(pairs);
+    }
+
     async Task EditUsbAsync(PveRow row, string? key)
     {
         if (await ReadAsync("USB device", (client, node) => client.UsbDevicesAsync(node, CancellationToken.None)) is not { } devices) return;
+        var mappings = await MappingsForAsync("usb");
         var value = key is null ? null : Next.GetValueOrDefault(key);
         var host = PveOptions.Get(value, "host");
+        var mapped = PveOptions.Get(value, "mapping");
         var current = value is null ? null
+            : mapped is not null ? mappings.FirstOrDefault(m => m.Id == mapped) is { } m ? MappingLabel(m) : $"Mapping: {mapped}"
             : PveOptions.Parse(value).Any(p => p is { Key: "", Value: "spice" }) ? Spice
             : devices.FirstOrDefault(d => d.Id.Equals(host, StringComparison.OrdinalIgnoreCase) || d.PortPath == host)?.Label ?? host;
-        string[] choices = [.. devices.Select(d => d.Label), Spice];
+        string[] choices = [.. mappings.Select(MappingLabel), .. devices.Select(d => d.Label), Spice];
         var form = new BrokerFormViewModel(key is null ? $"Add a USB device to {row.Name}" : $"{key} of {row.Name}", key is null ? "Add" : "Save",
-            "A device passed through stays with the VM: it can't migrate while one is attached.")
+            mappings.Length > 0 ? "A mapping (Datacenter > Resource mappings) lets the VM move to the other nodes that have the device; a device of this node keeps it here."
+                : "A device passed through keeps the VM on this node. A resource mapping (Datacenter > Resource mappings, Proxmox 8) lets it move.")
         {
             BrokerField.Choice("Device", current is null || choices.Contains(current) ? choices : [.. choices, current], current ?? choices[0]),
-            BrokerField.Check(ByPort, host?.Contains('-', StringComparison.Ordinal) == true),
+            BrokerField.Check(ByPort, host?.Contains('-', StringComparison.Ordinal) == true, "For a device of this node"),
             BrokerField.Check("USB 3", PveOptions.Get(value, "usb3") == "1"),
         };
         form.Validate = f => key is null && PveHardware.FreeKey(Next, "usb") is null ? "Every USB slot is in use." : null;
         if (await Ui.ShowDialogAsync(form) != true) return;
         var pick = form.Value("Device");
+        var mapping = mappings.FirstOrDefault(m => MappingLabel(m) == pick);
         var device = devices.FirstOrDefault(d => d.Label == pick);
-        var updated = pick == Spice ? "spice" : device is null ? $"host={host}" : $"host={(form.Checked(ByPort) ? device.PortPath : device.Id)}";
-        if (form.Checked("USB 3") && pick != Spice) updated += ",usb3=1";
+        var updated = pick == Spice ? "spice"
+            : mapping is not null ? $"mapping={mapping.Id}"
+            : device is not null ? $"host={(form.Checked(ByPort) ? device.PortPath : device.Id)}"
+            : value ?? "";
+        if (form.Checked("USB 3") && pick != Spice) updated = PveOptions.Set(updated, "usb3", "1");
+        else updated = PveOptions.Set(updated, "usb3", null);
         var slot = key ?? PveHardware.FreeKey(Next, "usb")!;
-        if (updated != value) await SetAsync(key is null ? $"Add {slot} to {row.Name}" : $"{slot} of {row.Name}", slot, updated);
+        if (updated.Length > 0 && updated != value) await SetAsync(key is null ? $"Add {slot} to {row.Name}" : $"{slot} of {row.Name}", slot, updated);
     }
 
     async Task EditPciAsync(PveRow row, string? key)
     {
         if (await ReadAsync("PCI device", (client, node) => client.PciDevicesAsync(node, CancellationToken.None)) is not { } devices) return;
+        var mappings = await MappingsForAsync("pci");
         var value = key is null ? null : Next.GetValueOrDefault(key);
-        var id = PveOptions.Parse(value).FirstOrDefault(p => p.Key is "" or "host").Value;
-        var current = id is null ? null : devices.FirstOrDefault(d => d.Id == id || d.Id.StartsWith(id + ".", StringComparison.Ordinal))?.Label ?? id;
-        string[] choices = [.. devices.Select(d => d.Label)];
+        var mapped = PveOptions.Get(value, "mapping");
+        var id = mapped is null ? PveOptions.Parse(value).FirstOrDefault(p => p.Key is "" or "host").Value : null;
+        var current = mapped is not null ? mappings.FirstOrDefault(m => m.Id == mapped) is { } m ? MappingLabel(m) : $"Mapping: {mapped}"
+            : id is null ? null : devices.FirstOrDefault(d => d.Id == id || d.Id.StartsWith(id + ".", StringComparison.Ordinal))?.Label ?? id;
+        string[] choices = [.. mappings.Select(MappingLabel), .. devices.Select(d => d.Label)];
         if (choices.Length == 0 && current is null)
         {
             _ = Ui.AlertAsync("PCI device", "The node lists no PCI device to pass through (IOMMU off?).");
             return;
         }
         var form = new BrokerFormViewModel(key is null ? $"Add a PCI device to {row.Name}" : $"{key} of {row.Name}", key is null ? "Add" : "Save",
-            "Needs IOMMU on in the node's firmware and kernel; the whole IOMMU group goes to the VM. The VM can't migrate with it.")
+            "Needs IOMMU on in the node's firmware and kernel; the whole IOMMU group goes to the VM. A device of this node keeps the VM here; a mapping (Datacenter > Resource mappings, Proxmox 8) lets it move to the other nodes that have one.")
         {
             BrokerField.Choice("Device", current is null || choices.Contains(current) ? choices : [.. choices, current], current ?? choices[0]),
-            BrokerField.Check("All functions", id is not null && !id.Contains('.', StringComparison.Ordinal), "Every function of the card (a GPU's audio too)"),
+            BrokerField.Check("All functions", id is not null && !id.Contains('.', StringComparison.Ordinal), "For a device of this node: every function of the card (a GPU's audio too)"),
             BrokerField.Check("PCI-Express", PveOptions.Get(value, "pcie") == "1", "Needs the q35 machine"),
             BrokerField.Check("Primary GPU", PveOptions.Get(value, "x-vga") == "1"),
             BrokerField.Check("ROM-Bar", PveOptions.Get(value, "rombar") != "0"),
@@ -527,9 +558,15 @@ public sealed partial class PveGuestTabViewModel
         form.Validate = f => f.Checked("PCI-Express") && !(Next.GetValueOrDefault("machine") ?? "").Contains("q35", StringComparison.Ordinal) ? "PCI-Express needs the q35 machine: change Machine first."
             : key is null && PveHardware.FreeKey(Next, "hostpci") is null ? "Every PCI slot is in use." : null;
         if (await Ui.ShowDialogAsync(form) != true) return;
-        var pick = devices.FirstOrDefault(d => d.Label == form.Value("Device"))?.Id ?? id ?? "";
-        if (form.Checked("All functions") && pick.LastIndexOf('.') is var dot and > 0) pick = pick[..dot];
-        var updated = SetBare(value ?? pick, pick);
+        var mapping = mappings.FirstOrDefault(m => MappingLabel(m) == form.Value("Device"));
+        string updated;
+        if (mapping is not null) updated = WithDevice(value, new("mapping", mapping.Id));
+        else
+        {
+            var pick = devices.FirstOrDefault(d => d.Label == form.Value("Device"))?.Id ?? id ?? "";
+            if (form.Checked("All functions") && pick.LastIndexOf('.') is var dot and > 0) pick = pick[..dot];
+            updated = WithDevice(value, new("", pick));
+        }
         updated = PveOptions.Set(updated, "pcie", form.Checked("PCI-Express") ? "1" : null);
         updated = PveOptions.Set(updated, "x-vga", form.Checked("Primary GPU") ? "1" : null);
         updated = PveOptions.Set(updated, "rombar", form.Checked("ROM-Bar") ? null : "0");

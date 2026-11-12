@@ -34,6 +34,8 @@ public sealed class ProxmoxTests
         public ConcurrentQueue<string> Requests { get; } = new();
         /// <summary>Power actions on this vmid fail as a task.</summary>
         public int FailingVmId { get; set; } = -1;
+        /// <summary>The Proxmox VE version the fake answers with (what the app offers follows it).</summary>
+        public string Version { get; set; } = "8.3.1";
         public int ResourceCalls;
 
         public static string Guest(int vmid, string name, string type = "qemu", string status = "running", int template = 0, string node = "server", double cpu = 0.05, string tags = "") =>
@@ -66,6 +68,10 @@ public sealed class ProxmoxTests
             }
             if (path.Contains("/tasks/", StringComparison.Ordinal) && path.EndsWith("/log", StringComparison.Ordinal))
                 return Json("""{"data":[{"n":1,"t":"trying to acquire lock..."},{"n":2,"t":"TASK ERROR: VM is locked (backup)"}]}""");
+            if (request.Method == HttpMethod.Put && path == "nodes/server/network") return Json("""{"data":"UPID:server:0009:000A:65A1B2C9:srvreload:networking:root@pam:"}""");
+            if (request.Method == HttpMethod.Post && path.Contains("/token/", StringComparison.Ordinal)) return Json("""{"data":{"full-tokenid":"alice@pve!deploy","value":"aaaa-bbbb"}}""");
+            if (request.Method == HttpMethod.Post && path.StartsWith("nodes/server/services/", StringComparison.Ordinal))
+                return Json("""{"data":"UPID:server:000B:000C:65A1B2CA:srvrestart:pveproxy:root@pam:"}""");
             if (request.Method == HttpMethod.Put) return Json("""{"data":null}""");
             if (request.Method == HttpMethod.Post && path == "nodes/server/qemu/9000/clone") return Json("""{"data":"UPID:server:0005:0006:65A1B2C5:qmclone:9000:root@pam:"}""");
             return path switch
@@ -79,7 +85,21 @@ public sealed class ProxmoxTests
                 "nodes/server/storage" => Json("""{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1}]}"""),
                 "nodes/server/qemu/100/config" => Json("""{"data":{"name":"web","ostype":"l26","cores":2,"memory":2048,"digest":"d1","onboot":1,"scsi0":"local-lvm:vm-100-disk-0,size=32G","ide2":"none,media=cdrom","net0":"virtio=BC:24:11:00:00:01,bridge=vmbr0","agent":"1"}}"""),
                 "nodes/server/qemu/100/pending" => Json("""{"data":[{"key":"name","value":"web"},{"key":"cores","value":2},{"key":"memory","value":2048,"pending":4096},{"key":"scsi0","value":"local-lvm:vm-100-disk-0,size=32G"},{"key":"ide2","value":"none,media=cdrom"},{"key":"net0","value":"virtio=BC:24:11:00:00:01,bridge=vmbr0"},{"key":"agent","value":"1"},{"key":"digest","value":"d1"}]}"""),
-                "nodes/server/network" => Json("""{"data":[{"iface":"vmbr0","type":"bridge"},{"iface":"vmbr1","type":"bridge"}]}"""),
+                "nodes/server/network" when request.Method == HttpMethod.Post => Json("""{"data":null}"""),
+                "nodes/server/network" => Json("""{"data":[{"iface":"vmbr0","type":"bridge","cidr":"192.168.1.2/24","bridge_ports":"eno1","autostart":1,"active":1},{"iface":"vmbr1","type":"bridge"}],"changes":"+auto vmbr1\n"}"""),
+                "nodes/server/dns" => Json("""{"data":{"search":"lan","dns1":"1.1.1.1"}}"""),
+                "nodes/server/time" => Json("""{"data":{"timezone":"Europe/Berlin","time":1700000000}}"""),
+                "nodes/server/apt/update" => Json("""{"data":[{"Package":"pve-manager","OldVersion":"8.2.4","Version":"8.2.7","Title":"Proxmox VE manager","Origin":"Proxmox"}]}"""),
+                "nodes/server/apt/repositories" => Json("""{"data":{"digest":"r1","files":[{"path":"/etc/apt/sources.list","repositories":[{"Types":["deb"],"URIs":["http://deb.debian.org/debian"],"Suites":["bookworm"],"Components":["main"],"Enabled":1}]}],"standard-repos":[{"handle":"enterprise","name":"Enterprise","status":0},{"handle":"no-subscription","name":"No-Subscription"}]}}"""),
+                "nodes/server/services" => Json("""{"data":[{"service":"pveproxy","desc":"PVE API Proxy Server","state":"running","active-state":"active","unit-state":"enabled"},{"service":"postfix","state":"dead","active-state":"inactive"}]}"""),
+                "nodes/server/journal" => Json("""{"data":["Nov 11 10:00 pveproxy started","Nov 11 10:01 kernel: error on sdb","Nov 11 10:02 cron ran"]}"""),
+                "nodes/server/certificates/info" => Json("""{"data":[{"filename":"pveproxy-ssl.pem","subject":"CN=pve.lan","issuer":"CN=Proxmox Virtual Environment","notafter":1700000000,"san":["pve.lan"]}]}"""),
+                "access/users" => Json("""{"data":[{"userid":"root@pam","enable":1},{"userid":"alice@pve","enable":1,"groups":"ops","tokens":[{"tokenid":"ci","privsep":1}]}]}"""),
+                "access/groups" => Json("""{"data":[{"groupid":"ops","users":"alice@pve"}]}"""),
+                "access/roles" => Json("""{"data":[{"roleid":"Administrator","privs":"VM.Audit,VM.PowerMgmt,Sys.Audit","special":1},{"roleid":"PVEVMUser","privs":"VM.Audit,VM.PowerMgmt","special":1}]}"""),
+                "access/acl" => Json("""{"data":[{"path":"/","type":"user","ugid":"alice@pve","roleid":"Administrator","propagate":1}]}"""),
+                "access/domains" => Json("""{"data":[{"realm":"pam","type":"pam","comment":"Linux PAM"},{"realm":"pve","type":"pve","comment":"Proxmox VE"}]}"""),
+                "pools" => Json("""{"data":[{"poolid":"web","comment":"front ends"}]}"""),
                 "nodes/server/qemu/100/agent/ping" => Json("""{"data":{"result":{}}}"""),
                 "nodes/server/qemu/100/agent/get-osinfo" => Json("""{"data":{"result":{"pretty-name":"Debian GNU/Linux 12 (bookworm)","kernel-release":"6.1.0-18-amd64"}}}"""),
                 "nodes/server/qemu/100/agent/get-host-name" => Json("""{"data":{"result":{"host-name":"web"}}}"""),
@@ -88,6 +108,28 @@ public sealed class ProxmoxTests
                 "nodes/server/qemu/100/agent/fsfreeze-status" => Json("""{"data":{"result":"thawed"}}"""),
                 "nodes/server/qemu/100/agent/exec" => Json("""{"data":{"pid":7}}"""),
                 "nodes/server/qemu/100/agent/exec-status" => Json("""{"data":{"exited":1,"exitcode":0,"out-data":"up 3 days\n"}}"""),
+                "cluster/firewall/rules" or "cluster/ha/resources" or "nodes/server/replication/100-0/schedule_now" or "cluster/ha/rules" or "access/domains" or "cluster/acme/plugins"
+                    when request.Method == HttpMethod.Post => Json("""{"data":null}"""),
+                "version" => Json($$$"""{"data":{"version":"{{{Version}}}","release":"x"}}"""),
+                "cluster/ha/rules" when Version.StartsWith('9') => Json("""{"data":[{"rule":"pin-web","type":"node-affinity","resources":"vm:100","nodes":"server:2"}]}"""),
+                "cluster/mapping/usb" => Json("""{"data":[{"id":"token","description":"YubiKey","map":["node=server,id=1050:0407"]}]}"""),
+                "cluster/mapping/pci" => Json("""{"data":[]}"""),
+                "nodes/server/hardware/usb" => Json("""{"data":[{"vendid":"0x1050","prodid":"0x0407","product":"YubiKey","busnum":1,"usbpath":"2"}]}"""),
+                "access/tfa" => Json("""{"data":[{"userid":"alice@pve","entries":[{"id":"t1","type":"totp","description":"phone"}]}]}"""),
+                "cluster/acme/challenge-schema" => Json("""{"data":[{"id":"cf","name":"Cloudflare","type":"dns","schema":{"fields":{"CF_Token":{},"CF_Account_ID":{}}}}]}"""),
+                "cluster/acme/plugins" => Json("""{"data":[]}"""),
+                "cluster/firewall/rules" => Json("""{"data":[{"pos":0,"type":"in","action":"ACCEPT","macro":"SSH","enable":1,"digest":"f1"},{"pos":1,"type":"in","action":"DROP","source":"+dc/blocked","enable":0,"digest":"f1"}]}"""),
+                "cluster/firewall/options" => Json("""{"data":{"enable":0,"policy_in":"DROP"}}"""),
+                "cluster/firewall/macros" => Json("""{"data":[{"macro":"HTTPS","descr":"Web over TLS"},{"macro":"SSH","descr":"Secure shell"}]}"""),
+                "cluster/firewall/refs" => Json("""{"data":[{"type":"alias","name":"office","ref":"dc/office"},{"type":"ipset","name":"blocked","ref":"dc/blocked"}]}"""),
+                "cluster/firewall/groups" => Json("""{"data":[{"group":"web","comment":"web servers"}]}"""),
+                "nodes/server/qemu/100/firewall/rules" => Json("""{"data":[]}"""),
+                "nodes/server/qemu/100/firewall/options" => Json("""{"data":{"enable":1}}"""),
+                "cluster/ha/resources" => Json("""{"data":[{"sid":"vm:100","state":"started","group":"prefer"}]}"""),
+                "cluster/ha/status/current" => Json("""{"data":[{"id":"quorum","type":"quorum","status":"OK"},{"id":"service:vm:100","type":"service","sid":"vm:100","node":"server","crm_state":"started"}]}"""),
+                "cluster/ha/groups" => Json("""{"data":[{"group":"prefer","nodes":"server:2","restricted":0}]}"""),
+                "cluster/replication" => Json("""{"data":[{"id":"100-0","guest":100,"target":"other","schedule":"*/15","type":"local","source":"server"}]}"""),
+                "nodes/server/replication" => Json("""{"data":[{"id":"100-0","last_sync":1700000000,"next_sync":1700000900,"duration":3.2}]}"""),
                 "cluster/backup" when request.Method == HttpMethod.Post => Json("""{"data":null}"""),
                 "cluster/backup" => Json("""{"data":[{"id":"backup-1","schedule":"21:00","storage":"nas","all":1,"mode":"snapshot","compress":"zstd","comment":"nightly","enabled":1}]}"""),
                 "cluster/backup-info/not-backed-up" => Json("""{"data":[{"vmid":102,"name":"win","type":"qemu"}]}"""),
@@ -658,6 +700,349 @@ public sealed class ProxmoxTests
         finally
         {
             (Ui.ShowDialogOverride, Ui.ContentDialogOverride) = (null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Node_network_updates_services_and_log() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "server"));
+            var node = Assert.IsType<PveNodeTabViewModel>(ws.SelectedTab);
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Contains(node.Facts, f => f is { Label: "DNS", Value: "1.1.1.1 · search lan" });
+            Assert.Contains(node.Facts, f => f is { Label: "Time zone", Value: "Europe/Berlin" });
+
+            node.SubTab = PveNodeTabViewModel.NetworkTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(["vmbr0", "vmbr1"], node.Networks.Select(n => n.Name));
+            Assert.Equal("192.168.1.2/24", node.Networks[0].Address);
+            Assert.True(node.HasNetworkChanges);
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                (form["Name"].Value, form["IPv4/CIDR"].Value, form["Bridge ports"].Value) = ("vmbr2", "dhcp", "enp2s0");
+                Assert.False(form.TryAccept()); // a bridge's address is static
+                form["IPv4/CIDR"].Value = "10.0.0.1/24";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await node.AddInterfaceCommand.ExecuteAsync("bridge");
+            Assert.Contains("POST nodes/server/network cidr=10.0.0.1%2F24&autostart=1&bridge_ports=enp2s0&type=bridge&iface=vmbr2", api.Requests);
+            Ui.ContentDialogOverride = _ => Task.FromResult(FAContentDialogResult.Primary);
+            await node.ApplyNetworkCommand.ExecuteAsync(null);
+            Assert.Contains("PUT nodes/server/network", api.Requests);
+
+            node.SubTab = PveNodeTabViewModel.UpdatesTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("pve-manager", "8.2.4 → 8.2.7"), (node.Updates.Single().Name, node.Updates.Single().Versions));
+            Assert.Equal("1 update waiting.", node.UpdatesSummary);
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["No-Subscription"], form["Repository"].Choices); // not the one that is there already
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await node.AddRepositoryCommand.ExecuteAsync(null);
+            Assert.Contains("PUT nodes/server/apt/repositories handle=no-subscription&digest=r1", api.Requests);
+
+            node.SubTab = PveNodeTabViewModel.ServicesTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.True(node.Services[1] is { Name: "pveproxy", IsRunning: true });
+            node.SelectedService = node.Services[1];
+            await node.ServiceActionCommand.ExecuteAsync("restart");
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/services/pveproxy/restart", StringComparison.Ordinal));
+
+            node.SubTab = PveNodeTabViewModel.LogTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(3, node.LogText.Split('\n').Length);
+            node.LogFilter = "ERROR";
+            Assert.Equal("Nov 11 10:01 kernel: error on sdb", node.LogText);
+
+            node.SubTab = PveNodeTabViewModel.CertificatesTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.True(Assert.Single(node.Certificates) is { Name: "pveproxy-ssl.pem", IsExpiring: true });
+        }
+        finally
+        {
+            (Ui.ShowDialogOverride, Ui.ContentDialogOverride) = (null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Datacenter_users_tokens_permissions_and_pools() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        List<string> copied = [];
+        Ui.CopyOverride = copied.Add;
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "homelab"));
+            var dc = Assert.IsType<PveClusterTabViewModel>(ws.SelectedTab);
+            dc.SubTab = PveClusterTabViewModel.UsersTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(["alice@pve", "root@pam"], dc.Users.Select(u => u.Name));
+            dc.SelectedUser = dc.Users[0];
+            Assert.Equal(["alice@pve!ci"], dc.Tokens.Select(t => t.Name));
+
+            // A new token: its secret goes to the clipboard, shown once.
+            string? shown = null;
+            Ui.ContentDialogOverride = d =>
+            {
+                shown = d.Content as string;
+                return Task.FromResult(FAContentDialogResult.None);
+            };
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                form["Token ID"].Value = "ci";
+                Assert.False(form.TryAccept()); // alice has one already
+                form["Token ID"].Value = "deploy";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddTokenCommand.ExecuteAsync(null);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST access/users/alice%40pve/token/deploy privsep=1", StringComparison.Ordinal));
+            Assert.Equal(["aaaa-bbbb"], copied);
+            Assert.Contains("alice@pve!deploy", shown);
+
+            // New user in the pve realm, in a group that exists.
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal("pve (Proxmox VE)", form.Value("Realm"));
+                (form["User name"].Value, form["Password"].Value, form["Repeat"].Value, form["Groups"].Value) = ("bob", "long-password", "long-password", "nope");
+                Assert.False(form.TryAccept());
+                form["Groups"].Value = "ops";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddUserCommand.ExecuteAsync(null);
+            Assert.Contains("POST access/users groups=ops&enable=1&userid=bob%40pve&password=long-password", api.Requests);
+
+            dc.SubTab = PveClusterTabViewModel.PermissionsTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("/", "user: alice@pve", "Administrator"), (dc.Permissions[0].Path, dc.Permissions[0].Who, dc.Permissions[0].Role));
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["group: ops", "user: alice@pve", "user: root@pam", "token: alice@pve!ci"], form["For"].Choices);
+                (form["Path"].Value, form["For"].Value) = ("/vms/100", "token: alice@pve!ci");
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddPermissionCommand.ExecuteAsync(null);
+            Assert.Contains("PUT access/acl path=%2Fvms%2F100&roles=PVEVMUser&tokens=alice%40pve%21ci&propagate=1", api.Requests);
+
+            dc.SubTab = PveClusterTabViewModel.RolesTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                (form["Name"].Value, form["Privileges"].Value) = ("Watcher", "VM.Audit\nVM.Bogus");
+                Assert.False(form.TryAccept()); // not one of Proxmox's
+                form["Privileges"].Value = "VM.Audit\nSys.Audit";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddRoleCommand.ExecuteAsync(null);
+            Assert.Contains("POST access/roles roleid=Watcher&privs=VM.Audit%2CSys.Audit", api.Requests);
+
+            dc.SubTab = PveClusterTabViewModel.PoolsTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.True(Assert.Single(dc.Pools) is { Name: "web", Comment: "front ends", Members: "no guests" });
+        }
+        finally
+        {
+            (Ui.ShowDialogOverride, Ui.ContentDialogOverride, Ui.CopyOverride) = (null, null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Firewall_ha_and_replication() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "homelab"));
+            var dc = Assert.IsType<PveClusterTabViewModel>(ws.SelectedTab);
+            dc.SubTab = PveClusterTabViewModel.FirewallTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            var fw = dc.Firewall;
+            Assert.Equal(["0", "1"], fw.Rules.Rules.Select(r => r.Position));
+            Assert.Equal(("SSH  any → any", true), (fw.Rules.Rules[0].Match, fw.Rules.Rules[1].IsDisabled));
+            Assert.False(fw.IsOn);
+            await Until(() => window.GetVisualDescendants().OfType<PveFirewallView>().Any(v => v.IsEffectivelyVisible), "the firewall panel");
+
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Contains("+dc/blocked", form["Source"].Help);
+                form["Destination port"].Value = "443";
+                Assert.False(form.TryAccept()); // a port needs a protocol or a macro
+                (form["Destination port"].Value, form["Macro"].Value, form["Source"].Value) = ("", "HTTPS", "dc/office");
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await fw.Rules.AddRuleCommand.ExecuteAsync(null);
+            Assert.Contains("POST cluster/firewall/rules type=in&action=ACCEPT&enable=1&macro=HTTPS&source=dc%2Foffice", api.Requests);
+
+            fw.Rules.SelectedRule = fw.Rules.Rules[0];
+            await fw.Rules.MoveRuleCommand.ExecuteAsync("down");
+            Assert.Contains("PUT cluster/firewall/rules/0 moveto=2&digest=f1", api.Requests);
+
+            // Turning the datacenter's firewall on asks first.
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                form["Firewall on"].IsChecked = true;
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            Ui.ContentDialogOverride = _ => Task.FromResult(FAContentDialogResult.Primary);
+            await fw.EditOptionsCommand.ExecuteAsync(null);
+            Assert.Contains("PUT cluster/firewall/options enable=1", api.Requests);
+
+            dc.SubTab = PveClusterTabViewModel.HaTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            var ha = Assert.Single(dc.HaResources);
+            Assert.Equal(("web (100)", "started on server"), (ha.Name, ha.Live));
+            Assert.Contains(dc.HaFacts, f => f is { Label: "Quorum", Value: "OK" });
+            Assert.Equal("server:2", Assert.Single(dc.HaGroups).Nodes);
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["db (101)", "win (102)"], form["Guest"].Choices); // not web (in HA) nor the template
+                (form["Guest"].Value, form["Group"].Value) = ("win (102)", "prefer");
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddHaResourceCommand.ExecuteAsync(null);
+            Assert.Contains("POST cluster/ha/resources state=started&max_restart=1&max_relocate=1&group=prefer&sid=vm%3A102", api.Requests);
+
+            dc.SubTab = PveClusterTabViewModel.ReplicationTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            var job = Assert.Single(dc.Replications);
+            Assert.Equal("web (100) → other", job.Name);
+            Assert.StartsWith("last ", job.Last, StringComparison.Ordinal);
+            await dc.RunReplicationCommand.ExecuteAsync(job);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/replication/100-0/schedule_now", StringComparison.Ordinal));
+
+            // A guest's own firewall.
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "web"));
+            var tab = Assert.IsType<PveGuestTabViewModel>(ws.SelectedTab);
+            tab.SubTab = PveGuestTabViewModel.FirewallTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.True(tab.Firewall is { IsOn: true, HasLog: true, HasSets: true, IsCluster: false });
+            Assert.Equal("nodes/server/qemu/100/firewall", tab.Firewall.Scope.Base);
+        }
+        finally
+        {
+            (Ui.ShowDialogOverride, Ui.ContentDialogOverride) = (null, null);
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Compatibility_follows_the_server_version() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        api.Version = "9.0.3";
+        var (window, _, ws, pve, s) = await OpenAsync(root, api);
+        try
+        {
+            // Proxmox 9: HA rules instead of groups, and failback on the resource.
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "homelab"));
+            var dc = Assert.IsType<PveClusterTabViewModel>(ws.SelectedTab);
+            dc.SubTab = PveClusterTabViewModel.HaTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.True(dc.HaUsesRules);
+            var rule = Assert.Single(dc.HaRules);
+            Assert.Equal(("pin-web", "node affinity", "web (100)", "on server:2"), (rule.Name, rule.Kind, rule.Guests, rule.Detail));
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.DoesNotContain(form.Fields, f => f.Label == "Group");
+                form["Failback"].IsChecked = false;
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.EditHaResourceCommand.ExecuteAsync(dc.HaResources.Single());
+            Assert.Contains("PUT cluster/ha/resources/vm:100 failback=0", api.Requests.Select(r => Uri.UnescapeDataString(r)));
+            var step = 0;
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                if (step++ == 0) return Task.FromResult<bool?>(form.TryAccept()); // node affinity
+                (form["Name"].Value, form["Guests"].Value, form["Nodes"].Value) = ("prefer", "101", "server");
+                Assert.False(form.TryAccept()); // 101 isn't under HA
+                form["Guests"].Value = "100";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddHaRuleCommand.ExecuteAsync(null);
+            Assert.Contains("POST cluster/ha/rules rule=prefer&resources=vm%3A100&nodes=server&type=node-affinity", api.Requests);
+
+            // Resource mappings, offered in a guest's USB form.
+            dc.SubTab = PveClusterTabViewModel.MappingsTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("token", "USB", "server: 1050:0407"), (dc.Mappings[0].Name, dc.Mappings[0].Kind, dc.Mappings[0].Devices));
+            Assert.Null(dc.MappingsNote);
+
+            // Second factors show with the user; a DNS plugin's settings go as Proxmox keeps them.
+            dc.SubTab = PveClusterTabViewModel.UsersTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal("totp", dc.Users.Single(u => u.Name == "alice@pve").Factors);
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Contains("CF_Token", form["Settings"].Help);
+                (form["ID"].Value, form["Settings"].Value) = ("cf", "CF_Token=abc");
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.AddAcmePluginCommand.ExecuteAsync(null);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST cluster/acme/plugins id=cf&type=dns&api=cf&data=", StringComparison.Ordinal));
+
+            // Proxmox 8.0: pools by their own path, no forward rules, groups (no rules).
+            api.Version = "8.0.4";
+            s.VersionRead = false;
+            dc.SubTab = PveClusterTabViewModel.PoolsTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            dc.SelectedPool = dc.Pools.Single();
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                form["Guest ids"].Value = "102";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await dc.PoolMembersCommand.ExecuteAsync("add");
+            Assert.Contains("PUT pools/web vms=102", api.Requests);
+            dc.SubTab = PveClusterTabViewModel.FirewallTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["in", "out", "group"], form["Direction"].Choices);
+                return Task.FromResult<bool?>(false);
+            };
+            await dc.Firewall.Rules.AddRuleCommand.ExecuteAsync(null);
+            dc.SubTab = PveClusterTabViewModel.HaTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.True(dc.HaUsesGroups);
+
+            // Proxmox 7.4: no resource mappings.
+            api.Version = "7.4-3";
+            s.VersionRead = false;
+            dc.SubTab = PveClusterTabViewModel.MappingsTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            Assert.Empty(dc.Mappings);
+            Assert.Contains("Proxmox VE 8", dc.MappingsNote);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
             Close(window, root);
         }
     });

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -31,6 +32,19 @@ public partial class App : Application
                 if (e.NewValue is ISolidColorBrush { Color.A: 0 })
                     w.Bind(Window.BackgroundProperty, w.GetResourceObservable("SolidBackgroundFillColorBaseBrush"));
             });
+        // A context menu opens at the pointer, and Avalonia never resizes a popup placed at the pointer once it is shown. The
+        // menu's first layout pass is short: its items' shared columns (icon, keys, submenu chevron) settle only in the pass after
+        // it, so every menu was cut off on the right (keys at its edge, chevrons gone) and its submenus opened that far past it.
+        // Settle the layout as it opens and place it again: the same pointer, now at its full size.
+        MenuBase.OpenedEvent.AddClassHandler<ContextMenu>((menu, _) =>
+        {
+            if (menu.Parent is not Popup { Placement: PlacementMode.Pointer, PlacementTarget: { } target } popup
+                || TopLevel.GetTopLevel(menu) is not PopupRoot root) return;
+            root.UpdateLayout(); // the pass that settles the shared columns (next frame's work, done now)
+            // NOTE: placed again once, as it opens; a menu whose entries change while it is open keeps its size. Upgrade path: the
+            // same on SizeChanged, with the pointer position of the opening input (Avalonia's own is internal).
+            popup.PlacementRect = popup.PlacementRect is null ? new Rect(target.Bounds.Size) : null; // unused at the pointer: only places it
+        });
     }
 
     public override void Initialize()

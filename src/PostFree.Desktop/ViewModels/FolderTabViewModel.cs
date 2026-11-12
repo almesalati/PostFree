@@ -25,6 +25,8 @@ public sealed partial class FolderTabViewModel : TabViewModel
     public override object Item => _folder;
     public Folder ItemModel => _folder;
     public bool IsCollection => _folder.Parent is null;
+    /// <summary>Its sidebar node, whose commands the page's menu (the sidebar's collection / folder menu) runs.</summary>
+    public TreeNodeViewModel? Node => Owner.FindNode(_folder);
 
     [ObservableProperty] public partial string Description { get; set; } = "";
     public AuthViewModel Auth { get; }

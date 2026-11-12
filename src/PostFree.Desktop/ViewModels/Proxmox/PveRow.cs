@@ -113,6 +113,9 @@ public sealed class PveSession(PveConnection connection)
     /// <summary>The password or token secret typed for this session only (not remembered).</summary>
     internal string? TypedSecret { get; set; }
     internal bool AskedSecret { get; set; }
+    /// <summary>The server's Proxmox VE version, read once per client (null until then, or when it couldn't be read).</summary>
+    internal Version? ApiVersion { get; set; }
+    internal bool VersionRead { get; set; }
 
     /// <summary>The last poll's entries (nodes, guests, storages).</summary>
     public PveResource[] Resources { get; internal set; } = [];

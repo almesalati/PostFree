@@ -19,11 +19,12 @@ public sealed record PveStorageConfigRow(PveStorageConfig Config)
 
 /// <summary>
 /// A connection's Datacenter tab: the cluster's storage configuration (add any storage type with a scan for its choices, edit its
-/// content, nodes, retention and options, enable or disable, remove), its scheduled backup jobs, and the cluster's tasks.
+/// content, nodes, retention and options, enable or disable, remove), its scheduled backup jobs, users and API tokens, groups,
+/// roles, permissions, pools, the firewall, HA, replication, realms, ACME, resource mappings, and the cluster's tasks.
 /// </summary>
 public sealed partial class PveClusterTabViewModel : PveTabBase
 {
-    public const int StorageTab = 0, BackupJobsTab = 1, ClusterTasksTab = 2;
+    public const int StorageTab = 0, BackupJobsTab = 1, ClusterTasksTab = 13;
     bool _stale = true, _jobsStale = true;
 
     public PveClusterTabViewModel(WorkspaceViewModel owner, Guid connectionId) : base(owner, connectionId) =>
@@ -50,6 +51,9 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
             _jobsStale = false;
             await RefreshJobsAsync(client);
         }
+        await RefreshAccessAsync(client, s, all);
+        await RefreshHaAsync(client, s, all);
+        await RefreshSetupAsync(client, s, all);
     }
 
     async Task<bool> SaveAsync(string what, Func<PveClient, CancellationToken, Task> save)
@@ -77,7 +81,7 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
     static string DefaultContent(PveStorageType type) => type.Type switch
     {
         "pbs" => "backup",
-        "lvm" or "lvmthin" or "zfspool" or "iscsi" => type.Contents.Split(',')[0] + (type.Type == "iscsi" ? "" : ",rootdir"),
+        "lvm" or "lvmthin" or "zfspool" or "iscsi" or "rbd" => type.Contents.Split(',')[0] + (type.Type == "iscsi" ? "" : ",rootdir"),
         _ => "iso,vztmpl,backup,snippets",
     };
 
@@ -121,7 +125,7 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
         var types = PveStorageTypes.All;
         var pick = new BrokerFormViewModel("Add storage", "Next")
         {
-            BrokerField.Choice("Type", [.. types.Select(t => t.Name)], help: "Ceph (RBD, CephFS) storages come with the Ceph section"),
+            BrokerField.Choice("Type", [.. types.Select(t => t.Name)], help: "Ceph RBD and CephFS: this cluster's own Ceph, or an external one with its monitors and key"),
         };
         if (await Ui.ShowDialogAsync(pick) != true) return;
         var type = types.First(t => t.Name == pick.Value("Type"));
@@ -142,6 +146,7 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
         foreach (var field in type.Fields)
             if (form.Value(field.Label).Trim() is { Length: > 0 } v) values[field.Key] = v;
         Common(form, values, null);
+        CephKeyring(values, null);
         foreach (var field in type.Fields.Where(x => x.Secret)) form[field.Label].Value = "";
         await SaveAsync($"Add storage {values["storage"]}", (client, ct) => client.CreateStorageAsync(values, ct));
     }
@@ -191,6 +196,7 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
             else if (v.Length > 0 && v != c.Get(field.Key)) values[field.Key] = v;
             else if (v.Length == 0 && c.Get(field.Key) is not null) delete.Add(field.Key);
         }
+        CephKeyring(values, c);
         foreach (var field in editable.Where(x => x.Secret)) form[field.Label].Value = "";
         if (values.Count == 0 && delete.Count == 0) return;
         await SaveAsync($"Storage {c.Storage}", (client, ct) => client.UpdateStorageAsync(c.Storage, values, delete, ct, c.Get("digest")));
@@ -211,6 +217,13 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
         if ((row ?? SelectedConfig) is not { } r) return;
         if (!await Ui.ConfirmAsync("Remove storage", $"Remove {r.Name} from the datacenter's storages? What it holds stays where it is (re-add it to see it again), but guests whose disks are on it won't start.", "Remove", danger: true)) return;
         await SaveAsync($"Remove storage {r.Name}", (client, ct) => client.DeleteStorageAsync(r.Name, ct));
+    }
+
+    /// <summary>An external Ceph cluster's key typed in the form, as the keyring Proxmox stores (for its user).</summary>
+    static void CephKeyring(Dictionary<string, string> values, PveStorageConfig? was)
+    {
+        if (values.GetValueOrDefault("keyring") is { Length: > 0 } key)
+            values["keyring"] = PveStorageTypes.Keyring(values.GetValueOrDefault("username") ?? was?.Get("username"), key);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z][A-Za-z0-9_.-]{0,63}$")]

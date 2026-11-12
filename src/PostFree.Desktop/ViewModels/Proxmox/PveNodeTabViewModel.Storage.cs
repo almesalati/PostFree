@@ -103,9 +103,16 @@ public sealed partial class PveNodeTabViewModel
         _ => "vztmpl",
     };
 
-    /// <summary>Upload an ISO, container template or disk image from this computer to the selected storage, with its progress.</summary>
-    // NOTE: an upload can't be cancelled from here (closing the app stops it). The upgrade is a Cancel on the progress, through a
-    // CancellationTokenSource passed to UploadAsync.
+    CancellationTokenSource? _upload;
+
+    /// <summary>An upload runs: Cancel upload shows.</summary>
+    [ObservableProperty] public partial bool IsUploading { get; private set; }
+
+    /// <summary>Stops the running upload (Proxmox drops what arrived).</summary>
+    [RelayCommand]
+    void CancelUpload() => _upload?.Cancel();
+
+    /// <summary>Upload an ISO, container template or disk image from this computer to the selected storage, with its progress; Cancel upload stops it.</summary>
     [RelayCommand]
     async Task Upload()
     {
@@ -128,16 +135,29 @@ public sealed partial class PveNodeTabViewModel
         var total = new FileInfo(file).Length;
         var progress = new Progress<long>(sent => Progress = $"Uploading {Path.GetFileName(file)}: {RabbitTables.Size(sent)} of {RabbitTables.Size(total)} ({(total > 0 ? 100 * sent / total : 0)}%)");
         _contentStale = true;
+        using var upload = _upload = new CancellationTokenSource();
+        IsUploading = true;
         try
         {
             await RunAsync(null, "", $"Upload {Path.GetFileName(file)}", async (client, ct) =>
             {
-                var upid = await client.UploadAsync(Node, st.Name, content, file, progress, ct, checksum);
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, upload.Token);
+                string upid;
+                try { upid = await client.UploadAsync(Node, st.Name, content, file, progress, both.Token, checksum); }
+                catch (OperationCanceledException) when (upload.IsCancellationRequested)
+                {
+                    Ui.Notify("Upload cancelled", $"{Path.GetFileName(file)} wasn't uploaded to {st.Name}.", UiNotice.Info);
+                    return null;
+                }
+                IsUploading = false; // the file is there: Proxmox's own task can't be cancelled from here
                 Progress = $"Proxmox is checking {Path.GetFileName(file)}…";
                 return upid;
             });
         }
-        finally { Progress = null; }
+        finally
+        {
+            (Progress, IsUploading, _upload) = (null, false, null);
+        }
     }
 
     /// <summary>Proxmox downloads an ISO, container template or disk image to the selected storage itself.</summary>

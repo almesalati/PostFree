@@ -89,22 +89,28 @@ A guest's tab:
 | Section | Shows |
 | --- | --- |
 | Summary | Status and uptime, node, kind, OS type, addresses, CPU, memory, disk, tags, start at boot, HA and lock, the description. **Edit settings…** changes the name, cores, memory, tags, description and start at boot (refused if someone changed the configuration since it was read). **Resize disk…** grows a disk by (`+10G`) or to (`64G`) a size. |
-| Hardware | Memory, processors, BIOS, display, machine, SCSI controller, disks, CD/DVD drives, network devices, USB and PCI devices, serial ports, EFI disk, TPM, unused disks, boot order and the guest agent (a container's memory and swap, cores, root disk, mount points, network devices and features). A change a running guest can't take at once shows as **pending** under its row until the next start. **Add** puts in a disk, mount point, CD/DVD drive, network device, USB or PCI device (from the node's own), serial port, EFI disk or TPM; **Edit…** opens the row's form (memory and ballooning, sockets, cores and CPU type, cache and discard, bridge, VLAN and firewall, the disc in a drive, boot order, container features…); **Edit value…** edits any row as its raw config value; **Remove…** detaches a disk (it stays as an unused disk) or deletes an unused one, and takes other devices off; **Resize…** and **Move disk…** (to another storage, live for a running VM) act on the selected disk. |
+| Hardware | Memory, processors, BIOS, display, machine, SCSI controller, disks, CD/DVD drives, network devices, USB and PCI devices, serial ports, EFI disk, TPM, unused disks, boot order and the guest agent (a container's memory and swap, cores, root disk, mount points, network devices and features). A change a running guest can't take at once shows as **pending** under its row until the next start. **Add** puts in a disk (with its format: raw, qcow2, vmdk), mount point, CD/DVD drive, network device, USB or PCI device (one of the node's, or a resource mapping, with which the VM can move between nodes), serial port, EFI disk or TPM; **Edit…** opens the row's form (memory and ballooning, sockets, cores and CPU type, cache and discard, bridge, VLAN and firewall, the disc in a drive, boot order, container features…); **Edit value…** edits any row as its raw config value; **Remove…** detaches a disk (it stays as an unused disk) or deletes an unused one, and takes other devices off; **Resize…** and **Move disk…** (to another storage, live for a running VM) act on the selected disk. |
 | Metrics | CPU, memory, network and disk IO charts over the last hour, day or week (hover for values). |
 | Snapshots | The snapshots as a tree, oldest first, with "Now" under the one it is based on. Take, roll back (asks first), delete and describe. |
 | Backups | The guest's backups on the node's backup storages. **Back up now…** (storage, mode, compression, notes), **Restore…** (as a new guest, or over this one after a confirmation) and **Delete…**. |
 | Cloud-Init | VMs and VM templates: the cloud-init drive, user, whether a password is set, SSH keys, each NIC's address, DNS and upgrade on first boot. **Edit…** changes them (SSH keys start from `~/.ssh/*.pub` when it has none; the password is sent to Proxmox once and kept nowhere). **Regenerate image** writes the drive now (Proxmox also does it at the next start), **Preview…** shows the user-data and network config the guest will read, and **Add cloud-init drive…** / **Remove drive…** manage the drive. |
 | Agent | VMs, through the QEMU guest agent: whether it runs, the OS, kernel, host name, signed-in users, mounted file systems and whether they are frozen. **Run a command…** (with `/bin/sh -c`, PowerShell, `cmd /c`, or as typed; with optional input) shows its output and exit code; **Stop waiting** gives up on a long one (it goes on in the guest). **Read a file…**, **Write a file…** (up to 60 KiB), **Set a password…** for an account inside the guest, **Freeze file systems…**, **Thaw** and **Trim**. **Turn on the agent…** when it is off in the config. |
+| Firewall | The firewall panel (below), for this guest: its rules, options, aliases, IP sets and log. |
 | Tasks | The guest's recent tasks; select one for its log, which grows while the task runs. |
 
 A node's tab:
 
 | Section | Shows |
 | --- | --- |
-| Summary | Usage and charts (CPU, memory, network, load and IO wait). |
-| Storage | The node's storages with their usage; select one for its content (filter by ISO, template, backup, disk…). **Upload…** sends an ISO, container template or disk image from this computer (with its progress and an optional SHA-256), **Download from URL…** has Proxmox fetch one itself, **Container templates…** downloads from Proxmox's catalogue, **Notes, protection…** edits a backup, **Delete…** removes a volume. |
+| Summary | Usage and charts (CPU, memory, network, load and IO wait), DNS and time zone. **DNS…** sets the search domain and servers, **Time zone…** the node's zone; **Reboot…** and **Shut down…** ask first. |
+| Storage | The node's storages with their usage; select one for its content (filter by ISO, template, backup, disk…). **Upload…** sends an ISO, container template or disk image from this computer (with its progress and an optional SHA-256; **Cancel upload** stops it), **Download from URL…** has Proxmox fetch one itself, **Container templates…** downloads from Proxmox's catalogue, **Notes, protection…** edits a backup, **Delete…** removes a volume. |
 | Disks | The physical disks: model, size, what uses them, SMART health and wearout. **SMART…** shows the attributes, **Initialize with GPT** and **Wipe…** (type the disk to confirm) prepare a disk, and **New ZFS pool…** (RAID level, disks, compression, ashift), **New LVM-thin…**, **New LVM…** and **New directory…** (ext4 or xfs) build on free disks, as a storage too. |
-| Network | Bridges, bonds, VLANs and NICs. |
+| Network | Bridges, bonds, VLANs and NICs with their addresses. **Add** a bridge, bond or VLAN, **Edit…** (addresses, gateway, ports or slaves, bond mode, VLAN aware, MTU, autostart, comment) and **Remove…**: changes wait as pending (their diff shows under the list) until **Apply changes…**, or **Revert…** drops them. |
+| Updates | The packages waiting for an upgrade (from the node's last index refresh). **Refresh index** runs `apt update`, **Upgrade…** runs Proxmox's upgrade in the built-in terminal. Below, the APT repositories: **Enable / disable** a line, **Add…** a Proxmox repository (No-Subscription, Enterprise, test). |
+| Services | The node's services and their state: **Start**, **Stop…**, **Restart…**, **Reload**. |
+| System log | The last 200 to 5000 lines of the journal; type to filter. |
+| Certificates | The certificates the node serves and when they expire. **Upload custom…** (PEM chain and key; the API restarts with it), **Remove custom…**, **ACME domains…** (account and up to 5 names, each with an optional DNS plugin), **Order certificate** and **Renew**. |
+| Firewall | The firewall panel (below), for this node: its rules, options and log. |
 | Tasks | The node's tasks and their logs. |
 
 **Shell** opens the node's shell.
@@ -113,9 +119,35 @@ The Datacenter tab:
 
 | Section | Shows |
 | --- | --- |
-| Storage | The cluster's storages (type, content, where, nodes, retention, disabled). **Add…** asks for the type (Directory, NFS, SMB/CIFS, Proxmox Backup Server, LVM, LVM-thin, ZFS, iSCSI, BTRFS) and then its fields; **Test** asks the first node what it finds (NFS exports, SMB shares, volume groups, thin pools, ZFS pools, iSCSI targets). **Edit…** changes the content, nodes, retention (`keep-last=3,keep-weekly=4`), options and passwords; **Enable / disable** and **Remove…** (the data stays). |
+| Storage | The cluster's storages (type, content, where, nodes, retention, disabled). **Add…** asks for the type (Directory, NFS, SMB/CIFS, Proxmox Backup Server, LVM, LVM-thin, ZFS, iSCSI, BTRFS, Ceph RBD, CephFS) and then its fields (Ceph: blank for the cluster's own Ceph, or an external cluster's monitors, user and key); **Test** asks the first node what it finds (NFS exports, SMB shares, volume groups, thin pools, ZFS pools, iSCSI targets). **Edit…** changes the content, nodes, retention (`keep-last=3,keep-weekly=4`), options and passwords; **Enable / disable** and **Remove…** (the data stays). |
 | Backup jobs | The cluster's scheduled backups: schedule, which guests (all, these, all but these, a pool's), storage, mode, compression, retention, next run; and the guests no job covers. **Add…** and **Edit…** (schedule as a calendar event such as `21:00`, `sat 02:00` or `mon..fri 22:30`, a node, notes, email), **Run now…** (a backup on each node the job covers), **Enable / disable** and **Remove…** (its backups stay). |
+| Users | The users (realm, name, email, groups, expiry, disabled) and, below, the selected user's API tokens. **Add…** (pve realm with a password, or a pam or other realm's user), **Edit…**, **Password…**, **Enable / disable**, **Remove…**; **Add token…** (with or without privilege separation, an expiry) copies the new token's secret to the clipboard, the only time Proxmox shows it. **Second factors…** lists a user's (TOTP, WebAuthn, recovery keys), removes one, or unlocks a user locked out after wrong codes. |
+| Groups | Groups and their members; add, comment, remove. Members are set in each user's **Edit…**. |
+| Roles | Proxmox's roles and your own with their privileges; **Add…** and **Edit…** a custom role from Proxmox's privileges (one per line). |
+| Permissions | Who has which role where: **Add…** gives a role on a path (`/`, `/vms/100`, `/storage/local`, `/pool/web`, `/nodes/pve`) to a user, group or API token, optionally for what is under it; **Remove…** takes it back. |
+| Pools | Resource pools with their guests: add, comment, **Add members…** and **Take out…** (guest ids, storages), remove an empty one. |
+| Firewall | The firewall panel (below), for this datacenter: rules for every node, options, aliases, IP sets and security groups. |
+| HA | The HA manager's status (quorum, manager, each node) and the guests under HA with the state HA reports. **Add…** puts a guest under HA (state, group, restart and relocate tries), **Edit…**, **Move…** (migrate live, or relocate), **Remove…**. Below, the HA rules (Proxmox 9: node affinity, with nodes, priorities and strict; resource affinity, keeping guests together or apart; a guest's **Failback**), or on older versions the HA groups (nodes with priorities, restricted, no failback). |
+| Replication | The storage replication jobs (guest → target node, schedule, rate limit) with their last run, its duration or error, and the next. **Add…** (the guest's disks copied to another node on a schedule; ZFS on both), **Edit…**, **Run now**, **Enable / disable**, **Remove…**. |
+| Realms | The sign-in realms: **Add…** an LDAP, Active Directory or OpenID Connect realm (servers, mode, base DN, bind user; issuer, client ID and secret), **Edit…**, **Sync…** an LDAP or AD directory's users and groups (dry run, remove what is gone), **Remove…**. |
+| ACME | The ACME accounts (**Register account…** with Let's Encrypt or another CA, accepting its terms, with external account binding when it asks; change the email; deactivate) and the DNS challenge plugins (**Add…** with the DNS provider's API and its settings, a validation delay). Nodes pick an account and domains in their Certificates section. |
+| Resource mappings | Proxmox 8: names for a USB or PCI device on each node (**USB mapping…**, **PCI mapping…** with the device picked on each node). A guest using a mapping can move between those nodes. |
 | Tasks | Every node's recent tasks and their logs. |
+
+### The firewall panel
+
+The same panel serves the datacenter, a node and a guest. Its header shows whether that firewall is on; **Options…** edits it.
+
+| Section | Shows |
+| --- | --- |
+| Rules | The rules, tried from the top: direction (in, out, forward for routed traffic on the datacenter and nodes from Proxmox 8.3 with the nftables firewall, group), action, what they match (macro or protocol, source, destination, ports, interface, logging) and comment. **Add…** (a new rule goes first; a rule of direction group applies a security group), **Edit…**, **Enable / disable**, move up or down, **Remove…**. Source and destination take an address, network, range, an alias or an IP set (`+name`); the form lists those it can use. |
+| Options | On or off, the incoming and outgoing policy, and the level's filters and logging (a guest: DHCP, MAC and IP filter, NDP, router advertisements). Turning the datacenter's firewall on asks first: every node then drops what no rule lets in. |
+| Aliases | Names for addresses and networks (datacenter and guests). |
+| IP sets | Lists of addresses, with excluded entries (datacenter and guests). |
+| Security groups | Rule sets to apply in many places, each with its own rules (datacenter). |
+| Log | The firewall log's last 500 lines (nodes and guests). |
+
+A guest's rules apply to its network devices that have **Firewall** ticked (Hardware), and only while the datacenter's firewall is on.
 
 ## Cloud-init builder
 
@@ -133,6 +165,20 @@ The Datacenter tab:
 `Ctrl+S` saves the profile as a workspace file, shared through git; **Copy** copies the cloud-config. A profile never holds a password: sign in with the keys, or set one in the VM's Cloud-Init section.
 
 **Apply to VM…** (in the builder, or **Apply profile…** in a VM's Cloud-Init section) writes the cloud-config as a snippet (`postfree-<profile>.yaml`) to a storage of the VM's node that holds snippets, and makes it the VM's user-data (`cicustom`). It adds a cloud-init drive when the VM has none. Proxmox's API can't write snippet files, so this goes over the node's SSH host (set in the connection; its user needs root). The VM's own cloud-init user, password and keys then don't apply; its network settings still do. **Detach profile…** goes back to them; the snippet file stays.
+
+## Proxmox versions
+
+The app reads each server's version once per connection and offers what that version has:
+
+| Feature | Version |
+| --- | --- |
+| HA rules and a guest's failback (instead of HA groups) | 9.0 |
+| Forward firewall rules and the datacenter's forward policy | 8.3 |
+| A node's nftables firewall option | 8.2 |
+| Pool changes through `/pools` (before: `/pools/<pool>`, used automatically) | 8.1 |
+| Resource mappings | 8.0 |
+
+When the version can't be read, the newest is assumed, and the HA section falls back to groups when the server has no HA rules.
 
 ## Guests as hosts
 
@@ -161,10 +207,7 @@ The file format is in [Workspace files](../workspace-format/files.md#proxmox-ve)
 - Connections and groups move with **Move to**; dragging them isn't supported.
 - The create dialogs list the storages, ISOs, templates and bridges of the node they were opened on.
 - Snapshot and backup lists refresh when shown and after an action, not on every poll.
-- An upload can't be cancelled; closing the app stops it.
-- Ceph storages (RBD, CephFS) aren't in **Add storage** yet.
 - **New template from cloud image** takes an `.img` image as qcow2 (as the Ubuntu images are); a raw `.img` fails to import, so give its URL a `.raw` name or convert it first.
 - A teammate's change to a profile that is open in the builder shows once you reopen it.
-- USB and PCI devices are passed by their ids on the node (root only); Proxmox's resource mappings aren't offered yet.
-- A new disk takes the storage's default format (raw, or qcow2 on a directory storage).
+- Second factors are added by each user in Proxmox's own interface (their name > TFA); here they can be listed, removed and unlocked.
 - Most cloud images apply cloud-init on their first boot only: change the settings before the first start, or clean cloud-init inside the guest.

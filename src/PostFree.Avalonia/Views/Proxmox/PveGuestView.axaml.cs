@@ -66,3 +66,15 @@ public partial class PveTasksView : UserControl
 {
     public PveTasksView() => InitializeComponent();
 }
+
+/// <summary>A firewall panel: the datacenter's, a node's or a guest's (<see cref="PveFirewallViewModel"/>).</summary>
+public partial class PveFirewallView : UserControl
+{
+    public PveFirewallView() => InitializeComponent();
+}
+
+/// <summary>A firewall's rules (<see cref="PveFirewallRulesViewModel"/>).</summary>
+public partial class PveFirewallRulesView : UserControl
+{
+    public PveFirewallRulesView() => InitializeComponent();
+}

@@ -32,12 +32,12 @@ public sealed record PveBackupRow(PveVolume Volume, string Storage)
 /// A guest's details tab: Summary (status, addresses, usage, settings to edit, disk resize), Hardware (devices and settings, with
 /// what waits for the next start), Metrics (rrddata charts, hour / day / week), Snapshots (as a tree: take, roll back, delete,
 /// describe), Backups (across the node's backup storages: back up now, restore, delete), Cloud-Init (VMs: user, keys, addresses,
-/// drive, regenerate, preview), Agent (VMs: the guest agent's facts and tools) and Tasks (with a running task's log as it grows).
+/// drive, regenerate, preview), Agent (VMs: the guest agent's facts and tools), Firewall and Tasks (with a running task's log as it grows).
 /// Only the section on screen is read, while the tab shows.
 /// </summary>
 public sealed partial class PveGuestTabViewModel : PveTabBase
 {
-    public const int SummaryTab = 0, HardwareTab = 1, MetricsTab = 2, SnapshotsTab = 3, BackupsTab = 4, CloudInitTab = 5, AgentTab = 6, GuestTasksTab = 7;
+    public const int SummaryTab = 0, HardwareTab = 1, MetricsTab = 2, SnapshotsTab = 3, BackupsTab = 4, CloudInitTab = 5, AgentTab = 6, FirewallTab = 7, GuestTasksTab = 8;
     bool _configStale = true, _hardwareStale = true, _agentStale = true, _snapshotsStale = true, _backupsStale = true;
 
     /// <summary>The config changed (or will): the sections that show it read it again.</summary>
@@ -59,6 +59,9 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
     protected override int ChartsTab => MetricsTab;
 
     [ObservableProperty] public partial PveGuestConfig? Config { get; private set; }
+
+    /// <summary>The guest's firewall (made when the section first shows, again after a migration).</summary>
+    [ObservableProperty] public partial PveFirewallViewModel? Firewall { get; private set; }
     [ObservableProperty] public partial string? Addresses { get; private set; }
     [ObservableProperty] public partial IReadOnlyList<NetworkField> Facts { get; private set; }
     [ObservableProperty] public partial IReadOnlyList<PveSnapshotRow> Snapshots { get; private set; } = [];
@@ -108,6 +111,12 @@ public sealed partial class PveGuestTabViewModel : PveTabBase
         {
             _agentStale = false;
             await RefreshAgentAsync(client, r);
+        }
+        if (SubTab == FirewallTab)
+        {
+            // A migration moves the guest to another node: its firewall's path follows.
+            if (Firewall?.Scope != PveFirewallScope.Guest(guest)) Firewall = new(Proxmox, () => Session, PveFirewallScope.Guest(guest));
+            await Firewall.RefreshAsync(all);
         }
         if (charts) ShowCharts(await client.GuestMetricsAsync(guest, Timeframe, CancellationToken.None), node: false);
         if (SubTab == SnapshotsTab && (all || _snapshotsStale) && !Row.IsTemplate)

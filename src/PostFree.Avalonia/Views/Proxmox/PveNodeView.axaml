@@ -6,7 +6,8 @@
                   xmlns:views="using:PostFree.Desktop.Views"
                   x:Class="PostFree.Desktop.Views.PveNodeView"
                   x:DataType="vm:PveNodeTabViewModel">
-    <!-- A Proxmox node's details: Summary (usage and charts), Storage (and the selected storage's content), Disks, Network and Tasks,
+    <!-- A Proxmox node's details: Summary (usage, charts, DNS, time zone, power), Storage (and the selected storage's content), Disks, Network,
+         Updates, Services, System log, Certificates, Firewall and Tasks,
          and its shell. Only the section on screen is read, while the tab shows; F5 reads it again. DataContext: PveNodeTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -27,6 +28,7 @@
             </Button>
             <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
             <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Progress}" IsVisible="{Binding Progress, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding CancelUploadCommand}" IsVisible="{Binding IsUploading}" Content="Cancel upload" AutomationProperties.Name="Cancel upload" />
             <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
         </WrapPanel>
 
@@ -50,6 +52,23 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}">
+                            <Button Command="{Binding EditDnsCommand}" Content="DNS…" AutomationProperties.Name="DNS" />
+                            <Button Command="{Binding EditTimeZoneCommand}" Content="Time zone…" AutomationProperties.Name="Time zone" />
+                            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                            <Button Command="{Binding NodePowerCommand}" CommandParameter="reboot" AutomationProperties.Name="Reboot node">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowClockwise" />
+                                    <TextBlock Text="Reboot…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding NodePowerCommand}" CommandParameter="shutdown" AutomationProperties.Name="Shut down node">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Power" />
+                                    <TextBlock Text="Shut down…" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                         <ComboBox ItemsSource="{Binding Timeframes}" SelectedItem="{Binding Timeframe}" AutomationProperties.Name="Time range" ToolTip.Tip="The last hour, day or week" />
                         <ItemsControl ItemsSource="{Binding Charts}" AutomationProperties.Name="Metrics">
                             <ItemsControl.ItemsPanel>
@@ -159,22 +178,198 @@
                 </Grid>
             </TabItem>
 
-            <!-- ===== Network ===== -->
+            <!-- ===== Network: edits wait as pending changes until applied ===== -->
             <TabItem views:TabIcon.Symbol="Router" Header="Network">
-                <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Networks}" Margin="0,4,0,0" AutomationProperties.Name="Network">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PveNetworkRow">
-                            <Grid ColumnDefinitions="*,Auto,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
-                                <StackPanel>
-                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                <Grid RowDefinitions="Auto,*,Auto" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button AutomationProperties.Name="Add interface">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add" />
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ChevronDown" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuItem Header="Bridge…" Command="{Binding AddInterfaceCommand}" CommandParameter="bridge" />
+                                    <MenuItem Header="Bond…" Command="{Binding AddInterfaceCommand}" CommandParameter="bond" />
+                                    <MenuItem Header="VLAN…" Command="{Binding AddInterfaceCommand}" CommandParameter="vlan" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Command="{Binding EditInterfaceCommand}" CommandParameter="{Binding SelectedNetwork}" IsEnabled="{Binding SelectedNetwork, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit interface" />
+                        <Button Command="{Binding RemoveInterfaceCommand}" CommandParameter="{Binding SelectedNetwork}" IsEnabled="{Binding SelectedNetwork, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove interface" />
+                        <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                        <Button Command="{Binding ApplyNetworkCommand}" IsEnabled="{Binding HasNetworkChanges}" AutomationProperties.Name="Apply network changes">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
+                                <TextBlock Text="Apply changes…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RevertNetworkCommand}" IsEnabled="{Binding HasNetworkChanges}" Content="Revert…" AutomationProperties.Name="Revert network changes" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Networks}" SelectedItem="{Binding SelectedNetwork}" AutomationProperties.Name="Network">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveNetworkRow">
+                                <Grid ColumnDefinitions="*,Auto,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Address}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Row="2" Spacing="{StaticResource Spacing4}" Margin="0,8,0,0" IsVisible="{Binding HasNetworkChanges}">
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Pending changes (apply them to take effect)" />
+                        <ScrollViewer MaxHeight="220">
+                            <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding NetworkChanges}" AutomationProperties.Name="Pending network changes" />
+                        </ScrollViewer>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Updates: pending packages, then the APT repositories ===== -->
+            <TabItem views:TabIcon.Symbol="ArrowDownload" Header="Updates">
+                <Grid RowDefinitions="Auto,2*,Auto,Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding RefreshIndexCommand}" AutomationProperties.Name="Refresh package index" ToolTip.Tip="apt update on the node">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+                                <TextBlock Text="Refresh index" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding UpgradeCommand}" AutomationProperties.Name="Upgrade" ToolTip.Tip="apt dist-upgrade in the built-in terminal">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="WindowConsole" />
+                                <TextBlock Text="Upgrade…" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding UpdatesSummary}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Updates}" AutomationProperties.Name="Updates">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveUpdateRow">
+                                <Grid ColumnDefinitions="2*,2*,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Versions}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Origin}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Versions}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="2" Theme="{StaticResource StrongFieldLabelTheme}" Text="Repositories" Margin="0,12,0,4" />
+                    <WrapPanel Grid.Row="3" Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddRepositoryCommand}" AutomationProperties.Name="Add repository">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Add…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ToggleRepositoryCommand}" CommandParameter="{Binding SelectedRepository}" IsEnabled="{Binding SelectedRepository, Converter={StaticResource NullToBool}}"
+                                Content="Enable / disable" AutomationProperties.Name="Enable or disable repository" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="4" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Repositories}" SelectedItem="{Binding SelectedRepository}" AutomationProperties.Name="Repositories">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveRepositoryRow">
+                                <StackPanel AutomationProperties.Name="{Binding Line}" AutomationProperties.HelpText="{Binding Where}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing6}">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Line}" TextTrimming="CharacterEllipsis" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="disabled" IsVisible="{Binding IsDisabled}" />
+                                    </StackPanel>
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Where}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Address}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Services ===== -->
+            <TabItem views:TabIcon.Symbol="Apps" Header="Services">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <StackPanel Theme="{StaticResource ButtonRowTheme}" Margin="{StaticResource Gap8B}" IsEnabled="{Binding SelectedService, Converter={StaticResource NullToBool}}">
+                        <Button Command="{Binding ServiceActionCommand}" CommandParameter="start" Content="Start" AutomationProperties.Name="Start service" />
+                        <Button Command="{Binding ServiceActionCommand}" CommandParameter="stop" Content="Stop…" AutomationProperties.Name="Stop service" />
+                        <Button Command="{Binding ServiceActionCommand}" CommandParameter="restart" Content="Restart…" AutomationProperties.Name="Restart service" />
+                        <Button Command="{Binding ServiceActionCommand}" CommandParameter="reload" Content="Reload" AutomationProperties.Name="Reload service" />
+                    </StackPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" AutomationProperties.Name="Services">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveServiceRow">
+                                <Grid ColumnDefinitions="2*,Auto,3*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding State}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Detail}" />
+                                    </StackPanel>
+                                    <ContentControl Grid.Column="1" Theme="{StaticResource StatusPillTheme}" Classes="success" Content="{Binding State}" IsVisible="{Binding IsRunning}" VerticalAlignment="Center" />
+                                    <ContentControl Grid.Column="1" Theme="{StaticResource StatusPillTheme}" Content="{Binding State}" IsVisible="{Binding !IsRunning}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Description}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== System log: the journal's last lines ===== -->
+            <TabItem views:TabIcon.Symbol="DocumentText" Header="System log">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <ComboBox ItemsSource="{Binding LogSizes}" SelectedItem="{Binding LogLines}" AutomationProperties.Name="Lines" ToolTip.Tip="How many of the last lines" />
+                        <TextBox Text="{Binding LogFilter}" PlaceholderText="Filter" MinWidth="220" AutomationProperties.Name="Filter the log" />
+                    </WrapPanel>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto">
+                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding LogText}" AutomationProperties.Name="System log" />
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Certificates ===== -->
+            <TabItem views:TabIcon.Symbol="Certificate" Header="Certificates">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding UploadCertificateCommand}" AutomationProperties.Name="Upload custom certificate">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUpload" />
+                                <TextBlock Text="Upload custom…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding RemoveCustomCertificateCommand}" Content="Remove custom…" AutomationProperties.Name="Remove custom certificate" />
+                        <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+                        <Button Command="{Binding EditAcmeDomainsCommand}" Content="ACME domains…" AutomationProperties.Name="ACME domains" />
+                        <Button Command="{Binding OrderCertificateCommand}" CommandParameter="order" Content="Order certificate" AutomationProperties.Name="Order ACME certificate" />
+                        <Button Command="{Binding OrderCertificateCommand}" CommandParameter="renew" Content="Renew" AutomationProperties.Name="Renew ACME certificate" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Certificates}" AutomationProperties.Name="Certificates">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveCertificateRow">
+                                <Grid ColumnDefinitions="2*,3*,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Subject}">
+                                    <StackPanel>
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Subject}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource Spacing6}" VerticalAlignment="Center">
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="expires soon" IsVisible="{Binding IsExpiring}" />
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Expires}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- ===== Firewall ===== -->
+            <TabItem views:TabIcon.Symbol="Shield" Header="Firewall">
+                <views:PveFirewallView DataContext="{Binding Firewall}" />
             </TabItem>
 
             <!-- ===== Tasks ===== -->

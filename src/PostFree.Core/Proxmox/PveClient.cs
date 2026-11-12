@@ -620,7 +620,7 @@ public sealed partial class PveClient : IDisposable
     /// <summary>A text terminal over termproxy: a node's shell, a container's console, or a VM's serial port (it needs a serial0 device).</summary>
     public async Task<PveTermConnection> OpenTerminalAsync(PveTermTarget target, TerminalSize size, CancellationToken ct)
     {
-        KeyValuePair<string, string>[] form = target.Kind == PveGuestKind.Qemu ? [P("serial", target.Serial)] : [];
+        KeyValuePair<string, string>[] form = target.Kind == PveGuestKind.Qemu ? [P("serial", target.Serial)] : target.Command is { } cmd ? [P("cmd", cmd)] : [];
         var proxy = await WriteAsync(HttpMethod.Post, $"{target.Path}/termproxy", form, PveJsonContext.Default.PveDataPveProxyTicket, ct).ConfigureAwait(false);
         var ws = new ClientWebSocket();
         try

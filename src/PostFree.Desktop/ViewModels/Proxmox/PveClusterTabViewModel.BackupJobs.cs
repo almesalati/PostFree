@@ -124,7 +124,7 @@ public sealed partial class PveClusterTabViewModel
     async Task AddJob()
     {
         if (await JobFormAsync(null) is not { } want) return;
-        var (set, _) = PveBackupJobs.Changes(null, want, PveBackupJobs.FormKeys);
+        var (set, _) = PveOptions.Changes(null, want, PveBackupJobs.FormKeys);
         await SaveJobAsync("Add backup job", (client, ct) => client.CreateBackupJobAsync(set, ct));
     }
 
@@ -132,7 +132,7 @@ public sealed partial class PveClusterTabViewModel
     async Task EditJob(PveBackupJobRow? row)
     {
         if ((row ?? SelectedJob) is not { } r || await JobFormAsync(r.Job) is not { } want) return;
-        var (set, delete) = PveBackupJobs.Changes(r.Job.All, want, PveBackupJobs.FormKeys);
+        var (set, delete) = PveOptions.Changes(r.Job.All, want, PveBackupJobs.FormKeys);
         if (set.Count + delete.Count == 0) return;
         await SaveJobAsync($"Backup job {r.Job.Id}", (client, ct) => client.UpdateBackupJobAsync(r.Job.Id, set, delete, ct));
     }

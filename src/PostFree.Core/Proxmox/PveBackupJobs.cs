@@ -43,21 +43,6 @@ public static class PveBackupJobs
         return ids;
     }
 
-    /// <summary>What an edit sends: the keys of <paramref name="keys"/> whose value changed, and those that are gone.</summary>
-    public static (Dictionary<string, string> Set, List<string> Delete) Changes(IReadOnlyDictionary<string, string>? was, IReadOnlyDictionary<string, string> want, IEnumerable<string> keys)
-    {
-        Dictionary<string, string> set = [];
-        List<string> delete = [];
-        foreach (var key in keys)
-        {
-            var before = was?.GetValueOrDefault(key) is { Length: > 0 } b ? b : null;
-            var after = want.GetValueOrDefault(key) is { Length: > 0 } a ? a : null;
-            if (after is not null && after != before) set[key] = after;
-            else if (after is null && before is not null) delete.Add(key);
-        }
-        return (set, delete);
-    }
-
     /// <summary>
     /// Run now, as the Proxmox UI does it: vzdump on each node with the job's settings. A job naming guests runs on the nodes they are
     /// on (with their ids there); one for all guests or a pool runs on every node given (the job's own node only, when it has one).

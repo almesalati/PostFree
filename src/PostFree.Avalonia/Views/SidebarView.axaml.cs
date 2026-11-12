@@ -377,7 +377,7 @@ public partial class SidebarView : UserControl
     /// <summary>One shared menu per row kind (in the resources) instead of a menu per row.</summary>
     void OpenMenu(string key, object? dataContext, Control target)
     {
-        if (!Resources.TryGetResource(key, null, out var resource) || resource is not ContextMenu menu) return;
+        if (!this.TryFindResource(key, out var resource) || resource is not ContextMenu menu) return; // its resources, or NodeMenus.axaml
         menu.DataContext = dataContext;
         menu.Open(target);
     }

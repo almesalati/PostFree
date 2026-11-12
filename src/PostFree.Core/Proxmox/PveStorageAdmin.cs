@@ -45,6 +45,11 @@ public static class PveStorageTypes
     static readonly PveStorageField Path = new("path", "Directory", "/mnt/data"),
         Server = new("server", "Server", "192.168.1.20");
 
+    /// <summary>The fields an external Ceph cluster needs; blank for this cluster's own (hyperconverged) Ceph.</summary>
+    static readonly PveStorageField Monitors = new("monhost", "Monitors", "10.0.0.11 10.0.0.12 10.0.0.13", false, Help: "An external Ceph cluster's monitors; blank for this cluster's own Ceph"),
+        CephUser = new("username", "Ceph user", "admin", false, Help: "External cluster: its client name (without client.)"),
+        CephKey = new("keyring", "Ceph key", "", false, Secret: true, Help: "External cluster: the user's key (ceph auth get-key client.<user>)");
+
     public static IReadOnlyList<PveStorageType> All { get; } =
     [
         new("dir", "Directory", "images,rootdir,vztmpl,iso,backup,snippets,import", [Path, new("shared", "Shared (1: the same directory on every node)", "0", false)]),
@@ -61,7 +66,15 @@ public static class PveStorageTypes
         new("zfspool", "ZFS", "images,rootdir", [new("pool", "Pool", "tank/vm", Help: "Test lists the node's pools"), new("sparse", "Thin provisioning (1)", "1", false), new("blocksize", "Block size", "16k", false)]),
         new("iscsi", "iSCSI", "images,none", [new("portal", "Portal", "192.168.1.30"), new("target", "Target", "iqn.2003-01.org.linux-iscsi:t1", Help: "Test lists the portal's targets")]),
         new("btrfs", "BTRFS", "images,rootdir,vztmpl,iso,backup,snippets,import", [Path]),
+        new("rbd", "Ceph RBD", "images,rootdir",
+            [new("pool", "Pool", "rbd"), Monitors, CephUser, CephKey, new("namespace", "Namespace", "", false), new("krbd", "Kernel driver (1: krbd, for containers too)", "0", false)]),
+        new("cephfs", "CephFS", "vztmpl,iso,backup,snippets,import",
+            [Monitors, CephUser, CephKey, new("fs-name", "File system", "cephfs", false), new("subdir", "Subdirectory", "/", false)]),
     ];
+
+    /// <summary>The keyring Proxmox stores for an external Ceph cluster, from a user and its key (a full keyring pasted stays as it is).</summary>
+    public static string Keyring(string? user, string key) =>
+        key.Contains('[', StringComparison.Ordinal) ? key.Trim() + "\n" : $"[client.{(string.IsNullOrWhiteSpace(user) ? "admin" : user.Trim())}]\n\tkey = {key.Trim()}\n";
 
     public static PveStorageType Of(string type) => All.FirstOrDefault(t => t.Type == type) ?? new(type, type, "", []);
 }

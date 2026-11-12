@@ -1,0 +1,89 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icm="using:FluentIcons.Avalonia.Markup"
+        xmlns:vm="using:PostFree.Desktop.ViewModels"
+        xmlns:views="using:PostFree.Desktop.Views"
+        xmlns:sc="using:PostFree.Desktop.Shortcuts"
+        xmlns:model="using:PostFree.Core.Model">
+    <!--
+        A collection's and a folder's menu (DataContext: its TreeNodeViewModel, set when opened), shared by the sidebar's rows and
+        the collection / folder page (FolderView): included in both views' styles, found with TryFindResource.
+    -->
+    <Styles.Resources>
+        <ContextMenu x:Key="CollectionMenu" x:DataType="vm:TreeNodeViewModel">
+            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New" Icon="{icm:SymbolIcon Symbol=Add}">
+                <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <MenuItem Header="SSE stream" Icon="{icm:SymbolIcon Symbol=Rss}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Sse}" />
+                <MenuItem Header="Socket.IO request" Icon="{icm:SymbolIcon Symbol=ArrowSwap}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.SocketIo}" />
+                <MenuItem Header="MQTT connection" Icon="{icm:SymbolIcon Symbol=Router}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Mqtt}" />
+                <Separator />
+                <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding NewFolderCommand}" />
+            </MenuItem>
+            <MenuItem Header="Run collection…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
+            <MenuItem Header="Monitor…" Icon="{icm:SymbolIcon Symbol=Pulse}" Command="{Binding MonitorCommand}" />
+            <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
+            <MenuItem Classes="moveTo" Header="Default environment" Icon="{icm:SymbolIcon Symbol=Globe}" ItemsSource="{Binding DefaultEnvironmentTargets}"
+                      ToolTip.Tip="Opening this collection's requests switches to it (your choice, on this computer)" />
+            <Separator />
+            <MenuItem Classes="moveTo" Header="Export as" Icon="{icm:SymbolIcon Symbol=ArrowExport}" ItemsSource="{Binding ExportTargets}" />
+            <MenuItem Classes="moveTo" Header="Copy as" Icon="{icm:SymbolIcon Symbol=ClipboardCode}" ItemsSource="{Binding CopyTargets}" />
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" ToolTip.Tip="Pick requests, format, environments and options" />
+            <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />
+        </ContextMenu>
+
+        <ContextMenu x:Key="FolderMenu" x:DataType="vm:TreeNodeViewModel">
+            <MenuItem Header="Open settings" Icon="{icm:SymbolIcon Symbol=Settings}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
+            <MenuItem Header="New" Icon="{icm:SymbolIcon Symbol=Add}">
+                <MenuItem Header="HTTP request" Icon="{icm:SymbolIcon Symbol=Globe}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
+                <MenuItem Header="GraphQL request" Icon="{icm:SymbolIcon Symbol=BranchFork}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.GraphQL}" />
+                <MenuItem Header="WebSocket request" Icon="{icm:SymbolIcon Symbol=PlugConnected}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.WebSocket}" />
+                <MenuItem Header="gRPC request" Icon="{icm:SymbolIcon Symbol=Server}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Grpc}" />
+                <MenuItem Header="SSE stream" Icon="{icm:SymbolIcon Symbol=Rss}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Sse}" />
+                <MenuItem Header="Socket.IO request" Icon="{icm:SymbolIcon Symbol=ArrowSwap}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.SocketIo}" />
+                <MenuItem Header="MQTT connection" Icon="{icm:SymbolIcon Symbol=Router}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Mqtt}" />
+                <Separator />
+                <MenuItem Header="Folder" Icon="{icm:SymbolIcon Symbol=FolderAdd}" Command="{Binding NewFolderCommand}" />
+            </MenuItem>
+            <MenuItem Header="Run folder…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
+            <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
+            <Separator />
+            <MenuItem Classes="moveTo" Header="Export as" Icon="{icm:SymbolIcon Symbol=ArrowExport}" ItemsSource="{Binding ExportTargets}" />
+            <MenuItem Classes="moveTo" Header="Copy as" Icon="{icm:SymbolIcon Symbol=ClipboardCode}" ItemsSource="{Binding CopyTargets}" />
+            <MenuItem Header="Export…" Icon="{icm:SymbolIcon Symbol=Share}" Command="{Binding ExportCommand}" ToolTip.Tip="Pick requests, format, environments and options" />
+            <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
+            </MenuItem>
+            <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <MenuItem Classes="moveTo" Header="Move to collection" Icon="{icm:SymbolIcon Symbol=Box}" ItemsSource="{Binding CollectionTargets}" IsVisible="{Binding !!CollectionTargets.Count}" />
+            <Separator />
+            <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
+            <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />
+        </ContextMenu>
+    </Styles.Resources>
+
+    <!-- "Move to ▸" (and "Export as ▸") entries are MoveTarget view-models: a folder, or a submenu of its sub-folders (any depth). -->
+    <Style Selector="MenuItem.moveTo MenuItem" x:DataType="vm:MoveTarget">
+        <Setter Property="Header" Value="{Binding Label}" />
+        <Setter Property="Command" Value="{Binding Command}" />
+        <Setter Property="ItemsSource" Value="{Binding Children}" />
+    </Style>
+</Styles>

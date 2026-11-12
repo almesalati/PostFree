@@ -16,34 +16,29 @@ public sealed record PveStorageRow(PveStorage Storage)
     public string Usage => Storage.Total is > 0 ? $"{RabbitTables.Size(Storage.Used ?? 0)} of {RabbitTables.Size(Storage.Total.Value)} ({Percent:0}%)" : Storage.Active == 0 ? "inactive" : "";
 }
 
-/// <summary>A network interface of the node.</summary>
-public sealed record PveNetworkRow(PveNetwork Network)
-{
-    public string Name => Network.Iface;
-    public string Kind => Network.Type ?? "";
-    public string Address => Network.Cidr ?? Network.Address ?? "";
-    public string Detail => string.Join(" · ", new[] { Network.BridgePorts is { Length: > 0 } p ? $"ports {p}" : null, Network.Gateway is { Length: > 0 } g ? $"gateway {g}" : null,
-        Network.Active == 1 ? "active" : "inactive", Network.Comments?.Trim() }.Where(x => !string.IsNullOrEmpty(x)));
-}
-
 /// <summary>
-/// A node's details tab: Summary (usage and its charts: CPU, memory, network, load), Storage (each storage's usage and the selected
-/// one's content), Disks (physical disks, SMART, pools and volume groups on them), Network (bridges, bonds, NICs) and Tasks (the
-/// cluster's task log on this node, a running task's log as it grows); the node shell.
+/// A node's details tab: Summary (usage and its charts: CPU, memory, network, load; DNS, time zone, reboot, shutdown), Storage (each
+/// storage's usage and the selected one's content), Disks (physical disks, SMART, pools and volume groups on them), Network
+/// (bridges, bonds, VLANs, NICs: edit, apply), Updates, Services, System log, Certificates, Firewall and Tasks (the cluster's task log on
+/// this node, a running task's log as it grows); the node shell.
 /// </summary>
 public sealed partial class PveNodeTabViewModel : PveTabBase
 {
-    public const int SummaryTab = 0, StorageTab = 1, DisksTab = 2, NetworkTab = 3, NodeTasksTab = 4;
+    public const int SummaryTab = 0, StorageTab = 1, DisksTab = 2, NetworkTab = 3, FirewallTab = 8, NodeTasksTab = 9;
     bool _listsStale = true;
 
     public PveNodeTabViewModel(WorkspaceViewModel owner, Guid connectionId, string node) : base(owner, connectionId)
     {
         Node = node;
         Title = $"{node} (node)";
+        Firewall = new(Proxmox, () => Session, PveFirewallScope.Node(node));
         Facts = BuildFacts();
     }
 
     public string Node { get; }
+
+    /// <summary>The node's firewall: its rules, options and log.</summary>
+    public PveFirewallViewModel Firewall { get; }
 
     protected override int TasksTab => NodeTasksTab;
     protected override int ChartsTab => SummaryTab;
@@ -61,9 +56,9 @@ public sealed partial class PveNodeTabViewModel : PveTabBase
         if (charts) ShowCharts(await client.NodeMetricsAsync(Node, Timeframe, CancellationToken.None), node: true);
         if (SubTab == StorageTab) await RefreshStorageAsync(client, all || _listsStale);
         if (SubTab == DisksTab) await RefreshDisksAsync(client, all || _listsStale);
-        if (SubTab == NetworkTab && (all || _listsStale || Networks.Count == 0))
-            Networks = [.. (await client.NetworkAsync(Node, CancellationToken.None)).OrderBy(x => x.Iface, StringComparer.Ordinal).Select(x => new PveNetworkRow(x))];
         _listsStale = false;
+        await RefreshAdminAsync(client, all);
+        if (SubTab == FirewallTab) await Firewall.RefreshAsync(all);
     }
 
     IReadOnlyList<NetworkField> BuildFacts()
@@ -77,6 +72,7 @@ public sealed partial class PveNodeTabViewModel : PveTabBase
             new("Memory", $"{PveGuestValues.Gib(r.Mem)} of {PveGuestValues.Gib(r.MaxMem)}"),
             new("Root disk", $"{PveGuestValues.Gib(r.Disk)} of {PveGuestValues.Gib(r.MaxDisk)}"),
             new("Guests", $"{guests.Count(g => g.Status == "running")} running of {guests.Count}"),
+            .. AdminFacts(),
         ];
     }
 

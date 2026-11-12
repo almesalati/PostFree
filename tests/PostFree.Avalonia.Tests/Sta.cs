@@ -15,7 +15,7 @@ static class Sta
 
     /// <summary>The real App (themes, resources) on the headless platform, rendering through Skia.</summary>
     public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont();
+        AppBuilder.Configure<App>().UseSkia().UseHeadless(HeadlessOptions.Current).WithInterFont();
 
     public static Task Run(Func<Task> body) => Session.Dispatch(async () => { await body(); return true; }, CancellationToken.None);
 
@@ -26,4 +26,14 @@ static class Sta
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         if (ms > 0) await Task.Delay(ms);
     }
+}
+
+/// <summary>
+/// The headless platform's options, read as popups open. Popups are drawn into their window unless a test clears
+/// <c>OverlayPopups</c> (restore it after): then each is a top level of its own, placed by Avalonia's popup positioner as on a
+/// desktop. Not a member of <see cref="Sta"/>: the session thread reads it while Sta's static constructor waits for that thread.
+/// </summary>
+static class HeadlessOptions
+{
+    public static readonly AvaloniaHeadlessPlatformOptions Current = new() { UseHeadlessDrawing = false };
 }

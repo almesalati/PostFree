@@ -1,0 +1,144 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:core="using:PostFree.Core.Proxmox"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PveFirewallView"
+             x:DataType="vm:PveFirewallViewModel">
+    <!-- A firewall panel (datacenter, node or guest): Rules, Options, Aliases and IP sets (datacenter, guests), Security groups
+         (datacenter) and Log (nodes, guests). DataContext: PveFirewallViewModel. -->
+    <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Firewall" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="on" IsVisible="{Binding IsOn}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Content="off" IsVisible="{Binding !IsOn}" VerticalAlignment="Center" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding EditOptionsCommand}" Content="Options…" AutomationProperties.Name="Firewall options" />
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </WrapPanel>
+        <TabControl Grid.Row="1" SelectedIndex="{Binding Section}">
+            <TabItem Header="Rules">
+                <views:PveFirewallRulesView DataContext="{Binding Rules}" Margin="0,4,0,0" />
+            </TabItem>
+            <TabItem Header="Options">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <ItemsControl ItemsSource="{Binding OptionFacts}" AutomationProperties.Name="Firewall options">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="420">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Value}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Command="{Binding EditOptionsCommand}" HorizontalAlignment="Left" AutomationProperties.Name="Edit firewall options">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Edit" />
+                                <TextBlock Text="Edit…" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Aliases" IsVisible="{Binding HasSets}">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddAliasCommand}" Content="Add…" AutomationProperties.Name="Add alias" />
+                        <Button Command="{Binding EditAliasCommand}" CommandParameter="{Binding SelectedAlias}" IsEnabled="{Binding SelectedAlias, Converter={StaticResource NullToBool}}"
+                                Content="Edit…" AutomationProperties.Name="Edit alias" />
+                        <Button Command="{Binding RemoveAliasCommand}" CommandParameter="{Binding SelectedAlias}" IsEnabled="{Binding SelectedAlias, Converter={StaticResource NullToBool}}"
+                                Content="Remove…" AutomationProperties.Name="Remove alias" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Aliases}" SelectedItem="{Binding SelectedAlias}" AutomationProperties.Name="Aliases">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="core:PveFirewallAlias">
+                                <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Cidr}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Cidr}" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="IP sets" IsVisible="{Binding HasSets}">
+                <views:SplitPane Margin="0,4,0,0" Key="pveipsets" MinFirst="60" MinSecond="80">
+                    <Grid RowDefinitions="Auto,*">
+                        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                            <Button Command="{Binding AddIpSetCommand}" Content="Add set…" AutomationProperties.Name="Add IP set" />
+                            <Button Command="{Binding RemoveIpSetCommand}" IsEnabled="{Binding SelectedIpSet, Converter={StaticResource NullToBool}}" Content="Remove set…" AutomationProperties.Name="Remove IP set" />
+                        </WrapPanel>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding IpSets}" SelectedItem="{Binding SelectedIpSet}" AutomationProperties.Name="IP sets">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="core:PveNamed">
+                                    <StackPanel AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" IsVisible="{Binding Comment, Converter={StaticResource NullToBool}}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                    <Grid RowDefinitions="Auto,*" IsEnabled="{Binding SelectedIpSet, Converter={StaticResource NullToBool}}">
+                        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                            <Button Command="{Binding AddIpSetEntryCommand}" Content="Add address…" AutomationProperties.Name="Add address to IP set" />
+                            <Button Command="{Binding RemoveIpSetEntryCommand}" IsEnabled="{Binding SelectedEntry, Converter={StaticResource NullToBool}}" Content="Remove" AutomationProperties.Name="Remove address from IP set" />
+                        </WrapPanel>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding IpSetEntries}" SelectedItem="{Binding SelectedEntry}" AutomationProperties.Name="IP set addresses">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="core:PveIpSetEntry">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Cidr}">
+                                        <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Cidr}" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Content="excluded" IsVisible="{Binding NoMatch}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </views:SplitPane>
+            </TabItem>
+            <TabItem Header="Security groups" IsVisible="{Binding IsCluster}">
+                <views:SplitPane Margin="0,4,0,0" Key="pvesecgroups" MinFirst="60" MinSecond="80">
+                    <Grid RowDefinitions="Auto,*">
+                        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                            <Button Command="{Binding AddGroupCommand}" Content="Add group…" AutomationProperties.Name="Add security group" />
+                            <Button Command="{Binding RemoveGroupCommand}" IsEnabled="{Binding SelectedGroup, Converter={StaticResource NullToBool}}" Content="Remove group…" AutomationProperties.Name="Remove security group" />
+                        </WrapPanel>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Security groups">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="core:PveNamed">
+                                    <StackPanel AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Comment}" IsVisible="{Binding Comment, Converter={StaticResource NullToBool}}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                    <Panel IsVisible="{Binding GroupRules, Converter={StaticResource NullToBool}}">
+                        <views:PveFirewallRulesView DataContext="{Binding GroupRules}" />
+                    </Panel>
+                </views:SplitPane>
+            </TabItem>
+            <TabItem Header="Log" IsVisible="{Binding HasLog}">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <Button Command="{Binding RefreshLogCommand}" Margin="{StaticResource Gap8B}" HorizontalAlignment="Left" Content="Read again" AutomationProperties.Name="Read the firewall log again" />
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto">
+                        <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding LogText}" AutomationProperties.Name="Firewall log" />
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

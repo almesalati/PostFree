@@ -103,7 +103,7 @@ public sealed class PveGuestAdminTests
         Assert.Equal(["scratch (105)"], await client.NotBackedUpAsync(Ct));
 
         // An edit sends what changed and deletes what was emptied.
-        var (set, delete) = PveBackupJobs.Changes(weekly.All, new Dictionary<string, string> { ["schedule"] = "sat 02:00", ["vmid"] = "", ["all"] = "1", ["storage"] = "nas" }, ["schedule", "vmid", "all", "storage"]);
+        var (set, delete) = PveOptions.Changes(weekly.All, new Dictionary<string, string> { ["schedule"] = "sat 02:00", ["vmid"] = "", ["all"] = "1", ["storage"] = "nas" }, ["schedule", "vmid", "all", "storage"]);
         Assert.Equal(new Dictionary<string, string> { ["all"] = "1", ["storage"] = "nas" }, set);
         Assert.Equal(["vmid"], delete);
         Assert.Null(PveBackupJobs.ParseIds("100 abc"));

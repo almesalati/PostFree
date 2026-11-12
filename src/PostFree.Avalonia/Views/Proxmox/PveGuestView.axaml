@@ -7,7 +7,7 @@
              xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.PveGuestView"
              x:DataType="vm:PveGuestTabViewModel">
-    <!-- A Proxmox guest's details: Summary, Hardware, Metrics, Snapshots, Backups, Cloud-Init (VMs), Agent (VMs) and Tasks. Only the section on screen is read, while the tab
+    <!-- A Proxmox guest's details: Summary, Hardware, Metrics, Snapshots, Backups, Cloud-Init (VMs), Agent (VMs), Firewall and Tasks. Only the section on screen is read, while the tab
          shows; F5 reads it again. The toolbar's power and console actions are the pane's. DataContext: PveGuestTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -327,6 +327,11 @@
                                              IsVisible="{Binding AgentOutput, Converter={StaticResource NullToBool}}" AutomationProperties.Name="Output" />
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Firewall ===== -->
+            <TabItem views:TabIcon.Symbol="Shield" Header="Firewall">
+                <views:PveFirewallView DataContext="{Binding Firewall}" />
             </TabItem>
 
             <!-- ===== Tasks ===== -->

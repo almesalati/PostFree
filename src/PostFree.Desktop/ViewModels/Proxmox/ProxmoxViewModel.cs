@@ -279,6 +279,7 @@ public sealed partial class ProxmoxViewModel : ObservableObject, IRecipient<Work
         {
             s.Client?.Dispose();
             s.Client = NewClient(target, s.Connection.Name);
+            (s.ApiVersion, s.VersionRead) = (null, false); // another server, or another sign-in: read its version again
         }
         return s.Client;
     }
