@@ -69,7 +69,7 @@ Each connection opens to its nodes, and each node to **Virtual machines**, **Con
 | **Deploy from template…** (a VM template) | A new VM from the template in one step: id, name, target node, linked or full clone, cores, memory, the boot disk's size, and cloud-init (user, password, SSH keys, each NIC's address, DNS, upgrade on first boot); then it starts. Only what differs from the template is changed. |
 | **New template from cloud image…** (on a node) | Pick Debian, Ubuntu, Rocky Linux, AlmaLinux or any qcow2, raw or vmdk URL. Proxmox downloads it to a storage with the **Import** content type (once; Proxmox VE 8.4 or later), imports it as the boot disk, adds a cloud-init drive, a serial console and the guest agent, grows the disk and makes it a template. |
 | **New virtual machine…** (on a node) | The [New VM builder](#new-vm-builder), step by step. |
-| **New container…** (on a node) | Name, id, cores, memory, storage, disk, template, bridge; its root password is sent to Proxmox once and kept nowhere, and its address is DHCP or static (`192.168.1.50/24` and a gateway). |
+| **New container…** (on a node) | The [New container builder](#new-container-builder), step by step. |
 
 A task that fails shows a notification; click it for the task's log.
 
@@ -186,6 +186,21 @@ A guest's rules apply to its network devices that have **Firewall** ticked (Hard
 | Memory | Memory with size buttons (1 to 32 GiB), ballooning and its minimum. |
 | Network | A bridge or SDN VNet picked from the node's (with its address), model, VLAN tag, MAC, firewall; or no network. |
 | Confirm | What the VM will be, and the configuration Proxmox gets; start it after creating. |
+
+## New container builder
+
+**New container…** opens the same kind of builder for a container (LXC).
+
+| Step | Sets |
+| --- | --- |
+| General | The node, the container id (the next free one), hostname, root password (sent to Proxmox once and kept nowhere) and SSH public keys for root (**Add my keys** adds this computer's `~/.ssh/*.pub`); one of them is needed. Unprivileged (the safe choice), nesting (systemd and containers inside), keyctl and FUSE; resource pool, tags, start at boot. |
+| Template | A template picked from all the node's template storages (with their size), with a search; **Catalogue…** has the node download one from Proxmox's catalogue and **Upload…** sends one from this computer, then picks it. |
+| Disks | The root disk's storage (with its free space) and size; any number of mount points, each a new volume (storage, size, backed up) or a node directory (a bind mount, which needs `root@pam`), read-only if you like. |
+| CPU | Cores (blank: all of the node's) and a CPU limit in cores' worth of time. |
+| Memory | Memory with size buttons (256 MiB to 8 GiB) and swap. |
+| Network | A bridge or SDN VNet picked from the node's; IPv4 by DHCP, static (address with prefix and a gateway) or none; IPv6 none, DHCP, SLAAC or static; the device's name, VLAN tag, MAC, firewall. Or no network. |
+| DNS | Search domain and DNS servers; blank keeps the node's. |
+| Confirm | What the container will be, and the configuration Proxmox gets (without the password and keys); start it after creating. |
 
 ## Network map
 

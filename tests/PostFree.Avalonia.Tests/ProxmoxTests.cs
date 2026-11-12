@@ -75,6 +75,9 @@ public sealed class ProxmoxTests
             if (request.Method == HttpMethod.Post && path.StartsWith("nodes/server/services/", StringComparison.Ordinal))
                 return Json("""{"data":"UPID:server:000B:000C:65A1B2CA:srvrestart:pveproxy:root@pam:"}""");
             if (request.Method == HttpMethod.Put) return Json("""{"data":null}""");
+            if (path == "nodes/server/storage/local/content" && request.RequestUri.Query.Contains("content=vztmpl", StringComparison.Ordinal))
+                return Json("""{"data":[{"volid":"local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst","content":"vztmpl","size":125000000},{"volid":"local:vztmpl/alpine-3.20-default_20240908_amd64.tar.xz","content":"vztmpl","size":3000000}]}""");
+            if (request.Method == HttpMethod.Post && path == "nodes/server/lxc") return Json("""{"data":"UPID:server:000F:0010:65A1B2CC:vzcreate:9901:root@pam:"}""");
             if (request.Method == HttpMethod.Post && path == "nodes/server/qemu/9000/clone") return Json("""{"data":"UPID:server:0005:0006:65A1B2C5:qmclone:9000:root@pam:"}""");
             return path switch
             {
@@ -1272,6 +1275,99 @@ public sealed class ProxmoxTests
                          "tpmstate0=local-lvm%3A1%2Cversion%3Dv2.0", "cores=4", "memory=8192", "scsi0=local-lvm%3A64%2Cdiscard%3Don%2Ciothread%3D1", "sata0=local-lvm%3A100%2Cdiscard%3Don",
                          "ide2=local%3Aiso%2FWin11_23H2.iso%2Cmedia%3Dcdrom", "ide0=local%3Aiso%2Fvirtio-win.iso%2Cmedia%3Dcdrom", "net0=virtio%2Cbridge%3Dvmbr0%2Ctag%3D10%2Cfirewall%3D1",
                          "boot=order%3Dscsi0%3Bide2%3Bnet0", "start=1"])
+                Assert.Contains(part, create, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task New_container_builder_walks_its_steps_and_creates_the_container() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        api.StoragesJson = """{"data":[{"storage":"local-lvm","content":"images,rootdir","active":1,"avail":500000000000,"total":1000000000000},{"storage":"local","content":"iso,vztmpl,backup","active":1,"avail":50000000000,"total":100000000000}]}""";
+        var (window, _, _, pve, _) = await OpenAsync(root, api);
+        PveCtWizardViewModel? seen = null;
+        try
+        {
+            Ui.ShowDialogOverride = async w =>
+            {
+                var b = seen = Assert.IsType<PveCtWizardViewModel>(w.DataContext);
+                w.Show();
+                await b.Ready;
+                Assert.Equal(("server", "9901", "local-lvm", 2), (b.Node, b.CtId, b.RootStorage?.Name, b.AllTemplates.Count));
+                Assert.Equal(("vmbr0", true), (b.Bridge?.Name, b.Pools.Contains("web")));
+
+                // General checks itself: a DNS hostname, matching passwords, some way to sign in; no jumping past it.
+                b.Hostname = "bad name";
+                b.NextCommand.Execute(null);
+                Assert.Equal((0, "Hostname: letters, digits, - and . (a DNS name)."), (b.Step, b.Error));
+                b.GoToCommand.Execute(b.Steps[PveCtWizardViewModel.ConfirmStep]);
+                Assert.Equal(0, b.Step);
+                b.Hostname = "app-01";
+                b.NextCommand.Execute(null);
+                Assert.Equal("Set a root password or an SSH key: else nobody can sign in.", b.Error);
+                (b.Password, b.Repeat) = ("secret1", "secret2");
+                b.NextCommand.Execute(null);
+                Assert.Equal("The two passwords differ.", b.Error);
+                (b.Repeat, b.Keyctl) = ("secret1", true);
+                b.NextCommand.Execute(null);
+
+                // Template: none picked, no next step; the search narrows the list.
+                b.NextCommand.Execute(null);
+                Assert.Equal((PveCtWizardViewModel.TemplateStep, "Pick a template (or download one from the catalogue)."), (b.Step, b.Error));
+                b.TemplateFilter = "debian";
+                b.Template = Assert.Single(b.Templates);
+                b.NextCommand.Execute(null);
+
+                // Disks: a bind mount needs the node directory's full path.
+                b.RootSize = "16";
+                b.AddMountCommand.Execute(null);
+                b.AddMountCommand.Execute(null);
+                (b.Mounts[1].Kind, b.Mounts[1].Path) = (PveCtMountRow.Bind, "/srv");
+                b.NextCommand.Execute(null);
+                Assert.Equal("Mount point 2: the node directory's full path.", b.Error);
+                b.Mounts[1].HostPath = "/tank/media";
+                b.NextCommand.Execute(null);
+                (b.Cores, b.CpuLimit) = ("2", "1.5");
+                b.NextCommand.Execute(null);
+                b.SetMemoryCommand.Execute(1024);
+                Assert.Equal("1 GiB", b.MemorySummary);
+                b.NextCommand.Execute(null);
+
+                // Network: a static address is checked.
+                b.Ipv4Mode = PveCtWizardViewModel.Static;
+                b.Ip = "192.168.1.50";
+                b.NextCommand.Execute(null);
+                Assert.Equal("IPv4: an address with its prefix, such as 192.168.1.50/24.", b.Error);
+                (b.Ip, b.Gateway, b.Ipv6Mode, b.Vlan) = ("192.168.1.50/24", "192.168.1.1", PveCtWizardViewModel.Slaac, "20");
+                b.NextCommand.Execute(null);
+                b.DnsServers = "1.1.1.1, nope";
+                b.NextCommand.Execute(null);
+                Assert.Equal("DNS server nope: an IP address.", b.Error);
+                b.DnsServers = "1.1.1.1, 9.9.9.9";
+                b.NextCommand.Execute(null);
+                Assert.Equal(PveCtWizardViewModel.ConfirmStep, b.Step);
+                Assert.Contains(b.Summary, f => f.Label == "Disks" && f.Value == "root: 16 GiB on local-lvm\n/data: 8 GiB on local-lvm\n/srv: /tank/media on the node");
+                b.Start = true;
+                await Settle(2);
+                Assert.True(b.TryFinish());
+                w.Close();
+                return true;
+            };
+            await pve.CreateContainerCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "server"));
+            Assert.NotNull(seen);
+            Assert.Equal(("", ""), (seen.Password, seen.Repeat)); // forgotten once sent
+            var create = Assert.Single(api.Requests, r => r.StartsWith("POST nodes/server/lxc ", StringComparison.Ordinal));
+            foreach (var part in (string[])["vmid=9901", "hostname=app-01", "ostemplate=local%3Avztmpl%2Fdebian-12-standard_12.7-1_amd64.tar.zst", "rootfs=local-lvm%3A16",
+                         "unprivileged=1", "features=nesting%3D1%2Ckeyctl%3D1", "password=secret1", "cores=2", "cpulimit=1.5", "memory=1024", "swap=512",
+                         "mp0=local-lvm%3A8%2Cmp%3D%2Fdata%2Cbackup%3D1", "mp1=%2Ftank%2Fmedia%2Cmp%3D%2Fsrv",
+                         "net0=name%3Deth0%2Cbridge%3Dvmbr0%2Cip%3D192.168.1.50%2F24%2Cgw%3D192.168.1.1%2Cip6%3Dauto%2Ctag%3D20%2Cfirewall%3D1",
+                         "nameserver=1.1.1.1+9.9.9.9", "start=1"])
                 Assert.Contains(part, create, StringComparison.Ordinal);
         }
         finally

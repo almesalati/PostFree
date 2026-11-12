@@ -7,16 +7,6 @@ using PostFree.Core.Proxmox;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>A step of the New VM builder in its side list.</summary>
-public sealed partial class PveWizardStep(int index, string title, string icon) : ObservableObject
-{
-    public int Index { get; } = index;
-    public string Title { get; } = title;
-    public string Icon { get; } = icon;
-    [ObservableProperty] public partial bool IsCurrent { get; set; }
-    [ObservableProperty] public partial bool IsDone { get; set; }
-}
-
 /// <summary>A storage to pick, with its free space ("local-lvm · 412 GiB free").</summary>
 public sealed record PveStorageChoice(string Name, string? Type, long? Free, long? Total)
 {
@@ -79,7 +69,7 @@ public sealed partial class PveVmDiskRow(PveStorageChoice? storage) : Observable
 /// MAC, firewall) and Confirm (the config Proxmox gets, start after creating). Each step checks itself before the next; changing
 /// the node reads its storages, ISOs and bridges again. The dialog closes with true on Create; <see cref="Spec"/> is the VM.
 /// </summary>
-public sealed partial class PveVmWizardViewModel : ObservableObject
+public sealed partial class PveVmWizardViewModel : PveWizardViewModel
 {
     public const int GeneralStep = 0, OsStep = 1, SystemStep = 2, DisksStep = 3, CpuStep = 4, MemoryStep = 5, NetworkStep = 6, ConfirmStep = 7;
     const string NoPool = "(none)";
@@ -89,20 +79,17 @@ public sealed partial class PveVmWizardViewModel : ObservableObject
     bool _osTouched, _systemTouched, _applying;
 
     public PveVmWizardViewModel(ProxmoxViewModel proxmox, PveSession session, string node, int nextId)
+        : base(("General", "Info"), ("OS", "Document"), ("System", "Board"), ("Disks", "HardDrive"), ("CPU", "DeveloperBoard"), ("Memory", "Ram"), ("Network", "Router"), ("Confirm", "Checkmark"))
     {
         (_proxmox, _session) = (proxmox, session);
         Nodes = [.. session.Resources.Where(r => r.Type == "node" && r.Status == "online" && r.Node is not null).Select(r => r.Node!).Order(StringComparer.Ordinal)];
         if (!Nodes.Contains(node)) Nodes = [node, .. Nodes];
-        Steps = [new(0, "General", "Info"), new(1, "OS", "Document"), new(2, "System", "Board"), new(3, "Disks", "HardDrive"), new(4, "CPU", "DeveloperBoard"),
-            new(5, "Memory", "Ram"), new(6, "Network", "Router"), new(7, "Confirm", "Checkmark")];
-        Steps[0].IsCurrent = true;
         VmId = nextId.ToString(CultureInfo.InvariantCulture);
         Node = node;
         Ready = LoadAsync(node);
     }
 
     public string Title => $"New virtual machine on {_session.Connection.Name}";
-    public IReadOnlyList<PveWizardStep> Steps { get; }
     public IReadOnlyList<string> Nodes { get; }
     /// <summary>Done when the first node's choices are read (tests wait on it).</summary>
     public Task Ready { get; private set; }
@@ -121,8 +108,6 @@ public sealed partial class PveVmWizardViewModel : ObservableObject
     public IReadOnlyList<string> CpuTypes { get; } = ["x86-64-v2-AES", "x86-64-v3", "x86-64-v4", "host", "kvm64", "qemu64", "max"];
     public IReadOnlyList<string> NicModels { get; } = ["virtio", "e1000", "e1000e", "rtl8139", "vmxnet3"];
 
-    [ObservableProperty] public partial int Step { get; private set; }
-    [ObservableProperty] public partial string? Error { get; private set; }
     [ObservableProperty] public partial bool IsLoading { get; private set; }
     [ObservableProperty] public partial string? Progress { get; private set; }
 
@@ -181,20 +166,15 @@ public sealed partial class PveVmWizardViewModel : ObservableObject
     [ObservableProperty] public partial bool Start { get; set; }
     [ObservableProperty] public partial IReadOnlyList<NetworkField> Summary { get; private set; } = [];
 
-    public bool IsFirst => Step == 0;
-    public bool IsLast => Step == ConfirmStep;
     public bool IsUefi => Bios.StartsWith("OVMF", StringComparison.Ordinal);
     public bool IsWindows => OsType?.Value.StartsWith("win", StringComparison.Ordinal) == true;
     public string CpuSummary => int.TryParse(Sockets, out var s) && int.TryParse(Cores, out var c) && s > 0 && c > 0 ? $"{s * c} vCPU{(s * c == 1 ? "" : "s")}" : "";
     public string MemorySummary => int.TryParse(Memory, out var m) && m > 0 ? $"{m / 1024d:0.##} GiB" : "";
     public IReadOnlyList<PveMemoryPreset> MemoryPresets { get; } = [.. ((int[])[1024, 2048, 4096, 8192, 16384, 32768]).Select(m => new PveMemoryPreset(m, $"{m / 1024} GiB"))];
 
-    partial void OnStepChanged(int value)
+    protected override void Entered(int step)
     {
-        foreach (var s in Steps) (s.IsCurrent, s.IsDone) = (s.Index == value, s.IsDone || s.Index < value);
-        OnPropertyChanged(nameof(IsFirst));
-        OnPropertyChanged(nameof(IsLast));
-        if (value == ConfirmStep) Summary = BuildSummary();
+        if (step == ConfirmStep) Summary = BuildSummary();
     }
 
     partial void OnNodeChanged(string value)
@@ -372,57 +352,9 @@ public sealed partial class PveVmWizardViewModel : ObservableObject
         Iso = AllIsos.FirstOrDefault(i => i.VolId == volId) ?? Iso;
     }
 
-    // ---- Steps ----
-
-    [RelayCommand]
-    void Next()
-    {
-        if (Check(Step) is { } error)
-        {
-            Error = error;
-            return;
-        }
-        Error = null;
-        if (Step < ConfirmStep) Step++;
-    }
-
-    [RelayCommand]
-    void Back()
-    {
-        Error = null;
-        if (Step > 0) Step--;
-    }
-
-    /// <summary>A step from the side list: back to any, forward once those before it check out.</summary>
-    [RelayCommand]
-    void GoTo(PveWizardStep? step)
-    {
-        if (step is null || step.Index == Step) return;
-        for (var i = 0; i < step.Index; i++)
-            if (Check(i) is { } error)
-            {
-                (Step, Error) = (i, error);
-                return;
-            }
-        (Step, Error) = (step.Index, null);
-    }
-
-    /// <summary>Create: every step checks out; true closes the dialog.</summary>
-    public bool TryFinish()
-    {
-        for (var i = 0; i < ConfirmStep; i++)
-            if (Check(i) is { } error)
-            {
-                (Step, Error) = (i, error);
-                return false;
-            }
-        return true;
-    }
-
     static bool Int(string text, int min, out int value) => int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= min;
 
-    /// <summary>What is wrong on a step, or null.</summary>
-    public string? Check(int step) => step switch
+    public override string? Check(int step) => step switch
     {
         GeneralStep => !Int(VmId, 100, out _) ? "VM id: a number from 100."
             : _session.Find(int.Parse(VmId.Trim(), CultureInfo.InvariantCulture)) is { } taken ? $"{VmId} is {taken.Name}'s id: pick another."

@@ -1,0 +1,280 @@
+<views:ToolWindow xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  x:Class="PostFree.Desktop.Views.PveCtWizardDialog"
+                  x:DataType="vm:PveCtWizardViewModel"
+                  Title="{Binding Title}" Width="900" Height="640" MinWidth="720" MinHeight="520" CanMinimize="False">
+    <!-- The New container builder: the steps on the left, the step on the right, Back / Next / Create below. Enter = Next
+         (Create on the last step), Esc = Cancel. Result: true = Create. DataContext: PveCtWizardViewModel. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Theme="{StaticResource DialogFooterTheme}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}" VerticalAlignment="Center">
+                    <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsLoading}" />
+                    <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" TextWrapping="Wrap" MaxWidth="460" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Theme="{StaticResource ButtonRowTheme}">
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Back" Command="{Binding BackCommand}" IsEnabled="{Binding !IsFirst}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Next" Command="{Binding NextCommand}" IsVisible="{Binding !IsLast}" IsDefault="{Binding !IsLast}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Classes="accent" Content="Create" Click="Create_Click" IsVisible="{Binding IsLast}" IsDefault="{Binding IsLast}" />
+                    <Button Theme="{StaticResource DialogButtonTheme}" Content="Cancel" IsCancel="True" Click="OnCloseClick" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <views:PveWizardSteps DockPanel.Dock="Left" />
+
+        <Carousel SelectedIndex="{Binding Step}" Margin="{DynamicResource DialogPadding}">
+            <!-- ===== General ===== -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="{StaticResource Spacing8}">
+                    <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="General" />
+                    <Grid ColumnDefinitions="2*,*,2*" ColumnSpacing="{StaticResource Spacing12}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Node" />
+                            <ComboBox ItemsSource="{Binding Nodes}" SelectedItem="{Binding Node}" HorizontalAlignment="Stretch" AutomationProperties.Name="Node" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="CT id" />
+                            <TextBox Text="{Binding CtId}" AutomationProperties.Name="CT id" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Hostname" />
+                            <TextBox Text="{Binding Hostname}" PlaceholderText="app-01" AutomationProperties.Name="Hostname" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Root password" />
+                            <TextBox Classes="password revealPasswordButton" Text="{Binding Password}" AutomationProperties.Name="Root password" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Repeat" />
+                            <TextBox Classes="password revealPasswordButton" Text="{Binding Repeat}" AutomationProperties.Name="Repeat the password" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Sent to Proxmox once, kept nowhere." />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="SSH public keys for root" VerticalAlignment="Bottom" />
+                        <Button Grid.Column="1" Command="{Binding AddMyKeysCommand}" Content="Add my keys" ToolTip.Tip="This computer's ~/.ssh/*.pub" AutomationProperties.Name="Add my SSH keys" />
+                    </Grid>
+                    <TextBox Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding SshKeys}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120"
+                             PlaceholderText="ssh-ed25519 AAAA… one per line" AutomationProperties.Name="SSH public keys" />
+                    <WrapPanel ItemSpacing="{StaticResource Spacing12}" LineSpacing="{StaticResource Spacing4}">
+                        <CheckBox IsChecked="{Binding Unprivileged}" Content="Unprivileged" ToolTip.Tip="root inside isn't root on the node: the safe choice" />
+                        <CheckBox IsChecked="{Binding Nesting}" Content="Nesting" ToolTip.Tip="systemd and containers inside need it" />
+                        <CheckBox IsChecked="{Binding Keyctl}" IsEnabled="{Binding Unprivileged}" Content="keyctl" ToolTip.Tip="For Docker in an unprivileged container" />
+                        <CheckBox IsChecked="{Binding Fuse}" Content="FUSE" />
+                        <CheckBox IsChecked="{Binding OnBoot}" Content="Start when the node boots" />
+                    </WrapPanel>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Resource pool" />
+                            <ComboBox ItemsSource="{Binding Pools}" SelectedItem="{Binding Pool}" HorizontalAlignment="Stretch" AutomationProperties.Name="Resource pool" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Tags" />
+                            <TextBox Text="{Binding Tags}" PlaceholderText="app prod" AutomationProperties.Name="Tags" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Template ===== -->
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Template" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" Margin="0,8,0,4">
+                    <TextBox Text="{Binding TemplateFilter}" PlaceholderText="Find a template" AutomationProperties.Name="Find a template" />
+                    <Button Grid.Column="1" Command="{Binding DownloadTemplateCommand}" AutomationProperties.Name="Download from the catalogue">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="CloudArrowDown" />
+                            <TextBlock Text="Catalogue…" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Command="{Binding UploadTemplateCommand}" AutomationProperties.Name="Upload template">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUpload" />
+                            <TextBlock Text="Upload…" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" MinHeight="120" AutomationProperties.Name="Templates">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveTemplateChoice">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Box" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Progress}" IsVisible="{Binding Progress, Converter={StaticResource NullToBool}}" Margin="0,4,0,0" />
+            </Grid>
+
+            <!-- ===== Disks ===== -->
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Disks" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing12}" Margin="0,8,0,8">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Root disk storage" />
+                        <ComboBox ItemsSource="{Binding RootStorages}" SelectedItem="{Binding RootStorage}" HorizontalAlignment="Stretch" AutomationProperties.Name="Root disk storage" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Size (GiB)" />
+                        <TextBox Text="{Binding RootSize}" MinWidth="90" AutomationProperties.Name="Root disk size in GiB" />
+                    </StackPanel>
+                </Grid>
+                <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Mounts}" AutomationProperties.Name="Mount points">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveCtMountRow">
+                                <Border Theme="{StaticResource CardTheme}" Margin="{StaticResource Gap8B}">
+                                    <StackPanel Spacing="{StaticResource Spacing6}">
+                                        <Grid ColumnDefinitions="2*,*,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                                            <ComboBox ItemsSource="{Binding $parent[views:PveCtWizardDialog].((vm:PveCtWizardViewModel)DataContext).MountKinds}" SelectedItem="{Binding Kind}"
+                                                      HorizontalAlignment="Stretch" AutomationProperties.Name="Mount point kind" />
+                                            <TextBox Grid.Column="1" Text="{Binding Path}" PlaceholderText="/data" AutomationProperties.Name="Path in the container" ToolTip.Tip="The path in the container" />
+                                            <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" ToolTip.Tip="Remove this mount point" AutomationProperties.Name="Remove mount point"
+                                                    Command="{Binding $parent[views:PveCtWizardDialog].((vm:PveCtWizardViewModel)DataContext).RemoveMountCommand}" CommandParameter="{Binding}">
+                                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Delete" />
+                                            </Button>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="2*,*" ColumnSpacing="{StaticResource Spacing8}" IsVisible="{Binding IsVolume}">
+                                            <ComboBox ItemsSource="{Binding $parent[views:PveCtWizardDialog].((vm:PveCtWizardViewModel)DataContext).RootStorages}" SelectedItem="{Binding Storage}"
+                                                      HorizontalAlignment="Stretch" AutomationProperties.Name="Storage" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                                <TextBox Text="{Binding Size}" MinWidth="70" AutomationProperties.Name="Size in GiB" />
+                                                <TextBlock Text="GiB" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBox Text="{Binding HostPath}" PlaceholderText="/srv/data (a directory of the node; root@pam only)" IsVisible="{Binding IsBind}" AutomationProperties.Name="Node directory" />
+                                        <WrapPanel ItemSpacing="{StaticResource Spacing12}">
+                                            <CheckBox IsChecked="{Binding Backup}" IsVisible="{Binding IsVolume}" Content="Backed up" />
+                                            <CheckBox IsChecked="{Binding ReadOnly}" Content="Read-only" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Button Grid.Row="3" Command="{Binding AddMountCommand}" HorizontalAlignment="Left" AutomationProperties.Name="Add mount point">
+                    <StackPanel Theme="{StaticResource IconLabelTheme}">
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                        <TextBlock Text="Add mount point" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- ===== CPU ===== -->
+            <StackPanel Spacing="{StaticResource Spacing8}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="CPU" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Cores" />
+                        <TextBox Text="{Binding Cores}" PlaceholderText="All of the node's" AutomationProperties.Name="Cores" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="CPU limit" />
+                        <TextBox Text="{Binding CpuLimit}" PlaceholderText="No limit" AutomationProperties.Name="CPU limit" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Text="Cores: how many it may use (blank: all of them). CPU limit: how much time, in cores' worth (1.5), whatever the cores." />
+            </StackPanel>
+
+            <!-- ===== Memory ===== -->
+            <StackPanel Spacing="{StaticResource Spacing8}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Memory" />
+                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="{StaticResource Spacing12}">
+                    <StackPanel Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Memory (MiB)" />
+                        <TextBox Text="{Binding Memory}" AutomationProperties.Name="Memory in MiB" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Swap (MiB)" />
+                        <TextBox Text="{Binding Swap}" AutomationProperties.Name="Swap in MiB" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Theme="{StaticResource MetricTextTheme}" Text="{Binding MemorySummary}" VerticalAlignment="Bottom" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding MemoryPresets}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveMemoryPreset">
+                            <Button Content="{Binding Label}" Command="{Binding $parent[views:PveCtWizardDialog].((vm:PveCtWizardViewModel)DataContext).SetMemoryCommand}" CommandParameter="{Binding MiB}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- ===== Network ===== -->
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Network" />
+                <CheckBox Grid.Row="1" IsChecked="{Binding UseNetwork}" Content="A network device (unticked: no network)" Margin="0,8,0,4" />
+                <ListBox Grid.Row="2" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Bridges}" SelectedItem="{Binding Bridge}" IsEnabled="{Binding UseNetwork}" MinHeight="80"
+                         AutomationProperties.Name="Bridges">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PveBridgeChoice">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing8}" AutomationProperties.Name="{Binding Name}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSplit" />
+                                <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="3" Spacing="{StaticResource Spacing6}" Margin="0,8,0,0" IsEnabled="{Binding UseNetwork}">
+                    <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <ComboBox ItemsSource="{Binding Ipv4Modes}" SelectedItem="{Binding Ipv4Mode}" MinWidth="110" AutomationProperties.Name="IPv4" ToolTip.Tip="IPv4" />
+                        <TextBox Grid.Column="1" Text="{Binding Ip}" PlaceholderText="IPv4: 192.168.1.50/24" IsEnabled="{Binding IsStatic4}" AutomationProperties.Name="IPv4 address" />
+                        <TextBox Grid.Column="2" Text="{Binding Gateway}" PlaceholderText="Gateway: 192.168.1.1" IsEnabled="{Binding IsStatic4}" AutomationProperties.Name="IPv4 gateway" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="{StaticResource Spacing8}">
+                        <ComboBox ItemsSource="{Binding Ipv6Modes}" SelectedItem="{Binding Ipv6Mode}" MinWidth="110" AutomationProperties.Name="IPv6" ToolTip.Tip="IPv6" />
+                        <TextBox Grid.Column="1" Text="{Binding Ip6}" PlaceholderText="IPv6: fd00::50/64" IsEnabled="{Binding IsStatic6}" AutomationProperties.Name="IPv6 address" />
+                        <TextBox Grid.Column="2" Text="{Binding Gateway6}" PlaceholderText="Gateway: fd00::1" IsEnabled="{Binding IsStatic6}" AutomationProperties.Name="IPv6 gateway" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="{StaticResource Spacing8}">
+                        <TextBox Text="{Binding NicName}" PlaceholderText="eth0" AutomationProperties.Name="Device name" ToolTip.Tip="Its name inside the container" />
+                        <TextBox Grid.Column="1" Text="{Binding Vlan}" PlaceholderText="VLAN tag" AutomationProperties.Name="VLAN tag" />
+                        <TextBox Grid.Column="2" Theme="{StaticResource MonoTextBoxTheme}" Text="{Binding Mac}" PlaceholderText="MAC (made up)" AutomationProperties.Name="MAC address" />
+                        <CheckBox Grid.Column="3" IsChecked="{Binding Firewall}" Content="Firewall" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== DNS ===== -->
+            <StackPanel Spacing="{StaticResource Spacing8}">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="DNS" />
+                <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Text="Blank: the node's own settings (with DHCP, what the DHCP server gives)." />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Search domain" />
+                <TextBox Text="{Binding DnsDomain}" PlaceholderText="lan" AutomationProperties.Name="Search domain" />
+                <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="DNS servers" />
+                <TextBox Text="{Binding DnsServers}" PlaceholderText="1.1.1.1 9.9.9.9" AutomationProperties.Name="DNS servers" />
+            </StackPanel>
+
+            <!-- ===== Confirm ===== -->
+            <Grid RowDefinitions="Auto,*,Auto">
+                <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="Confirm" />
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Margin="0,8">
+                    <ItemsControl ItemsSource="{Binding Summary}" Margin="0,0,16,0" AutomationProperties.Name="Summary">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NetworkField">
+                                <Grid ColumnDefinitions="110,*" ColumnSpacing="{StaticResource Spacing12}" Margin="{StaticResource Gap8B}">
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                    <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <CheckBox Grid.Row="2" IsChecked="{Binding Start}" Content="Start it after creating" />
+            </Grid>
+        </Carousel>
+    </DockPanel>
+</views:ToolWindow>

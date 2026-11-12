@@ -413,24 +413,6 @@ public sealed partial class ProxmoxViewModel
         await RunTaskAsync(s, row, $"Migrating to {target}…", $"Migrate {row.Name}", (c, ct) => c.MigrateAsync(row.Guest, target, ct, local, timeout)!);
     }
 
-    /// <summary>The container templates, storages and bridges of a node, for the create and clone dialogs (the New VM builder reads its own).</summary>
-    // NOTE: read for one node (the create dialogs' node; Clone lists the source node's storages even for another target node, and
-    // Proxmox refuses a storage the target lacks). The upgrade is a form field that reloads its choices when the node changes.
-    sealed record NodeChoices(string[] Images, string[] RootDirs, string[] Templates, string[] Bridges);
-
-    static async Task<NodeChoices> ChoicesAsync(PveClient client, string node)
-    {
-        var storages = await client.StoragesAsync(node, CancellationToken.None);
-        async Task<string[]> Volumes(string content)
-        {
-            var lists = await Task.WhenAll(storages.Where(x => x.Holds(content) && x.Active != 0).Select(x => client.ContentAsync(node, x.Storage, content, CancellationToken.None)));
-            return [.. lists.SelectMany(l => l).Select(v => v.VolId).Order(StringComparer.Ordinal)];
-        }
-        var bridges = await client.NetworkAsync(node, CancellationToken.None, "any_bridge");
-        return new([.. storages.Where(x => x.Holds("images")).Select(x => x.Storage)], [.. storages.Where(x => x.Holds("rootdir")).Select(x => x.Storage)],
-            await Volumes("vztmpl"), [.. bridges.Select(b => b.Iface).Order(StringComparer.Ordinal)]);
-    }
-
     const string NoBridge = "(no network)";
 
     /// <summary>
@@ -459,68 +441,37 @@ public sealed partial class ProxmoxViewModel
         await RunTaskAsync(s, null, "", $"Create {spec.Name}", (c, ct) => c.CreateVmAsync(spec, ct)!);
     }
 
-    /// <summary>New container: the template, hostname, root password (sent to Proxmox, kept nowhere), size, network.</summary>
+    /// <summary>
+    /// New container on the node of <paramref name="row"/> (a node or anything under it): the step-by-step builder
+    /// (<see cref="PveCtWizardViewModel"/>), then the create task. The root password goes to Proxmox once and is forgotten.
+    /// </summary>
     [RelayCommand]
     async Task CreateContainer(PveRow? row)
     {
-        if (await CreateContextAsync(row, "New container") is not ({ } s, _, { } node, var next, { } choices)) return;
-        if (choices.Templates.Length == 0)
+        if (row?.Session is not { } s) return;
+        if ((row.Node ?? row.Resource?.Node ?? s.Nodes.FirstOrDefault()) is not { } node)
         {
-            _ = Ui.AlertAsync("New container", $"No container template on {node}'s storages: download one in the Proxmox UI (local > CT Templates > Templates).");
+            _ = Ui.AlertAsync("New container", "Connect first: the node isn't known yet.");
             return;
         }
-        var form = new BrokerFormViewModel($"New container on {node}", "Create")
+        int next;
+        try { next = await Client(s).NextIdAsync(CancellationToken.None); }
+        catch (Exception ex) when (ex is ArgumentException || IsNetworkError(ex))
         {
-            BrokerField.Text("CT id", next.ToString(CultureInfo.InvariantCulture)),
-            BrokerField.Choice("Template", choices.Templates),
-            BrokerField.Text("Hostname", "", "app-01"),
-            BrokerField.Password("Root password", "", "Sent to Proxmox once, kept nowhere"),
-            BrokerField.Text("Cores", "1"),
-            BrokerField.Text("Memory (MiB)", "512"),
-            BrokerField.Choice("Storage", choices.RootDirs, help: "Where its root disk goes"),
-            BrokerField.Text("Disk size (GiB)", "8"),
-            BrokerField.Choice("Bridge", [.. choices.Bridges, NoBridge]),
-            BrokerField.Text("IPv4 address", "dhcp", "dhcp, or 192.168.1.50/24"),
-            BrokerField.Text("Gateway", "", "192.168.1.1 (static address only)"),
-            BrokerField.Check("Start after creating", false),
-        };
-        form.Validate = f => Number(f, "CT id", 100) ?? (f.Value("Hostname").Trim().Length == 0 ? "Give it a hostname." : null) ?? Number(f, "Cores", 1)
-            ?? Number(f, "Memory (MiB)", 16) ?? Number(f, "Disk size (GiB)", 1) ?? (f.Value("Storage").Length == 0 ? "Pick a storage." : null);
-        if (await Ui.ShowDialogAsync(form) != true) return;
-        int I(string label) => int.Parse(form.Value(label), CultureInfo.InvariantCulture);
-        var ip = form.Value("IPv4 address").Trim();
-        var lxc = new PveNewLxc(node, I("CT id"), form.Value("Hostname").Trim(), form.Value("Template"), form.Value("Storage"))
+            _ = Ui.AlertAsync("New container", ex.Message);
+            return;
+        }
+        var wizard = new PveCtWizardViewModel(this, s, node, next);
+        if (await Ui.ShowDialogAsync(wizard) != true)
         {
-            Cores = I("Cores"), MemoryMiB = I("Memory (MiB)"), DiskGiB = I("Disk size (GiB)"), Bridge = form.Value("Bridge") is var br && br != NoBridge ? br : null,
-            Ip = ip.Length == 0 || ip.Equals("dhcp", StringComparison.OrdinalIgnoreCase) ? null : ip, Gateway = form.Value("Gateway").Trim() is { Length: > 0 } gw ? gw : null,
-            Password = form.Value("Root password") is { Length: > 0 } pw ? pw : null, Start = form.Checked("Start after creating"),
-        };
-        form["Root password"].Value = "";
-        await RunTaskAsync(s, null, "", $"Create {lxc.Hostname}", (c, ct) => c.CreateLxcAsync(lxc, ct)!);
+            wizard.ClearSecrets();
+            return;
+        }
+        var spec = wizard.Spec();
+        wizard.ClearSecrets();
+        await RunTaskAsync(s, null, "", $"Create {spec.Hostname}", (c, ct) => c.CreateLxcAsync(spec, ct)!);
     }
 
     static string? Number(BrokerFormViewModel f, string label, int min) =>
         int.TryParse(f.Value(label).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= min ? null : $"{label}: a number from {min}.";
-
-    async Task<(PveSession, PveClient, string, int, NodeChoices)?> CreateContextAsync(PveRow? row, string what)
-    {
-        if (row?.Session is not { } s) return null;
-        var node = row.Node ?? row.Resource?.Node ?? s.Nodes.FirstOrDefault();
-        if (node is null)
-        {
-            _ = Ui.AlertAsync(what, "Connect first: the node isn't known yet.");
-            return null;
-        }
-        try
-        {
-            var client = Client(s);
-            var next = await client.NextIdAsync(CancellationToken.None);
-            return (s, client, node, next, await ChoicesAsync(client, node));
-        }
-        catch (Exception ex) when (ex is ArgumentException || IsNetworkError(ex))
-        {
-            _ = Ui.AlertAsync(what, ex.Message);
-            return null;
-        }
-    }
 }

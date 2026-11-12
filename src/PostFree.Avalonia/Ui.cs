@@ -309,6 +309,7 @@ internal static class Ui
         // Message brokers' forms: true = the primary button (once the fields are valid); Esc / Cancel give null.
         [typeof(BrokerFormViewModel)] = _ => new BrokerFormDialog(),
         [typeof(PveVmWizardViewModel)] = _ => new PveVmWizardDialog(),
+        [typeof(PveCtWizardViewModel)] = _ => new PveCtWizardDialog(),
         // Closes with true = Save (once the fields are valid); Esc / Cancel give null.
         [typeof(HostDialogViewModel)] = _ => new HostDialog(),
         [typeof(FolderDefaultsViewModel)] = _ => new FolderDefaultsDialog(),

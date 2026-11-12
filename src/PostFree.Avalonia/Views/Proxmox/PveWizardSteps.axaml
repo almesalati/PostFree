@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:views="using:PostFree.Desktop.Views"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.PveWizardSteps"
+             x:DataType="vm:PveWizardViewModel">
+    <!-- A builder's steps (New VM, New container): the current one filled, those done ticked; a click goes to a step (forward once
+         those before it check out). DataContext: PveWizardViewModel. -->
+    <Border Width="180" Padding="8" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+        <ItemsControl ItemsSource="{Binding Steps}" AutomationProperties.Name="Steps">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PveWizardStep">
+                    <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,1"
+                            Command="{Binding $parent[views:PveWizardSteps].((vm:PveWizardViewModel)DataContext).GoToCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Title}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentFillColorDefaultBrush}" IsVisible="{Binding IsCurrent}" />
+                            <ic:SymbolIcon Theme="{StaticResource SuccessIconTheme}" Symbol="CheckmarkCircle">
+                                <ic:SymbolIcon.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="IsDone" />
+                                        <Binding Path="!IsCurrent" />
+                                    </MultiBinding>
+                                </ic:SymbolIcon.IsVisible>
+                            </ic:SymbolIcon>
+                            <Border Width="22" Height="22" CornerRadius="11" BorderThickness="1" BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
+                                <Border.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="!IsCurrent" />
+                                        <Binding Path="!IsDone" />
+                                    </MultiBinding>
+                                </Border.IsVisible>
+                            </Border>
+                            <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" IsVisible="{Binding IsCurrent}" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource BodyTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" IsVisible="{Binding !IsCurrent}" />
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Border>
+</UserControl>
