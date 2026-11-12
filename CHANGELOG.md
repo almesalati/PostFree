@@ -86,6 +86,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - A remote folder that can't be opened shows a warning with the reason instead of a line in the status bar; the list shows a spinner while the first listing loads.
 
 ### Fixed
+- Creating a Proxmox virtual machine from the New VM builder no longer ends the app; the New VM and container builders create exactly what was picked when **Create** was pressed.
 - The CBOR package behind the binary tools (CBOR to text) is updated to 10.0.15 for a security advisory (GHSA-vmv3-wvjp-wqpj).
 - The HTML preview showed some pages blank, for example error pages that lay their body out with flexbox. Pages in modern CSS now show with their colours, sizes and backgrounds: CSS variables, `rem` sizes, `hsl()` colours, the `background` shorthand and HTML5 elements like `<main>` and `<section>` are understood; flex and grid layouts show as stacked blocks; and embedded web fonts are skipped, so such pages also lay out faster.
 - Context menus were cut off on the right: the shortcut keys sat at the menu's edge and the submenu arrows were missing; a menu now fits its longest entry, its keys and its arrows, and a submenu opens right beside its entry.

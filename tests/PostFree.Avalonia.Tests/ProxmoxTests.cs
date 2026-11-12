@@ -1266,6 +1266,7 @@ public sealed class ProxmoxTests
                 await Settle(2);
                 Assert.True(b.TryFinish());
                 w.Close();
+                (b.Disks[0].Storage, b.Bridge, b.Iso) = (null, null, null); // a real window's pickers clear as it closes: Create keeps what was picked
                 return true;
             };
             await pve.CreateVmCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "server"));
@@ -1357,6 +1358,7 @@ public sealed class ProxmoxTests
                 await Settle(2);
                 Assert.True(b.TryFinish());
                 w.Close();
+                (b.RootStorage, b.Bridge, b.Template, b.Mounts[0].Storage) = (null, null, null, null); // as above
                 return true;
             };
             await pve.CreateContainerCommand.ExecuteAsync(pve.Rows.Single(r => r.Name == "server"));

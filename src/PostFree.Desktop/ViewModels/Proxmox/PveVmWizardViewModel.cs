@@ -374,6 +374,11 @@ public sealed partial class PveVmWizardViewModel : PveWizardViewModel
     };
 
     /// <summary>The VM as built (once <see cref="TryFinish"/> is true).</summary>
+    /// <summary>The VM as built when Create was pressed (null until then).</summary>
+    public PveVmSpec? Result { get; private set; }
+
+    protected override void Finish() => Result = Spec();
+
     public PveVmSpec Spec()
     {
         static int I(string s) => int.Parse(s.Trim(), CultureInfo.InvariantCulture);

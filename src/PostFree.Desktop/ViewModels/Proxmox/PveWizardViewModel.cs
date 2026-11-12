@@ -80,7 +80,10 @@ public abstract partial class PveWizardViewModel : ObservableObject
         (Step, Error) = (step.Index, null);
     }
 
-    /// <summary>Create: every step checks out; true closes the dialog.</summary>
+    /// <summary>Create checked out: keep what was built now, while the dialog is open (closing it detaches its pickers, which can clear their selections).</summary>
+    protected abstract void Finish();
+
+    /// <summary>Create: every step checks out (and the result is kept); true closes the dialog.</summary>
     public bool TryFinish()
     {
         for (var i = 0; i < LastStep; i++)
@@ -89,6 +92,7 @@ public abstract partial class PveWizardViewModel : ObservableObject
                 (Step, Error) = (i, error);
                 return false;
             }
+        Finish();
         return true;
     }
 }

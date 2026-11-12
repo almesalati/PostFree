@@ -436,8 +436,7 @@ public sealed partial class ProxmoxViewModel
             return;
         }
         var wizard = new PveVmWizardViewModel(this, s, node, next);
-        if (await Ui.ShowDialogAsync(wizard) != true) return;
-        var spec = wizard.Spec();
+        if (await Ui.ShowDialogAsync(wizard) != true || wizard.Result is not { } spec) return;
         await RunTaskAsync(s, null, "", $"Create {spec.Name}", (c, ct) => c.CreateVmAsync(spec, ct)!);
     }
 
@@ -462,13 +461,9 @@ public sealed partial class ProxmoxViewModel
             return;
         }
         var wizard = new PveCtWizardViewModel(this, s, node, next);
-        if (await Ui.ShowDialogAsync(wizard) != true)
-        {
-            wizard.ClearSecrets();
-            return;
-        }
-        var spec = wizard.Spec();
+        var created = await Ui.ShowDialogAsync(wizard) == true;
         wizard.ClearSecrets();
+        if (!created || wizard.Result is not { } spec) return;
         await RunTaskAsync(s, null, "", $"Create {spec.Hostname}", (c, ct) => c.CreateLxcAsync(spec, ct)!);
     }
 

@@ -333,7 +333,12 @@ public sealed partial class PveCtWizardViewModel : PveWizardViewModel
         _ => null,
     };
 
-    /// <summary>The container as built (once <see cref="PveWizardViewModel.TryFinish"/> is true).</summary>
+    /// <summary>The container as built when Create was pressed (null until then).</summary>
+    public PveCtSpec? Result { get; private set; }
+
+    protected override void Finish() => Result = Spec();
+
+    /// <summary>The container as the steps now describe it (once they check out).</summary>
     public PveCtSpec Spec()
     {
         static int I(string s) => int.Parse(s.Trim(), CultureInfo.InvariantCulture);
