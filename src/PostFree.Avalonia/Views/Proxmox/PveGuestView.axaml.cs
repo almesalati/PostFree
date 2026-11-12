@@ -67,6 +67,30 @@ public partial class PveTasksView : UserControl
     public PveTasksView() => InitializeComponent();
 }
 
+/// <summary>A Proxmox Backup Server connection's tab (<see cref="PbsTabViewModel"/>).</summary>
+public partial class PbsView : PveTabView
+{
+    public PbsView() => InitializeComponent();
+}
+
+/// <summary>A node's Ceph section (<see cref="PveCephViewModel"/>).</summary>
+public partial class PveCephView : UserControl
+{
+    public PveCephView() => InitializeComponent();
+}
+
+/// <summary>The Datacenter tab's SDN (<see cref="PveSdnViewModel"/>).</summary>
+public partial class PveSdnView : UserControl
+{
+    public PveSdnView() => InitializeComponent();
+}
+
+/// <summary>An SDN zone, VNet, subnet or controller row (<see cref="PveSdnRow"/>).</summary>
+public partial class PveSdnRowView : UserControl
+{
+    public PveSdnRowView() => InitializeComponent();
+}
+
 /// <summary>A firewall panel: the datacenter's, a node's or a guest's (<see cref="PveFirewallViewModel"/>).</summary>
 public partial class PveFirewallView : UserControl
 {

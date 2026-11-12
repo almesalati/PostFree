@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.PveSdnRowView"
+             x:DataType="vm:PveSdnRow">
+    <!-- A zone, VNet, subnet or controller in its list, with what waits to be applied. DataContext: PveSdnRow. -->
+    <Grid ColumnDefinitions="*,*,Auto,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+        <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+        <ContentControl Grid.Column="2" Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="{Binding Pending}" IsVisible="{Binding IsPending}" />
+        <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" TextWrapping="Wrap" />
+    </Grid>
+</UserControl>

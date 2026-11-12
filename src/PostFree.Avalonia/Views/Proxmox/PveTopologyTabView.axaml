@@ -1,0 +1,84 @@
+<views:PveTabView xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ic="using:FluentIcons.Avalonia"
+                  xmlns:ui="using:FluentAvalonia.UI.Controls"
+                  xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:views="using:PostFree.Desktop.Views"
+                  x:Class="PostFree.Desktop.Views.PveTopologyTabView"
+                  x:DataType="vm:PveTopologyTabViewModel">
+    <!-- A connection's network map: every node's ports, bonds, VLANs, bridges and VNets and the guests on them, with the selected
+         item's details and actions beside it. F5 reads the network again; the map's status follows the pane's poll.
+         DataContext: PveTopologyTabViewModel. -->
+    <views:PveTabView.KeyBindings>
+        <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
+    </views:PveTabView.KeyBindings>
+    <Grid Margin="8,4,8,8" RowDefinitions="Auto,*">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Organization" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Read the network again (F5)" AutomationProperties.Name="Refresh">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="Fit_Click" ToolTip.Tip="Fit the map in view (Ctrl+0)" AutomationProperties.Name="Fit">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomFit" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomOut_Click" ToolTip.Tip="Zoom out (Ctrl+-)" AutomationProperties.Name="Zoom out">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomOut" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="ZoomIn_Click" ToolTip.Tip="Zoom in (Ctrl+=)" AutomationProperties.Name="Zoom in">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ZoomIn" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding ResetLayoutCommand}" ToolTip.Tip="Put moved items back and unfold every node" AutomationProperties.Name="Reset layout">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
+            </Button>
+            <Button Theme="{StaticResource IconButtonTheme}" Click="Save_Click" ToolTip.Tip="Save the map as a PNG image" AutomationProperties.Name="Save image">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ImageArrowForward" />
+            </Button>
+            <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <TextBox Text="{Binding Search}" PlaceholderText="Find a guest, bridge, address, MAC, VLAN…" MinWidth="240" AutomationProperties.Name="Find on the map" />
+            <CheckBox IsChecked="{Binding ShowStopped}" Content="Stopped guests" AutomationProperties.Name="Show stopped guests" />
+            <CheckBox IsChecked="{Binding ShowTemplates}" Content="Templates" AutomationProperties.Name="Show templates" />
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Progress}" IsVisible="{Binding Progress, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" />
+        </WrapPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,300">
+            <Border Theme="{StaticResource CardTheme}" Padding="0">
+                <views:PveTopologyView x:Name="Map" Topology="{Binding Topology}" SelectedId="{Binding SelectedId}" Matches="{Binding Matches}"
+                                       Offsets="{Binding Offsets}" Collapsed="{Binding Collapsed}"
+                                       ActivateCommand="{Binding ActivateCommand}" DeleteCommand="{Binding DeleteCommand}"
+                                       AutomationProperties.Name="Network map" AutomationProperties.HelpText="Arrow keys move between items; Enter opens; Shift+F10 shows the actions" />
+            </Border>
+            <GridSplitter Grid.Column="1" Width="6" Background="Transparent" />
+            <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="{StaticResource Spacing12}" Margin="4,0,0,0">
+                    <StackPanel IsVisible="{Binding HasSelection}" Spacing="{StaticResource Spacing8}">
+                        <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Selected.Label, FallbackValue=''}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding SelectedFacts}" AutomationProperties.Name="Selected item">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <StackPanel Margin="0,0,0,6">
+                                        <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                        <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel x:Name="ActionsPanel" Spacing="{StaticResource Spacing4}" AutomationProperties.Name="Actions" />
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}"
+                               Text="Click an item for its details and actions, double-click to open it, right-click for its menu. Drag the background to pan, Ctrl+wheel to zoom, drag an item to move it; the chevron folds a node." />
+                    <StackPanel Spacing="{StaticResource Spacing4}">
+                        <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Legend" />
+                        <ItemsControl x:Name="Legend" AutomationProperties.Name="Legend" />
+                        <TextBlock Theme="{StaticResource CaptionTextTheme}" TextWrapping="Wrap"
+                                   Text="Grey and dashed: stopped or down. An orange dot: changes to apply. A link's label: the guest's device and VLAN tag." />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</views:PveTabView>

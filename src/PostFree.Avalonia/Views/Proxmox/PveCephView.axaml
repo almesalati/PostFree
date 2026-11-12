@@ -1,0 +1,172 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:core="using:PostFree.Core.Proxmox"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             x:Class="PostFree.Desktop.Views.PveCephView"
+             x:DataType="vm:PveCephViewModel">
+    <!-- A node's Ceph section: Status (health, flags, install and set up), OSDs, Pools, Monitors and managers, CephFS. DataContext: PveCephViewModel. -->
+    <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="Ceph" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="{Binding Health}" IsVisible="{Binding IsHealthy}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="{Binding Health}" IsVisible="{Binding IsWarning}" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="error" Content="{Binding Health}" IsVisible="{Binding IsFailing}" VerticalAlignment="Center" />
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </WrapPanel>
+        <TabControl Grid.Row="1" SelectedIndex="{Binding Section}">
+            <TabItem Header="Status">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="{StaticResource Spacing12}" Margin="0,4,8,8">
+                        <StackPanel Theme="{StaticResource ButtonRowTheme}" IsVisible="{Binding NotSetUp}">
+                            <Button Command="{Binding InstallCephCommand}" AutomationProperties.Name="Install Ceph">
+                                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="WindowConsole" />
+                                    <TextBlock Text="Install Ceph…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding SetUpCephCommand}" Content="Set up…" AutomationProperties.Name="Set up Ceph" ToolTip.Tip="The first configuration: its networks" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding Facts}" AutomationProperties.Name="Ceph status">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="{StaticResource Spacing8}" LineSpacing="{StaticResource Spacing8}" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NetworkField">
+                                    <Border Theme="{StaticResource CardTheme}" MinWidth="140" MaxWidth="520">
+                                        <StackPanel>
+                                            <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding Label}" />
+                                            <SelectableTextBlock Theme="{StaticResource SubtitleSelectableTextTheme}" Text="{Binding Value}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel IsVisible="{Binding IsSetUp}" Spacing="{StaticResource Spacing4}">
+                            <WrapPanel ItemSpacing="{StaticResource Spacing6}">
+                                <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Flags" VerticalAlignment="Center" />
+                                <Button Command="{Binding ToggleFlagCommand}" CommandParameter="{Binding SelectedFlag}" IsEnabled="{Binding SelectedFlag, Converter={StaticResource NullToBool}}"
+                                        Content="Set / clear" AutomationProperties.Name="Set or clear flag" ToolTip.Tip="noout during maintenance keeps Ceph from moving data off a node that is down for a while" />
+                            </WrapPanel>
+                            <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Flags}" SelectedItem="{Binding SelectedFlag}" MaxHeight="320" AutomationProperties.Name="Ceph flags">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PveCephFlagRow">
+                                        <Grid ColumnDefinitions="140,Auto,*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}">
+                                            <TextBlock Theme="{StaticResource MonoTextTheme}" Text="{Binding Name}" />
+                                            <ContentControl Grid.Column="1" Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="set" IsVisible="{Binding IsSet}" />
+                                            <TextBlock Grid.Column="2" Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="OSDs">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding CreateOsdCommand}" AutomationProperties.Name="Create OSD">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Create OSD…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ToggleOsdInCommand}" CommandParameter="{Binding SelectedOsd}" IsEnabled="{Binding SelectedOsd, Converter={StaticResource NullToBool}}"
+                                Content="In / out" AutomationProperties.Name="Mark OSD in or out" />
+                        <Button Command="{Binding ScrubOsdCommand}" CommandParameter="scrub" IsEnabled="{Binding SelectedOsd, Converter={StaticResource NullToBool}}" Content="Scrub" AutomationProperties.Name="Scrub OSD" />
+                        <Button Command="{Binding ScrubOsdCommand}" CommandParameter="deep" IsEnabled="{Binding SelectedOsd, Converter={StaticResource NullToBool}}" Content="Deep scrub" AutomationProperties.Name="Deep scrub OSD" />
+                        <Button Command="{Binding DestroyOsdCommand}" CommandParameter="{Binding SelectedOsd}" IsEnabled="{Binding SelectedOsd, Converter={StaticResource NullToBool}}"
+                                Content="Destroy…" AutomationProperties.Name="Destroy OSD" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Osds}" SelectedItem="{Binding SelectedOsd}" AutomationProperties.Name="OSDs">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveCephOsdRow">
+                                <Grid ColumnDefinitions="*,*,Auto,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding State}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Host}" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="success" Content="{Binding State}" IsVisible="{Binding IsUp}" />
+                                        <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="error" Content="{Binding State}" IsVisible="{Binding !IsUp}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Pools">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding CreatePoolCommand}" AutomationProperties.Name="Create pool">
+                            <StackPanel Theme="{StaticResource IconLabelTheme}">
+                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                                <TextBlock Text="Create pool…" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditPoolCommand}" CommandParameter="{Binding SelectedPool}" IsEnabled="{Binding SelectedPool, Converter={StaticResource NullToBool}}" Content="Edit…" AutomationProperties.Name="Edit pool" />
+                        <Button Command="{Binding DestroyPoolCommand}" CommandParameter="{Binding SelectedPool}" IsEnabled="{Binding SelectedPool, Converter={StaticResource NullToBool}}" Content="Destroy…" AutomationProperties.Name="Destroy pool" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Pools}" SelectedItem="{Binding SelectedPool}" AutomationProperties.Name="Ceph pools">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveCephPoolRow">
+                                <Grid ColumnDefinitions="*,Auto,2*,Auto" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Replicas}" ToolTip.Tip="Size / min. size" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="3" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Usage}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Monitors and managers">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddDaemonCommand}" CommandParameter="mon" Content="Add monitor" AutomationProperties.Name="Add monitor on this node" />
+                        <Button Command="{Binding AddDaemonCommand}" CommandParameter="mgr" Content="Add manager" AutomationProperties.Name="Add manager on this node" />
+                        <Button Command="{Binding AddDaemonCommand}" CommandParameter="mds" Content="Add metadata server" AutomationProperties.Name="Add metadata server on this node" />
+                        <Button Command="{Binding DestroyDaemonCommand}" CommandParameter="{Binding SelectedDaemon}" IsEnabled="{Binding SelectedDaemon, Converter={StaticResource NullToBool}}"
+                                Content="Destroy…" AutomationProperties.Name="Destroy monitor, manager or metadata server" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Daemons}" SelectedItem="{Binding SelectedDaemon}" AutomationProperties.Name="Monitors and managers">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveCephDaemonRow">
+                                <Grid ColumnDefinitions="*,*,2*" ColumnSpacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Kind}" />
+                                    <TextBlock Grid.Column="2" Theme="{StaticResource CaptionTextTheme}" Text="{Binding Detail}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="CephFS">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <Button Command="{Binding CreateFsCommand}" Margin="{StaticResource Gap8B}" HorizontalAlignment="Left" AutomationProperties.Name="Create CephFS">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Add" />
+                            <TextBlock Text="Create CephFS…" />
+                        </StackPanel>
+                    </Button>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding FileSystems}" AutomationProperties.Name="CephFS">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="core:PveCephFs">
+                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing12}" AutomationProperties.Name="{Binding Name}">
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding DataPool}" />
+                                    <TextBlock Theme="{StaticResource CaptionTextTheme}" Text="{Binding MetadataPool}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

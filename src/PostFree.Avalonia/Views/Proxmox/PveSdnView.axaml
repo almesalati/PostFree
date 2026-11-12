@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.PveSdnView"
+             x:DataType="vm:PveSdnViewModel">
+    <!-- The Datacenter tab's SDN: zones, VNets with their subnets, controllers; changes wait until Apply. DataContext: PveSdnViewModel. -->
+    <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+        <WrapPanel Margin="{StaticResource Gap4B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+            <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="SDN" VerticalAlignment="Center" />
+            <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="warning" Content="changes to apply" IsVisible="{Binding HasPending}" VerticalAlignment="Center" />
+            <Button Command="{Binding ApplyCommand}" AutomationProperties.Name="Apply SDN">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Checkmark" />
+                    <TextBlock Text="Apply…" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding RevertCommand}" IsEnabled="{Binding HasPending}" Content="Revert…" AutomationProperties.Name="Revert SDN" />
+            <ui:FAProgressRing IsIndeterminate="True" Width="{StaticResource IconSize}" Height="{StaticResource IconSize}" IsVisible="{Binding IsBusy}" />
+            <TextBlock Theme="{StaticResource ErrorTextTheme}" Text="{Binding Error}" IsVisible="{Binding Error, Converter={StaticResource NullToBool}}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </WrapPanel>
+        <TabControl Grid.Row="1" SelectedIndex="{Binding Section}">
+            <TabItem Header="Zones">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddZoneCommand}" Content="Add…" AutomationProperties.Name="Add zone" />
+                        <Button Command="{Binding EditZoneCommand}" CommandParameter="{Binding SelectedZone}" IsEnabled="{Binding SelectedZone, Converter={StaticResource NullToBool}}" Content="Edit…" AutomationProperties.Name="Edit zone" />
+                        <Button Command="{Binding RemoveZoneCommand}" CommandParameter="{Binding SelectedZone}" IsEnabled="{Binding SelectedZone, Converter={StaticResource NullToBool}}" Content="Remove…" AutomationProperties.Name="Remove zone" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedZone}" AutomationProperties.Name="SDN zones">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveSdnRow"><views:PveSdnRowView /></DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="VNets">
+                <views:SplitPane Margin="0,4,0,0" Key="pvesdnvnets" MinFirst="60" MinSecond="80">
+                    <Grid RowDefinitions="Auto,*">
+                        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                            <Button Command="{Binding AddVnetCommand}" Content="Add…" AutomationProperties.Name="Add VNet" />
+                            <Button Command="{Binding EditVnetCommand}" CommandParameter="{Binding SelectedVnet}" IsEnabled="{Binding SelectedVnet, Converter={StaticResource NullToBool}}" Content="Edit…" AutomationProperties.Name="Edit VNet" />
+                            <Button Command="{Binding RemoveVnetCommand}" CommandParameter="{Binding SelectedVnet}" IsEnabled="{Binding SelectedVnet, Converter={StaticResource NullToBool}}" Content="Remove…" AutomationProperties.Name="Remove VNet" />
+                        </WrapPanel>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Vnets}" SelectedItem="{Binding SelectedVnet}" AutomationProperties.Name="VNets">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PveSdnRow"><views:PveSdnRowView /></DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                    <Grid RowDefinitions="Auto,*" IsEnabled="{Binding SelectedVnet, Converter={StaticResource NullToBool}}">
+                        <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                            <Button Command="{Binding AddSubnetCommand}" Content="Add subnet…" AutomationProperties.Name="Add subnet" />
+                            <Button Command="{Binding RemoveSubnetCommand}" IsEnabled="{Binding SelectedSubnet, Converter={StaticResource NullToBool}}" Content="Remove…" AutomationProperties.Name="Remove subnet" />
+                        </WrapPanel>
+                        <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Subnets}" SelectedItem="{Binding SelectedSubnet}" AutomationProperties.Name="Subnets">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PveSdnRow"><views:PveSdnRowView /></DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </views:SplitPane>
+            </TabItem>
+            <TabItem Header="Controllers">
+                <Grid RowDefinitions="Auto,*" Margin="0,4,0,0">
+                    <WrapPanel Margin="{StaticResource Gap8B}" ItemSpacing="{StaticResource Spacing6}" LineSpacing="{StaticResource Spacing4}">
+                        <Button Command="{Binding AddControllerCommand}" Content="Add…" AutomationProperties.Name="Add controller" />
+                        <Button Command="{Binding EditControllerCommand}" CommandParameter="{Binding SelectedController}" IsEnabled="{Binding SelectedController, Converter={StaticResource NullToBool}}" Content="Edit…" AutomationProperties.Name="Edit controller" />
+                        <Button Command="{Binding RemoveControllerCommand}" CommandParameter="{Binding SelectedController}" IsEnabled="{Binding SelectedController, Converter={StaticResource NullToBool}}" Content="Remove…" AutomationProperties.Name="Remove controller" />
+                    </WrapPanel>
+                    <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Controllers}" SelectedItem="{Binding SelectedController}" AutomationProperties.Name="SDN controllers">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PveSdnRow"><views:PveSdnRowView /></DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

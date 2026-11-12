@@ -69,6 +69,8 @@ public sealed class ViewMap : IDataTemplate
         [typeof(PveGuestTabViewModel)] = _ => new PveGuestView(),
         [typeof(PveNodeTabViewModel)] = _ => new PveNodeView(),
         [typeof(PveClusterTabViewModel)] = _ => new PveClusterView(),
+        [typeof(PbsTabViewModel)] = _ => new PbsView(),
+        [typeof(PveTopologyTabViewModel)] = _ => new PveTopologyTabView(),
         [typeof(PveCloudProfileTabViewModel)] = _ => new PveCloudProfileView(),
         [typeof(PluginDocumentTabViewModel)] = vm => new PluginViewHost((PluginDocumentTabViewModel)vm),
     };

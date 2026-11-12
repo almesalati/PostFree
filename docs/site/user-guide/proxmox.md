@@ -2,6 +2,8 @@
 
 PostFree manages Proxmox VE clusters and single nodes through their API (port 8006): every node, virtual machine, container and template with its live status, power actions, consoles, snapshots, backups, metrics, clone, create, migrate and delete, and the guests as hosts in [Remote hosts](remote-hosts.md).
 
+A connection can also be a **Proxmox Backup Server** (port 8007): its datastores, snapshots, garbage collection, verify, prune and jobs (see [Backup Server](#backup-server)).
+
 Connections are workspace files, so they are versioned and synced with git and shared with teammates like requests. Passwords and API token secrets are not: they stay on your computer.
 
 ## Opening it
@@ -20,8 +22,9 @@ Every entry is also in the [command palette](command-palette.md): type `proxmox`
 
 | Field | Meaning |
 | --- | --- |
+| Server | **Proxmox VE** (a cluster or node) or **Proxmox Backup Server**. |
 | Name | How the pane calls it. |
-| API URL | `https://pve.lan:8006` (port 8006 when none is given). May hold `{{variables}}` of the active environment. |
+| API URL | `https://pve.lan:8006` (port 8006 when none is given; a Backup Server's 8007). May hold `{{variables}}` of the active environment. |
 | User | The user with its realm: `root@pam`, `ops@pve`. |
 | Sign in with | **Password** (a ticket; a second factor, TOTP or a recovery key, is asked when the account has one) or **API token**. |
 | Token id | For an API token: the part after `!` (Datacenter > Permissions > API Tokens). |
@@ -30,7 +33,7 @@ Every entry is also in the [command palette](command-palette.md): type `proxmox`
 | Hosts folder for synced guests | Where **Add to Hosts** and **Sync all guests** put the guests' hosts. Unset: a folder named after the connection, made the first time. |
 | SSH host of node … | One per node, once the connection has connected: the saved host to reach that node over SSH, for **Shell over SSH** and **Serial over SSH**. |
 
-**Test connection** signs in and lists the nodes. Proxmox's own certificate is self-signed: the first connection shows its SHA-256 fingerprint and asks whether to trust it. Compare it with the node's **System > Certificates** page (or `pvenode cert info`) first. The trusted fingerprint is saved in the connection (it is not secret); a different certificate later asks again, as a changed one.
+**Test connection** signs in and lists the nodes (a Backup Server's datastores). Proxmox's own certificate is self-signed: the first connection shows its SHA-256 fingerprint and asks whether to trust it. Compare it with the node's **System > Certificates** page (or `pvenode cert info`) first. The trusted fingerprint is saved in the connection (it is not secret); a different certificate later asks again, as a changed one.
 
 For least privilege, use an API token with the roles the actions need (`PVEVMUser` for power and consoles, `PVEVMAdmin` for settings, snapshots and backups, `PVEDatastoreUser` on backup storages).
 
@@ -111,6 +114,7 @@ A node's tab:
 | System log | The last 200 to 5000 lines of the journal; type to filter. |
 | Certificates | The certificates the node serves and when they expire. **Upload custom…** (PEM chain and key; the API restarts with it), **Remove custom…**, **ACME domains…** (account and up to 5 names, each with an optional DNS plugin), **Order certificate** and **Renew**. |
 | Firewall | The firewall panel (below), for this node: its rules, options and log. |
+| Ceph | Ceph through this node. **Status**: health and its checks, space, OSDs, placement groups, and the cluster's flags (**Set / clear**, such as noout for maintenance); with no Ceph yet, **Install Ceph…** (Proxmox's installer in the built-in terminal) and **Set up…** (its networks). **OSDs**: **Create OSD…** on a free disk (with a DB or WAL disk, a device class, encryption), **In / out**, **Scrub**, **Deep scrub**, **Destroy…** (once out and down, the name typed to confirm). **Pools**: **Create pool…** (size, min. size, autoscale, application, an RBD storage of it), **Edit…**, **Destroy…**. **Monitors and managers**: add a monitor, manager or metadata server on this node, destroy one. **CephFS**: create one with its storage. |
 | Tasks | The node's tasks and their logs. |
 
 **Shell** opens the node's shell.
@@ -132,6 +136,7 @@ The Datacenter tab:
 | Realms | The sign-in realms: **Add…** an LDAP, Active Directory or OpenID Connect realm (servers, mode, base DN, bind user; issuer, client ID and secret), **Edit…**, **Sync…** an LDAP or AD directory's users and groups (dry run, remove what is gone), **Remove…**. |
 | ACME | The ACME accounts (**Register account…** with Let's Encrypt or another CA, accepting its terms, with external account binding when it asks; change the email; deactivate) and the DNS challenge plugins (**Add…** with the DNS provider's API and its settings, a validation delay). Nodes pick an account and domains in their Certificates section. |
 | Resource mappings | Proxmox 8: names for a USB or PCI device on each node (**USB mapping…**, **PCI mapping…** with the device picked on each node). A guest using a mapping can move between those nodes. |
+| SDN | Software-defined networking: **Zones** (simple, VLAN, QinQ, VXLAN, EVPN), **VNets** (in a zone, with a tag, VLAN aware, isolated ports) and the selected VNet's subnets (gateway, SNAT, DHCP range), and **Controllers** (EVPN, BGP, IS-IS). Changes are marked as new, changed or removed until **Apply…** writes them on every node; **Revert…** drops them. Guests attach to a VNet as to a bridge. |
 | Tasks | Every node's recent tasks and their logs. |
 
 ### The firewall panel
@@ -165,6 +170,30 @@ A guest's rules apply to its network devices that have **Firewall** ticked (Hard
 `Ctrl+S` saves the profile as a workspace file, shared through git; **Copy** copies the cloud-config. A profile never holds a password: sign in with the keys, or set one in the VM's Cloud-Init section.
 
 **Apply to VM…** (in the builder, or **Apply profile…** in a VM's Cloud-Init section) writes the cloud-config as a snippet (`postfree-<profile>.yaml`) to a storage of the VM's node that holds snippets, and makes it the VM's user-data (`cicustom`). It adds a cloud-init drive when the VM has none. Proxmox's API can't write snippet files, so this goes over the node's SSH host (set in the connection; its user needs root). The VM's own cloud-init user, password and keys then don't apply; its network settings still do. **Detach profile…** goes back to them; the snippet file stays.
+
+## Network map
+
+**Network map** (right-click a connection or a node, or the button at the top of the Datacenter and node tabs) draws the cluster's network: a lane per node, and in it, left to right, its network ports, bonds, VLANs, bridges and SDN VNets, and its guests, each linked to the bridge or VNet its network devices use (the link's label is the device and its VLAN tag). A VLAN on a bridge and a VNet on its zone's bridge hang off that bridge. Stopped guests and links that are down are grey and dashed; an orange dot marks changes that wait to be applied (a node's network, an SDN VNet). The status follows the pane's poll; `F5` reads the network again.
+
+| To | Do |
+| --- | --- |
+| Pan, zoom | Drag the background or use the wheel; `Ctrl`+wheel, `Ctrl+=` / `Ctrl+-`, or the toolbar's buttons; `Ctrl+0` fits the map in view. |
+| Rearrange | Drag an item; the chevron of a node folds its lane. **Reset layout** puts everything back. |
+| Find | Type a guest, bridge, address, MAC or VLAN tag: the rest dims. **Stopped guests** and **Templates** show or hide those. |
+| Act | Select an item for its details (what it is connected to) and its actions beside the map, or right-click it (`Shift+F10`): a guest's power, consoles, firewall and details, **Edit network device…** and **Add network device…**; a node's **Add bridge… / bond… / VLAN…** and **Apply** or **Revert network changes…**; an interface's **Edit…** and **Remove…**; a VNet's **Edit…**, **Remove…** and **Apply SDN…**. The forms are the node's, guest's and Datacenter tab's; the map reads again after each. |
+| Keyboard | Arrows move the selection (up and down in a column, left and right along links), `Enter` opens it (a guest's or node's details, an interface's or VNet's form), `Delete` removes an interface or VNet, `Escape` clears the selection. |
+| Keep it | **Save image** writes the map as a PNG. |
+
+## Backup Server
+
+A Proxmox Backup Server connection's row shows how many datastores it has (its tooltip: their use). **Backup server** (right-click it, or `Ctrl+Enter`) opens its tab:
+
+| Section | Shows |
+| --- | --- |
+| Summary | The version, each datastore's use, and the server's CPU, memory, network and load charts. |
+| Datastores | The datastores with their use, comment, maintenance mode and estimated full date. **Add…** (a directory of the server, its garbage collection schedule), **Garbage collection**, **Verify…** (all, the unverified, or the selected snapshot), **Prune…** (a retention, with a dry run), **Add to Proxmox VE…** (as a backup storage of a Proxmox VE connection of the workspace, signing in with this connection's user and secret and trusting its certificate), **Remove…**. Beside it, the selected datastore's snapshots by namespace (size, verification, protection, notes): **Protect / unprotect**, **Notes…**, **Delete…**. |
+| Jobs | Sync, verify and prune jobs with their last and next run: **Add verify job…**, **Add prune job…**, **Run now**, **Remove…**. |
+| Tasks | The server's tasks and their logs. |
 
 ## Proxmox versions
 
@@ -209,5 +238,8 @@ The file format is in [Workspace files](../workspace-format/files.md#proxmox-ve)
 - Snapshot and backup lists refresh when shown and after an action, not on every poll.
 - **New template from cloud image** takes an `.img` image as qcow2 (as the Ubuntu images are); a raw `.img` fails to import, so give its URL a `.raw` name or convert it first.
 - A teammate's change to a profile that is open in the builder shows once you reopen it.
+- The network map keeps moved items and folded nodes while its tab is open.
+- A Backup Server's sync jobs and remotes are made in its own interface; here they are listed, run and removed.
+- Ceph's packages install through Proxmox's own installer in the built-in terminal (it asks for the version and repository).
 - Second factors are added by each user in Proxmox's own interface (their name > TFA); here they can be listed, removed and unlocked.
 - Most cloud images apply cloud-init on their first boot only: change the settings before the first start, or clean cloud-init inside the guest.

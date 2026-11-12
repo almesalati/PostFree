@@ -20,17 +20,24 @@ public sealed record PveStorageConfigRow(PveStorageConfig Config)
 /// <summary>
 /// A connection's Datacenter tab: the cluster's storage configuration (add any storage type with a scan for its choices, edit its
 /// content, nodes, retention and options, enable or disable, remove), its scheduled backup jobs, users and API tokens, groups,
-/// roles, permissions, pools, the firewall, HA, replication, realms, ACME, resource mappings, and the cluster's tasks.
+/// roles, permissions, pools, the firewall, HA, replication, realms, ACME, resource mappings, SDN, and the cluster's tasks.
 /// </summary>
 public sealed partial class PveClusterTabViewModel : PveTabBase
 {
-    public const int StorageTab = 0, BackupJobsTab = 1, ClusterTasksTab = 13;
+    public const int StorageTab = 0, BackupJobsTab = 1, SdnTab = 13, ClusterTasksTab = 14;
     bool _stale = true, _jobsStale = true;
 
     public PveClusterTabViewModel(WorkspaceViewModel owner, Guid connectionId) : base(owner, connectionId) =>
         Title = $"{Session?.Connection.Name ?? "Proxmox"} (datacenter)";
 
     protected override int TasksTab => ClusterTasksTab;
+
+    /// <summary>The cluster's network map.</summary>
+    [RelayCommand]
+    void NetworkMap() => Proxmox.OpenNetworkMap(ConnectionId, null);
+
+    /// <summary>The cluster's SDN: zones, VNets and subnets, controllers; apply or revert.</summary>
+    public PveSdnViewModel Sdn => field ??= new(Proxmox, () => Session);
     protected override int ChartsTab => -1;
     protected override bool Mine(PveTask task) => true;
 
@@ -54,6 +61,7 @@ public sealed partial class PveClusterTabViewModel : PveTabBase
         await RefreshAccessAsync(client, s, all);
         await RefreshHaAsync(client, s, all);
         await RefreshSetupAsync(client, s, all);
+        if (SubTab == SdnTab) await Sdn.RefreshAsync(all);
     }
 
     async Task<bool> SaveAsync(string what, Func<PveClient, CancellationToken, Task> save)

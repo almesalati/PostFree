@@ -61,19 +61,26 @@ public sealed partial class PveClient : IDisposable
             handler = sockets;
         }
         _http = new HttpClient(handler) { BaseAddress = target.ApiUrl, Timeout = TimeSpan.FromSeconds(60) };
-        if (target.Auth == PveAuthKind.ApiToken)
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"PVEAPIToken={AuthUser}={target.Secret}");
+        if (target.Auth == PveAuthKind.ApiToken) _http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", TokenHeader);
         var shared = handler;
         _uploads = new(() =>
         {
             var http = new HttpClient(shared, disposeHandler: false) { BaseAddress = target.ApiUrl, Timeout = Timeout.InfiniteTimeSpan };
-            if (target.Auth == PveAuthKind.ApiToken)
-                http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"PVEAPIToken={AuthUser}={target.Secret}");
+            if (target.Auth == PveAuthKind.ApiToken) http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", TokenHeader);
             return http;
         });
     }
 
     public PveTarget Target { get; }
+
+    /// <summary>An API token's header: "PVEAPIToken=user@realm!id=secret"; Backup Server's "PBSAPIToken=user@realm!id:secret".</summary>
+    string TokenHeader => Target.IsBackupServer ? $"PBSAPIToken={AuthUser}:{Target.Secret}" : $"PVEAPIToken={AuthUser}={Target.Secret}";
+
+    /// <summary>The ticket's cookie: PVEAuthCookie, or Backup Server's PBSAuthCookie.</summary>
+    string CookieName => Target.IsBackupServer ? "PBSAuthCookie" : "PVEAuthCookie";
+
+    /// <summary>The node a task ran on: the UPID's (VE), "localhost" (a Backup Server is one node, by that name in its API).</summary>
+    string TaskNode(string upid) => Target.IsBackupServer ? "localhost" : NodeOf(upid);
 
     /// <summary>The API user: <c>root@pam</c>, or <c>root@pam!tokenid</c> with a token.</summary>
     public string AuthUser => Target.Auth == PveAuthKind.ApiToken
@@ -144,9 +151,9 @@ public sealed partial class PveClient : IDisposable
     /// <summary>The headers that authenticate a request to this server (the websockets need them too).</summary>
     public async Task<IReadOnlyList<KeyValuePair<string, string>>> AuthHeadersAsync(CancellationToken ct)
     {
-        if (Target.Auth == PveAuthKind.ApiToken) return [new("Authorization", $"PVEAPIToken={AuthUser}={Target.Secret}")];
+        if (Target.Auth == PveAuthKind.ApiToken) return [new("Authorization", TokenHeader)];
         await EnsureTicketAsync(false, ct).ConfigureAwait(false);
-        return [new("Cookie", "PVEAuthCookie=" + _ticket)];
+        return [new("Cookie", $"{CookieName}={_ticket}")];
     }
 
     Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, IEnumerable<KeyValuePair<string, string>>? form, CancellationToken ct) =>
@@ -162,7 +169,7 @@ public sealed partial class PveClient : IDisposable
             request.Content = content();
             if (Target.Auth == PveAuthKind.Password)
             {
-                request.Headers.TryAddWithoutValidation("Cookie", "PVEAuthCookie=" + _ticket);
+                request.Headers.TryAddWithoutValidation("Cookie", $"{CookieName}={_ticket}");
                 if (method != HttpMethod.Get) request.Headers.TryAddWithoutValidation("CSRFPreventionToken", _csrf);
             }
             HttpResponseMessage response;
@@ -338,11 +345,11 @@ public sealed partial class PveClient : IDisposable
     public static string NodeOf(string upid) => upid.Split(':') is { Length: > 2 } parts && parts[0] == "UPID" ? parts[1] : throw new ArgumentException($"\"{upid}\" isn't a task id.");
 
     public async Task<PveTaskStatus> TaskStatusAsync(string upid, CancellationToken ct) =>
-        await GetAsync($"nodes/{E(NodeOf(upid))}/tasks/{E(upid)}/status", PveJsonContext.Default.PveDataPveTaskStatus, ct).ConfigureAwait(false) ?? new() { Upid = upid };
+        await GetAsync($"nodes/{E(TaskNode(upid))}/tasks/{E(upid)}/status", PveJsonContext.Default.PveDataPveTaskStatus, ct).ConfigureAwait(false) ?? new() { Upid = upid };
 
     /// <summary>A task's log from line <paramref name="start"/> (0-based): call again with start + lines read for a live tail.</summary>
     public async Task<PveLogLine[]> TaskLogAsync(string upid, int start, CancellationToken ct, int limit = 500) =>
-        await GetAsync($"nodes/{E(NodeOf(upid))}/tasks/{E(upid)}/log?start={start}&limit={limit}", PveJsonContext.Default.PveDataPveLogLineArray, ct).ConfigureAwait(false) ?? [];
+        await GetAsync($"nodes/{E(TaskNode(upid))}/tasks/{E(upid)}/log?start={start}&limit={limit}", PveJsonContext.Default.PveDataPveLogLineArray, ct).ConfigureAwait(false) ?? [];
 
     /// <summary>Waits until the task has stopped; its final status (see <see cref="PveTaskStatus.Succeeded"/>).</summary>
     public async Task<PveTaskStatus> WaitForTaskAsync(string upid, CancellationToken ct, TimeSpan? poll = null)
@@ -357,9 +364,10 @@ public sealed partial class PveClient : IDisposable
         }
     }
 
-    /// <summary>Recent and running tasks of the cluster, newest first.</summary>
-    public async Task<PveTask[]> ClusterTasksAsync(CancellationToken ct) =>
-        await GetAsync("cluster/tasks", PveJsonContext.Default.PveDataPveTaskArray, ct).ConfigureAwait(false) ?? [];
+    /// <summary>Recent and running tasks of the cluster (a Backup Server's own), newest first.</summary>
+    public async Task<PveTask[]> ClusterTasksAsync(CancellationToken ct) => Target.IsBackupServer
+        ? await BackupServerTasksAsync(ct).ConfigureAwait(false)
+        : await GetAsync("cluster/tasks", PveJsonContext.Default.PveDataPveTaskArray, ct).ConfigureAwait(false) ?? [];
 
     // ---- Configuration ----
 
@@ -517,7 +525,8 @@ public sealed partial class PveClient : IDisposable
     // ---- Metrics ----
 
     public async Task<PveRrdPoint[]> NodeMetricsAsync(string node, PveTimeframe timeframe, CancellationToken ct) =>
-        await GetAsync($"nodes/{E(node)}/rrddata?timeframe={timeframe.ToString().ToLowerInvariant()}&cf=AVERAGE", PveJsonContext.Default.PveDataPveRrdPointArray, ct)
+        await GetAsync(Target.IsBackupServer ? $"nodes/localhost/rrd?timeframe={timeframe.ToString().ToLowerInvariant()}&cf=AVERAGE"
+                : $"nodes/{E(node)}/rrddata?timeframe={timeframe.ToString().ToLowerInvariant()}&cf=AVERAGE", PveJsonContext.Default.PveDataPveRrdPointArray, ct)
             .ConfigureAwait(false) ?? [];
 
     public async Task<PveRrdPoint[]> GuestMetricsAsync(PveGuest guest, PveTimeframe timeframe, CancellationToken ct) =>

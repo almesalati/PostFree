@@ -28,6 +28,8 @@ public sealed class PveConnection
     /// <summary><c>root@pam</c>: the user, with its realm.</summary>
     public string User { get; set; } = "root@pam";
     public PveAuthKind Auth { get; set; } = PveAuthKind.Password;
+    /// <summary>What the server is: Proxmox VE (null, the default) or Proxmox Backup Server.</summary>
+    public PveProduct? Product { get; set; }
     /// <summary>The API token's id (the part after <c>!</c>), for <see cref="PveAuthKind.ApiToken"/>.</summary>
     public string? TokenId { get; set; }
     /// <summary>
@@ -47,11 +49,23 @@ public sealed class PveConnection
 
     /// <summary>"pve.lan:8006" for the pane and tab headers.</summary>
     [JsonIgnore] public string Summary => Uri.TryCreate(Url, UriKind.Absolute, out var u) ? u.Authority : Url;
+
+    /// <summary>A Proxmox Backup Server, not a Proxmox VE cluster.</summary>
+    [JsonIgnore] public bool IsBackupServer => Product == PveProduct.BackupServer;
 }
 
+/// <summary>The Proxmox product a connection talks to: their APIs share their shape, not their paths.</summary>
+public enum PveProduct { VirtualEnvironment, BackupServer }
+
 /// <summary>A connection as it is reached now: variables resolved, the secret from local state.</summary>
-public sealed record PveTarget(Uri Url, string User, PveAuthKind Auth, string? TokenId, string? Secret, string? Fingerprint)
+public sealed record PveTarget(Uri Url, string User, PveAuthKind Auth, string? TokenId, string? Secret, string? Fingerprint,
+    PveProduct Product = PveProduct.VirtualEnvironment)
 {
+    public bool IsBackupServer => Product == PveProduct.BackupServer;
+
+    /// <summary>The API port when the URL gives none: 8006 (VE), 8007 (Backup Server).</summary>
+    public static int DefaultPort(PveProduct product) => product == PveProduct.BackupServer ? 8007 : 8006;
+
     /// <summary>The API root: <c>https://host:8006/api2/json/</c>.</summary>
     public Uri ApiUrl => new(Url, "api2/json/");
 
@@ -63,13 +77,14 @@ public sealed record PveTarget(Uri Url, string User, PveAuthKind Auth, string? T
         var text = R(connection.Url)?.Trim() ?? "";
         if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http") || url.Host.Length == 0)
-            throw new ArgumentException($"The Proxmox URL \"{text}\" isn't an https URL, such as https://pve.lan:8006.");
+            throw new ArgumentException($"The Proxmox URL \"{text}\" isn't an https URL, such as https://{(connection.IsBackupServer ? "pbs.lan:8007" : "pve.lan:8006")}.");
         var b = new UriBuilder(url) { Path = "/", Query = "", Fragment = "" };
-        if (url.IsDefaultPort && !text.Contains($":{url.Port}", StringComparison.Ordinal)) b.Port = 8006;
+        var product = connection.Product ?? PveProduct.VirtualEnvironment;
+        if (url.IsDefaultPort && !text.Contains($":{url.Port}", StringComparison.Ordinal)) b.Port = DefaultPort(product);
         var tokenId = R(connection.TokenId)?.Trim();
         if (connection.Auth == PveAuthKind.ApiToken && string.IsNullOrEmpty(tokenId))
             throw new ArgumentException("An API token connection needs the token id (the part after '!').");
-        return new(b.Uri, R(connection.User)?.Trim() is { Length: > 0 } user ? user : "root@pam", connection.Auth, tokenId, secret, connection.Fingerprint);
+        return new(b.Uri, R(connection.User)?.Trim() is { Length: > 0 } user ? user : "root@pam", connection.Auth, tokenId, secret, connection.Fingerprint, product);
     }
 }
 

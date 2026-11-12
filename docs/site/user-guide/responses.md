@@ -84,7 +84,7 @@ HTML is rendered by a built-in HTML and CSS engine, not a browser, and nothing o
 - Links open in your browser; links to `#anchors` scroll the page.
 - Layout happens in the background, so a large page appears after a moment without freezing the window. When images or stylesheets arrive, or the pane is resized, the page is laid out again at the same scroll position; a new response starts at the top. Pages over 4 MB are not drawn: the view offers **Open in browser**.
 
-Modern layout (flexbox, grid) and web fonts are not supported, so a page can look plainer than in a browser. You can select text and copy it with Ctrl+C.
+The preview understands CSS variables, `rem` sizes, `hsl()` colours and the `background` shorthand. Flexbox and grid layouts show as blocks stacked top to bottom, centring with `margin: auto` is not applied, and web fonts and SVG images are not drawn, so a page can look plainer than in a browser. You can select text and copy it with Ctrl+C.
 
 Zoom the page with the zoom out / in buttons above it, or with Ctrl+mouse wheel. The percentage between the buttons shows the zoom; click it to go back to 100%. While the page has focus, Ctrl+=, Ctrl+- and Ctrl+0 zoom in, zoom out and reset (there they take over from the window's own zoom). The page is laid out again for the new width once you stop zooming, and the zoom you pick carries over to the next HTML response.
 

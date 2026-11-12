@@ -24,7 +24,8 @@ namespace PostFree.Desktop.Views;
 /// http(s) URLs, relative ones resolved against <see cref="BaseUrl"/> (the request URL), are downloaded off the UI thread with size,
 /// count and time caps, without the workspace's cookies or auth, and the page is laid out again once they arrive. file: URLs are
 /// never loaded; links open in the browser. <see cref="Zoom"/> lays the page out at width / zoom and paints it scaled
-/// (Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0); the layout for a new zoom waits until zooming pauses.
+/// (Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0); the layout for a new zoom waits until zooming pauses. Before parsing, the page's CSS is
+/// rewritten into what the renderer reads (HtmlPreview.Css.cs: custom properties, rem, flex and grid, shorthands).
 /// </summary>
 public sealed partial class HtmlPreview : Control
 {
@@ -244,14 +245,19 @@ public sealed partial class HtmlPreview : Control
     /// <summary>Parses and lays out <paramref name="html"/> at <paramref name="width"/> (any thread): only images and styles already downloaded show.</summary>
     HtmlContainer Build(string html, double width, Page page)
     {
+        var vars = new Dictionary<string, string>(StringComparer.Ordinal);
+        lock (page.Styles)
+            foreach (var sheet in page.Styles.Values)
+                if (sheet is { Length: > 0 }) CollectVariables(sheet, vars);
+        html = PrepareHtml(html, vars);
         var container = new HtmlContainer(this) { AvoidAsyncImagesLoading = true, AvoidImagesLateLoading = true, IsContextMenuEnabled = false };
         container.ImageLoad += (_, e) => LoadImage(e, page);
         // A non-empty stylesheet stops the renderer's own synchronous download (also for ones not downloaded yet or failed).
-        container.StylesheetLoad += (_, e) => e.SetStyleSheet = LoadStylesheet(e, page) is { Length: > 0 } css ? css : " ";
+        container.StylesheetLoad += (_, e) => e.SetStyleSheet = LoadStylesheet(e, page) is { Length: > 0 } css ? PrepareCss(css, vars) : " ";
         container.LinkClicked += (_, e) => OpenLink(e, page);
         container.ScrollChange += (_, e) => Dispatcher.UIThread.Post(() => ScrollTo(e.X, e.Y));
         container.Refresh += (_, _) => Dispatcher.UIThread.Post(InvalidateVisual); // selection changes
-        container.SetHtml(html);
+        container.SetHtml(html, BaseCss);
         container.MaxSize = new Size(width, 0);
         container.PerformLayout();
         return container;

@@ -144,6 +144,7 @@ public partial class ProxmoxPaneView : UserControl
             if (row.IsNode)
             {
                 Add("Details", Symbol.Info, vm.OpenDetailsCommand, row);
+                Add("Network map", Symbol.Organization, vm.OpenNetworkMapCommand, row);
                 Add("Shell", Symbol.WindowConsole, vm.OpenConsoleCommand, row);
                 Add("Shell over SSH", Symbol.Key, vm.OpenSshCommand, row);
                 Sep();
@@ -153,10 +154,18 @@ public partial class ProxmoxPaneView : UserControl
             Add("New template from cloud image…", Symbol.CloudArrowDown, vm.CreateCloudTemplateCommand, row);
             return items;
         }
-        if (row is { IsConnection: true })
+        if (row is { IsConnection: true, Session.Connection.IsBackupServer: true })
+        {
+            Add("Connect", Symbol.PlugConnected, vm.ConnectCommand, row);
+            Add("Backup server", Symbol.Archive, vm.OpenDetailsCommand, row);
+            Add("Edit…", Symbol.Edit, vm.EditCommand, row);
+            Sep();
+        }
+        else if (row is { IsConnection: true })
         {
             Add("Connect", Symbol.PlugConnected, vm.ConnectCommand, row);
             Add("Datacenter", Symbol.BuildingMultiple, vm.OpenDetailsCommand, row);
+            Add("Network map", Symbol.Organization, vm.OpenNetworkMapCommand, row);
             Add("Edit…", Symbol.Edit, vm.EditCommand, row);
             Add("Sync all guests to Hosts", Symbol.ServerMultiple, vm.SyncAllGuestsCommand, row);
             Add("New virtual machine…", Symbol.Desktop, vm.CreateVmCommand, row);

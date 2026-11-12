@@ -7,7 +7,7 @@
                   x:Class="PostFree.Desktop.Views.PveNodeView"
                   x:DataType="vm:PveNodeTabViewModel">
     <!-- A Proxmox node's details: Summary (usage, charts, DNS, time zone, power), Storage (and the selected storage's content), Disks, Network,
-         Updates, Services, System log, Certificates, Firewall and Tasks,
+         Updates, Services, System log, Certificates, Firewall, Ceph and Tasks,
          and its shell. Only the section on screen is read, while the tab shows; F5 reads it again. DataContext: PveNodeTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -21,6 +21,12 @@
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="WindowConsole" />
                     <TextBlock Text="Shell" />
+                </StackPanel>
+            </Button>
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NetworkMapCommand}" AutomationProperties.Name="Network map" ToolTip.Tip="The cluster's network: nodes, bridges, VNets and guests">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Organization" />
+                    <TextBlock Text="Network map" />
                 </StackPanel>
             </Button>
             <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh (F5)" AutomationProperties.Name="Refresh">
@@ -370,6 +376,11 @@
             <!-- ===== Firewall ===== -->
             <TabItem views:TabIcon.Symbol="Shield" Header="Firewall">
                 <views:PveFirewallView DataContext="{Binding Firewall}" />
+            </TabItem>
+
+            <!-- ===== Ceph ===== -->
+            <TabItem views:TabIcon.Symbol="DataPie" Header="Ceph">
+                <views:PveCephView DataContext="{Binding Ceph}" />
             </TabItem>
 
             <!-- ===== Tasks ===== -->

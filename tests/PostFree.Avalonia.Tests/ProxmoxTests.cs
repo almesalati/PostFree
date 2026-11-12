@@ -118,6 +118,17 @@ public sealed class ProxmoxTests
                 "access/tfa" => Json("""{"data":[{"userid":"alice@pve","entries":[{"id":"t1","type":"totp","description":"phone"}]}]}"""),
                 "cluster/acme/challenge-schema" => Json("""{"data":[{"id":"cf","name":"Cloudflare","type":"dns","schema":{"fields":{"CF_Token":{},"CF_Account_ID":{}}}}]}"""),
                 "cluster/acme/plugins" => Json("""{"data":[]}"""),
+                "admin/datastore/main/gc" when request.Method == HttpMethod.Post => Json("""{"data":"UPID:pbs:0001:0002:65A1B2D0:garbage_collection:main:root@pam:"}"""),
+                "status/datastore-usage" => Json("""{"data":[{"store":"main","total":1000,"used":400,"avail":600}]}"""),
+                "admin/datastore" => Json("""{"data":[{"store":"main","comment":"nightly"}]}"""),
+                "admin/datastore/main/namespace" => Json("""{"data":[{"ns":""}]}"""),
+                "admin/datastore/main/snapshots" => Json("""{"data":[{"backup-type":"vm","backup-id":"100","backup-time":1700000000,"size":2048,"verification":{"state":"failed"}}]}"""),
+                "admin/verify" => Json("""{"data":[{"id":"v-daily","store":"main","schedule":"daily","last-run-state":"ok"}]}"""),
+                "admin/sync" or "admin/prune" or "nodes/localhost/rrd" or "nodes/localhost/tasks" or "cluster/sdn/vnets" or "cluster/sdn/controllers" => Json("""{"data":[]}"""),
+                "nodes/server/ceph/status" => Json("""{"data":{"health":{"status":"HEALTH_OK","checks":{}},"pgmap":{"bytes_used":100,"bytes_total":1000,"num_pgs":32},"osdmap":{"num_osds":3,"num_up_osds":3,"num_in_osds":3}}}"""),
+                "cluster/ceph/flags" => Json("""{"data":[{"name":"noout","value":0,"description":"OSDs will not automatically be marked out"}]}"""),
+                "nodes/server/ceph/osd" => Json("""{"data":{"root":{"type":"root","children":[{"type":"host","name":"server","children":[{"id":0,"name":"osd.0","type":"osd","status":"up","in":1}]}]}}}"""),
+                "cluster/sdn/zones" => Json("""{"data":[{"zone":"lab","type":"vlan","bridge":"vmbr0","state":"new"}]}"""),
                 "cluster/firewall/rules" => Json("""{"data":[{"pos":0,"type":"in","action":"ACCEPT","macro":"SSH","enable":1,"digest":"f1"},{"pos":1,"type":"in","action":"DROP","source":"+dc/blocked","enable":0,"digest":"f1"}]}"""),
                 "cluster/firewall/options" => Json("""{"data":{"enable":0,"policy_in":"DROP"}}"""),
                 "cluster/firewall/macros" => Json("""{"data":[{"macro":"HTTPS","descr":"Web over TLS"},{"macro":"SSH","descr":"Secure shell"}]}"""),
@@ -1039,6 +1050,147 @@ public sealed class ProxmoxTests
             await dc.RefreshCommand.ExecuteAsync(null);
             Assert.Empty(dc.Mappings);
             Assert.Contains("Proxmox VE 8", dc.MappingsNote);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Backup_server_connection_ceph_and_sdn() => Sta.Run(async () =>
+    {
+        var (root, store) = Workspace();
+        var pbsId = Guid.Parse("99999999-2222-3333-4444-555555555555");
+        store.Save(new PveConnection { Id = pbsId, Name = "backup", Url = "https://pbs.lan:8007", User = "root@pam", Auth = PveAuthKind.ApiToken, TokenId = "pf", Product = PveProduct.BackupServer },
+            Path.Combine(store.ProxmoxPath, "Lab"));
+        var api = Cluster();
+        var (window, _, ws) = await Open(root);
+        var pve = ws.Proxmox;
+        await pve.WhenIdle;
+        pve.ClientFactory = t => new PveClient(t, api);
+        foreach (var c in pve.Connections) pve.SetSecret(c, "token-secret");
+        try
+        {
+            // The backup server in the pane: its datastores make its row.
+            var b = pve.Session(pbsId)!;
+            await pve.PollAsync(b);
+            Assert.Null(b.Error);
+            var row = pve.Rows.Single(r => r.Name == "backup");
+            Assert.Equal("1", row.Detail);
+            Assert.Contains("Proxmox Backup Server", row.Tip);
+
+            pve.OpenDetails(row);
+            var tab = Assert.IsType<PbsTabViewModel>(ws.SelectedTab);
+            tab.SubTab = PbsTabViewModel.DatastoresTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            tab.SelectedDatastore = Assert.Single(tab.Datastores);
+            Assert.Equal("400 B of 1000 B (40%)", tab.SelectedDatastore.Usage);
+            await tab.RefreshCommand.ExecuteAsync(null);
+            var snap = Assert.Single(tab.Snapshots);
+            Assert.Equal(("vm/100", "verify failed", true), (snap.Group, snap.Verified, snap.IsVerifyFailed));
+            await tab.GarbageCollectCommand.ExecuteAsync(null);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST admin/datastore/main/gc", StringComparison.Ordinal));
+            Assert.Contains(api.Requests, r => r.StartsWith("GET nodes/localhost/tasks/", StringComparison.Ordinal)); // the task, on the backup server
+
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                Assert.Equal(["homelab"], form["Proxmox VE connection"].Choices); // VE connections only
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.AddToProxmoxVeCommand.ExecuteAsync(null);
+            Assert.Contains("POST storage storage=main&type=pbs&server=pbs.lan&datastore=main&content=backup&username=root%40pam%21pf&password=token-secret", api.Requests);
+
+            tab.SubTab = PbsTabViewModel.JobsTab;
+            await tab.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("v-daily", "Verify"), (tab.Jobs.Single().Name, tab.Jobs.Single().Kind));
+            await Until(() => window.GetVisualDescendants().OfType<PbsView>().Any(v => v.IsEffectivelyVisible), "the backup server tab");
+
+            // Ceph through a node, SDN in the Datacenter tab.
+            var s = pve.Session(ConnectionId)!;
+            await pve.PollAsync(s);
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "server"));
+            var node = Assert.IsType<PveNodeTabViewModel>(ws.SelectedTab);
+            node.SubTab = PveNodeTabViewModel.CephTab;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.True(node.Ceph is { IsSetUp: true, IsHealthy: true });
+            Assert.Contains(node.Ceph.Facts, f => f is { Label: "OSDs", Value: "3 up, 3 in, of 3" });
+            Assert.False(Assert.Single(node.Ceph.Flags).IsSet);
+            node.Ceph.Section = PveCephViewModel.OsdsSection;
+            await node.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("osd.0", "server", "up · in"), (node.Ceph.Osds.Single().Name, node.Ceph.Osds.Single().Host, node.Ceph.Osds.Single().State));
+
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "homelab"));
+            var dc = Assert.IsType<PveClusterTabViewModel>(ws.SelectedTab);
+            dc.SubTab = PveClusterTabViewModel.SdnTab;
+            await dc.RefreshCommand.ExecuteAsync(null);
+            var zone = Assert.Single(dc.Sdn.Zones);
+            Assert.Equal(("lab", "VLAN", "new", "on vmbr0"), (zone.Name, zone.Kind, zone.Pending, zone.Detail));
+            Assert.True(dc.Sdn.HasPending);
+        }
+        finally
+        {
+            Ui.ShowDialogOverride = null;
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Network_map_shows_the_cluster_and_acts_on_it() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var api = Cluster();
+        var (window, _, ws, pve, _) = await OpenAsync(root, api);
+        try
+        {
+            pve.OpenNetworkMapCommand.Execute(pve.Rows.Single(r => r.Name == "server"));
+            var tab = Assert.IsType<PveTopologyTabViewModel>(ws.SelectedTab);
+            Assert.Equal("n:server", tab.SelectedId); // opened from the node: the node selected
+            await tab.RefreshCommand.ExecuteAsync(null);
+            var ids = tab.Topology.Items.Select(i => i.Id).ToHashSet();
+            Assert.Superset(new HashSet<string> { "n:server", "i:server:vmbr0", "i:server:vmbr1", "g:100", "g:101", "g:102" }, ids);
+            Assert.DoesNotContain("g:9000", ids); // a template, hidden by default
+            Assert.Contains(tab.Topology.Links, l => l is { From: "i:server:vmbr0", To: "g:100", Label: "net0", Down: false });
+            Assert.Equal("1 nodes · 2 bridges · 0 VNets · 3 guests", tab.Summary);
+
+            // Drawn: the bridge left of the guest on it, at its height.
+            await Until(() => window.GetVisualDescendants().OfType<PveTopologyTabView>().Any(v => v.IsEffectivelyVisible), "the network map");
+            var map = window.GetVisualDescendants().OfType<PveTopologyView>().Single(v => v.IsEffectivelyVisible);
+            var (bridge, guest) = (map.Layout.Placed["i:server:vmbr0"].Box, map.Layout.Placed["g:100"].Box);
+            Assert.True(bridge.Right < guest.Left);
+            Assert.True(Math.Abs(bridge.Center.Y - guest.Center.Y) <= PveTopologyLayout.ItemHeight);
+            Assert.True(map.RenderPng().Length > 1000);
+
+            // The selection's details and actions; a guest starts from the map.
+            tab.SelectedId = "g:102";
+            Assert.Contains(tab.SelectedFacts, f => f is { Label: "Status", Value: "stopped" });
+            Assert.Equal("Start", tab.Actions[0].Label);
+            await tab.RunActionCommand.ExecuteAsync(tab.Actions[0]);
+            Assert.Contains(api.Requests, r => r.StartsWith("POST nodes/server/qemu/102/status/start", StringComparison.Ordinal));
+
+            // A bridge edits with the node tab's own form, without leaving the map.
+            tab.SelectedId = "i:server:vmbr0";
+            Assert.Contains(tab.SelectedFacts, f => f.Label == "Connected to" && f.Value.Contains("web (net0)", StringComparison.Ordinal));
+            Ui.ShowDialogOverride = w =>
+            {
+                var form = Assert.IsType<BrokerFormViewModel>(w.DataContext);
+                form["Comment"].Value = "uplink";
+                return Task.FromResult<bool?>(form.TryAccept());
+            };
+            await tab.RunActionCommand.ExecuteAsync(tab.Actions.Single(a => a.Label == "Edit…"));
+            Assert.Contains(api.Requests, r => r.StartsWith("PUT nodes/server/network/vmbr0", StringComparison.Ordinal) && r.Contains("comments=uplink", StringComparison.Ordinal));
+            Assert.Same(tab, ws.SelectedTab);
+
+            // Search by MAC; arrows move along links.
+            tab.Search = "bc:24:11:00:00:01";
+            Assert.Equal(["g:100"], tab.Matches!);
+            tab.Search = "";
+            tab.SelectedId = "g:100";
+            map.Focus();
+            map.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Left });
+            Assert.Equal("i:server:vmbr0", tab.SelectedId);
         }
         finally
         {

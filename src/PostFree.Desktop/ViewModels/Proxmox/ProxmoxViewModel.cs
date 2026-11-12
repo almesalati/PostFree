@@ -464,6 +464,15 @@ public sealed partial class ProxmoxViewModel : ObservableObject, IRecipient<Work
             row.Tip = $"{c.User} at {c.Summary}";
             return;
         }
+        if (c.IsBackupServer)
+        {
+            long used = s.Datastores.Sum(x => x.Used ?? 0), total = s.Datastores.Sum(x => x.Total ?? 0);
+            row.Status = "online";
+            row.Detail = s.Datastores.Length.ToString(CultureInfo);
+            row.Tip = $"Proxmox Backup Server · {c.User} at {c.Summary} · {s.Datastores.Length} datastore(s)"
+                + (total > 0 ? $" · {PostFree.Core.Brokers.RabbitTables.Size(used)} of {PostFree.Core.Brokers.RabbitTables.Size(total)} used" : "");
+            return;
+        }
         var guests = s.GuestRows.Values;
         row.Status = "online";
         row.Detail = $"{guests.Count(g => g.IsRunning)}/{guests.Count(g => !g.IsTemplate)}";
@@ -536,6 +545,14 @@ public sealed partial class ProxmoxViewModel : ObservableObject, IRecipient<Work
                 return;
             }
             var client = Client(s);
+            if (s.Connection.IsBackupServer)
+            {
+                // A Backup Server has no guests: its datastores make the row's summary; its tab shows the rest.
+                s.Datastores = await client.DatastoresAsync(CancellationToken.None);
+                Apply(s, Build([]));
+                Perf.Log($"proxmox poll {s.Connection.Name} ({s.Datastores.Length} datastores)", t0);
+                return;
+            }
             var view = await Task.Run(async () => Build(await client.ResourcesAsync(CancellationToken.None).ConfigureAwait(false)));
             Apply(s, view);
             Perf.Log($"proxmox poll {s.Connection.Name} ({view.Guests.Length} guests)", t0);

@@ -11,6 +11,8 @@ public sealed partial class ProxmoxViewModel
     const string Placeholder = "••••••••";
     const string PasswordAuth = "Password (and second factor)", TokenAuth = "API token";
     const string NoHost = "(none)", NewFolder = "(a new folder named after the connection)";
+    internal const string VeProduct = "Proxmox VE (cluster or node)", BackupProduct = "Proxmox Backup Server";
+    const string VeUrl = "https://pve.lan:8006", BackupUrl = "https://pbs.lan:8007";
 
     [RelayCommand]
     public async Task New()
@@ -33,7 +35,7 @@ public sealed partial class ProxmoxViewModel
     }
 
     /// <summary>The fields' labels, for tests.</summary>
-    internal const string NameField = "Name", UrlField = "API URL", UserField = "User", AuthField = "Sign in with", TokenField = "Token id",
+    internal const string ProductField = "Server", NameField = "Name", UrlField = "API URL", UserField = "User", AuthField = "Sign in with", TokenField = "Token id",
         SecretField = "Password or token secret", FingerprintField = "Trusted certificate (SHA-256)", FolderField = "Hosts folder for synced guests";
 
     internal static string NodeField(string node) => $"SSH host of node {node}";
@@ -52,10 +54,11 @@ public sealed partial class ProxmoxViewModel
         var nodes = existing is not null && _sessions.TryGetValue(existing.Id, out var s) ? s.Nodes.ToList() : [];
         foreach (var known in c.NodeHosts.Keys) if (!nodes.Contains(known)) nodes.Add(known);
 
-        var form = new BrokerFormViewModel(existing is null ? "New Proxmox VE connection" : $"Edit {existing.Name}", "Save",
-            "A Proxmox VE cluster or node through its API (port 8006). The settings are a workspace file shared through git; the password or token "
-            + "secret stays on this computer.")
+        var form = new BrokerFormViewModel(existing is null ? "New Proxmox connection" : $"Edit {existing.Name}", "Save",
+            "A Proxmox VE cluster or node (API port 8006), or a Proxmox Backup Server (port 8007). The settings are a workspace file shared through git; "
+            + "the password or token secret stays on this computer.")
         {
+            BrokerField.Choice(ProductField, [VeProduct, BackupProduct], c.IsBackupServer ? BackupProduct : VeProduct),
             BrokerField.Text(NameField, c.Name, "homelab"),
             BrokerField.Text(UrlField, c.Url, "https://pve.lan:8006 or {{pveUrl}}", mono: true),
             BrokerField.Text(UserField, c.User, "root@pam", "The user with its realm (root@pam, ops@pve)"),
@@ -75,7 +78,13 @@ public sealed partial class ProxmoxViewModel
             form[FolderField].Help += ". The SSH host of each node can be set here once the connection has connected.";
         void ShowAuth() => form[TokenField].Help = form.Value(AuthField) == TokenAuth
             ? "The API token's id, the part after '!' (Datacenter > Permissions > API Tokens)" : "Only for API tokens";
-        form.Changed = _ => ShowAuth();
+        form.Changed = f =>
+        {
+            ShowAuth();
+            // The other product's default address follows the choice.
+            var backup = f.Value(ProductField) == BackupProduct;
+            if (f.Value(UrlField).Trim() == (backup ? VeUrl : BackupUrl)) f[UrlField].Value = backup ? BackupUrl : VeUrl;
+        };
         ShowAuth();
         form.Validate = f =>
         {
@@ -95,6 +104,11 @@ public sealed partial class ProxmoxViewModel
                 try
                 {
                     var version = await client.VersionAsync(CancellationToken.None);
+                    if (model.IsBackupServer)
+                    {
+                        var stores = await client.DatastoresAsync(CancellationToken.None);
+                        return $"Connected as {client.AuthUser} to Proxmox Backup Server {version.Version}. Datastores: {(stores.Length == 0 ? "none yet" : string.Join(", ", stores.Select(x => x.Store)))}.";
+                    }
                     var nodeNames = (await client.ResourcesAsync(CancellationToken.None, "node")).Select(n => n.Node).Order(StringComparer.Ordinal);
                     return $"Connected as {client.AuthUser} to Proxmox VE {version.Version}. Nodes: {string.Join(", ", nodeNames)}.";
                 }
@@ -120,6 +134,7 @@ public sealed partial class ProxmoxViewModel
     static PveConnection Apply(PveConnection c, BrokerFormViewModel f, List<(string Label, HostModel Host)> hosts, List<(string Label, HostGroup Group)> folders)
     {
         static string? N(string s) => s.Trim() is { Length: > 0 } t ? t : null;
+        c.Product = f.Value(ProductField) == BackupProduct ? PveProduct.BackupServer : null;
         c.Name = f.Value(NameField).Trim();
         c.Url = f.Value(UrlField).Trim();
         c.User = N(f.Value(UserField)) ?? "root@pam";

@@ -154,6 +154,90 @@ public sealed class ResponsePreviewTests
         window.Close();
     });
 
+    [Fact]
+    public void Html_preview_rewrites_css_the_renderer_cannot_read()
+    {
+        Dictionary<string, string> vars = [];
+        var html = HtmlPreview.PrepareHtml("""
+            <style>:root { --accent: hsl(0, 100%, 50%); --gap: 1.5rem }
+            body { display: flex; color: var(--accent); margin: var(--gap) } .row { display: inline-flex }
+            .x { color: var(--missing, var(--accent)); border-color: var(--missing) }
+            @font-face { font-family: Web; src: url("data:font/ttf;base64,AAAA1rem") }</style>
+            <p style="background: rgba(0, 0, 0, .5) url('data:image/png;base64,iVBO;=') no-repeat !important; list-style: none">x</p>
+            """, vars);
+        Assert.Contains("body { display: block; color: rgb(255, 0, 0); margin: 24px }", html, StringComparison.Ordinal);
+        Assert.Contains(".row { display: inline-block }", html, StringComparison.Ordinal);
+        Assert.Contains(".x { color: rgb(255, 0, 0); border-color:  }", html, StringComparison.Ordinal); // undefined, no fallback: dropped
+        Assert.DoesNotContain("@font-face", html, StringComparison.Ordinal);
+        Assert.Contains("""style="background-color: rgba(0, 0, 0, 128) !important; background-image: url('data:image/png;base64,iVBO;=') !important; background-repeat: no-repeat !important; list-style-type: none">""", html, StringComparison.Ordinal);
+        Assert.Equal("1.5rem", vars["--gap"]);
+        Assert.Equal("rgb(107, 107, 107)", HtmlPreview.Color("hsl", "0 0% 42%"));
+        Assert.Equal("rgba(0, 0, 0, 26)", HtmlPreview.Color("rgb", "0 0 0 / 10%"));
+        Assert.Null(HtmlPreview.Color("rgb", "var(--r), 0, 0"));
+
+        // Linear on a large page: a 1 MB inline font and image don't make the rewrite slow (no backtracking over them).
+        var large = $"<style>body {{ background: url(\"data:image/png;base64,{new string('A', 300_000)}\") }} @font-face {{ src: url(\"data:font/ttf;base64,{new string('B', 700_000)}\") }}</style>";
+        var t = Stopwatch.GetTimestamp();
+        Assert.DoesNotContain("@font-face", HtmlPreview.PrepareHtml(large, []), StringComparison.Ordinal);
+        Assert.InRange(Stopwatch.GetElapsedTime(t).TotalMilliseconds, 0, 3000); // ~30 ms; generous for a loaded machine
+    }
+
+    /// <summary>
+    /// A page in today's CSS (custom properties, rem, a flex body, HTML5 sections, the background shorthand with a large inline
+    /// image, an inline web font) used to show blank (the renderer gives a flex box no height); it's laid out with its colors and sizes.
+    /// </summary>
+    [Fact]
+    public Task Html_preview_lays_out_a_page_in_modern_css() => Sta.Run(async () =>
+    {
+        var image = new Avalonia.Media.Imaging.WriteableBitmap(new PixelSize(256, 256), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Opaque);
+        using (var pixels = image.Lock())
+        {
+            var noise = new byte[256 * 256 * 4];
+            new Random(1).NextBytes(noise); // incompressible: a ~250 KB PNG
+            System.Runtime.InteropServices.Marshal.Copy(noise, 0, pixels.Address, noise.Length);
+        }
+        using var png = new MemoryStream();
+        image.Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        var preview = new HtmlPreview
+        {
+            Html = $$"""
+                <!DOCTYPE html><html><style>
+                :root { --page: #336699; --card: var(--missing, #ffffff) }
+                html, body { height: 100% }
+                body { margin: 0; display: flex; flex-direction: column; background: var(--page) url("data:image/png;base64,{{Convert.ToBase64String(png.ToArray())}}") no-repeat }
+                main { display: flex; flex-direction: column }
+                .card { background-color: var(--card); padding: 2rem; width: 20rem }
+                @font-face { font-family: Web; src: url("data:font/ttf;base64,{{new string('A', 400_000)}}") }
+                </style><body><main><section class=card><h1>Title</h1><p>Text</p></section></main><div style="height: 10rem"></div></body></html>
+                """,
+        };
+        var window = new Window { Content = new ScrollViewer { Content = preview }, Width = 800, Height = 600 };
+        window.Show();
+        for (var i = 0; i < 400 && preview.DesiredSize.Height <= 0; i++) await Sta.Idle(25);
+        Assert.InRange(preview.DesiredSize.Height, 250, 600); // was 0: nothing shown
+        for (var i = 0; i < 4; i++) { await Sta.Idle(20); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+        Assert.Equal("#ffffff", Pixel(window, new Point(100, 8))); // the card, over the page's image
+        Assert.Equal("#ffffff", Pixel(window, new Point(310, 8))); // 20rem wide (the renderer counts the padding in)
+        Assert.Equal("#336699", Pixel(window, new Point(400, 8))); // the page's background color beside it
+        Assert.Equal("#336699", Pixel(window, new Point(600, preview.DesiredSize.Height - 20)));
+        window.Close();
+    });
+
+    /// <summary>A pixel of what the window shows now, as #rrggbb (the headless frame is RGBA).</summary>
+    static string Pixel(TopLevel window, Point at)
+    {
+        using var frame = window.CaptureRenderedFrame()!;
+        var pixel = new byte[4];
+        var buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(4);
+        try
+        {
+            frame.CopyPixels(new PixelRect((int)at.X, (int)at.Y, 1, 1), buffer, 4, 4);
+            System.Runtime.InteropServices.Marshal.Copy(buffer, pixel, 0, 4);
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer); }
+        return $"#{pixel[0]:x2}{pixel[1]:x2}{pixel[2]:x2}";
+    }
+
     /// <summary>A minimal HTTP/1.1 server on loopback serving CSS by path (404 otherwise), recording the paths asked for.</summary>
     sealed class CssServer : IDisposable
     {

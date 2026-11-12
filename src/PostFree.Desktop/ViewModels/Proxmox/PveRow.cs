@@ -119,6 +119,8 @@ public sealed class PveSession(PveConnection connection)
 
     /// <summary>The last poll's entries (nodes, guests, storages).</summary>
     public PveResource[] Resources { get; internal set; } = [];
+    /// <summary>A Backup Server connection's datastores at the last poll (its pane row's summary).</summary>
+    public PbsDatastore[] Datastores { get; internal set; } = [];
     public bool IsLoaded { get; internal set; }
     internal Dictionary<int, PveRow> GuestRows { get; } = [];
     /// <summary>The cluster's shape at the last poll (nodes, guests, their kinds and names): a change rebuilds the rows.</summary>

@@ -7,7 +7,7 @@
                   x:Class="PostFree.Desktop.Views.PveClusterView"
                   x:DataType="vm:PveClusterTabViewModel">
     <!-- A Proxmox connection's Datacenter tab: the cluster's storage configuration, backup jobs, users and API tokens,
-         groups, roles, permissions, pools, firewall, HA, replication, realms, ACME, resource mappings and its tasks. Only the section on screen is read,
+         groups, roles, permissions, pools, firewall, HA, replication, realms, ACME, resource mappings, SDN and its tasks. Only the section on screen is read,
          while the tab shows; F5 reads it again. DataContext: PveClusterTabViewModel. -->
     <views:PveTabView.KeyBindings>
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
@@ -17,6 +17,12 @@
             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="BuildingMultiple" VerticalAlignment="Center" />
             <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Title}" VerticalAlignment="Center" />
             <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
+            <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding NetworkMapCommand}" AutomationProperties.Name="Network map" ToolTip.Tip="The cluster's network: nodes, bridges, VNets and guests">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Organization" />
+                    <TextBlock Text="Network map" />
+                </StackPanel>
+            </Button>
             <Button Theme="{StaticResource IconButtonTheme}" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh (F5)" AutomationProperties.Name="Refresh">
                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowSync" />
             </Button>
@@ -559,6 +565,11 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
+            </TabItem>
+
+            <!-- ===== SDN ===== -->
+            <TabItem views:TabIcon.Symbol="Organization" Header="SDN">
+                <views:PveSdnView DataContext="{Binding Sdn}" />
             </TabItem>
 
             <!-- ===== Tasks ===== -->

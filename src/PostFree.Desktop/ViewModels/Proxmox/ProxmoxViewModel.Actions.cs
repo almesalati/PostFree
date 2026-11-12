@@ -153,10 +153,26 @@ public sealed partial class ProxmoxViewModel
                 ?? Add(new PveGuestTabViewModel(Owner, id, row.VmId)),
             { IsNode: true, Node: { } node } => Owner.Tabs.OfType<PveNodeTabViewModel>().FirstOrDefault(t => t.ConnectionId == id && t.Node == node)
                 ?? Add(new PveNodeTabViewModel(Owner, id, node)),
+            { IsConnection: true } when s.Connection.IsBackupServer => Owner.Tabs.OfType<PbsTabViewModel>().FirstOrDefault(t => t.ConnectionId == id) ?? Add(new PbsTabViewModel(Owner, id)),
             { IsConnection: true } => Owner.Tabs.OfType<PveClusterTabViewModel>().FirstOrDefault(t => t.ConnectionId == id) ?? Add(new PveClusterTabViewModel(Owner, id)),
             _ => null,
         };
         if (tab is not null) Owner.SelectedTab = tab;
+    }
+
+    /// <summary>The connection's network map (one tab per connection); from a node, with that node selected.</summary>
+    [RelayCommand]
+    void OpenNetworkMap(PveRow? row)
+    {
+        if (row?.Session is { Connection.IsBackupServer: false } s) OpenNetworkMap(s.Connection.Id, row.IsNode ? row.Node : null);
+    }
+
+    public void OpenNetworkMap(Guid connectionId, string? node)
+    {
+        var tab = Owner.Tabs.OfType<PveTopologyTabViewModel>().FirstOrDefault(t => t.ConnectionId == connectionId);
+        if (tab is null) Owner.Tabs.Add(tab = new PveTopologyTabViewModel(Owner, connectionId));
+        if (node is not null) tab.SelectedId = $"n:{node}";
+        Owner.SelectedTab = tab;
     }
 
     TabViewModel Add(TabViewModel tab)
