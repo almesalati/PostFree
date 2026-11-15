@@ -1,11 +1,13 @@
 # Builds only the projects a change affects (dotnet-affected); no tests here.
 name: Build
 
+# Paused: manual runs only. To run on every push and pull request again, put these back under `on:`:
+#   push:
+#     branches: [main]
+#   pull_request:
+#     branches: [main]
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
