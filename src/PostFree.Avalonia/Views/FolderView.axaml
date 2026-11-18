@@ -27,9 +27,33 @@
                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
         </DockPanel>
         <TabControl Grid.Row="1" SelectedIndex="{Binding SubTab}">
+            <!-- The description is Markdown: rendered, or its source in the editor (Edit). -->
             <TabItem views:TabIcon.Symbol="Info" Header="Overview">
-                <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalContentAlignment="Top" PlaceholderText="Description" />
+                <DockPanel>
+                    <ToggleButton DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="{StaticResource Gap8B}" IsChecked="{Binding EditDescription}"
+                                  ToolTip.Tip="Edit the description (Markdown); press again to read it" AutomationProperties.Name="Edit description">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Edit" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="Edit" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <Panel>
+                        <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" IsVisible="{Binding EditDescription}"
+                                 VerticalContentAlignment="Top" PlaceholderText="Description (Markdown: # headings, **bold**, - lists, `code`, [links](https://…), tables)" />
+                        <Panel IsVisible="{Binding !EditDescription}">
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="No description yet. Press Edit to write one in Markdown."
+                                       IsVisible="{Binding PreviewDescription, Converter={StaticResource NullToBool}, ConverterParameter=invert}" />
+                            <!-- Built when first shown: a page only ever edited never creates the renderer. -->
+                            <views:LazyContent>
+                                <DataTemplate x:DataType="vm:FolderTabViewModel">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                        <views:HtmlPreview AutomationProperties.Name="Description" views:Markdown.Source="{Binding PreviewDescription}" />
+                                    </ScrollViewer>
+                                </DataTemplate>
+                            </views:LazyContent>
+                        </Panel>
+                    </Panel>
+                </DockPanel>
             </TabItem>
             <TabItem views:TabIcon.Symbol="LockClosed" Header="Auth">
                 <views:AuthEditor DataContext="{Binding Auth}" />

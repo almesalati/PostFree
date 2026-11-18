@@ -17,6 +17,7 @@ public sealed partial class FolderTabViewModel : TabViewModel
         Auth = new AuthViewModel(folder, owner);
         Scripts = new ScriptsViewModel(owner);
         LoadFields(folder);
+        EditDescription = Description.Length == 0; // nothing to read yet: start in the editor
         Auth.PropertyChanged += MarkDirty;
         Scripts.Changed += MarkDirty;
         Variables.Changed += MarkDirty;
@@ -29,6 +30,22 @@ public sealed partial class FolderTabViewModel : TabViewModel
     public TreeNodeViewModel? Node => Owner.FindNode(_folder);
 
     [ObservableProperty] public partial string Description { get; set; } = "";
+
+    /// <summary>Overview: the Markdown source in an editor (true) or rendered (false).</summary>
+    [ObservableProperty] public partial bool EditDescription { get; set; }
+
+    /// <summary>The Markdown the rendered overview shows: follows <see cref="Description"/> only while it's shown, so typing renders nothing.</summary>
+    [ObservableProperty] public partial string PreviewDescription { get; private set; } = "";
+
+    partial void OnDescriptionChanged(string value)
+    {
+        if (!EditDescription) PreviewDescription = value;
+    }
+
+    partial void OnEditDescriptionChanged(bool value)
+    {
+        if (!value) PreviewDescription = Description;
+    }
     public AuthViewModel Auth { get; }
     /// <summary>This folder's own steps; its parents' steps are shown as inherited.</summary>
     public ScriptsViewModel Scripts { get; }

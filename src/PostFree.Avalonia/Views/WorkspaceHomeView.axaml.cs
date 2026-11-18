@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -35,6 +36,22 @@ public partial class WorkspaceHomeView : UserControl
     void List_DoubleTapped(object? sender, TappedEventArgs e)
     {
         if (CardAt(e) is { } card) Home?.OpenSettings(card);
+    }
+
+    /// <summary>
+    /// Right-click (at the pointer) or the context-menu key / Shift+F10 (under the card): shows the collection in the sidebar, then
+    /// opens its sidebar menu (NodeMenus.axaml) on its node, with the same commands; Rename edits it in the sidebar's header.
+    /// </summary>
+    void List_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: HomeCollection card } row
+            || Home is not { } home || home.Owner.FindNode(card.Model) is not { } node
+            || !this.TryFindResource("CollectionMenu", out var resource) || resource is not ContextMenu menu) return;
+        home.Select(card);
+        menu.DataContext = node;
+        menu.Placement = e.TryGetPosition(row, out _) ? PlacementMode.Pointer : PlacementMode.BottomEdgeAlignedLeft;
+        menu.Open(row);
+        e.Handled = true;
     }
 
     /// <summary>Arrow keys move the cursor (the list); Enter shows the collection and opens its settings, Space only shows it.</summary>

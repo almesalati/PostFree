@@ -33,6 +33,7 @@
     <PackageReference Include="Dock.Serializer.SystemTextJson" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Avalonia.HtmlRenderer" />
+    <PackageReference Include="Markdig" />
     <PackageReference Include="PDFtoImage" />
     <PackageReference Include="bodong.Avalonia.PropertyGrid" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" />

@@ -43,6 +43,8 @@
     <!-- Response preview: HTML/CSS renderer (no script) and PDFium page rendering. PDFtoImage 5.2.x: the last on SkiaSharp 3, as Avalonia 12. -->
     <PackageVersion Include="Avalonia.HtmlRenderer" Version="12.0.0" />
     <PackageVersion Include="PDFtoImage" Version="5.2.1" />
+    <!-- Collection and folder overviews: Markdown to HTML (drawn by Avalonia.HtmlRenderer). -->
+    <PackageVersion Include="Markdig" Version="1.4.1" />
     <!-- SQL client settings: property grid (and its UI-free models, used by the settings classes in Core). ColorPicker pinned to our Avalonia. -->
     <PackageVersion Include="bodong.Avalonia.PropertyGrid" Version="12.1.1.1" />
     <PackageVersion Include="bodong.PropertyModels" Version="12.0.0" />

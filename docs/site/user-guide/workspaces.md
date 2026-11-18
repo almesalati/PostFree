@@ -31,7 +31,7 @@ It then opens the workspace and initialises a git repository in it.
 
 A workspace is opened by one window at a time. Opening a workspace that another PostFree window has open shows "is open in another window". Files are read in the background behind an "Opening…" overlay.
 
-A workspace that opens with no tabs to restore shows its **Home** page: every collection with its description and request and folder counts, the one the sidebar shows marked **In sidebar**, and **New collection**. Click a collection to show it in the sidebar (the page stays open); double-click it, or press Enter, to also open its settings. Arrow keys move through the list and Space shows the highlighted one in the sidebar. Open the page any time with **Workspace > Home**, Alt+Home, the command palette, or the home button next to the collection picker; there is one per workspace.
+A workspace that opens with no tabs to restore shows its **Home** page: every collection with its description and request and folder counts, the one the sidebar shows marked **In sidebar**, and **New collection**. Click a collection to show it in the sidebar (the page stays open); double-click it, or press Enter, to also open its settings. Arrow keys move through the list and Space shows the highlighted one in the sidebar. Right-click a collection (or press the context-menu key or Shift+F10) to show it in the sidebar and open its menu, the same as the sidebar's: open settings, new requests and folders, run, monitor, mock server, export, copy, **Rename** (in the sidebar's collection picker), **Duplicate**, **Delete**, history and blame. Open the page any time with **Workspace > Home**, Alt+Home, the command palette, or the home button next to the collection picker; there is one per workspace.
 
 Switching to another workspace closes the current one. Its unsaved tabs are kept as drafts and come back when you reopen it (see [Drafts and unsaved changes](#drafts-and-unsaved-changes)), and its pending changes are committed.
 
@@ -167,7 +167,7 @@ Open a collection or folder (Enter, **Open settings**, or the collection picker'
 
 | Tab | Contents |
 |---|---|
-| **Overview** | A free-text description. |
+| **Overview** | A description in Markdown (headings, emphasis, lists, links, code, tables, task lists), shown rendered; **Edit** shows its source, press it again to read it. Raw HTML shows as text. |
 | **Auth** | Auth used by every request below that is set to Inherit. See [Authentication](authentication.md). |
 | **Scripts** | Pre-request and post-response scripts that run for every request below. See [Scripts](scripts.md). |
 | **Variables** | Collection variables (collections only). See [Variables and environments](variables.md). |

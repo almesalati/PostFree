@@ -145,6 +145,39 @@ public sealed class WorkspaceHomeTests
     });
 
     [Fact]
+    public Task Right_click_shows_the_collection_and_opens_its_sidebar_menu() => Sta.Run(async () =>
+    {
+        var root = Generate(3);
+        var (window, _, ws) = await Open(root);
+        try
+        {
+            var card = Cards(window)[2];
+            var center = card.TranslatePoint(new Point(card.Bounds.Width / 2, card.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(center, MouseButton.Right);
+            window.MouseUp(center, MouseButton.Right);
+            await Settle();
+
+            var node = ws.FindNode(ws.Workspace.Collections[2])!;
+            Assert.Same(node, ws.Sidebar.ActiveCollection); // shown first, so Rename edits it in the sidebar's header
+            var view = window.GetVisualDescendants().OfType<WorkspaceHomeView>().Single();
+            Assert.True(view.TryFindResource("CollectionMenu", out var resource));
+            var menu = Assert.IsType<ContextMenu>(resource);
+            Assert.True(menu.IsOpen);
+            Assert.Same(node, menu.DataContext);
+            MenuItem Item(string header) => menu.Items.OfType<MenuItem>().Single(i => (string)i.Header! == header);
+            Assert.Same(node.BeginRenameCommand, Item("Rename").Command);
+            Assert.Same(node.DuplicateCommand, Item("Duplicate").Command);
+            Assert.Same(node.DeleteCommand, Item("Delete").Command);
+
+            Item("Rename").Command!.Execute(null);
+            Assert.True(ws.Sidebar.IsRenamingActive);
+            node.CancelRenameCommand.Execute(null);
+            menu.Close();
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
     public Task Updates_live_and_stays_a_single_tab() => Sta.Run(async () =>
     {
         var root = Generate(2);

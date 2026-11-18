@@ -136,6 +136,12 @@ Adam Simon
 License: BSD-3-Clause (full text under "License texts" below)
 
 --------------------------------------------------------------------------------
+Markdig 1.4.1  [desktop app]
+https://xoofx.github.io/markdig
+Alexandre Mutel
+License: BSD-2-Clause (full text under "License texts" below)
+
+--------------------------------------------------------------------------------
 MQTTnet 5.2.0.1603  [desktop app, server]
 https://github.com/dotnet/MQTTnet
 Copyright (c) .NET Foundation and Contributors
@@ -164,7 +170,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-.NET runtime 10.0.14  [desktop app (self-contained packages), server image]
+.NET runtime 10.0.15  [desktop app (self-contained packages), server image]
 https://github.com/dotnet/runtime
 Copyright (c) .NET Foundation and Contributors
 License: MIT (full text under "License texts" below)
@@ -3447,7 +3453,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-From: Microsoft.Extensions.DependencyInjection.Abstractions 10.0.14, Microsoft.Extensions.DependencyInjection 10.0.14, Microsoft.Extensions.Logging.Abstractions 10.0.14, Microsoft.Extensions.Logging 10.0.14, Microsoft.Extensions.Options 10.0.14, Microsoft.Extensions.Primitives 10.0.14, System.Formats.Cbor 10.0.15, System.Security.Cryptography.ProtectedData 10.0.14, .NET runtime 10.0.14
+From: Microsoft.Extensions.DependencyInjection.Abstractions 10.0.14, Microsoft.Extensions.DependencyInjection 10.0.14, Microsoft.Extensions.Logging.Abstractions 10.0.14, Microsoft.Extensions.Logging 10.0.14, Microsoft.Extensions.Options 10.0.14, Microsoft.Extensions.Primitives 10.0.14, System.Formats.Cbor 10.0.15, System.Security.Cryptography.ProtectedData 10.0.14, .NET runtime 10.0.15
 --------------------------------------------------------------------------------
 
 .NET Runtime uses third-party libraries or other resources that may be

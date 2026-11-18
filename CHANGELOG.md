@@ -68,6 +68,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SSH trusts the host keys in `~/.ssh/known_hosts` (plain or hashed names), so servers already trusted in OpenSSH aren't asked about again; a key that differs from OpenSSH's is warned about as changed. The file is only read.
 - `docker/sshd`: two OpenSSH servers (one reachable only through the other) and encrypted test keys in every format, for trying the Hosts features locally.
 - A collection's or folder's page has its sidebar menu: right-click its header, press the context-menu key or Shift+F10 there, or use the **More actions** button next to Save.
+- Collection and folder **Overview** is Markdown: the description shows rendered (headings, lists, links, code, tables, task lists) in the app's theme, and **Edit** shows its source.
+- Workspace **Home**: right-click a collection (or the context-menu key) for its menu, as in the sidebar: rename, duplicate, delete, run, export and the rest.
 
 ### Changed
 - Lists that refresh in place (the Hosts pane, the Proxmox VE pane) update only the rows that came or went when changes are far apart, instead of every row between them: a guest leaving one node and another arriving on a second costs a few milliseconds on a 500-guest cluster.

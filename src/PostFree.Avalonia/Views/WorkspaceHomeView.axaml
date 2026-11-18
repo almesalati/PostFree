@@ -8,9 +8,12 @@
              x:DataType="vm:WorkspaceHomeViewModel">
     <!--
         Workspace home: every collection (a virtualized list). Click: show it in the sidebar; double-click / Enter: also open its
-        settings; Space: show it. DataContext: WorkspaceHomeViewModel.
+        settings; Space: show it; right-click / the context-menu key / Shift+F10: show it and open its sidebar menu (rename, delete…).
+        DataContext: WorkspaceHomeViewModel.
     -->
     <UserControl.Styles>
+        <!-- The sidebar's collection menu (CollectionMenu). -->
+        <StyleInclude Source="avares://PostFree/Views/NodeMenus.axaml" />
         <Style Selector="ListBox#List ListBoxItem" x:DataType="vm:HomeCollection">
             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
             <Setter Property="Padding" Value="{StaticResource Space12}" />
@@ -60,11 +63,11 @@
                 <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Collections"
                          ItemsSource="{Binding Collections}" SelectedItem="{Binding Current}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         Tapped="List_Tapped" DoubleTapped="List_DoubleTapped">
+                         Tapped="List_Tapped" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:HomeCollection">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
-                                  ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings">
+                                  ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings; right-click for more">
                                 <ic:SymbolIcon Symbol="Box" Classes="cardIcon" Classes.active="{Binding IsActive}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">

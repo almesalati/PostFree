@@ -57,6 +57,7 @@ JsonPath.Net
 Konscious.Security.Cryptography.Argon2
 Konscious.Security.Cryptography.Blake2
 LibGit2Sharp
+Markdig
 MicroCom.Runtime
 Microsoft.AspNetCore.Connections.Abstractions
 Microsoft.AspNetCore.Http.Connections.Client
