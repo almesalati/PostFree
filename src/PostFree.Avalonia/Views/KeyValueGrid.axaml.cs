@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using PostFree.Core.Model;
@@ -234,6 +235,23 @@ public partial class KeyValueGrid : UserControl
     void Remove_Click(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is IKeyValueRow row) _rows?.Remove(row);
+    }
+
+    /// <summary>The description editor's flyout, once opened.</summary>
+    internal Flyout? DescriptionFlyout { get; private set; }
+
+    /// <summary>The row's description in a Markdown editor with a preview; one editor per grid, built on first use.</summary>
+    void Describe_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: KeyValueViewModel row } button) return;
+        DescriptionFlyout ??= new Flyout
+        {
+            Content = new DescriptionEditor(),
+            Placement = PlacementMode.BottomEdgeAlignedRight,
+            FlyoutPresenterTheme = (ControlTheme)this.FindResource("WideFlyoutPresenterTheme")!,
+        };
+        ((Control)DescriptionFlyout.Content!).DataContext = row;
+        DescriptionFlyout.ShowAt(button);
     }
 
     /// <summary>Several files: the first goes in this row, the others in new rows under the same key (multipart repeats the name).</summary>

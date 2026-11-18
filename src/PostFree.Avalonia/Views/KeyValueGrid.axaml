@@ -27,6 +27,14 @@
         <Style Selector="Grid.row:pointerover Button#RowDelete, Grid.row:focus-within Button#RowDelete">
             <Setter Property="IsVisible" Value="True" />
         </Style>
+        <!-- The description button (faded out, so the cell keeps its width): shown on hover and focus like delete, and always when
+             the description has more than the cell's line. -->
+        <Style Selector="Button#DescribeButton">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Grid.row:pointerover Button#DescribeButton, Grid.row:focus-within Button#DescribeButton, Button#DescribeButton.long">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
         <!-- A secret row's toggle shows the filled lock. -->
         <Style Selector="ToggleButton:checked ic|SymbolIcon#SecretIcon">
             <Setter Property="Symbol" Value="LockClosed" />
@@ -171,8 +179,16 @@
                                      views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
                             <TextBox x:Name="ValueBox" Grid.Column="3" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}" AutomationProperties.Name="Value"
                                      views:Suggest.Source="{Binding Key, Converter={x:Static views:HttpHeaders.ValuesConverter}}" />
-                            <TextBox x:Name="ExtraBox" Grid.Column="4" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" Text="{Binding Description}" AutomationProperties.Name="Description"
-                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <!-- One line here, as tall as the key cell (Fluent's TextBox template ignores MaxLines); a longer description scrolls
+                                 in the cell, and the expand button edits all of it as Markdown. -->
+                            <Grid Grid.Column="4" ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="ExtraBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" Text="{Binding Description}" AutomationProperties.Name="Description"
+                                         MaxHeight="{Binding #KeyBox.Bounds.Height}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <Button x:Name="DescribeButton" Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" Classes.long="{Binding HasLongDescription}"
+                                        ToolTip.Tip="Edit the description in Markdown, with a preview" AutomationProperties.Name="Edit description" Click="Describe_Click">
+                                    <ic:SymbolIcon Symbol="TextDescription" Theme="{StaticResource InlineIconTheme}" />
+                                </Button>
+                            </Grid>
                             <StackPanel Grid.Column="5" Orientation="Horizontal" IsVisible="{Binding $parent[views:KeyValueGrid].ShowFileColumn}">
                                 <TextBox Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Width="130" Text="{Binding ContentType}" PlaceholderText="Content-Type"
                                          ToolTip.Tip="This part's Content-Type (empty: text/plain, or application/octet-stream for files)"

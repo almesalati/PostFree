@@ -68,6 +68,7 @@
                      GridSplitter: PaneSplitterTheme (rows / columns class)   divider line with a grip between two panes (SplitPane)
           Views      Border: PaneTheme                                   card without padding around a grid, list or editor (clips)
                      Border: PaletteCardTheme                            overlay card with ShadowFlyout (command palette)
+                     FlyoutPresenter: WideFlyoutPresenterTheme           Flyout.FlyoutPresenterTheme for a page of content (no 456px cap)
                      TextBlock: EmptyStateTextTheme                      one-line message in place of an empty list
                      TextBlock: PassFailTextTheme / CaptionPassFailTextTheme (failed class), Border: RunCardTheme (failed class)
                                                                          monitor / runner results
@@ -840,6 +841,10 @@
                     <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                 </Style>
+            </ControlTheme>
+            <!-- Flyout holding a page of content (KeyValueGrid's description editor): Fluent caps a flyout at 456px. -->
+            <ControlTheme x:Key="WideFlyoutPresenterTheme" TargetType="FlyoutPresenter" BasedOn="{StaticResource {x:Type FlyoutPresenter}}">
+                <Setter Property="MaxWidth" Value="960" />
             </ControlTheme>
             <!-- Small text toggle in a pane header (Bulk edit). -->
             <ControlTheme x:Key="BulkToggleTheme" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:PostFree.Desktop.ViewModels"
+             xmlns:views="using:PostFree.Desktop.Views"
+             x:Class="PostFree.Desktop.Views.DescriptionEditor"
+             x:DataType="vm:KeyValueViewModel" Width="560" Height="340">
+    <!-- A key/value row's description (KeyValueGrid's expand button, in a flyout): its Markdown source, or the rendered page (Preview). -->
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="{StaticResource Gap8B}">
+            <ToggleButton x:Name="PreviewToggle" DockPanel.Dock="Right" Theme="{StaticResource BulkToggleTheme}" IsCheckedChanged="Preview_Changed"
+                          ToolTip.Tip="Show the description rendered; press again to edit it" AutomationProperties.Name="Preview">
+                <StackPanel Theme="{StaticResource IconLabelTheme}">
+                    <ic:SymbolIcon Symbol="Eye" Theme="{StaticResource InlineIconTheme}" />
+                    <TextBlock Text="Preview" />
+                </StackPanel>
+            </ToggleButton>
+            <TextBlock Theme="{StaticResource StrongFieldLabelTheme}" Text="Description" Margin="0" VerticalAlignment="Center" />
+            <TextBlock Theme="{StaticResource MonoHintTextTheme}" Text="{Binding Key}" Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Theme="{StaticResource HintTextTheme}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"
+                   Text="Markdown: **bold**, `code`, - lists, | tables |, [links](url)" />
+        <Panel>
+            <TextBox x:Name="Source" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                     FontFamily="{DynamicResource MonoFont}" PlaceholderText="Describe this row" AutomationProperties.Name="Description" />
+            <ScrollViewer x:Name="PreviewScroller" IsVisible="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <views:HtmlPreview x:Name="Preview" AutomationProperties.Name="Description preview" />
+            </ScrollViewer>
+        </Panel>
+    </DockPanel>
+</UserControl>

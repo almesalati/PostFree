@@ -17,12 +17,14 @@ public interface IKeyValueRow : INotifyPropertyChanged
 public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow, IEditTracked
 {
     /// <summary>FileMissing and FileHasVariables are checked after load: they never mark the tab dirty.</summary>
-    public bool IsEdit(string? propertyName) => propertyName is not (nameof(FileMissing) or nameof(FileHasVariables));
+    public bool IsEdit(string? propertyName) => propertyName is not (nameof(FileMissing) or nameof(FileHasVariables) or nameof(HasLongDescription));
 
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty] public partial string Key { get; set; } = "";
     [ObservableProperty] public partial string Value { get; set; } = "";
-    [ObservableProperty] public partial string? Description { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLongDescription))] public partial string? Description { get; set; }
+    /// <summary>More than one line: the grid cell shows the first, the description editor all of it.</summary>
+    public bool HasLongDescription => Description?.Contains('\n') == true;
     [ObservableProperty] public partial bool IsFile { get; set; }
     /// <summary>Form-data part Content-Type; empty for the default.</summary>
     [ObservableProperty] public partial string ContentType { get; set; } = "";

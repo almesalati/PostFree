@@ -86,6 +86,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Empty states on the workspace home and in Pull requests are centred like the rest.
 - The file browser sorts names with numbers by value (`file2` before `file10`) and marks the sorted column with an arrow; a refresh, a new sort or a change keeps the selection, and a new folder or a renamed file is selected.
 - A remote folder that can't be opened shows a warning with the reason instead of a line in the status bar; the list shows a spinner while the first listing loads.
+- Param, header and form-field descriptions stay one line in the grid; the button at the cell's end opens the whole description in a Markdown editor with a rendered preview (tables, lists, code, links).
 
 ### Fixed
 - Creating a Proxmox virtual machine from the New VM builder no longer ends the app; the New VM and container builders create exactly what was picked when **Create** was pressed.

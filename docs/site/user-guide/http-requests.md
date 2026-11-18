@@ -43,7 +43,7 @@ Params, headers, form fields, collection variables, globals and environment vari
 
 - The checkbox on each row enables or disables it; the checkbox in the header row enables or disables all. Space toggles the row's checkbox when it has focus.
 - Drag a row by its grip to reorder.
-- Params, headers and form rows have a **Description** column.
+- Params, headers and form rows have a **Description** column. The cell shows one line; the button at its end (always shown when the description runs over several lines) opens it in a Markdown editor with a **Preview** of the rendered text: tables, lists, code and links. Descriptions open rendered, empty ones ready to type.
 - **Bulk edit** switches the grid to text: one `key: value` per line, and a line starting with `//` is disabled. **Preferences > General > Bulk editor for headers** opens header tables as text by default.
 - The right-click menu has **Cut**, **Copy**, **Paste**, **Copy rows** (**Row**, **All as JSON**, **All as key: value**), **Paste rows** (a JSON object, a JSON array of `{key, value}` objects, or `key: value` lines), **Duplicate row**, **Enable row** / **Disable row**, **Delete row**, and **Insert variable**.
 
