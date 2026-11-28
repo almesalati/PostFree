@@ -145,7 +145,7 @@
                         <StackPanel>
                             <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Developer tools" />
                             <TextBlock Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap"
-                                       Text="{Binding ToolCount, StringFormat='{}{0} offline tools: encoders, crypto, certificates, data converters, text, bytes, web and generators. Paste anything into a tool and it suggests the right one. Every tool also runs in scripts (pm.tools).'}" />
+                                       Text="{Binding ToolCount, StringFormat='{}{0} offline tools: encoders, crypto, certificates, data converters, text, bytes, web and generators. Paste anything into a tool and it suggests the right one. Every tool also runs in scripts (pf.tools).'}" />
                         </StackPanel>
 
                         <StackPanel Spacing="4" IsVisible="{Binding !!PinnedItems.Count}">

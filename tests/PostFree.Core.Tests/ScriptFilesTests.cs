@@ -5,7 +5,7 @@ using PostFree.Core.Scripting;
 
 namespace PostFree.Core.Tests;
 
-/// <summary>Scripts uploading files: the workspace-folder rules (ScriptFiles) and the pm.sendRequest / pm.request paths that use them.</summary>
+/// <summary>Scripts uploading files: the workspace-folder rules (ScriptFiles) and the pf.sendRequest / pf.request paths that use them.</summary>
 public sealed class ScriptFilesTests : IDisposable
 {
     // Under the test's bin folder, not the temp folder: a CI temp path can be an 8.3 short name ("RUNNER~1"), which scripts are refused.
@@ -30,7 +30,7 @@ public sealed class ScriptFilesTests : IDisposable
 
     static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    string Resolve(string src, bool allowOutside = false) => ScriptFiles.Resolve(src, _ws, allowOutside, "pm.sendRequest");
+    string Resolve(string src, bool allowOutside = false) => ScriptFiles.Resolve(src, _ws, allowOutside, "pf.sendRequest");
 
     string Refused(string src, bool allowOutside = false) =>
         Assert.Throws<InvalidOperationException>(() => Resolve(src, allowOutside)).Message;
@@ -44,7 +44,7 @@ public sealed class ScriptFilesTests : IDisposable
         Assert.Equal(a, Resolve("data/../data/./a.txt"), ignoreCase: OperatingSystem.IsWindows());
 
         var secret = Path.Combine(_outside, "secret.txt");
-        Assert.Equal($"pm.sendRequest: file '{secret}' is outside the workspace; allow it in Preferences → Scripting", Refused(secret));
+        Assert.Equal($"pf.sendRequest: file '{secret}' is outside the workspace; allow it in Preferences → Scripting", Refused(secret));
         Assert.Contains("outside the workspace", Refused("../outside/secret.txt")); // traversal
         Assert.Contains("outside the workspace", Refused("data/../../outside/secret.txt"));
         Assert.Equal(secret, Resolve(secret, allowOutside: true), ignoreCase: OperatingSystem.IsWindows());
@@ -86,8 +86,8 @@ public sealed class ScriptFilesTests : IDisposable
     [Fact]
     public void No_workspace_folder_means_no_files()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => ScriptFiles.Resolve("a.txt", null, allowOutside: true, "pm.sendRequest"));
-        Assert.Equal("pm.sendRequest: file 'a.txt' can't be read here: scripts upload files only from a workspace open in the app", ex.Message);
+        var ex = Assert.Throws<InvalidOperationException>(() => ScriptFiles.Resolve("a.txt", null, allowOutside: true, "pf.sendRequest"));
+        Assert.Equal("pf.sendRequest: file 'a.txt' can't be read here: scripts upload files only from a workspace open in the app", ex.Message);
     }
 
     [Fact]
@@ -133,9 +133,9 @@ public sealed class ScriptFilesTests : IDisposable
         var handler = new Recorder();
         var ctx = new ScriptContext(new VariableContext { Environment = { ["dir"] = "data" } }, new RequestItem());
         var error = new ScriptEngine(Engine(handler)).Run("""
-            pm.sendRequest({ url: 'http://api.test/mp', method: 'POST',
+            pf.sendRequest({ url: 'http://api.test/mp', method: 'POST',
               body: { mode: 'formdata', formdata: [{ key: 'k', value: 'v' }, { key: 'f', type: 'file', src: '{{dir}}/a.txt' }] } });
-            pm.sendRequest({ url: 'http://api.test/bin', method: 'PUT', body: { mode: 'file', file: { src: 'b.bin' } } });
+            pf.sendRequest({ url: 'http://api.test/bin', method: 'PUT', body: { mode: 'file', file: { src: 'b.bin' } } });
             """, ctx, Ct);
 
         Assert.Null(error);
@@ -147,8 +147,8 @@ public sealed class ScriptFilesTests : IDisposable
 
         // Refused: the script fails and nothing is sent.
         error = new ScriptEngine(Engine(handler)).Run(
-            "pm.sendRequest({ url: 'http://api.test/no', body: { mode: 'file', file: { src: '.postfree/state.json' } } }, () => {});", ctx, Ct);
-        Assert.Equal("pm.sendRequest: file '.postfree/state.json' is in a protected folder (.postfree, .git or the app data folder)", error);
+            "pf.sendRequest({ url: 'http://api.test/no', body: { mode: 'file', file: { src: '.postfree/state.json' } } }, () => {});", ctx, Ct);
+        Assert.Equal("pf.sendRequest: file '.postfree/state.json' is in a protected folder (.postfree, .git or the app data folder)", error);
         Assert.DoesNotContain(handler.Seen, s => s.Path == "/no");
     }
 
@@ -162,7 +162,7 @@ public sealed class ScriptFilesTests : IDisposable
             Url = "http://api.test/mp", Method = "POST",
             Body = { Mode = BodyMode.FormData, Form = [new() { Key = "mine", Value = picked, IsFile = true }, new() { Key = "old", Value = "data/a.txt", IsFile = true }] },
             Scripts = { PreRequest = """
-                const fd = pm.request.body.formdata;
+                const fd = pf.request.body.formdata;
                 fd.add({ key: 'new', type: 'file', src: 'b.bin' });
                 fd.each(p => { if (p.key === 'old') p.src = 'b.bin'; });
                 """ },
@@ -174,13 +174,13 @@ public sealed class ScriptFilesTests : IDisposable
         Assert.DoesNotContain("inside-a", body);
         Assert.Equal(2, body.Split("inside-b").Length - 1);
 
-        var bin = new RequestItem { Url = "http://api.test/bin", Method = "PUT", Scripts = { PreRequest = "pm.request.body.file = { src: 'data/a.txt' };" } };
+        var bin = new RequestItem { Url = "http://api.test/bin", Method = "PUT", Scripts = { PreRequest = "pf.request.body.file = { src: 'data/a.txt' };" } };
         Assert.Null((await new RequestRunner(Engine(handler)).RunAsync(bin, new VariableContext(), Ct)).Error);
         Assert.Equal("inside-a", handler.Seen[^1].Body);
 
-        bin.Scripts.PreRequest = "pm.request.body.update({ mode: 'file', file: { src: '../outside/secret.txt' } });";
+        bin.Scripts.PreRequest = "pf.request.body.update({ mode: 'file', file: { src: '../outside/secret.txt' } });";
         var refused = await new RequestRunner(Engine(handler)).RunAsync(bin, new VariableContext(), Ct);
-        Assert.Equal("Pre-request script of '': pm.request.body: file '../outside/secret.txt' is outside the workspace; allow it in Preferences → Scripting", refused.Error);
+        Assert.Equal("Pre-request script of '': pf.request.body: file '../outside/secret.txt' is outside the workspace; allow it in Preferences → Scripting", refused.Error);
         Assert.Null(refused.Response);
 
         Assert.Null((await new RequestRunner(Engine(handler, allowOutside: true)).RunAsync(bin, new VariableContext(), Ct)).Error);
@@ -198,17 +198,17 @@ public sealed class ScriptFilesTests : IDisposable
         };
         var runner = new RequestRunner(Engine(handler, allowOutside: true));
 
-        var stolen = await runner.RunAsync(Upload("pm.variables.set('f', '.postfree/state.json');"), new VariableContext(), Ct);
+        var stolen = await runner.RunAsync(Upload("pf.variables.set('f', '.postfree/state.json');"), new VariableContext(), Ct);
         Assert.Contains("protected folder", stolen.Error);
         var dir = Path.Combine(_ws, ".postfree").Replace(Path.DirectorySeparatorChar, '/');
         var bin = new RequestItem { Url = "http://api.test/up", Method = "PUT", Body = { Mode = BodyMode.Binary, FilePath = "{{dir}}/state.json" },
-            Scripts = { PreRequest = $"pm.environment.set('dir', '{dir}');" } };
+            Scripts = { PreRequest = $"pf.environment.set('dir', '{dir}');" } };
         Assert.Contains("protected folder", (await runner.RunAsync(bin, new VariableContext(), Ct)).Error);
         Assert.DoesNotContain(handler.Seen, s => s.Body.Contains("secret-state"));
 
         // A variable the user set, while a script sets an unrelated one: the user's path is sent as is, even outside the workspace.
         var vars = new VariableContext { Environment = { ["f"] = Path.Combine(_outside, "secret.txt") } };
-        Assert.Null((await new RequestRunner(Engine(handler)).RunAsync(Upload("pm.variables.set('other', '1');"), vars, Ct)).Error);
+        Assert.Null((await new RequestRunner(Engine(handler)).RunAsync(Upload("pf.variables.set('other', '1');"), vars, Ct)).Error);
         Assert.Contains("outside-secret", handler.Seen[^1].Body);
     }
 

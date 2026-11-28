@@ -84,7 +84,7 @@ The child folders and requests are not listed in the file; they are the subdirec
     }
   },
   "scripts": {
-    "preRequest": "pm.variables.set(\u0027ts\u0027, Date.now());"
+    "preRequest": "pf.variables.set(\u0027ts\u0027, Date.now());"
   }
 }
 ```
@@ -159,12 +159,12 @@ One file per request, in its collection's or folder's directory. Model: `Request
     "postResponseSteps": [
       {
         "name": "status",
-        "code": "pm.test(\u0027ok\u0027, () =\u003E pm.response.to.have.status(200));",
+        "code": "pf.test(\u0027ok\u0027, () =\u003E pf.response.to.have.status(200));",
         "enabled": true
       },
       {
         "name": "save id",
-        "code": "pm.environment.set(\u0027id\u0027, pm.response.json().id);",
+        "code": "pf.environment.set(\u0027id\u0027, pf.response.json().id);",
         "enabled": false
       }
     ]
@@ -290,15 +290,15 @@ Each step (`ScriptStep`):
 
 ```json
 "scripts": {
-  "preRequest": "pm.variables.set(\u0027ts\u0027, Date.now());",
+  "preRequest": "pf.variables.set(\u0027ts\u0027, Date.now());",
   "postResponseSteps": [
-    { "name": "status", "code": "pm.test(\u0027ok\u0027, () =\u003E pm.response.to.have.status(200));", "enabled": true },
-    { "name": "save id", "code": "pm.environment.set(\u0027id\u0027, pm.response.json().id);", "enabled": false }
+    { "name": "status", "code": "pf.test(\u0027ok\u0027, () =\u003E pf.response.to.have.status(200));", "enabled": true },
+    { "name": "save id", "code": "pf.environment.set(\u0027id\u0027, pf.response.json().id);", "enabled": false }
   ]
 }
 ```
 
-See [Scripts](../user-guide/scripts.md) and the [pm API](../user-guide/pm-api.md) for what scripts can do.
+See [Scripts](../user-guide/scripts.md) and the [pf API](../user-guide/pf-api.md) for what scripts can do.
 
 ## Examples
 
@@ -449,7 +449,7 @@ Names on disk follow the item's name (a rename moves the file or directory); ide
 | Field | Type | Meaning | Default |
 | --- | --- | --- | --- |
 | `id` | GUID | Connection id; saved queries and local state refer to it. | new GUID |
-| `name` | string | Display name; scripts find the connection by it (`pm.sql.query`). | `""` |
+| `name` | string | Display name; scripts find the connection by it (`pf.sql.query`). | `""` |
 | `engine` | `Postgres` \| `Sqlite` | The database engine. | `Postgres` |
 | `host`, `port`, `database`, `username` | string, number | PostgreSQL server; may hold `{{variables}}`. | omitted |
 | `sslMode` | `Prefer` \| `Disable` \| `Allow` \| `Require` \| `VerifyCA` \| `VerifyFull` | PostgreSQL SSL mode. | omitted (Prefer) |

@@ -22,8 +22,8 @@ public sealed partial class RequestTabViewModel
             "Variable name", suggested.Length > 0 ? suggested : "value", "Save");
         if (string.IsNullOrWhiteSpace(name)) return;
         name = name.Trim();
-        var scope = env is null ? "pm.collectionVariables" : "pm.environment";
-        AppendPostResponse($"{scope}.set({JsString(name)}, pm.response.json(){node.Path[1..]});");
+        var scope = env is null ? "pf.collectionVariables" : "pf.environment";
+        AppendPostResponse($"{scope}.set({JsString(name)}, pf.response.json(){node.Path[1..]});");
         if (env is not null) Owner.SetEnvironmentValue(name, node.ValueText);
         Owner.Notice = $"{{{{{name}}}}} is saved from the response on every send" + (env is null ? "." : $" and set in '{env.Name}' now.");
     }

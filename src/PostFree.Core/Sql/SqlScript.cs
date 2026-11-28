@@ -4,13 +4,13 @@ using System.Text.Json;
 namespace PostFree.Core.Sql;
 
 /// <summary>
-/// Finds a connection for <c>pm.sql.query</c> by name and resolves it with the script's variables; null when there is none.
+/// Finds a connection for <c>pf.sql.query</c> by name and resolves it with the script's variables; null when there is none.
 /// Set by the app on <see cref="Http.HttpEngine.SqlConnections"/> (it knows the workspace's connections and their passwords).
 /// </summary>
 public delegate SqlTarget? SqlTargetResolver(string connectionName, Func<string, string> resolve);
 
 /// <summary>
-/// <c>pm.sql.query(connection, sql, params?)</c>: one read-only statement, rows as JSON objects. Enforced in the database, not by
+/// <c>pf.sql.query(connection, sql, params?)</c>: one read-only statement, rows as JSON objects. Enforced in the database, not by
 /// looking at the SQL: PostgreSQL runs it in a READ ONLY transaction that is rolled back, SQLite opens the file read-only with
 /// <c>PRAGMA query_only</c>; more than one statement is refused (a COMMIT can't end the read-only transaction). Parameters are
 /// positional: <c>$1</c>, <c>$2</c>… in both engines.
@@ -23,7 +23,7 @@ public static class SqlScript
     public static async Task<string> QueryAsync(SqlTarget target, string sql, IReadOnlyList<object?> args, int maxRows, CancellationToken ct)
     {
         var statements = SqlText.Split(sql);
-        if (statements.Count != 1) throw new InvalidOperationException(statements.Count == 0 ? "pm.sql.query: no SQL given." : "pm.sql.query runs one statement at a time.");
+        if (statements.Count != 1) throw new InvalidOperationException(statements.Count == 0 ? "pf.sql.query: no SQL given." : "pf.sql.query runs one statement at a time.");
         var text = sql.Substring(statements[0].Start, statements[0].Length);
         var engine = SqlEngines.For(target.Engine);
         var connection = await engine.OpenAsync(target with { ReadOnly = true }, null, ct).ConfigureAwait(false);
@@ -101,7 +101,7 @@ public static class SqlScript
     {
         if (string.IsNullOrEmpty(json) || json == "null") return [];
         using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidOperationException("pm.sql.query: params must be an array ($1, $2…).");
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidOperationException("pf.sql.query: params must be an array ($1, $2…).");
         return [.. doc.RootElement.EnumerateArray().Select(e => e.ValueKind switch
         {
             JsonValueKind.Number => e.TryGetInt64(out var l) ? l : (object)e.GetDouble(),

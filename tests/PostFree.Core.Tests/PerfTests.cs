@@ -62,8 +62,8 @@ public sealed class PerfTests : IDisposable
         },
         Scripts = new ScriptSet
         {
-            PreRequest = "pm.environment.set('ts', Date.now());\npm.request.headers.add({ key: 'X-Ts', value: String(pm.environment.get('ts')) });",
-            Test = "pm.test('status ok', () => pm.response.to.have.status(200));\npm.test('has id', () => pm.expect(pm.response.json()).to.have.property('id'));",
+            PreRequest = "pf.environment.set('ts', Date.now());\npf.request.headers.add({ key: 'X-Ts', value: String(pf.environment.get('ts')) });",
+            Test = "pf.test('status ok', () => pf.response.to.have.status(200));\npf.test('has id', () => pf.expect(pf.response.json()).to.have.property('id'));",
         },
         Examples =
         [
@@ -320,7 +320,7 @@ public sealed class PerfTests : IDisposable
     [Fact(Explicit = true)]
     public async Task Collection_run_with_scripts()
     {
-        var col = new Folder { Name = "C", Scripts = { PreRequest = "pm.variables.set('run', 'yes');", Test = "pm.test('col', () => pm.expect(1).to.equal(1));" } };
+        var col = new Folder { Name = "C", Scripts = { PreRequest = "pf.variables.set('run', 'yes');", Test = "pf.test('col', () => pf.expect(1).to.equal(1));" } };
         col.Variables.Add(new KeyValue { Key = "baseUrl", Value = "http://api.test" });
         for (var i = 0; i < 200; i++)
         {
@@ -359,10 +359,10 @@ public sealed class PerfTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         (string Name, string Script, bool Post)[] cases =
         [
-            ("variables only", "pm.variables.set('run', 'yes');", false),
-            ("request header", "pm.request.headers.add({ key: 'X-Ts', value: '1' });", false),
-            ("response test", "pm.test('status ok', () => pm.response.to.have.status(200));", true),
-            ("CryptoJS HMAC", "pm.variables.set('sig', CryptoJS.HmacSHA256('msg', 'key').toString(CryptoJS.enc.Base64));", false),
+            ("variables only", "pf.variables.set('run', 'yes');", false),
+            ("request header", "pf.request.headers.add({ key: 'X-Ts', value: '1' });", false),
+            ("response test", "pf.test('status ok', () => pf.response.to.have.status(200));", true),
+            ("CryptoJS HMAC", "pf.variables.set('sig', CryptoJS.HmacSHA256('msg', 'key').toString(CryptoJS.enc.Base64));", false),
         ];
         ScriptContext Ctx(bool post) => new(new VariableContext(), RealisticRequest(folder, 1)) { Response = post ? response : null };
         foreach (var c in cases)

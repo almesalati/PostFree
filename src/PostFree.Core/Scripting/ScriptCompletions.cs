@@ -33,7 +33,7 @@ public sealed class CompletionContext
     public IReadOnlyCollection<string> Collection { get; init; } = [];
     public IReadOnlyCollection<string> Globals { get; init; } = [];
     public IReadOnlyCollection<string> Local { get; init; } = [];
-    /// <summary>Iteration data of a collection run (<c>pm.iterationData</c>).</summary>
+    /// <summary>Iteration data of a collection run (<c>pf.iterationData</c>).</summary>
     public IReadOnlyCollection<string> Data { get; init; } = [];
     public IReadOnlyCollection<string> ResponseHeaders { get; init; } = [];
     /// <summary>Property paths of the last response's JSON body (<see cref="ScriptCompletions.JsonPaths"/>), computed on first use.</summary>
@@ -63,7 +63,7 @@ public sealed class CompletionContext
 }
 
 /// <summary>
-/// The <c>pm.*</c> surface <see cref="ScriptEngine"/> supports (its prelude and <c>__pf_*</c> bindings), plus context-aware completion
+/// The <c>pf.*</c> surface <see cref="ScriptEngine"/> supports (its prelude and <c>__pf_*</c> bindings), plus context-aware completion
 /// over it. A small hand-written scanner reads the text before the caret (strings, comments, member chains); no JS parser.
 /// </summary>
 public static class ScriptCompletions
@@ -248,16 +248,15 @@ public static class ScriptCompletions
     {
         ["global"] =
         [
-            new("pm", "pm", "The Postman-compatible scripting API.", "pm"),
+            new("pf", "pf", "The PostFree scripting API.", "pf"),
             new("console", "console", "Writes to the response's Console tab.", "console"),
             new("btoa", "btoa(text: string): string", "Base64-encodes a Latin-1 string."),
             new("atob", "atob(base64: string): string", "Decodes Base64 to a Latin-1 string."),
-            new("postman", "postman", "Legacy API (setNextRequest).", "postman"),
             new("CryptoJS", "CryptoJS", "crypto-js subset: hashes, HMAC, PBKDF2, AES and encoders (also require('crypto-js')).", "cryptojs"),
             new("_", "_", "lodash subset (also require('lodash')).", "lodash"),
             new("require", "require(name: 'crypto-js' | 'lodash' | 'moment' | 'uuid' | 'atob' | 'btoa')", "Loads a bundled library."),
         ],
-        ["pm"] =
+        ["pf"] =
         [
             new("environment", "environment: VariableScope", "Variables of the active environment.", "environment"),
             new("variables", "variables: VariableScope", "Every scope, narrowest wins (local, data, environment, collection, globals); set writes local.", "variables"),
@@ -272,10 +271,10 @@ public static class ScriptCompletions
                 "Sends another request (synchronously); the callback gets the response. Without a callback, returns a promise of it."),
             new("visualizer", "visualizer", "Renders an HTML view of the response from a template and data.", "visualizer", PostOnly: true),
             new("execution", "execution", "Controls the collection run.", "execution"),
-            new("crypto", "crypto", "PostFree extension: hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values.", "pmCrypto"),
-            new("tools", "tools", "PostFree extension: the offline developer tools (encoders, converters, TOTP, compression, ...).", "pmTools"),
+            new("crypto", "crypto", "PostFree extension: hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values.", "pfCrypto"),
+            new("tools", "tools", "PostFree extension: the offline developer tools (encoders, converters, TOTP, compression, ...).", "pfTools"),
         ],
-        ["pmTools"] =
+        ["pfTools"] =
         [
             new("run", "run(toolId: string, input: string, options?): string", "Runs a developer tool (ids from list()); throws on bad input."),
             new("result", "result(toolId: string, input: string, options?): { output, fields, error }", "Runs a tool and returns its whole result, errors included."),
@@ -301,7 +300,7 @@ public static class ScriptCompletions
             new("jsonToXml", "jsonToXml(value: string | object): string", "A value as XML."),
             new("case", "case(text: string, to: string): string", "Converts identifiers: 'camelCase', 'PascalCase', 'snake_case', 'kebab-case', 'Title Case'…"),
         ],
-        ["pmCrypto"] =
+        ["pfCrypto"] =
         [
             new("hash", "hash(alg: string, data, enc = 'hex'): string", "Digest: 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'sha3-256', ..."),
             new("hmac", "hmac(alg: string, key, data, enc = 'hex'): string", "HMAC of data with key."),
@@ -315,9 +314,9 @@ public static class ScriptCompletions
             new("rsaVerify", "rsaVerify(pem, data, signature: string, { hash, pss, enc }?): boolean", "Checks an RSA signature."),
             new("ecSign", "ecSign(privatePem, data, { hash?, enc = 'base64' }?): string", "ECDSA signature (r|s, as in JOSE)."),
             new("ecVerify", "ecVerify(pem, data, signature: string, { hash?, enc }?): boolean", "Checks an ECDSA signature."),
-            new("jwt", "jwt", "Sign, decode and verify JWTs.", "pmJwt"),
+            new("jwt", "jwt", "Sign, decode and verify JWTs.", "pfJwt"),
         ],
-        ["pmJwt"] =
+        ["pfJwt"] =
         [
             new("sign", "sign(payload: object | string, keyOrSecret, { alg = 'HS256', header }?): string", "A signed token (HS*, RS*, PS*, ES* or none)."),
             new("decode", "decode(token: string): { header, payload, signature }", "Reads a token without verifying it."),
@@ -495,20 +494,20 @@ public static class ScriptCompletions
     static readonly Snippet[] Snippets =
     [
         new("test status is 200", """
-            pm.test("Status code is 200", () => {
-                pm.response.to.have.status(200);
+            pf.test("Status code is 200", () => {
+                pf.response.to.have.status(200);
             });$0
             """, "A test asserting a 200 status.", PostOnly: true),
         new("test body has property", """
-            pm.test("Body has property", () => {
-                pm.expect(pm.response.json()).to.have.property("$0");
+            pf.test("Body has property", () => {
+                pf.expect(pf.response.json()).to.have.property("$0");
             });
             """, "A test asserting a property of the JSON body.", PostOnly: true),
-        new("save token to environment", """pm.environment.set("token", pm.response.json().$0);""",
+        new("save token to environment", """pf.environment.set("token", pf.response.json().$0);""",
             "Stores a value of the JSON body in the active environment.", PostOnly: true),
-        new("set header", """pm.request.headers.upsert({ key: "$0", value: "" });""", "Adds or replaces a request header.", PreBoost: true),
+        new("set header", """pf.request.headers.upsert({ key: "$0", value: "" });""", "Adds or replaces a request header.", PreBoost: true),
         new("sendRequest", """
-            pm.sendRequest({
+            pf.sendRequest({
                 url: "$0",
                 method: "GET",
                 header: { Accept: "application/json" },
@@ -521,7 +520,7 @@ public static class ScriptCompletions
 
     readonly record struct Candidate(CompletionItem Item, bool Boost);
 
-    /// <summary>A step of a member chain such as <c>pm.response.json().data[0]</c>; an index step's name is its quoted key or "".</summary>
+    /// <summary>A step of a member chain such as <c>pf.response.json().data[0]</c>; an index step's name is its quoted key or "".</summary>
     readonly record struct Seg(string Name, bool Call, bool Index);
 
     /// <summary>Type key reached by a chain; for "json", the property path walked into the response body.</summary>
@@ -532,7 +531,7 @@ public static class ScriptCompletions
     // ---- Entry point ----
 
     /// <summary>Ranked suggestions for the caret: members after <c>.</c>, variable or header names inside the first string argument of
-    /// <c>pm.environment.get("</c> and friends, variable names after <c>{{</c> in a string, else top-level names and snippets.
+    /// <c>pf.environment.get("</c> and friends, variable names after <c>{{</c> in a string, else top-level names and snippets.
     /// Nothing inside comments or other strings.</summary>
     public static CompletionResult Complete(string script, int caret, CompletionContext ctx)
     {
@@ -633,7 +632,7 @@ public static class ScriptCompletions
             ("variables", "get" or "has") => AllVariables(ctx),
             ("variables", "set" or "unset") => ctx.Local.Select(n => (n, "Local")),
             ("responseHeaders", "get" or "has") or ("responseHave", "header") => ctx.ResponseHeaders.Select(n => (n, "Response header")),
-            ("pmTools", "run" or "result" or "options") => Tools.ToolCatalog.All.Where(t => t.Live).Select(t => (t.Id, $"{t.Name} · {t.Category}")),
+            ("pfTools", "run" or "result" or "options") => Tools.ToolCatalog.All.Where(t => t.Live).Select(t => (t.Id, $"{t.Name} · {t.Category}")),
             _ => [],
         };
         var kind = type.Type is "responseHeaders" or "responseHave" ? CompletionKind.Header : CompletionKind.Variable;
@@ -699,7 +698,7 @@ public static class ScriptCompletions
         return (m, state, stringStart);
     }
 
-    /// <summary>The member chain ending just before <paramref name="end"/> (e.g. <c>pm.expect(x).to</c>), or null when there is none.</summary>
+    /// <summary>The member chain ending just before <paramref name="end"/> (e.g. <c>pf.expect(x).to</c>), or null when there is none.</summary>
     static List<Seg>? Chain(string script, char[] code, int end, out int start)
     {
         List<Seg> segs = [];
@@ -762,7 +761,7 @@ public static class ScriptCompletions
     }
 
     /// <summary>The type of <c>const|let|var name = chain</c>, the last such declaration before <paramref name="before"/>.</summary>
-    // NOTE: one-line initializers only, no destructuring or callback parameters (sendRequest's res). Enough for `const json = pm.response.json()`.
+    // NOTE: one-line initializers only, no destructuring or callback parameters (sendRequest's res). Enough for `const json = pf.response.json()`.
     static TypeRef? Alias(string script, char[] code, string name, int before, CompletionContext ctx, int depth)
     {
         ReadOnlySpan<char> m = code.AsSpan(0, before);
@@ -868,7 +867,7 @@ public static class ScriptCompletions
             var name = p[head.Length..];
             // NOTE: keys that aren't identifiers need ["key"] access, which a dot completion can't produce; they are left out.
             if (!IsIdentifier(name) || !seen.Add(name)) continue; // also skips deeper paths (they contain . or [)
-            yield return new(new(name, CompletionKind.JsonPath, name, name.Length, null, "pm.response.json()." + p), false);
+            yield return new(new(name, CompletionKind.JsonPath, name, name.Length, null, "pf.response.json()." + p), false);
         }
     }
 

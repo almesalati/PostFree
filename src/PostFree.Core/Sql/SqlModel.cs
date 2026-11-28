@@ -91,7 +91,7 @@ public sealed class DatabaseTree
 
     public DbConnectionModel? FindConnection(Guid id) => AllConnections().FirstOrDefault(c => c.Id == id);
 
-    /// <summary>By name, case-insensitive (scripts: <c>pm.sql.query("orders", ...)</c>).</summary>
+    /// <summary>By name, case-insensitive (scripts: <c>pf.sql.query("orders", ...)</c>).</summary>
     public DbConnectionModel? FindConnection(string name) =>
         AllConnections().FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 

@@ -59,7 +59,7 @@ public sealed partial class CodeEditor : TextEditor
         Resource(this, SearchResultsBrushProperty, "EditorSearchMarkerBrush");
         InitEditing(); // CodeEditor.Editing.cs: context menu, auto-closing brackets
         _ = new VariableColorizer(this); // {{variable}} colours, hover and Ctrl+Click (editable editors)
-        ScriptCompletion.Attach(this); // pm.* in script editors, {{variables}} on Ctrl+Space in the others
+        ScriptCompletion.Attach(this); // pf.* in script editors, {{variables}} on Ctrl+Space in the others
     }
 
     /// <summary>A DynamicResource binding resolved against this editor (follows its theme variant).</summary>
@@ -203,7 +203,7 @@ public sealed partial class CodeEditor : TextEditor
         return def;
     }
 
-    // The built-in JavaScript mode colors keywords, strings, numbers and comments only, so a script (mostly pm.* calls) read as
+    // The built-in JavaScript mode colors keywords, strings, numbers and comments only, so a script (mostly pf.* calls) read as
     // plain text. Added after its own rules, which win at the same position (`if (` stays a keyword); recolored with the rest.
     static readonly HighlightingColor JsCall = new() { Name = "JavaScriptFunctionCall" }, JsMember = new() { Name = "JavaScriptProperty" };
 

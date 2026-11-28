@@ -1,12 +1,12 @@
-# pm API reference
+# pf API reference
 
-This page lists everything a PostFree script can use. The API follows Postman's `pm` object, but only the members below exist. Where PostFree differs from Postman, the table says so. For where scripts run and in what order, see [Scripts](scripts.md).
+This page lists everything a PostFree script can use. Only the members below exist. Scripts written for Postman run too: `pm` is another name for `pf`, and Postman imports rename `pm.` to `pf.`. Where PostFree differs from Postman, the table says so. For where scripts run and in what order, see [Scripts](scripts.md).
 
 ## Globals
 
 | Name | Description |
 | --- | --- |
-| `pm` | The scripting API (below). |
+| `pf` | The scripting API (below). `pm` is the same object. |
 | `postman` | Legacy object with one method, `postman.setNextRequest(name)`. |
 | `console` | Writes to the response's Console tab. |
 | `btoa(text)` | Base64-encodes a Latin-1 string. |
@@ -17,30 +17,30 @@ This page lists everything a PostFree script can use. The API follows Postman's 
 
 Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and string methods, classes, arrow functions) are available. Scripts have no access to npm packages, .NET or the file system.
 
-## pm
+## pf
 
 | Member | Stage | Description |
 | --- | --- | --- |
-| `pm.variables` | both | All scopes, narrowest wins. `set` writes the local scope. |
-| `pm.environment` | both | The active environment. |
-| `pm.collectionVariables` | both | Variables of the request's collection. |
-| `pm.globals` | both | Workspace-wide global variables. |
-| `pm.iterationData` | both | The current data row of a collection run. |
-| `pm.request` | both | The request being sent. Changes made in pre-request scripts are sent. |
-| `pm.response` | post-response | The response. `undefined` in pre-request scripts. Post-response scripts can change it. |
-| `pm.test(name, fn)` | both | Records a named test. |
-| `pm.expect(value)` | both | Starts an assertion chain. |
-| `pm.sendRequest(request, callback?)` | both | Sends another HTTP request. Without a callback, returns a promise. |
-| `pm.sql.query(connection, sql, params?)` | both | Runs one read-only SQL statement on a workspace database connection; returns the rows. |
-| `pm.visualizer` | post-response | Renders an HTML view of the response from a template. |
-| `pm.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
-| `pm.crypto` | both | PostFree only (not in Postman): hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values. See [pm.crypto](scripts.md#pmcrypto). |
+| `pf.variables` | both | All scopes, narrowest wins. `set` writes the local scope. |
+| `pf.environment` | both | The active environment. |
+| `pf.collectionVariables` | both | Variables of the request's collection. |
+| `pf.globals` | both | Workspace-wide global variables. |
+| `pf.iterationData` | both | The current data row of a collection run. |
+| `pf.request` | both | The request being sent. Changes made in pre-request scripts are sent. |
+| `pf.response` | post-response | The response. `undefined` in pre-request scripts. Post-response scripts can change it. |
+| `pf.test(name, fn)` | both | Records a named test. |
+| `pf.expect(value)` | both | Starts an assertion chain. |
+| `pf.sendRequest(request, callback?)` | both | Sends another HTTP request. Without a callback, returns a promise. |
+| `pf.sql.query(connection, sql, params?)` | both | Runs one read-only SQL statement on a workspace database connection; returns the rows. |
+| `pf.visualizer` | post-response | Renders an HTML view of the response from a template. |
+| `pf.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
+| `pf.crypto` | both | PostFree only (not in Postman): hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values. See [pf.crypto](scripts.md#pfcrypto). |
 
-Completion in the editor offers `pm.response`, `pm.test`, `pm.expect` and `pm.visualizer` in post-response scripts only, but all of them except `pm.response` work in either stage.
+Completion in the editor offers `pf.response`, `pf.test`, `pf.expect` and `pf.visualizer` in post-response scripts only, but all of them except `pf.response` work in either stage.
 
 ## Variable scopes
 
-`pm.variables`, `pm.environment`, `pm.collectionVariables`, `pm.globals` and `pm.iterationData` share the same methods.
+`pf.variables`, `pf.environment`, `pf.collectionVariables`, `pf.globals` and `pf.iterationData` share the same methods.
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -56,22 +56,22 @@ Scope details:
 
 | Scope | `get`, `has`, `toObject` | `set`, `unset`, `clear` |
 | --- | --- | --- |
-| `pm.variables` | Every scope, narrowest first: local, iteration data, environment, collection, globals. | The local scope, which lasts for the send or the collection run. |
-| `pm.environment` | The active environment, with your local current values. | The environment. Saved as current values of the active environment after the send. |
-| `pm.collectionVariables` | The collection's enabled variables. | For this send or collection run only; the collection file is not changed. |
-| `pm.globals` | The workspace's enabled globals. | For this send or collection run only. |
-| `pm.iterationData` | The current row of the data file. | The current iteration only. |
+| `pf.variables` | Every scope, narrowest first: local, iteration data, environment, collection, globals. | The local scope, which lasts for the send or the collection run. |
+| `pf.environment` | The active environment, with your local current values. | The environment. Saved as current values of the active environment after the send. |
+| `pf.collectionVariables` | The collection's enabled variables. | For this send or collection run only; the collection file is not changed. |
+| `pf.globals` | The workspace's enabled globals. | For this send or collection run only. |
+| `pf.iterationData` | The current row of the data file. | The current iteration only. |
 
 All values are strings. `replaceIn` always resolves against every scope, whichever scope object you call it on.
 
 ```javascript
-const token = pm.environment.get("token");
-pm.collectionVariables.set("lastId", 42);         // stored as "42"
-pm.variables.set("payload", { a: 1 });            // stored as '{"a":1}'
-const url = pm.variables.replaceIn("{{baseUrl}}/users/{{$randomInt 1 10}}");
+const token = pf.environment.get("token");
+pf.collectionVariables.set("lastId", 42);         // stored as "42"
+pf.variables.set("payload", { a: 1 });            // stored as '{"a":1}'
+const url = pf.variables.replaceIn("{{baseUrl}}/users/{{$randomInt 1 10}}");
 ```
 
-## pm.request
+## pf.request
 
 | Member | Type | Description |
 | --- | --- | --- |
@@ -84,32 +84,32 @@ const url = pm.variables.replaceIn("{{baseUrl}}/users/{{$randomInt 1 10}}");
 Everything is read from a copy of the request; only what a script changes is sent differently, and the saved request is never changed.
 
 ```javascript
-pm.request.headers.upsert({ key: "X-Request-Id", value: pm.variables.replaceIn("{{$guid}}") });
-pm.request.url.query.upsert({ key: "debug", value: "1" });
-const body = JSON.parse(pm.request.body.raw);
+pf.request.headers.upsert({ key: "X-Request-Id", value: pf.variables.replaceIn("{{$guid}}") });
+pf.request.url.query.upsert({ key: "debug", value: "1" });
+const body = JSON.parse(pf.request.body.raw);
 body.sentAt = new Date().toISOString();
-pm.request.body.raw = JSON.stringify(body);
+pf.request.body.raw = JSON.stringify(body);
 ```
 
 ### Url
 
-`pm.request.url` is an object that reads as its text where a string is expected: `String(pm.request.url)`, `"" + pm.request.url`, template literals and `JSON.stringify` all give the URL. The common string methods (`includes`, `startsWith`, `endsWith`, `indexOf`, `replace`, `split`, `slice`, `match`, `toLowerCase` and so on) and `length` work on it too.
+`pf.request.url` is an object that reads as its text where a string is expected: `String(pf.request.url)`, `"" + pf.request.url`, template literals and `JSON.stringify` all give the URL. The common string methods (`includes`, `startsWith`, `endsWith`, `indexOf`, `replace`, `split`, `slice`, `match`, `toLowerCase` and so on) and `length` work on it too.
 
 | Member | Description |
 | --- | --- |
 | `toString()` | The URL as text. |
-| `update(url)` | Replaces the whole URL. Assigning a string to `pm.request.url` does the same. |
+| `update(url)` | Replaces the whole URL. Assigning a string to `pf.request.url` does the same. |
 | `query` | The query params as a [list](#property-lists). Changing it rewrites the URL. |
 | `getQueryString()` | The enabled params as text, without the `?`. |
 
 The URL text is kept exactly as typed until a script changes the query. A rewritten query keeps `{{variables}}` as they are and escapes only spaces, `&` and `#` (and `=` in names), so values you add are not URL-encoded twice. A param without `=` (such as `?flag`) has the value `null`. Disabled params are not in the list and stay as they are.
 
 ```javascript
-const q = pm.request.url.query;
+const q = pf.request.url.query;
 q.upsert({ key: "page", value: 2 });
 q.remove("debug");
 q.add({ key: "since", value: "{{lastRun}}" });
-console.log(pm.request.url.getQueryString()); // page=2&since={{lastRun}}
+console.log(pf.request.url.getQueryString()); // page=2&since={{lastRun}}
 ```
 
 ### RequestBody
@@ -127,17 +127,17 @@ console.log(pm.request.url.getQueryString()); // page=2&since={{lastRun}}
 A script can add file parts (`{ key, type: "file", src }`), point an existing one at another file by changing its `src`, and set a file body. The path follows the [file rules](#files-from-scripts). File parts the request already has are kept as they are unless the script changes their `src`. A script can also remove or reorder them.
 
 ```javascript
-pm.request.body.update({ mode: "urlencoded", urlencoded: [{ key: "grant_type", value: "client_credentials" }] });
-pm.request.body.formdata.upsert({ key: "note", value: "sent at " + Date.now() });
-pm.request.body.formdata.add({ key: "avatar", type: "file", src: "fixtures/avatar.png" });
-pm.request.body.formdata.each(p => { if (p.key === "doc") p.src = "fixtures/{{docName}}.pdf"; });
-pm.request.body.file = { src: "fixtures/payload.bin" }; // or body.update({ mode: "file", file: { src } })
-pm.request.body.graphql = { query: "query { me { id } }", variables: { id: 1 } };
+pf.request.body.update({ mode: "urlencoded", urlencoded: [{ key: "grant_type", value: "client_credentials" }] });
+pf.request.body.formdata.upsert({ key: "note", value: "sent at " + Date.now() });
+pf.request.body.formdata.add({ key: "avatar", type: "file", src: "fixtures/avatar.png" });
+pf.request.body.formdata.each(p => { if (p.key === "doc") p.src = "fixtures/{{docName}}.pdf"; });
+pf.request.body.file = { src: "fixtures/payload.bin" }; // or body.update({ mode: "file", file: { src } })
+pf.request.body.graphql = { query: "query { me { id } }", variables: { id: 1 } };
 ```
 
 ### Files from scripts
 
-Postman calls this the working directory. A path set by a script (`src` of a file part or file body, in `pm.request` or `pm.sendRequest`) follows these rules:
+Postman calls this the working directory. A path set by a script (`src` of a file part or file body, in `pf.request` or `pf.sendRequest`) follows these rules:
 
 - A relative path resolves against the workspace folder (the one holding `workspace.json`). `{{variables}}` in it are resolved first.
 - An absolute path must be inside the workspace folder. To allow other files on this computer, turn on **Allow files outside the workspace** in Preferences > Scripting (off by default).
@@ -146,9 +146,9 @@ Postman calls this the working directory. A path set by a script (`src` of a fil
 - On Windows, 8.3 short names (`POSTFR~1`), alternate data streams (`name:stream`) and `\\?\` device paths are refused. Use the plain long path.
 - Monitors run on the server, so scripts there can't use files at all.
 
-A refused path fails the script with a message such as `pm.sendRequest: file '../notes.txt' is outside the workspace; allow it in Preferences → Scripting`. The file is read when the request is sent, streamed as for a file you pick yourself. The script never sees its contents.
+A refused path fails the script with a message such as `pf.sendRequest: file '../notes.txt' is outside the workspace; allow it in Preferences → Scripting`. The file is read when the request is sent, streamed as for a file you pick yourself. The script never sees its contents.
 
-These rules cover only paths set by scripts. Files you choose in the request editor are sent as they are, except when their path uses a variable a script set: `{{upload}}` in a file part, with a script calling `pm.variables.set('upload', …)`, is checked by the same rules. That includes an environment value a script saved in an earlier run; it counts as yours again once you change it in the environment editor. Network shares (`\\server\share`) are refused for script paths even with **Allow files outside the workspace** on.
+These rules cover only paths set by scripts. Files you choose in the request editor are sent as they are, except when their path uses a variable a script set: `{{upload}}` in a file part, with a script calling `pf.variables.set('upload', …)`, is checked by the same rules. That includes an environment value a script saved in an earlier run; it counts as yours again once you change it in the environment editor. Network shares (`\\server\share`) are refused for script paths even with **Allow files outside the workspace** on.
 
 ### RequestAuth
 
@@ -164,14 +164,14 @@ These rules cover only paths set by scripts. Files you choose in the request edi
 An auth inherited from a folder or the collection reads like the request's own. It is copied onto the request only when a script changes it.
 
 ```javascript
-pm.request.auth.update({ token: pm.environment.get("token") }, "bearer");
-pm.request.auth.use("apikey", { key: "X-Api-Key", value: "{{apiKey}}", in: "header" });
-if (pm.request.auth.type === "basic") console.log(pm.request.auth.basic.get("username"));
+pf.request.auth.update({ token: pf.environment.get("token") }, "bearer");
+pf.request.auth.use("apikey", { key: "X-Api-Key", value: "{{apiKey}}", in: "header" });
+if (pf.request.auth.type === "basic") console.log(pf.request.auth.basic.get("username"));
 ```
 
 ## HeaderList
 
-`pm.request.headers` and `pm.response.headers` are header lists. Name lookups are case-insensitive and skip disabled headers.
+`pf.request.headers` and `pf.response.headers` are header lists. Name lookups are case-insensitive and skip disabled headers.
 
 | Method | Returns | Description |
 | --- | --- | --- |
@@ -185,13 +185,13 @@ if (pm.request.auth.type === "basic") console.log(pm.request.auth.basic.get("use
 | `upsert(header)` | | Sets the value of the first enabled header with this name, or appends one. |
 | `remove(name)` | | Removes every header with this name, enabled or not. A function `(header) => boolean` removes the headers it matches. |
 
-`add` and `upsert` take `{ key, value }` (optionally `enabled: false` or `disabled: true`) or a `"Key: value"` string. Changing `pm.response.headers` changes the response (see [Changing the response](#changing-the-response)).
+`add` and `upsert` take `{ key, value }` (optionally `enabled: false` or `disabled: true`) or a `"Key: value"` string. Changing `pf.response.headers` changes the response (see [Changing the response](#changing-the-response)).
 
 ### Property lists
 
 Query params, form fields and auth parameters are lists with the same methods, except that keys are case-sensitive. `add` and `upsert` take `{ key, value }` objects; for query params also a `"key=value"` string.
 
-## pm.response
+## pf.response
 
 Available in post-response scripts.
 
@@ -211,33 +211,33 @@ Available in post-response scripts.
 | `to.be.ok` | | Throws unless the status is 2xx (a property, not a call). |
 
 ```javascript
-pm.test("Created", () => {
-    pm.response.to.have.status(201);
-    pm.response.to.have.header("Location");
+pf.test("Created", () => {
+    pf.response.to.have.status(201);
+    pf.response.to.have.header("Location");
 });
 ```
 
 ### Changing the response
 
-`setBody`, `setStatus` and the HeaderList methods on `pm.response.headers` change the response. `code`, `status`, `text()`, `json()` and the assertions see the change at once, later post-response steps see the changed response, and it becomes the send's response. The response as received is kept next to it. A script that changes nothing costs nothing extra.
+`setBody`, `setStatus` and the HeaderList methods on `pf.response.headers` change the response. `code`, `status`, `text()`, `json()` and the assertions see the change at once, later post-response steps see the changed response, and it becomes the send's response. The response as received is kept next to it. A script that changes nothing costs nothing extra.
 
 The new body is stored as UTF-8 text, its content type comes from the `Content-Type` header, and a `Content-Length` header is updated to the new size. Changing only headers or the status keeps the received body bytes. Timing, size and the request as sent are those of the real response.
 
 ```javascript
 // Unwrap an API envelope so later steps and the viewer see the payload.
-const { data } = pm.response.json();
-pm.response.setBody(data);
-pm.response.headers.upsert({ key: "Content-Type", value: "application/json" });
-pm.response.headers.remove("Set-Cookie");
+const { data } = pf.response.json();
+pf.response.setBody(data);
+pf.response.headers.upsert({ key: "Content-Type", value: "application/json" });
+pf.response.headers.remove("Set-Cookie");
 ```
 
-## pm.test
+## pf.test
 
-`pm.test(name, fn)` runs `fn` at once. The test passes if `fn` returns without throwing and fails with the thrown error's message otherwise. Results appear in the response's Tests tab and in the collection runner. A failed test doesn't stop the script.
+`pf.test(name, fn)` runs `fn` at once. The test passes if `fn` returns without throwing and fails with the thrown error's message otherwise. Results appear in the response's Tests tab and in the collection runner. A failed test doesn't stop the script.
 
-## pm.expect
+## pf.expect
 
-`pm.expect(value)` starts a Chai-style chain. A failed assertion throws an `AssertionError` with a message like `expected 404 to equal 200`, which fails the surrounding `pm.test`.
+`pf.expect(value)` starts a Chai-style chain. A failed assertion throws an `AssertionError` with a message like `expected 404 to equal 200`, which fails the surrounding `pf.test`.
 
 ### Chain words
 
@@ -245,7 +245,7 @@ These words return the same assertion and only make the chain readable:
 
 `to`, `be`, `been`, `is`, `that`, `which`, `and`, `has`, `have`, `with`, `at`, `of`, `same`, `does`
 
-`not` negates every assertion after it in the chain. `deep` makes a following `equal` compare deeply, like `eql`: `pm.expect({a: 1}).to.deep.equal({a: 1})` passes.
+`not` negates every assertion after it in the chain. `deep` makes a following `equal` compare deeply, like `eql`: `pf.expect({a: 1}).to.deep.equal({a: 1})` passes.
 
 ### Assertions
 
@@ -271,28 +271,28 @@ These words return the same assertion and only make the chain readable:
 | `match(re)` | `matches` | `re.test(String(value))` |
 | `a(type)` | `an` | The type name matches, case-insensitive: `string`, `number`, `boolean`, `object`, `array`, `null`, `regexp`, `undefined`, `function`. |
 
-`true`, `false`, `null`, `undefined`, `ok`, `exist` and `empty` are properties, not calls. `property` continues the chain on the property's value (unless negated), so `pm.expect(body).to.have.property("user").that.has.property("id")` works.
+`true`, `false`, `null`, `undefined`, `ok`, `exist` and `empty` are properties, not calls. `property` continues the chain on the property's value (unless negated), so `pf.expect(body).to.have.property("user").that.has.property("id")` works.
 
 Other Chai assertions (such as `keys`, `oneOf`, `within`, `members` or `instanceOf`) are not available.
 
 ```javascript
-const body = pm.response.json();
-pm.test("User", () => {
-    pm.expect(body).to.be.an("object");
-    pm.expect(body.id).to.be.a("number").and.above(0);
-    pm.expect(body.tags).to.include("admin");
-    pm.expect(body.email).to.match(/@example\.com$/);
-    pm.expect(body).to.not.have.property("password");
-    pm.expect(body.roles).to.have.lengthOf(2);
-    pm.expect(body.meta).to.eql({ version: 2 });
+const body = pf.response.json();
+pf.test("User", () => {
+    pf.expect(body).to.be.an("object");
+    pf.expect(body.id).to.be.a("number").and.above(0);
+    pf.expect(body.tags).to.include("admin");
+    pf.expect(body.email).to.match(/@example\.com$/);
+    pf.expect(body).to.not.have.property("password");
+    pf.expect(body.roles).to.have.lengthOf(2);
+    pf.expect(body.meta).to.eql({ version: 2 });
 });
 ```
 
-## pm.sendRequest
+## pf.sendRequest
 
 ```javascript
-pm.sendRequest(request, callback)
-pm.sendRequest(request).then(res => ...)
+pf.sendRequest(request, callback)
+pf.sendRequest(request).then(res => ...)
 ```
 
 Sends another HTTP request from a script.
@@ -305,8 +305,8 @@ Sends another HTTP request from a script.
 | `method` | Default `GET` (`POST` for a GraphQL body). |
 | `header` or `headers` | An array of `{ key, value }` objects or `"Key: value"` strings, a `name → value` object, or a HeaderList. |
 | `body` | See below. |
-| `auth` | Postman's shape: `{ type: "bearer", bearer: [{ key: "token", value: "..." }] }`. Types: `basic` (`username`, `password`), `bearer` (`token`), `apikey` (`key`, `value`, `in`), `noauth`; the parameters may also be a `name → value` object, or `pm.request.auth`. |
-| `timeout` | Milliseconds for this call; it then fails with "pm.sendRequest timed out after N ms." Default: the request timeout in Preferences. |
+| `auth` | Postman's shape: `{ type: "bearer", bearer: [{ key: "token", value: "..." }] }`. Types: `basic` (`username`, `password`), `bearer` (`token`), `apikey` (`key`, `value`, `in`), `noauth`; the parameters may also be a `name → value` object, or `pf.request.auth`. |
+| `timeout` | Milliseconds for this call; it then fails with "pf.sendRequest timed out after N ms." Default: the request timeout in Preferences. |
 
 `body` is one of:
 
@@ -320,42 +320,42 @@ Sends another HTTP request from a script.
 | `{ mode: "graphql", graphql: { query, variables } }` | A GraphQL POST. |
 | any other object | Its JSON text, as raw text. |
 
-`callback(err, res)` receives `err` (an `Error`, with `res` null) when the send failed, otherwise `err` null and `res`, a response object with the same members as `pm.response`. Without a callback, `pm.sendRequest` returns a promise that resolves to `res` or rejects with `err`. Its `then` and `catch` callbacks run after the rest of the script, before the step ends, so tests and variables they set count.
+`callback(err, res)` receives `err` (an `Error`, with `res` null) when the send failed, otherwise `err` null and `res`, a response object with the same members as `pf.response`. Without a callback, `pf.sendRequest` returns a promise that resolves to `res` or rejects with `err`. Its `then` and `catch` callbacks run after the rest of the script, before the step ends, so tests and variables they set count.
 
 ```javascript
-pm.sendRequest({
+pf.sendRequest({
     url: "{{authUrl}}/token",
     method: "POST",
     auth: { type: "basic", basic: { username: "{{clientId}}", password: "{{clientSecret}}" } },
     body: { mode: "urlencoded", urlencoded: [{ key: "grant_type", value: "client_credentials" }] },
     timeout: 5000,
-}).then(res => pm.environment.set("token", res.json().access_token))
+}).then(res => pf.environment.set("token", res.json().access_token))
   .catch(err => console.error(err.message));
 ```
 
 ```javascript
-pm.sendRequest({
+pf.sendRequest({
     url: "{{baseUrl}}/auth",
     method: "POST",
     header: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user: pm.environment.get("user") }),
+    body: JSON.stringify({ user: pf.environment.get("user") }),
 }, (err, res) => {
     if (err) { console.error(err.message); return; }
-    pm.environment.set("token", res.json().token);
+    pf.environment.set("token", res.json().token);
 });
 ```
 
 Differences from Postman:
 
-- The call is synchronous: the callback runs before `pm.sendRequest` returns (which then returns `undefined`), and a returned promise is already settled.
+- The call is synchronous: the callback runs before `pf.sendRequest` returns (which then returns `undefined`), and a returned promise is already settled.
 - Time spent waiting counts toward the script timeout.
 - File paths follow the [file rules](#files-from-scripts). A refused file throws (it doesn't reach the callback), and nothing is sent.
-- It can be turned off in Preferences > Scripting (**Allow pm.sendRequest**); calls then throw "pm.sendRequest is disabled in Preferences → Scripting."
+- It can be turned off in Preferences > Scripting (**Allow pf.sendRequest**); calls then throw "pf.sendRequest is disabled in Preferences → Scripting."
 
-## pm.sql.query
+## pf.sql.query
 
 ```javascript
-const rows = pm.sql.query('orders', 'select id, status from orders where customer_id = $1', [42]);
+const rows = pf.sql.query('orders', 'select id, status from orders where customer_id = $1', [42]);
 ```
 
 | Argument | Meaning |
@@ -371,11 +371,11 @@ It returns an array of objects, one per row, column name to value: at most 1,000
 - The call is synchronous. Time spent waiting counts toward the script timeout, and a query still running when the timeout passes is cancelled.
 - An unknown connection name throws.
 
-## pm.visualizer
+## pf.visualizer
 
 ```javascript
-pm.visualizer.set(template, data)
-pm.visualizer.clear()
+pf.visualizer.set(template, data)
+pf.visualizer.clear()
 ```
 
 `set` renders `template` with `data` into HTML, which is shown with the response. The last call wins, across all post-response steps of the send; `clear()` removes it. The template is rendered when `set` is called, so pass the values it needs in `data`.
@@ -393,11 +393,11 @@ Templates use a subset of Handlebars:
 | `{{! comment }}` | Nothing. |
 | `{{@root.name}}` | A value of the top-level data. |
 
-Unlike Postman, helpers, partials and whitespace control (`{{~`) are not available, and the template runs no script of its own: there is no `pm.getData`. Other `{{#block}}` names and unbalanced blocks fail the script with an error.
+Unlike Postman, helpers, partials and whitespace control (`{{~`) are not available, and the template runs no script of its own: there is no `pf.getData`. Other `{{#block}}` names and unbalanced blocks fail the script with an error.
 
 ```javascript
-const users = pm.response.json().users;
-pm.visualizer.set(`
+const users = pf.response.json().users;
+pf.visualizer.set(`
   <table>
     <tr><th>#</th><th>Name</th><th>Admin</th></tr>
     {{#each users}}
@@ -408,11 +408,11 @@ pm.visualizer.set(`
   </table>`, { users });
 ```
 
-## pm.execution.setNextRequest
+## pf.execution.setNextRequest
 
 ```javascript
-pm.execution.setNextRequest("Login");   // run "Login" next
-pm.execution.setNextRequest(null);      // end this iteration
+pf.execution.setNextRequest("Login");   // run "Login" next
+pf.execution.setNextRequest(null);      // end this iteration
 postman.setNextRequest("Login");        // same, legacy form
 ```
 

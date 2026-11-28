@@ -10,7 +10,7 @@ using PostFree.Core.Storage;
 
 namespace PostFree.Core.Scripting;
 
-/// <summary>One <c>pm.sendRequest</c> call, success or failure. <paramref name="ConsoleIndex"/> is the console line count when it finished,
+/// <summary>One <c>pf.sendRequest</c> call, success or failure. <paramref name="ConsoleIndex"/> is the console line count when it finished,
 /// so a log can interleave exchanges with console lines; <paramref name="Url"/> is the resolved URL.</summary>
 public sealed record ScriptExchange(int ConsoleIndex, string Method, string Url, ResponseData? Response, string? Error, DateTimeOffset At);
 
@@ -18,24 +18,24 @@ public sealed record ScriptExchange(int ConsoleIndex, string Method, string Url,
 public sealed class ScriptContext(VariableContext vars, RequestItem request)
 {
     public VariableContext Vars { get; } = vars;
-    /// <summary>The working clone; pre-request scripts mutate it via <c>pm.request</c>.</summary>
+    /// <summary>The working clone; pre-request scripts mutate it via <c>pf.request</c>.</summary>
     public RequestItem Request { get; } = request;
     /// <summary>Null during pre-request scripts. Replaced when a post-response script changes the response.</summary>
     public ResponseData? Response { get; set; }
     /// <summary>The response as received; set only once a post-response script changed <see cref="Response"/>.</summary>
     public ResponseData? OriginalResponse { get; set; }
-    /// <summary>HTML from the last <c>pm.visualizer.set</c>; null if never called or cleared.</summary>
+    /// <summary>HTML from the last <c>pf.visualizer.set</c>; null if never called or cleared.</summary>
     public string? Visualizer { get; set; }
     public List<TestResult> Tests { get; } = [];
     public List<string> Console { get; } = [];
-    /// <summary><c>pm.sendRequest</c> calls in order.</summary>
+    /// <summary><c>pf.sendRequest</c> calls in order.</summary>
     public List<ScriptExchange> Exchanges { get; } = [];
     /// <summary>True once a script called setNextRequest; <see cref="NextRequest"/> null then means stop.</summary>
     public bool HasNextRequest { get; set; }
     public string? NextRequest { get; set; }
 }
 
-/// <summary>Runs one script in a fresh sandboxed Jint engine (no CLR access) exposing a Postman-compatible <c>pm</c> subset.
+/// <summary>Runs one script in a fresh sandboxed Jint engine (no CLR access) exposing the <c>pf</c> scripting API.
 /// Limits and capabilities come from <see cref="HttpEngine.ScriptOptions"/>; an explicit <paramref name="timeout"/> wins over its TimeoutMs.</summary>
 public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 {
@@ -97,13 +97,13 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         engine.SetValue("__pf_next", new Action<string?>(name => (ctx.HasNextRequest, ctx.NextRequest) = (true, name)));
         engine.SetValue("__pf_send", so.AllowSendRequest
             ? new Func<string, string>(json => Send(json, ctx, ct))
-            : new Func<string, string>(_ => throw new InvalidOperationException("pm.sendRequest is disabled in Preferences → Scripting.")));
+            : new Func<string, string>(_ => throw new InvalidOperationException("pf.sendRequest is disabled in Preferences → Scripting.")));
         engine.SetValue("__pf_sql", new Func<string, string, string?, string>((name, sql, args) => Sql(name, sql, args, vars, limit, ct)));
         engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
         engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
         engine.SetValue("__pf_vis", new Action<string?>(html => ctx.Visualizer = html));
         engine.SetValue("__pf_reason", new Func<int, string>(Reason));
-        // Serialized only when the script reads pm.request (its body and auth: only when read) / pm.response.
+        // Serialized only when the script reads pf.request (its body and auth: only when read) / pf.response.
         engine.SetValue("__pf_request", new Func<string>(() => JsonSerializer.Serialize(new RequestDto(ctx.Request.Url, ctx.Request.Method, ctx.Request.Headers, null, null), WorkspaceStore.Json)));
         engine.SetValue("__pf_body", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.Body), WorkspaceStore.Json)));
         engine.SetValue("__pf_auth", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.EffectiveAuth()), WorkspaceStore.Json)));
@@ -114,8 +114,8 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             engine.Execute(Prelude.Value);
             if (ScriptLibraries.Mentioned(script)) ScriptLibraries.Install(engine, http.WorkspaceRoot);
             engine.Execute(Prepare(script, so.StrictMode));
-            // Null unless the script touched pm.request or changed pm.response: no cost otherwise.
-            if (engine.Invoke("__pf_export") is var exported && exported.IsString()) Apply(ctx, exported.AsString(), Files(vars, "pm.request.body"));
+            // Null unless the script touched pf.request or changed pf.response: no cost otherwise.
+            if (engine.Invoke("__pf_export") is var exported && exported.IsString()) Apply(ctx, exported.AsString(), Files(vars, "pf.request.body"));
             return null;
         }
         catch (TimeoutException)
@@ -166,7 +166,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         if (spec.Body is { } b)
         {
             // Built before the send's try: a refused file fails the script rather than reaching the callback as a request error.
-            var files = Files(vars, "pm.sendRequest");
+            var files = Files(vars, "pf.sendRequest");
             req.Body.Mode = ParseMode(b.Mode) ?? BodyMode.Raw;
             req.Body.Raw = b.Raw;
             req.Body.GraphQLVariables = b.Variables;
@@ -183,7 +183,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         }
         catch (HttpRequestException ex) when (ex.InnerException is TimeoutException && timeoutMs is not null)
         {
-            return Failed($"pm.sendRequest timed out after {timeoutMs} ms.");
+            return Failed($"pf.sendRequest timed out after {timeoutMs} ms.");
         }
         catch (Exception ex)
         {
@@ -198,20 +198,20 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
     }
 
     /// <summary>
-    /// <c>pm.sql.query</c>: one read-only statement against a workspace connection (<see cref="SqlScript"/>), at most
+    /// <c>pf.sql.query</c>: one read-only statement against a workspace connection (<see cref="SqlScript"/>), at most
     /// <see cref="SqlScript.MaxRows"/> rows. Sync over async like <see cref="Send"/>; the wait is bounded by what is left of the script
     /// timeout, so a slow query can't hold the script past it.
     /// </summary>
     string Sql(string name, string sql, string? args, VariableContext vars, TimeSpan limit, CancellationToken ct)
     {
-        if (http.SqlConnections is not { } connections) throw new InvalidOperationException("pm.sql.query is not available here (no workspace connections).");
-        var target = connections(name, vars.Resolve) ?? throw new InvalidOperationException($"pm.sql.query: no database connection named \"{name}\".");
+        if (http.SqlConnections is not { } connections) throw new InvalidOperationException("pf.sql.query is not available here (no workspace connections).");
+        var target = connections(name, vars.Resolve) ?? throw new InvalidOperationException($"pf.sql.query: no database connection named \"{name}\".");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (limit > TimeSpan.Zero) cts.CancelAfter(limit);
         try { return Task.Run(() => SqlScript.QueryAsync(target, sql, SqlScript.Args(args), SqlScript.MaxRows, cts.Token), cts.Token).GetAwaiter().GetResult(); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new InvalidOperationException($"pm.sql.query timed out after {limit.TotalSeconds:0.###}s (the script timeout).");
+            throw new InvalidOperationException($"pf.sql.query timed out after {limit.TotalSeconds:0.###}s (the script timeout).");
         }
     }
 
@@ -292,7 +292,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             r.Url = q.Url;
             r.Method = q.Method;
             r.Headers = q.Headers ?? [];
-            if (q.Body is { } b) // null when the script never read pm.request.body
+            if (q.Body is { } b) // null when the script never read pf.request.body
             {
                 if (ParseMode(b.Mode) is { } mode) r.Body.Mode = mode;
                 r.Body.Raw = b.Raw;
@@ -358,7 +358,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 
           class AssertionError extends Error { constructor(m) { super(m); this.name = 'AssertionError'; } }
 
-          // Built on first pm.expect: ~40% of the prelude's cost, and most pre-request scripts never assert.
+          // Built on first pf.expect: ~40% of the prelude's cost, and most pre-request scripts never assert.
           let assertionClass;
           const defineAssertion = () => {
           class Assertion {
@@ -523,7 +523,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
               }
               toJSON() { return this.toString(); }
             }
-            // pm.request.url used to be a string: keep its common string methods working.
+            // pf.request.url used to be a string: keep its common string methods working.
             for (const m of ['includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', 'replace', 'replaceAll', 'split', 'slice',
               'substring', 'match', 'toLowerCase', 'toUpperCase', 'trim'])
               Url.prototype[m] = function (...a) { return String.prototype[m].apply(this.toString(), a); };
@@ -611,9 +611,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             }
           };
 
-          // Built on first pm.visualizer.set.
+          // Built on first pf.visualizer.set.
           // NOTE: a Handlebars subset ({{path}}, {{{raw}}}, {{&raw}}, #each/#if/#unless/#with with {{else}}, @index/@key/@first/@last/@root,
-          // ../ and comments): no helpers, partials or whitespace control. The template runs no script (no pm.getData); the HTML is rendered
+          // ../ and comments): no helpers, partials or whitespace control. The template runs no script (no pf.getData); the HTML is rendered
           // here and handed over as is. Swap in a full Handlebars build if scripts need more.
           let render;
           const defineTemplates = () => {
@@ -632,19 +632,19 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
                 if (c === '!') continue;
                 if (c === '#') {
                   const [name, ...arg] = tag.slice(1).trim().split(/\s+/);
-                  if (!blocks.includes(name)) throw new Error('pm.visualizer: unsupported block {{#' + name + '}}');
+                  if (!blocks.includes(name)) throw new Error('pf.visualizer: unsupported block {{#' + name + '}}');
                   const n = { b: name, arg: arg.join(' '), yes: [], no: [] };
                   out().push(n);
                   stack.push(n);
                 } else if (c === '/') {
                   const n = stack.pop();
-                  if (stack.length === 0 || n.b !== tag.slice(1).trim()) throw new Error('pm.visualizer: unexpected {{' + tag + '}}');
+                  if (stack.length === 0 || n.b !== tag.slice(1).trim()) throw new Error('pf.visualizer: unexpected {{' + tag + '}}');
                 } else if (tag === 'else') {
-                  if (stack.length < 2) throw new Error('pm.visualizer: {{else}} outside a block');
+                  if (stack.length < 2) throw new Error('pf.visualizer: {{else}} outside a block');
                   stack[stack.length - 1].e = true;
                 } else out().push(c === '&' ? { v: tag.slice(1).trim(), raw: true } : { v: tag });
               }
-              if (stack.length > 1) throw new Error('pm.visualizer: unclosed {{#' + stack[stack.length - 1].b + '}}');
+              if (stack.length > 1) throw new Error('pf.visualizer: unclosed {{#' + stack[stack.length - 1].b + '}}');
               if (last < t.length) root.yes.push(t.slice(last));
               return root.yes;
             };
@@ -690,7 +690,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             replaceIn(t) { return __pf_resolve(str(t)); }
           }
 
-          // pm.request / pm.response are parsed on first use; __pf_export returns null when neither was touched (no cost then).
+          // pf.request / pf.response are parsed on first use; __pf_export returns null when neither was touched (no cost then).
           let request, rs, response, responseChanged = false;
           globalThis.__pf_export = () => request === undefined && !responseChanged ? null : JSON.stringify({
             request: request && request._export(),
@@ -713,7 +713,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             }
             if (mode === 'file') {
               const f = b.file, src = f == null ? null : typeof f === 'string' ? f : f.src;
-              if (src == null || src === '') throw new Error('pm.sendRequest: a file body needs file.src');
+              if (src == null || src === '') throw new Error('pf.sendRequest: a file body needs file.src');
               return { mode, file: str(src) };
             }
             if (mode === 'raw' || b.raw != null)
@@ -722,7 +722,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
           };
 
           const setNextRequest = n => __pf_next(n == null ? null : String(n));
-          globalThis.pm = {
+          globalThis.pf = {
             variables: new Scope('variables'),
             environment: new Scope('environment'),
             collectionVariables: new Scope('collectionVariables'),
@@ -763,6 +763,8 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             },
             execution: { setNextRequest },
           };
+          // Imported Postman scripts and workspaces written before the rename still call pm.* and postman.*.
+          globalThis.pm = globalThis.pf;
           globalThis.postman = { setNextRequest };
           const log = level => (...a) => __pf_log(level, a.map(show).join(' '));
           globalThis.console = { log: log('log'), info: log('info'), warn: log('warn'), error: log('error'), debug: log('debug') };

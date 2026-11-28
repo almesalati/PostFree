@@ -64,8 +64,8 @@
     href: scripts.md
   - name: Script library
     href: script-library.md
-  - name: pm API reference
-    href: pm-api.md
+  - name: pf API reference
+    href: pf-api.md
   - name: Collection runner
     href: collection-runner.md
   - name: Mock servers

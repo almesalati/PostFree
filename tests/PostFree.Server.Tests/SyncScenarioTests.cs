@@ -393,7 +393,7 @@ public sealed class SyncScenarioTests(ServerFixture server)
             store.Save(get);
             var check = store.CreateRequest(col, "Health");
             check.Url = health;
-            check.Scripts.Test = "pm.test('up', () => pm.response.to.have.status(200));";
+            check.Scripts.Test = "pf.test('up', () => pf.response.to.have.status(200));";
             store.Save(check);
             collectionId = col.Id;
             monitorId = store.CreateMonitor(w, "Up", col.Id).Id;

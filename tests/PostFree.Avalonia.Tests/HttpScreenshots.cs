@@ -222,8 +222,8 @@ public sealed class HttpScreenshots
             r.Headers = [new() { Key = "Accept", Value = "application/json" }, new() { Key = "X-Trace", Value = "on", Enabled = false }];
             r.Scripts = new ScriptSet
             {
-                PreRequest = "console.log('Fetching', pm.request.url.toString());",
-                Test = "pm.test('status is 200', () => pm.response.to.have.status(200));\npm.test('balance is a number', () => pm.expect(pm.response.json().balance).to.be.a('number'));\npm.test('currency is USD', () => pm.expect(pm.response.json().currency).to.equal('USD'));",
+                PreRequest = "console.log('Fetching', pf.request.url.toString());",
+                Test = "pf.test('status is 200', () => pf.response.to.have.status(200));\npf.test('balance is a number', () => pf.expect(pf.response.json().balance).to.be.a('number'));\npf.test('currency is USD', () => pf.expect(pf.response.json().currency).to.equal('USD'));",
             };
         });
         Request(accounts, "Missing account", "GET", "{{base_url}}/accounts/nope");

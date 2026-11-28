@@ -32,7 +32,7 @@ public static partial class AppShortcuts
         ToggleResponseLayout,
         new("Ctrl+F / Ctrl+H", "Find / replace in an editor", RequestArea) { Fixed = true },
         // Physical Ctrl on macOS too (Cmd+Space is Spotlight), so it is not a "Ctrl means Cmd" table entry.
-        new("Ctrl+Space", "Suggestions: header names and values; in scripts pm.*, variables and response fields", RequestArea) { Fixed = true },
+        new("Ctrl+Space", "Suggestions: header names and values; in scripts pf.*, variables and response fields", RequestArea) { Fixed = true },
         new("Alt+Up / Alt+Down", "Move the selected script step up / down", RequestArea) { Fixed = true },
         AddStep,
         DeleteStep,

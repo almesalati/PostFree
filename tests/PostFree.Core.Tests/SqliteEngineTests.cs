@@ -6,7 +6,7 @@ using PostFree.Core.Sql;
 
 namespace PostFree.Core.Tests;
 
-/// <summary>The SQLite engine in-process: metadata, DDL, runs (result sets, row cap, errors), EXPLAIN, and read-only <c>pm.sql.query</c>.</summary>
+/// <summary>The SQLite engine in-process: metadata, DDL, runs (result sets, row cap, errors), EXPLAIN, and read-only <c>pf.sql.query</c>.</summary>
 public sealed class SqliteEngineTests : IAsyncLifetime
 {
     readonly string _file = Path.Combine(Path.GetTempPath(), "pf-sqlite-" + Guid.NewGuid().ToString("N") + ".db");
@@ -143,7 +143,7 @@ public sealed class SqliteEngineTests : IAsyncLifetime
         Assert.Contains(plan.Root.DepthFirst(), n => n.Title.Contains("album") || n.Title.Contains(" a"));
     }
 
-    // ---- pm.sql.query ----
+    // ---- pf.sql.query ----
 
     string? Script(string script, out ScriptContext ctx)
     {
@@ -156,10 +156,10 @@ public sealed class SqliteEngineTests : IAsyncLifetime
     public void Script_query_returns_rows_as_objects_with_positional_params()
     {
         var error = Script("""
-            const rows = pm.sql.query('music', 'select id, name from artist where id >= $1 order by id', [1]);
-            pm.test('rows', () => pm.expect(rows.length).to.eql(2));
-            pm.test('shape', () => pm.expect(rows[1]).to.eql({ id: 2, name: 'Coltrane' }));
-            pm.test('capped', () => pm.expect(pm.sql.query('music', 'select * from album').length).to.eql(1000));
+            const rows = pf.sql.query('music', 'select id, name from artist where id >= $1 order by id', [1]);
+            pf.test('rows', () => pf.expect(rows.length).to.eql(2));
+            pf.test('shape', () => pf.expect(rows[1]).to.eql({ id: 2, name: 'Coltrane' }));
+            pf.test('capped', () => pf.expect(pf.sql.query('music', 'select * from album').length).to.eql(1000));
             """, out var ctx);
         Assert.Null(error);
         Assert.All(ctx.Tests, t => Assert.True(t.Passed, t.Error));
@@ -173,9 +173,9 @@ public sealed class SqliteEngineTests : IAsyncLifetime
     [InlineData("update artist set name = 'x'")]
     public void Script_query_is_read_only(string sql)
     {
-        var error = Script($"pm.sql.query('music', {System.Text.Json.JsonSerializer.Serialize(sql)});", out _);
+        var error = Script($"pf.sql.query('music', {System.Text.Json.JsonSerializer.Serialize(sql)});", out _);
         Assert.NotNull(error);
-        var count = Script("pm.test('n', () => pm.expect(pm.sql.query('music', 'select count(*) as n from artist')[0].n).to.eql(2));", out var ctx);
+        var count = Script("pf.test('n', () => pf.expect(pf.sql.query('music', 'select count(*) as n from artist')[0].n).to.eql(2));", out var ctx);
         Assert.Null(count);
         Assert.True(ctx.Tests.Single().Passed); // nothing was changed
     }
@@ -183,8 +183,8 @@ public sealed class SqliteEngineTests : IAsyncLifetime
     [Fact]
     public void Script_query_unknown_connection_is_an_error()
     {
-        Assert.Contains("no database connection named", Script("pm.sql.query('nope', 'select 1')", out _));
-        var noResolver = new ScriptEngine(new HttpEngine(new System.Net.CookieContainer())).Run("pm.sql.query('music', 'select 1')", new ScriptContext(new VariableContext(), new RequestItem()), Ct);
+        Assert.Contains("no database connection named", Script("pf.sql.query('nope', 'select 1')", out _));
+        var noResolver = new ScriptEngine(new HttpEngine(new System.Net.CookieContainer())).Run("pf.sql.query('music', 'select 1')", new ScriptContext(new VariableContext(), new RequestItem()), Ct);
         Assert.Contains("not available", noResolver);
     }
 }

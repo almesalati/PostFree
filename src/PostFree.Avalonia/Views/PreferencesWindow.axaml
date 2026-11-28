@@ -544,10 +544,10 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
-                                    <TextBlock Text="Allow pm.sendRequest" />
+                                    <TextBlock Text="Allow pf.sendRequest" />
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Scripts may send their own HTTP requests." />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowSendRequest}" AutomationProperties.Name="Allow pm.sendRequest" />
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowSendRequest}" AutomationProperties.Name="Allow pf.sendRequest" />
                             </Grid>
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
@@ -561,7 +561,7 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Scripts update initial values" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="pm.environment.set also writes the shared initial value (committed with the workspace), not only this computer's current value. Secret variables are never written." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="pf.environment.set also writes the shared initial value (committed with the workspace), not only this computer's current value. Secret variables are never written." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding PersistToInitialValues}" AutomationProperties.Name="Scripts update initial values" />
                             </Grid>

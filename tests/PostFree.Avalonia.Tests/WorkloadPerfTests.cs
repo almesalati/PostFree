@@ -126,7 +126,7 @@ public sealed class WorkloadPerfTests
                     ["event"] = new JsonArray(new JsonObject
                     {
                         ["listen"] = "test",
-                        ["script"] = new JsonObject { ["exec"] = new JsonArray("pm.test('ok', () => pm.response.to.have.status(200));") },
+                        ["script"] = new JsonObject { ["exec"] = new JsonArray("pf.test('ok', () => pf.response.to.have.status(200));") },
                     }),
                     ["request"] = new JsonObject
                     {

@@ -17,7 +17,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog: Added / Changed / Fixed / Removed); a release renames that section to the version.
 
 ## Layout
-- `src/PostFree.Core` (net10.0, UI-free, shared with the server): `Model/` (on-disk contract), `Storage/` (`WorkspaceStore`, `ResponseHistory`), `Http/` (HttpEngine, VariableContext, auth, cookies, LocalState, WebSocket), `Scripting/` (Jint `pm.*`, request/collection/monitor runners), `Grpc/` (dynamic gRPC), `Git/` (LibGit2Sharp `GitSync`, all git calls live here), `Import/` (Postman, cURL), `Mocks/`, `Text/` (JSONPath filter, fuzzy match, bulk edit), `Server/` (DTOs, `PostFreeClient`, `RealtimeClient`).
+- `src/PostFree.Core` (net10.0, UI-free, shared with the server): `Model/` (on-disk contract), `Storage/` (`WorkspaceStore`, `ResponseHistory`), `Http/` (HttpEngine, VariableContext, auth, cookies, LocalState, WebSocket), `Scripting/` (Jint `pf.*`, request/collection/monitor runners), `Grpc/` (dynamic gRPC), `Git/` (LibGit2Sharp `GitSync`, all git calls live here), `Import/` (Postman, cURL), `Mocks/`, `Text/` (JSONPath filter, fuzzy match, bulk edit), `Server/` (DTOs, `PostFreeClient`, `RealtimeClient`).
 - `src/PostFree.Avalonia` (net10.0, Windows/macOS/Linux): Avalonia 12 + FluentAvaloniaUI + FluentIcons + AvaloniaEdit + Dock.Avalonia + CommunityToolkit.Mvvm, MVVM. Plan and status: `docs/avalonia-app.md`.
   - `Ui.cs` is the only UI-framework seam the view-models call (dispatcher, clipboard, dialogs, pickers, windows).
   - `Views/` (namespace `PostFree.Desktop.Views`), `Converters/`, compiled bindings (`x:DataType`) everywhere.

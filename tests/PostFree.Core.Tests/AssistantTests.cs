@@ -225,9 +225,9 @@ public sealed class AssistantTests
     }
 
     [Theory]
-    [InlineData("Here:\n```javascript\npm.test(\"ok\", () => {});\n```\nDone.", "pm.test(\"ok\", () => {});")]
+    [InlineData("Here:\n```javascript\npf.test(\"ok\", () => {});\n```\nDone.", "pf.test(\"ok\", () => {});")]
     [InlineData("```bash\ncurl https://a\n```\n```js\nsecond\n```", "curl https://a")]
-    [InlineData("  pm.test(\"x\", () => {});  ", "pm.test(\"x\", () => {});")]
+    [InlineData("  pf.test(\"x\", () => {});  ", "pf.test(\"x\", () => {});")]
     [InlineData("```js\ncut off at the end", "cut off at the end")]
     [InlineData("   ", null)]
     public void ExtractCode_takes_the_first_fenced_block(string reply, string? expected) =>

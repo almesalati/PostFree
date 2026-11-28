@@ -55,4 +55,4 @@ A recipe chains tools: each step's output is the next step's input, recomputed a
 
 ## From scripts
 
-`pm.tools` runs the offline tools from pre-request and post-response scripts, for example `pm.tools.totp(secret)` or `pm.tools.run('data-json-yaml', text)`. See [Scripts](scripts.md#pmtools).
+`pf.tools` runs the offline tools from pre-request and post-response scripts, for example `pf.tools.totp(secret)` or `pf.tools.run('data-json-yaml', text)`. See [Scripts](scripts.md#pftools).

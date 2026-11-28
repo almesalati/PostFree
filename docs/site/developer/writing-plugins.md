@@ -265,7 +265,7 @@ The other threads to know about:
 
 **Running commands.** A command, host action or menu entry still going after 300 ms shows in the status bar with **Cancel**, which cancels your token. There is no way to report progress yet.
 
-**Request hooks** get the request resolved, including secrets, and return a changed copy made with `with`, or null to leave it unchanged. A change affects that one send, and the saved request is out of reach. Hooks run only on a request tab's own HTTP or GraphQL send, not in collection runs, monitors, `pm.sendRequest`, OAuth2 token requests or other session types. If your hook signs requests, tell your users that the same request goes out unsigned from those.
+**Request hooks** get the request resolved, including secrets, and return a changed copy made with `with`, or null to leave it unchanged. A change affects that one send, and the saved request is out of reach. Hooks run only on a request tab's own HTTP or GraphQL send, not in collection runs, monitors, `pf.sendRequest`, OAuth2 token requests or other session types. If your hook signs requests, tell your users that the same request goes out unsigned from those.
 
 - The result is checked. A URL that isn't absolute http or https, an invalid method or header name, or a line break in a header value counts as a failure, and the request goes out unchanged with an error in the console. `Content-Length` from a hook is ignored and computed from the body.
 - `Body` is empty for file and multipart bodies, which stream from disk. `StreamedBody` describes them. You can leave one alone, replace it by setting `Body`, or remove it by clearing `StreamedBody`, but you can't read it, so you can't sign it.

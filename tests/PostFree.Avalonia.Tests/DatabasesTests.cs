@@ -19,7 +19,7 @@ public sealed class DatabasesTestsCollection;
 /// <summary>
 /// The SQL client end to end on a SQLite file in the workspace: the Databases pane and its lazy explorer, query tabs (runs, result
 /// sets, messages, EXPLAIN, autocomplete schema), the drawn grid, the data editor's pending edits saved in a transaction, the cell
-/// viewer by type, workspace files (groups, saved queries, realtime changes) and the pm.sql.query resolver.
+/// viewer by type, workspace files (groups, saved queries, realtime changes) and the pf.sql.query resolver.
 /// </summary>
 /// <remarks>Runs alone: it sets the static AppSettings.Current, Ui overrides and shows main windows.</remarks>
 [Collection(nameof(DatabasesTests))]
@@ -112,7 +112,7 @@ public sealed class DatabasesTests
         {
             var db = ws.Databases;
             Assert.Equal(["shop"], db.Connections.Select(c => c.Name));
-            Assert.NotNull(ws.Engine.SqlConnections?.Invoke("SHOP", s => s)); // pm.sql.query finds it by name
+            Assert.NotNull(ws.Engine.SqlConnections?.Invoke("SHOP", s => s)); // pf.sql.query finds it by name
 
             main.TogglePanelCommand.Execute(MainViewModel.DatabasesPanel);
             await Settle(6);

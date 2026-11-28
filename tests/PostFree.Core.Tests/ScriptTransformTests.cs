@@ -8,7 +8,7 @@ using PostFree.Core.Storage;
 
 namespace PostFree.Core.Tests;
 
-/// <summary>pm.request transforms, pm.sendRequest options, response transforms, pm.visualizer and the request as sent.</summary>
+/// <summary>pf.request transforms, pf.sendRequest options, response transforms, pf.visualizer and the request as sent.</summary>
 public sealed class ScriptTransformTests
 {
     /// <summary>Records each request with its body text; answers with <paramref name="respond"/> or a small JSON body.</summary>
@@ -62,7 +62,7 @@ public sealed class ScriptTransformTests
         var before = Saved(req);
 
         var log = Run("""
-            const r = pm.request;
+            const r = pf.request;
             console.log(String(r.url), r.url.query.get('a'), r.url.getQueryString(), r.method, r.headers.get('x-a'));
             console.log(r.body.mode, r.body.formdata.count(), r.body.urlencoded.get('a'), r.body.raw, r.body.graphql.variables);
             console.log(r.auth.type, r.auth.bearer.get('token'), JSON.stringify(r.auth));
@@ -77,7 +77,7 @@ public sealed class ScriptTransformTests
             """.ReplaceLineEndings("\n"), log);
 
         var none = new RequestItem { Body = { Mode = BodyMode.None, Raw = "kept" } };
-        Run("pm.request.body.raw;", Ctx(none));
+        Run("pf.request.body.raw;", Ctx(none));
         Assert.Equal(BodyMode.None, none.Body.Mode); // a leftover raw text no longer flips the mode
     }
 
@@ -87,13 +87,13 @@ public sealed class ScriptTransformTests
         var req = new RequestItem { Url = "{{base}}/items?page=1&sort=asc#top" };
 
         var log = Run("""
-            const q = pm.request.url.query;
+            const q = pf.request.url.query;
             q.upsert({ key: 'page', value: 2 });
             q.remove('sort');
             q.add({ key: 'filter', value: '{{f}} a&b' });
             q.add('flag');
             q.add({ key: 'skip', value: '1', disabled: true });
-            console.log(q.has('page'), q.has('sort'), JSON.stringify(q.toObject()), pm.request.url.includes('page=2'));
+            console.log(q.has('page'), q.has('sort'), JSON.stringify(q.toObject()), pf.request.url.includes('page=2'));
             """, Ctx(req));
 
         Assert.Equal("{{base}}/items?page=2&filter={{f}}%20a%26b&flag#top", req.Url);
@@ -101,9 +101,9 @@ public sealed class ScriptTransformTests
 
         req.Url = "http://old/x";
         Run("""
-            pm.request.url = 'http://a/b?x=1';
-            pm.request.url.query.add({ key: 'y', value: '2' });
-            pm.request.url.update(pm.request.url.toString() + '&z=3');
+            pf.request.url = 'http://a/b?x=1';
+            pf.request.url.query.add({ key: 'y', value: '2' });
+            pf.request.url.update(pf.request.url.toString() + '&z=3');
             """, Ctx(req));
         Assert.Equal("http://a/b?x=1&y=2&z=3", req.Url);
     }
@@ -116,25 +116,25 @@ public sealed class ScriptTransformTests
             Body = { Mode = BodyMode.FormData, Form = [new() { Key = "a", Value = "1" }, new() { Key = "f", Value = "/tmp/f.png", IsFile = true }] },
         };
         Run("""
-            const fd = pm.request.body.formdata;
+            const fd = pf.request.body.formdata;
             fd.upsert({ key: 'a', value: 'z' });
             fd.add({ key: 'n', value: 1 });
             """, Ctx(req));
         Assert.Equal([("a", "z", false), ("f", "/tmp/f.png", true), ("n", "1", false)], req.Body.Form.Select(f => (f.Key, f.Value, f.IsFile)));
 
-        Run("pm.request.body.update({ mode: 'urlencoded', urlencoded: [{ key: 'u', value: 'v' }, 'k: w'] });", Ctx(req));
+        Run("pf.request.body.update({ mode: 'urlencoded', urlencoded: [{ key: 'u', value: 'v' }, 'k: w'] });", Ctx(req));
         Assert.Equal(BodyMode.FormUrlEncoded, req.Body.Mode);
         Assert.Equal([("u", "v"), ("k", "w")], req.Body.Form.Select(f => (f.Key, f.Value)));
 
-        Run("pm.request.body.graphql = { query: '{ me }', variables: { id: 1 } };", Ctx(req));
+        Run("pf.request.body.graphql = { query: '{ me }', variables: { id: 1 } };", Ctx(req));
         Assert.Equal((BodyMode.GraphQL, "{ me }", """{"id":1}"""), (req.Body.Mode, req.Body.Raw, req.Body.GraphQLVariables));
 
         var json = new RequestItem { Body = { Mode = BodyMode.Json, Raw = "{}" } };
-        Run("pm.request.body.update(JSON.stringify({ a: 1 }));", Ctx(json));
+        Run("pf.request.body.update(JSON.stringify({ a: 1 }));", Ctx(json));
         Assert.Equal((BodyMode.Json, """{"a":1}"""), (json.Body.Mode, json.Body.Raw)); // a string update keeps JSON as JSON
 
         var empty = new RequestItem();
-        Run("pm.request.body.raw = { a: 2 };", Ctx(empty));
+        Run("pf.request.body.raw = { a: 2 };", Ctx(empty));
         Assert.Equal((BodyMode.Raw, """{"a":2}"""), (empty.Body.Mode, empty.Body.Raw));
     }
 
@@ -142,21 +142,21 @@ public sealed class ScriptTransformTests
     public async Task Auth_is_read_and_set_in_postman_shape()
     {
         var req = new RequestItem();
-        Run("pm.request.auth.update([{ key: 'token', value: 'abc' }], 'bearer');", Ctx(req));
+        Run("pf.request.auth.update([{ key: 'token', value: 'abc' }], 'bearer');", Ctx(req));
         Assert.Equal((AuthType.Bearer, "abc"), (req.Auth.Type, req.Auth.Get(AuthKeys.Token)));
 
-        Run("pm.request.auth.use('basic', { username: 'u', password: 'p' });", Ctx(req));
+        Run("pf.request.auth.use('basic', { username: 'u', password: 'p' });", Ctx(req));
         Assert.Equal((AuthType.Basic, "u", "p"), (req.Auth.Type, req.Auth.Get(AuthKeys.Username), req.Auth.Get(AuthKeys.Password)));
 
-        Run("pm.request.auth.use('apikey', [{ key: 'key', value: 'X-Key' }, { key: 'value', value: 'k1' }, { key: 'in', value: 'query' }]);", Ctx(req));
+        Run("pf.request.auth.use('apikey', [{ key: 'key', value: 'X-Key' }, { key: 'value', value: 'k1' }, { key: 'in', value: 'query' }]);", Ctx(req));
         Assert.Equal((AuthType.ApiKey, "X-Key", "k1", "query"), (req.Auth.Type, req.Auth.Get(AuthKeys.Key), req.Auth.Get(AuthKeys.Value), req.Auth.Get(AuthKeys.In)));
 
-        Run("pm.request.auth.type = 'noauth';", Ctx(req));
+        Run("pf.request.auth.type = 'noauth';", Ctx(req));
         Assert.Equal(AuthType.None, req.Auth.Type);
         Assert.Empty(req.Auth.Values);
 
         var handler = new Recorder();
-        var sent = new RequestItem { Url = "http://api.test/x", Scripts = { PreRequest = "pm.request.auth.use('bearer', { token: '{{tok}}' });" } };
+        var sent = new RequestItem { Url = "http://api.test/x", Scripts = { PreRequest = "pf.request.auth.use('bearer', { token: '{{tok}}' });" } };
         var vars = new VariableContext { Environment = { ["tok"] = "t1" } };
         Assert.Null((await new RequestRunner(new HttpEngine(new CookieContainer(), handler)).RunAsync(sent, vars, Ct)).Error);
         Assert.Equal("Bearer t1", Assert.Single(handler.Seen).Message.Headers.Authorization!.ToString());
@@ -173,16 +173,16 @@ public sealed class ScriptTransformTests
         var ctx = Ctx(new RequestItem());
 
         var log = Run("""
-            pm.sendRequest({ url: 'http://api.test/form', method: 'POST', auth: { type: 'bearer', bearer: [{ key: 'token', value: 't' }] },
+            pf.sendRequest({ url: 'http://api.test/form', method: 'POST', auth: { type: 'bearer', bearer: [{ key: 'token', value: 't' }] },
               body: { mode: 'urlencoded', urlencoded: [{ key: 'a', value: '1' }, { key: 'b', value: 'x y' }, { key: 'c', value: '3', disabled: true }] } });
-            pm.sendRequest({ url: 'http://api.test/gql', auth: { type: 'basic', basic: { username: 'u', password: 'p' } },
+            pf.sendRequest({ url: 'http://api.test/gql', auth: { type: 'basic', basic: { username: 'u', password: 'p' } },
               body: { mode: 'graphql', graphql: { query: '{ me }', variables: { id: 1 } } } });
-            pm.sendRequest({ url: 'http://api.test/raw', method: 'PUT', body: { mode: 'raw', raw: { a: 1 }, options: { raw: { language: 'json' } } } });
-            pm.sendRequest({ url: 'http://api.test/mp', method: 'POST', body: { mode: 'formdata', formdata: [{ key: 'k', value: 'v' }] } });
-            pm.sendRequest({ url: 'http://api.test/slow', timeout: 50 }, err => console.log(err.message));
-            pm.sendRequest('http://api.test/p').then(res => console.log('then', res.code, res.json().ok));
-            pm.sendRequest({ url: 'http://api.test/slow', timeout: 50 }).catch(e => console.log('catch', e.message));
-            try { pm.sendRequest({ url: 'http://api.test/f', body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: '/etc/passwd' }] } }); }
+            pf.sendRequest({ url: 'http://api.test/raw', method: 'PUT', body: { mode: 'raw', raw: { a: 1 }, options: { raw: { language: 'json' } } } });
+            pf.sendRequest({ url: 'http://api.test/mp', method: 'POST', body: { mode: 'formdata', formdata: [{ key: 'k', value: 'v' }] } });
+            pf.sendRequest({ url: 'http://api.test/slow', timeout: 50 }, err => console.log(err.message));
+            pf.sendRequest('http://api.test/p').then(res => console.log('then', res.code, res.json().ok));
+            pf.sendRequest({ url: 'http://api.test/slow', timeout: 50 }).catch(e => console.log('catch', e.message));
+            try { pf.sendRequest({ url: 'http://api.test/f', body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: '/etc/passwd' }] } }); }
             catch (e) { console.log(e.message); }
             console.log('sync end');
             """, ctx, handler);
@@ -199,11 +199,11 @@ public sealed class ScriptTransformTests
         Assert.DoesNotContain(handler.Seen, s => s.Message.RequestUri!.AbsolutePath == "/f");
         // Promise callbacks run after the script body, before the run ends.
         Assert.Equal("""
-            pm.sendRequest timed out after 50 ms.
-            pm.sendRequest: file '/etc/passwd' can't be read here: scripts upload files only from a workspace open in the app
+            pf.sendRequest timed out after 50 ms.
+            pf.sendRequest: file '/etc/passwd' can't be read here: scripts upload files only from a workspace open in the app
             sync end
             then 200 true
-            catch pm.sendRequest timed out after 50 ms.
+            catch pf.sendRequest timed out after 50 ms.
             """.ReplaceLineEndings("\n"), log);
     }
 
@@ -221,12 +221,12 @@ public sealed class ScriptTransformTests
             Scripts =
             {
                 Test = """
-                    pm.response.setBody({ wrapped: pm.response.json() });
-                    pm.response.headers.upsert({ key: 'Content-Type', value: 'application/vnd.x+json' });
-                    pm.response.headers.add({ key: 'X-New', value: '1' });
-                    pm.response.headers.remove('x-old');
-                    pm.response.setStatus(201);
-                    console.log(pm.response.code, pm.response.status, pm.response.text(), pm.response.headers.has('X-Old'));
+                    pf.response.setBody({ wrapped: pf.response.json() });
+                    pf.response.headers.upsert({ key: 'Content-Type', value: 'application/vnd.x+json' });
+                    pf.response.headers.add({ key: 'X-New', value: '1' });
+                    pf.response.headers.remove('x-old');
+                    pf.response.setStatus(201);
+                    console.log(pf.response.code, pf.response.status, pf.response.text(), pf.response.headers.has('X-Old'));
                     """,
             },
         };
@@ -236,9 +236,9 @@ public sealed class ScriptTransformTests
             Scripts =
             {
                 Test = """
-                    pm.test('sees the change', () => pm.expect(pm.response.json().wrapped.id).to.equal(7));
-                    pm.test('status', () => pm.response.to.have.status(201));
-                    pm.visualizer.set('<p>{{code}}</p>', { code: pm.response.code });
+                    pf.test('sees the change', () => pf.expect(pf.response.json().wrapped.id).to.equal(7));
+                    pf.test('status', () => pf.response.to.have.status(201));
+                    pf.visualizer.set('<p>{{code}}</p>', { code: pf.response.code });
                     """,
             },
         };
@@ -261,14 +261,14 @@ public sealed class ScriptTransformTests
         // Headers or status only: the received bytes stay as they are.
         byte[] binary = [0xFF, 0x00, 0xFE];
         var ctx = Ctx(new RequestItem(), new ResponseData(200, "OK", [], binary, TimeSpan.Zero, "application/octet-stream"));
-        Run("pm.response.headers.add({ key: 'X', value: '1' }); pm.response.setStatus(404);", ctx);
+        Run("pf.response.headers.add({ key: 'X', value: '1' }); pf.response.setStatus(404);", ctx);
         Assert.Same(binary, ctx.Response!.Body);
         Assert.Equal((404, "Not Found", (string?)null), (ctx.Response.StatusCode, ctx.Response.ReasonPhrase, ctx.Response.ContentType));
         Assert.Same(binary, ctx.OriginalResponse!.Body);
 
         var untouched = Ctx(new RequestItem(), new ResponseData(200, "OK", [], binary, TimeSpan.Zero, null));
         var response = untouched.Response;
-        Run("pm.test('t', () => pm.expect(pm.response.code).to.equal(200)); pm.response.headers.get('x');", untouched);
+        Run("pf.test('t', () => pf.expect(pf.response.code).to.equal(200)); pf.response.headers.get('x');", untouched);
         Assert.Same(response, untouched.Response);
         Assert.Null(untouched.OriginalResponse);
     }
@@ -278,19 +278,19 @@ public sealed class ScriptTransformTests
     {
         var ctx = Ctx(new RequestItem());
         Run("""
-            pm.visualizer.set(`<h1>{{title}}</h1>{{{raw}}}{{&raw}}<ul>{{#each items}}<li>{{@index}}:{{this.name}}{{#if done}}!{{else}}?{{/if}}{{#each tags}}[{{@key}}={{this}}]{{/each}}({{../title}})</li>{{else}}none{{/each}}</ul>{{#unless hidden}}shown{{/unless}}{{! a comment }}{{#with user}}{{name}}{{/with}}{{missing.deep}}`,
+            pf.visualizer.set(`<h1>{{title}}</h1>{{{raw}}}{{&raw}}<ul>{{#each items}}<li>{{@index}}:{{this.name}}{{#if done}}!{{else}}?{{/if}}{{#each tags}}[{{@key}}={{this}}]{{/each}}({{../title}})</li>{{else}}none{{/each}}</ul>{{#unless hidden}}shown{{/unless}}{{! a comment }}{{#with user}}{{name}}{{/with}}{{missing.deep}}`,
               { title: '<A&B>', raw: '<b>x</b>', items: [{ name: '"n1"', done: true, tags: { k: 'v' } }, { name: 'n2', done: 0, tags: ['t'] }], hidden: false, user: { name: 'ann' } });
             """, ctx);
         Assert.Equal("<h1>&lt;A&amp;B&gt;</h1><b>x</b><b>x</b><ul><li>0:&quot;n1&quot;![k=v](&lt;A&amp;B&gt;)</li><li>1:n2?[0=t](&lt;A&amp;B&gt;)</li></ul>shownann",
             ctx.Visualizer);
 
-        Run("pm.visualizer.set('{{#each items}}x{{else}}none{{/each}}', { items: [] }); pm.visualizer.set('{{v}}', { v: 'last' });", ctx);
+        Run("pf.visualizer.set('{{#each items}}x{{else}}none{{/each}}', { items: [] }); pf.visualizer.set('{{v}}', { v: 'last' });", ctx);
         Assert.Equal("last", ctx.Visualizer); // the last call wins
 
-        Run("pm.visualizer.clear();", ctx);
+        Run("pf.visualizer.clear();", ctx);
         Assert.Null(ctx.Visualizer);
 
-        var error = new ScriptEngine(new HttpEngine(new CookieContainer(), new Recorder())).Run("pm.visualizer.set('{{#each a}}x');", ctx, Ct);
+        var error = new ScriptEngine(new HttpEngine(new CookieContainer(), new Recorder())).Run("pf.visualizer.set('{{#each a}}x');", ctx, Ct);
         Assert.Contains("unclosed {{#each}}", error);
     }
 
@@ -342,7 +342,7 @@ public sealed class ScriptTransformTests
             Headers = [new() { Key = "X-Pw", Value = """{{$prompt "Pw" secret}}""" }],
             Auth = { Type = AuthType.Basic, Values = { ["username"] = "ann", ["password"] = """{{$prompt "Pw" secret}}""" } },
             Body = { Mode = BodyMode.FormUrlEncoded, Form = [new() { Key = "pw", Value = """{{$prompt "Pw" secret}}""" }] },
-            Scripts = { Test = """pm.visualizer.set('{{p}}', { p: pm.variables.replaceIn('{{$prompt "Pw" secret}}') }); pm.response.setStatus(500);""" },
+            Scripts = { Test = """pf.visualizer.set('{{p}}', { p: pf.variables.replaceIn('{{$prompt "Pw" secret}}') }); pf.response.setStatus(500);""" },
         };
 
         var result = await runner.RunAsync(req, new VariableContext(), Ct);

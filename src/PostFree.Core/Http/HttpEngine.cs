@@ -76,7 +76,7 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
     /// scripts can't upload files.</summary>
     public string? WorkspaceRoot { get; init; }
 
-    /// <summary>The workspace's database connections for <c>pm.sql.query</c>; null (server monitors, tests): scripts can't query databases.</summary>
+    /// <summary>The workspace's database connections for <c>pf.sql.query</c>; null (server monitors, tests): scripts can't query databases.</summary>
     public Sql.SqlTargetResolver? SqlConnections { get; set; }
 
     /// <summary>False on the server (hosted monitors): a request's file body or file form parts are refused instead of being read

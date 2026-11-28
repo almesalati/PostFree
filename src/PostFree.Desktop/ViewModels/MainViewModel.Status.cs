@@ -160,7 +160,7 @@ public sealed partial class MainViewModel
 
     // ---- Environment peek ----
 
-    /// <summary>The active environment's enabled variables with current values, plus keys only a script set (pm.environment.set);
+    /// <summary>The active environment's enabled variables with current values, plus keys only a script set (pf.environment.set);
     /// with no environment selected, the values scripts kept for "No environment". Secrets masked.</summary>
     public IReadOnlyList<EnvPeekRow> PeekEnvironment()
     {

@@ -220,11 +220,11 @@ public sealed class PostgresEngineTests(PostgresFixture db) : IClassFixture<Post
             ctx = new ScriptContext(new VariableContext(), new RequestItem());
             return new ScriptEngine(http).Run(script, ctx, Ct);
         }
-        Assert.Null(Run("pm.test('n', () => pm.expect(pm.sql.query('pg', 'select count(*)::int as n from shop.customer where id <= $1', [10])[0].n).to.eql(10));", out var ok));
+        Assert.Null(Run("pf.test('n', () => pf.expect(pf.sql.query('pg', 'select count(*)::int as n from shop.customer where id <= $1', [10])[0].n).to.eql(10));", out var ok));
         Assert.True(ok.Tests.Single().Passed, ok.Tests.Single().Error);
-        Assert.Contains("read-only transaction", Run("pm.sql.query('pg', 'delete from shop.purchase')", out _));
-        Assert.Contains("read-only transaction", Run("pm.sql.query('pg', 'with d as (delete from shop.purchase returning 1) select count(*) from d')", out _));
-        Assert.Contains("one statement", Run("pm.sql.query('pg', 'commit; delete from shop.purchase')", out _));
+        Assert.Contains("read-only transaction", Run("pf.sql.query('pg', 'delete from shop.purchase')", out _));
+        Assert.Contains("read-only transaction", Run("pf.sql.query('pg', 'with d as (delete from shop.purchase returning 1) select count(*) from d')", out _));
+        Assert.Contains("one statement", Run("pf.sql.query('pg', 'commit; delete from shop.purchase')", out _));
         Assert.Equal(500L, await SqlEngines.ScalarAsync(c, "select count(*) from shop.purchase", Ct));
     }
 }

@@ -27,7 +27,7 @@ public sealed class ScriptLibrariesTests
     [Fact]
     public void Libraries_load_only_when_used_and_unknown_modules_list_the_available_ones()
     {
-        Assert.Equal(["undefined"], Run("pm.variables.set('a', 1); console.log(typeof __pf_tool);"));
+        Assert.Equal(["undefined"], Run("pf.variables.set('a', 1); console.log(typeof __pf_tool);"));
         Assert.Equal(["function"], Run("CryptoJS.MD5('a'); console.log(typeof __pf_tool);"));
         Assert.Equal("require: 'chai' isn't available; available: atob, btoa, crypto-js, lodash, moment, uuid, or a library script as 'scripts/<path>'", Exec("require('chai')").Error);
         Assert.Equal(["aGk=", "hi", "true"], Run("console.log(require('btoa')('hi')); console.log(require('atob')('aGk=')); console.log(require('lodash') === _);"));
@@ -122,13 +122,13 @@ public sealed class ScriptLibrariesTests
     {
         var ctx = new ScriptContext(new VariableContext(), new RequestItem { Url = "http://api.test" });
         var error = new ScriptEngine(new HttpEngine(new System.Net.CookieContainer())).Run("""
-            pm.environment.set('b64', pm.tools.run('enc-base64', 'hi there', { mode: 'Encode' }));
-            pm.environment.set('back', pm.tools.base64(pm.environment.get('b64'), true));
-            pm.environment.set('totp', pm.tools.totp('JBSWY3DPEHPK3PXP'));
-            pm.environment.set('unix', pm.tools.timestamp('1730203200')['ISO 8601 (UTC)']);
-            pm.environment.set('listed', String(pm.tools.list().some(t => t.id === 'crypto-hash')));
-            pm.environment.set('noNetwork', String(pm.tools.list().some(t => t.id === 'sec-tls-inspect')));
-            try { pm.tools.run('enc-base64', '%%%'); } catch (e) { pm.environment.set('err', e.message); }
+            pf.environment.set('b64', pf.tools.run('enc-base64', 'hi there', { mode: 'Encode' }));
+            pf.environment.set('back', pf.tools.base64(pf.environment.get('b64'), true));
+            pf.environment.set('totp', pf.tools.totp('JBSWY3DPEHPK3PXP'));
+            pf.environment.set('unix', pf.tools.timestamp('1730203200')['ISO 8601 (UTC)']);
+            pf.environment.set('listed', String(pf.tools.list().some(t => t.id === 'crypto-hash')));
+            pf.environment.set('noNetwork', String(pf.tools.list().some(t => t.id === 'sec-tls-inspect')));
+            try { pf.tools.run('enc-base64', '%%%'); } catch (e) { pf.environment.set('err', e.message); }
             """, ctx, TestContext.Current.CancellationToken);
 
         Assert.Null(error);
@@ -147,19 +147,19 @@ public sealed class ScriptLibrariesTests
     {
         var ctx = new ScriptContext(new VariableContext(), new RequestItem { Url = "http://api.test" });
         var error = new ScriptEngine(new HttpEngine(new System.Net.CookieContainer())).Run("""
-            const set = (k, v) => pm.environment.set(k, typeof v === 'string' ? v : JSON.stringify(v));
-            set('url', pm.tools.url('a b&c'));
-            set('hex', pm.tools.hex('hi'));
-            set('html', pm.tools.html('<b>'));
-            set('min', pm.tools.minifyJson({ a: [1, 2] }));
-            set('pretty', pm.tools.formatJson('{"a":1}'));
-            set('path', pm.tools.jsonPath({ items: [{ id: 1 }, { id: 2 }] }, '$.items[*].id'));
-            set('yaml', pm.tools.yamlToJson(pm.tools.jsonToYaml({ name: 'x', n: 2 })));
-            set('csv', pm.tools.csvToJson('id,name\n1,a'));
-            set('case', pm.tools.case('user id', 'snake_case'));
-            set('opts', pm.tools.options('enc-url').map(o => o.key));
-            set('none', pm.tools.options('nope'));
-            set('found', pm.tools.find('yaml').map(t => t.id).sort());
+            const set = (k, v) => pf.environment.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+            set('url', pf.tools.url('a b&c'));
+            set('hex', pf.tools.hex('hi'));
+            set('html', pf.tools.html('<b>'));
+            set('min', pf.tools.minifyJson({ a: [1, 2] }));
+            set('pretty', pf.tools.formatJson('{"a":1}'));
+            set('path', pf.tools.jsonPath({ items: [{ id: 1 }, { id: 2 }] }, '$.items[*].id'));
+            set('yaml', pf.tools.yamlToJson(pf.tools.jsonToYaml({ name: 'x', n: 2 })));
+            set('csv', pf.tools.csvToJson('id,name\n1,a'));
+            set('case', pf.tools.case('user id', 'snake_case'));
+            set('opts', pf.tools.options('enc-url').map(o => o.key));
+            set('none', pf.tools.options('nope'));
+            set('found', pf.tools.find('yaml').map(t => t.id).sort());
             """, ctx, TestContext.Current.CancellationToken);
 
         Assert.Null(error);

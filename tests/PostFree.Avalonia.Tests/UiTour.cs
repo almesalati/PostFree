@@ -92,8 +92,8 @@ public sealed class UiTour
         var col = store.CreateCollection(created, "Demo API");
         var ok = store.CreateRequest(col, "Get user");
         ok.Url = $"http://127.0.0.1:{port}/users/7";
-        ok.Scripts.PreRequest = $"console.log('signing'); pm.sendRequest('http://127.0.0.1:{port}/token', () => console.info('token fetched'));";
-        ok.Scripts.Test = "pm.test('status 200', () => pm.response.to.have.status(200)); pm.test('has email', () => pm.expect(pm.response.json()).to.have.property('email')); console.warn('done');";
+        ok.Scripts.PreRequest = $"console.log('signing'); pf.sendRequest('http://127.0.0.1:{port}/token', () => console.info('token fetched'));";
+        ok.Scripts.Test = "pf.test('status 200', () => pf.response.to.have.status(200)); pf.test('has email', () => pf.expect(pf.response.json()).to.have.property('email')); console.warn('done');";
         store.Save(ok);
         var down = store.CreateRequest(col, "Service down");
         down.Url = "http://127.0.0.1:1/health";

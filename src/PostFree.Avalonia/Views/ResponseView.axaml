@@ -100,7 +100,7 @@
                                     <ContextMenu />
                                 </Button.ContextMenu>
                             </Button>
-                            <!-- A post-response script changed the response (pm.response.setBody / headers / setStatus): the original on demand. -->
+                            <!-- A post-response script changed the response (pf.response.setBody / headers / setStatus): the original on demand. -->
                             <StackPanel Orientation="Horizontal" Spacing="4" Margin="8,0,0,0" IsVisible="{Binding Response.IsTransformed}">
                                 <ContentControl Theme="{StaticResource StatusPillTheme}" Classes="info" Content="{Binding Response.TransformedLabel}"
                                                 ToolTip.Tip="A post-response script changed the status, headers or body of this response" />
@@ -303,9 +303,9 @@
                                                         </DataTemplate>
                                                     </views:LazyContent>
                                                 </TabItem>
-                                                <!-- Visualize: the HTML a test script set with pm.visualizer.set; offered, and selected, only when there is one. -->
+                                                <!-- Visualize: the HTML a test script set with pf.visualizer.set; offered, and selected, only when there is one. -->
                                                 <TabItem views:TabIcon.Symbol="ChartMultiple" Header="Visualize" IsVisible="{Binding Response.Shown.HasVisualizer}"
-                                                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseVisualize}, Label='Set by pm.visualizer.set in a script'}">
+                                                         ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseVisualize}, Label='Set by pf.visualizer.set in a script'}">
                                                     <views:LazyContent>
                                                         <DataTemplate x:DataType="vm:RequestTabViewModel">
                                                             <Grid RowDefinitions="Auto,*">
@@ -321,7 +321,7 @@
                                                                         </Button>
                                                                     </StackPanel>
                                                                     <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="8,0"
-                                                                               Text="Set by pm.visualizer.set; rendered without scripts." />
+                                                                               Text="Set by pf.visualizer.set; rendered without scripts." />
                                                                 </DockPanel>
                                                                 <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource PreviewPageBrush}">
                                                                     <views:HtmlPreview Html="{Binding Response.Shown.VisualizerHtml}" BaseUrl="{Binding Response.Shown.RequestUrl}"
@@ -423,7 +423,7 @@
                                                 <ComboBoxItem Content="Failed" />
                                             </ComboBox>
                                             <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Margin="{StaticResource Space8}"
-                                                       Text="No tests ran. Add pm.test(…) calls to the request's test script."
+                                                       Text="No tests ran. Add pf.test(…) calls to the request's test script."
                                                        IsVisible="{Binding Response.Tests.Count, Converter={StaticResource EqualsToBool}, ConverterParameter=0}" />
                                             <ListBox Grid.Row="1" Classes="compact" ItemsSource="{Binding Response.FilteredTests}" Background="Transparent">
                                                 <ListBox.ItemTemplate>

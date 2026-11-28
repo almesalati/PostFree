@@ -55,10 +55,10 @@ public sealed class LocalState
 
     public Guid? ActiveEnvironmentId { get; set; }
 
-    /// <summary>Current-value scope of <c>pm.environment</c> while no environment is active. Collections use their own Id.</summary>
+    /// <summary>Current-value scope of <c>pf.environment</c> while no environment is active. Collections use their own Id.</summary>
     public static readonly Guid NoEnvironmentScope = Guid.Empty;
 
-    /// <summary>Current-value scope of <c>pm.globals</c> (script-set globals, local like an environment's current values).</summary>
+    /// <summary>Current-value scope of <c>pf.globals</c> (script-set globals, local like an environment's current values).</summary>
     public static readonly Guid GlobalsScope = new("00000000-0000-0000-0000-000000000001");
 
     /// <summary>Last answers of <c>{{$prompt … remember}}</c> by label, offered next time. Never secret prompts.</summary>

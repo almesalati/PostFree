@@ -39,7 +39,7 @@ public sealed partial class VariableContext
     }
 
     /// <summary>The inventory's <c>infra.*</c> values, under any global of the same name.</summary>
-    // NOTE: carried in the Globals scope (no own scope in the variable tooltip or pm.*); a dedicated scope is the upgrade.
+    // NOTE: carried in the Globals scope (no own scope in the variable tooltip or pf.*); a dedicated scope is the upgrade.
     public void AddInfra(Workspace ws)
     {
         foreach (var (k, v) in ws.Infra) Globals.TryAdd(k, v);

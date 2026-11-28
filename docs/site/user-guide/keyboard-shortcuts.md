@@ -102,7 +102,7 @@ With focus in a request tab (HTTP, GraphQL, WebSocket, gRPC, SSE, Socket.IO, MQT
 | `Ctrl+Shift+C` | Copy request as cURL |
 | `Ctrl+Alt+L` | Response below / beside the request |
 | `Ctrl+F` / `Ctrl+H` | Find / replace in an editor, fixed |
-| `Ctrl+Space` | Suggestions: header names and values; in scripts pm.*, variables and response fields, fixed |
+| `Ctrl+Space` | Suggestions: header names and values; in scripts pf.*, variables and response fields, fixed |
 | `Alt+Up` / `Alt+Down` | Move the selected script step up / down, fixed |
 | `Insert` | Add a script step after the selected one |
 | `Del` | Delete the selected script step |

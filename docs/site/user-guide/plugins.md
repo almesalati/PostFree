@@ -68,7 +68,7 @@ For `.json`, `.yaml`, `.yml` and `.txt` files, a built-in format that matches th
 
 A hook runs just before a request goes out and can change it, and it runs again when the response arrives. The change applies to that one send. It never reaches the saved request or the workspace file.
 
-**Hooks run only on a request tab's own HTTP or GraphQL send.** That includes **Send and download**. They don't run in collection runs, monitors, scripts (`pm.sendRequest`), OAuth2 token requests, or WebSocket, gRPC, SSE, Socket.IO and MQTT sessions. So **a request a hook signs from its tab goes out unsigned from those.**
+**Hooks run only on a request tab's own HTTP or GraphQL send.** That includes **Send and download**. They don't run in collection runs, monitors, scripts (`pf.sendRequest`), OAuth2 token requests, or WebSocket, gRPC, SSE, Socket.IO and MQTT sessions. So **a request a hook signs from its tab goes out unsigned from those.**
 
 The [console](console.md) shows what happened, ahead of the request's own row. It names the plugin, the hook and which parts changed, and shows no values:
 

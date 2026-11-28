@@ -11,7 +11,7 @@ public sealed partial class WorkspaceViewModel
 
     public DatabasesViewModel Databases => _databases ??= new(this);
 
-    /// <summary>Constructor: reads databases/ on the pool and lets scripts reach the connections (<c>pm.sql.query</c>).</summary>
+    /// <summary>Constructor: reads databases/ on the pool and lets scripts reach the connections (<c>pf.sql.query</c>).</summary>
     void StartDatabases()
     {
         Engine.SqlConnections = Databases.ResolveForScript;

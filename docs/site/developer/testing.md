@@ -36,7 +36,7 @@ One test class per feature area, for example:
 | `StorageTests` | `WorkspaceStore`: tree round trip with rename and move, the pinned on-disk format, atomic and skipped writes, corrupt files, variable scopes. |
 | `GitTests`, `LocalPullRequestsTests` | `GitSync` and local pull requests. |
 | `HttpEngineTests`, `HttpOptionsTests`, `KeyValueEnabledTests`, `InterpolationTests`, `PromptTests`, `FakeDataTests` | Sending, options, enabled rows, `{{variable}}` resolution, prompts, dynamic variables. |
-| `ScriptingTests`, `ScriptStepsTests`, `ScriptCompletionsTests` | The `pm.*` script engine, script steps and their storage, completions. |
+| `ScriptingTests`, `ScriptStepsTests`, `ScriptCompletionsTests` | The `pf.*` script engine, script steps and their storage, completions. |
 | `GrpcTests`, `GrpcTemplateTests` | Dynamic gRPC against an in-process gRPC server (Kestrel on a loopback port, with reflection), message templates. |
 | `ImportTests`, `CurlConverterTests`, `InsomniaImportTests`, `OpenApiImportTests` | Importers. |
 | `MockTests`, `CodeGeneratorTests`, `JsonToolsTests`, `TextTests`, `TextDiffTests`, `RequestDiffTests` | Mocks, code snippets, JSON filtering, text tools and diffs. |

@@ -115,7 +115,7 @@ public sealed class StorageTests : IDisposable
         var col = store.CreateCollection(ws, "C");
         col.Description = "desc";
         col.Auth = new AuthConfig { Type = AuthType.OAuth2, Values = { [AuthKeys.ClientId] = "id", [AuthKeys.Scope] = "a b" } };
-        col.Scripts = new ScriptSet { PreRequest = "pm.environment.set('x', 1);\n// ünïcode" };
+        col.Scripts = new ScriptSet { PreRequest = "pf.environment.set('x', 1);\n// ünïcode" };
         col.Variables.Add(new KeyValue { Key = "base", Value = "http://x" });
         store.Save(col);
         var req = store.CreateRequest(col, "R", RequestKind.Grpc);

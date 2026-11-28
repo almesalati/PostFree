@@ -20,7 +20,7 @@ public sealed class MonitorTests(ServerFixture server)
             var col = store.CreateCollection(w, "Health");
             var req = store.CreateRequest(col, "Health check");
             req.Url = new Uri(server.BaseAddress, "health").ToString();
-            req.Scripts.Test = "pm.test('up', () => pm.response.to.have.status(200));";
+            req.Scripts.Test = "pf.test('up', () => pf.response.to.have.status(200));";
             store.Save(req);
             monitorId = store.CreateMonitor(w, "Health", col.Id).Id;
         });

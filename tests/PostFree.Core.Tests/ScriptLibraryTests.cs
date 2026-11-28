@@ -52,7 +52,7 @@ public sealed class ScriptLibraryTests : IDisposable
         store.SaveScript("lib/format.js", "globalThis.loads = (globalThis.loads || 0) + 1;\nexports.money = n => n.toFixed(2) + ' EUR';\n");
         store.SaveScript("lib/auth.js", """
             const { money } = require('./format');
-            module.exports = { header: user => 'Bearer ' + user, price: n => money(n), env: () => pm.environment.get('name') };
+            module.exports = { header: user => 'Bearer ' + user, price: n => money(n), env: () => pf.environment.get('name') };
             """);
         store.SaveScript("outside.sql", "SELECT 1;");
         var vars = new VariableContext { Environment = { ["name"] = "dev" } };
@@ -63,7 +63,7 @@ public sealed class ScriptLibraryTests : IDisposable
             const auth = require('scripts/lib/auth');
             const again = require('scripts/lib/auth.js');
             require('scripts/lib/format');
-            pm.environment.set('out', [auth.header('ann'), auth.price(3), auth.env(), auth === again, globalThis.loads].join('|'));
+            pf.environment.set('out', [auth.header('ann'), auth.price(3), auth.env(), auth === again, globalThis.loads].join('|'));
             """, ctx, TestContext.Current.CancellationToken);
         Assert.Null(error);
         Assert.Equal("Bearer ann|3.00 EUR|dev|true|1", vars.Environment["out"]);

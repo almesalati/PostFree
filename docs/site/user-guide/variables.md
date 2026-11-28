@@ -24,13 +24,13 @@ A name can be defined in several scopes. The narrowest scope wins:
 
 | Priority | Scope | Defined in | Shared through git |
 |---|---|---|---|
-| 1 (highest) | **Local** | Scripts, with `pm.variables.set`, for the current send only. | No |
+| 1 (highest) | **Local** | Scripts, with `pf.variables.set`, for the current send only. | No |
 | 2 | **Data** | The current row of a collection runner data file. | No |
 | 3 | **Environment** | The active environment: its current value if one is set on this machine, else its initial value. | Initial values only |
 | 4 | **Collection** | The **Variables** tab of the request's collection. | Yes |
 | 5 (lowest) | **Globals** | The **Globals** section of the environments tab. | Yes |
 
-Hovering a variable shows which scope its value comes from (see [Variables in editors](#variables-in-editors)). For the script API, see [pm API reference](pm-api.md); for data files, see [Collection runner](collection-runner.md).
+Hovering a variable shows which scope its value comes from (see [Variables in editors](#variables-in-editors)). For the script API, see [pf API reference](pf-api.md); for data files, see [Collection runner](collection-runner.md).
 
 ## Collection variables
 
@@ -65,7 +65,7 @@ Environments can be grouped in folders (`staging`, `regions/eu`), which the side
 
 **Workspace > Check variables…** lists, with the environment you pick (the active one at first):
 
-- **Missing**: `{{names}}` that requests, folders or collections use but nothing defines for them: not the globals or the inventory, not their collection's variables, not the environment (its folder's shared variables and your current values included). Each shows where it is used; double-click one to open the first. A name a script mentions in quotes (`pm.environment.set("token", …)`) is marked *a script may set it*. Dynamic variables (`{{$guid}}`) and prompts never count as missing.
+- **Missing**: `{{names}}` that requests, folders or collections use but nothing defines for them: not the globals or the inventory, not their collection's variables, not the environment (its folder's shared variables and your current values included). Each shows where it is used; double-click one to open the first. A name a script mentions in quotes (`pf.environment.set("token", …)`) is marked *a script may set it*. Dynamic variables (`{{$guid}}`) and prompts never count as missing.
 - **Unused**: the environment's own variables, the globals and each collection's variables that nothing refers to: no `{{name}}` in a request, folder or collection (a collection's variable: in that collection), no script mentioning it in quotes, no other variable's value, database connection, broker, host or snippet using it.
 
 **Check again** re-reads after you change things.
@@ -108,9 +108,9 @@ Each environment variable has two values:
 - The **initial value** is part of the environment file, committed to git and shared with the workspace.
 - The **current value** is yours. It lives only in `.postfree/state.json` on this machine and, when set, overrides the initial value.
 
-An empty current value means "use the initial value". When a script changes an environment variable during a send (`pm.environment.set`), the new value is stored as the variable's current value, and a variable a script removes loses its current value. A variable that a script creates but the environment doesn't define appears in the editor as a row with only a current value.
+An empty current value means "use the initial value". When a script changes an environment variable during a send (`pf.environment.set`), the new value is stored as the variable's current value, and a variable a script removes loses its current value. A variable that a script creates but the environment doesn't define appears in the editor as a row with only a current value.
 
-With **Scripts update initial values** on (Preferences > Scripting), a script's pm.environment.set also writes the variable's initial value in the shared environment file, which is committed and synced, and adds the variable when the environment doesn't define it. Secret variables are never written there. `unset` and `clear` still change only current values.
+With **Scripts update initial values** on (Preferences > Scripting), a script's pf.environment.set also writes the variable's initial value in the shared environment file, which is committed and synced, and adds the variable when the environment doesn't define it. Secret variables are never written there. `unset` and `clear` still change only current values.
 
 With unsaved edits in the environments tab, a script's changes still appear in the rows you haven't edited, and saving the tab keeps them. Rows you edited keep your edits.
 

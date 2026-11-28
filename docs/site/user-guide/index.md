@@ -90,7 +90,7 @@ When something non-fatal goes wrong, such as an unreadable local file being set 
 - [Authentication](authentication.md) and [Code snippets](code-snippets.md).
 - [Variables and environments](variables.md), [Dynamic variables](dynamic-variables.md), [Cookies](cookies.md).
 - [Response viewer](responses.md) and [History and compare](response-history.md).
-- [Scripts](scripts.md), [pm API reference](pm-api.md), [Collection runner](collection-runner.md), [Mock servers](mocks.md), [Monitors](monitors.md), [Import and export](import-export.md).
+- [Scripts](scripts.md), [pf API reference](pf-api.md), [Collection runner](collection-runner.md), [Mock servers](mocks.md), [Monitors](monitors.md), [Import and export](import-export.md).
 - [Git](git.md), [Pull requests](pull-requests.md), [Collaboration server](collaboration.md).
 - [Command palette and quick open](command-palette.md), [Preferences](preferences.md), [Keyboard shortcuts](keyboard-shortcuts.md), [Themes and density](themes.md).
 - [Workspace format](../workspace-format/index.md): what the files on disk look like.

@@ -54,7 +54,7 @@ Core targets `net10.0` and has no UI dependency, so the server uses it too. Its 
 | `PostFree.Core.Model` | The on-disk contract: `Workspace`, `WorkspaceInfo`, `Folder`, `RequestItem`, `EnvironmentModel`, `MonitorModel` and their nested types. See [File reference](../workspace-format/files.md). |
 | `PostFree.Core.Storage` | `WorkspaceStore` (every workspace file read and write), `ModelJsonContext` (source-generated JSON), `ResponseHistory`, `WorkspaceLock`. |
 | `PostFree.Core.Http` | `HttpEngine` (sending, auth, OAuth2 tokens), `VariableContext` (variable scopes and `{{...}}` resolution), `CookieJar`, `LocalState`, `SecretProtector`, `WebSocketSession`, `ContentSniffer` (body type from Content-Type and the first bytes), dynamic variables, prompts, HTTP options. |
-| `PostFree.Core.Scripting` | Jint-based `pm.*` script engine, `RequestRunner`, `CollectionRunner`, script completions and sandbox options. |
+| `PostFree.Core.Scripting` | Jint-based `pf.*` script engine, `RequestRunner`, `CollectionRunner`, script completions and sandbox options. |
 | `PostFree.Core.Grpc` | Dynamic gRPC: schema from server reflection or `.proto` files, JSON ↔ protobuf codec, sessions, message templates. |
 | `PostFree.Core.Git` | `GitSync` (LibGit2Sharp): init, clone, commit, pull, push, branches, merges, diffs, history. All git calls live here. Also `LocalPullRequests`. |
 | `PostFree.Core.Import` | Postman, Insomnia, OpenAPI and cURL importers, and format detection. |

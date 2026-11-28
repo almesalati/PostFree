@@ -58,11 +58,11 @@ public sealed class ScriptCompletionsTests
         var ctx = CompletionContext.For(ScriptStage.PreRequest, vars);
         CompletionResult Complete(string s) => ScriptCompletions.Complete(s, s.Length, ctx);
 
-        var top = Complete("pm.globals.get(\"");
+        var top = Complete("pf.globals.get(\"");
         Assert.Equal(["infra.", "tenant"], Labels(top).Order());
         Assert.True(top.Items.Single(i => i.Label == "infra.").Reopens);
-        Assert.Equal(["infra.core-switch.", "infra.web."], Labels(Complete("pm.globals.get(\"infra.")).Order());
-        Assert.Equal(["infra.core-switch.ip", "infra.core-switch.mac", "infra.core-switch.url"], Labels(Complete("pm.globals.get(\"infra.core-switch.")).Order());
+        Assert.Equal(["infra.core-switch.", "infra.web."], Labels(Complete("pf.globals.get(\"infra.")).Order());
+        Assert.Equal(["infra.core-switch.ip", "infra.core-switch.mac", "infra.core-switch.url"], Labels(Complete("pf.globals.get(\"infra.core-switch.")).Order());
         Assert.Equal("infra.web.url}}", Complete("const u = \"{{infra.web.").Items.Single(i => i.Label == "infra.web.url").Insert);
         Assert.Contains("infra.", Labels(Complete("const u = \"{{")));
         Assert.DoesNotContain("infra.web.url", Labels(Complete("const u = \"{{")));
@@ -93,60 +93,60 @@ public sealed class ScriptCompletionsTests
         Assert.Contains("CryptoJS", globals);
         Assert.Contains("_", globals);
         Assert.Contains("require", globals);
-        Assert.Contains("crypto", Labels(At("pm.", ScriptStage.PreRequest)));
-        Assert.Equal(["decode", "sign", "verify"], Labels(At("pm.crypto.jwt.")).Order());
+        Assert.Contains("crypto", Labels(At("pf.", ScriptStage.PreRequest)));
+        Assert.Equal(["decode", "sign", "verify"], Labels(At("pf.crypto.jwt.")).Order());
         Assert.Contains("HmacSHA256", Labels(At("CryptoJS.")));
         Assert.Contains("Base64", Labels(At("CryptoJS.enc.")));
         Assert.Contains("parse", Labels(At("CryptoJS.enc.Utf8.")));
         Assert.Contains("toString", Labels(At("CryptoJS.HmacSHA256(msg, key).")));
         Assert.Contains("salt", Labels(At("CryptoJS.AES.encrypt(text, 'p').")));
         Assert.Contains("groupBy", Labels(At("_.")));
-        Assert.Contains("formatJson", Labels(At("pm.tools.")));
-        Assert.Equal("data-json-yaml", At("pm.tools.run('data-json-y").Items[0].Label); // tool ids in run / result / options
-        Assert.DoesNotContain("sec-tls-inspect", Labels(At("pm.tools.run('")));     // network tools don't run in scripts
+        Assert.Contains("formatJson", Labels(At("pf.tools.")));
+        Assert.Equal("data-json-yaml", At("pf.tools.run('data-json-y").Items[0].Label); // tool ids in run / result / options
+        Assert.DoesNotContain("sec-tls-inspect", Labels(At("pf.tools.run('")));     // network tools don't run in scripts
     }
 
     [Fact]
     public void Response_test_and_expect_are_offered_only_after_the_response()
     {
-        var pre = Labels(At("pm.", ScriptStage.PreRequest));
+        var pre = Labels(At("pf.", ScriptStage.PreRequest));
         Assert.DoesNotContain("response", pre);
         Assert.DoesNotContain("test", pre);
         Assert.DoesNotContain("expect", pre);
         Assert.Equal("request", pre[0]); // request mutation is what pre-request scripts are for
-        Assert.Empty(At("pm.response.", ScriptStage.PreRequest).Items);
+        Assert.Empty(At("pf.response.", ScriptStage.PreRequest).Items);
 
-        var post = Labels(At("pm."));
+        var post = Labels(At("pf."));
         Assert.Contains("response", post);
         Assert.Contains("test", post);
         Assert.Contains("expect", post);
-        Assert.Contains("ok", Labels(At("pm.response.to.be.")));
-        Assert.Contains("equal", Labels(At("pm.expect(pm.response.code).to.")));
-        Assert.Contains("upsert", Labels(At("pm.request.headers.", ScriptStage.PreRequest)));
-        Assert.Contains("upsert", Labels(At("pm.response.headers."))); // post-response scripts may change the response
-        Assert.Contains("setBody", Labels(At("pm.response.")));
-        Assert.Equal(["clear", "set"], Labels(At("pm.visualizer.")).Order());
+        Assert.Contains("ok", Labels(At("pf.response.to.be.")));
+        Assert.Contains("equal", Labels(At("pf.expect(pf.response.code).to.")));
+        Assert.Contains("upsert", Labels(At("pf.request.headers.", ScriptStage.PreRequest)));
+        Assert.Contains("upsert", Labels(At("pf.response.headers."))); // post-response scripts may change the response
+        Assert.Contains("setBody", Labels(At("pf.response.")));
+        Assert.Equal(["clear", "set"], Labels(At("pf.visualizer.")).Order());
         Assert.DoesNotContain("visualizer", pre);
-        Assert.Contains("upsert", Labels(At("pm.request.url.query.", ScriptStage.PreRequest)));
-        Assert.Contains("formdata", Labels(At("pm.request.body.", ScriptStage.PreRequest)));
-        Assert.Contains("use", Labels(At("pm.request.auth.", ScriptStage.PreRequest)));
-        Assert.Contains("get", Labels(At("pm.request.auth.bearer.", ScriptStage.PreRequest)));
+        Assert.Contains("upsert", Labels(At("pf.request.url.query.", ScriptStage.PreRequest)));
+        Assert.Contains("formdata", Labels(At("pf.request.body.", ScriptStage.PreRequest)));
+        Assert.Contains("use", Labels(At("pf.request.auth.", ScriptStage.PreRequest)));
+        Assert.Contains("get", Labels(At("pf.request.auth.bearer.", ScriptStage.PreRequest)));
     }
 
     [Fact]
     public void Variable_names_of_the_matching_scope_inside_get_set_and_braces()
     {
-        var r = At("""pm.environment.get("to""");
+        var r = At("""pf.environment.get("to""");
         Assert.Equal("token", r.Items[0].Label);
-        Assert.Equal("pm.environment.get(\"".Length, r.Start);
+        Assert.Equal("pf.environment.get(\"".Length, r.Start);
         Assert.DoesNotContain("pageSize", Labels(r));
 
-        Assert.Equal(["baseUrl", "token"], Labels(At("pm.environment.set('")));
-        Assert.Equal(["pageSize"], Labels(At("pm.collectionVariables.unset(\"")));
-        Assert.Contains("tenant", Labels(At("pm.variables.get(\"")));
-        Assert.Equal("X-Rate", At("pm.response.headers.get(\"X-").Items[0].Label);
+        Assert.Equal(["baseUrl", "token"], Labels(At("pf.environment.set('")));
+        Assert.Equal(["pageSize"], Labels(At("pf.collectionVariables.unset(\"")));
+        Assert.Contains("tenant", Labels(At("pf.variables.get(\"")));
+        Assert.Equal("X-Rate", At("pf.response.headers.get(\"X-").Items[0].Label);
 
-        var braces = At("""pm.sendRequest("{{ba|/x")""");
+        var braces = At("""pf.sendRequest("{{ba|/x")""");
         Assert.Equal("baseUrl", braces.Items[0].Label);
         Assert.Equal("baseUrl}}", braces.Items[0].Insert);
         Assert.Equal("baseUrl", At("""const u = "{{ba|}}/x";""").Items[0].Insert);
@@ -156,49 +156,49 @@ public sealed class ScriptCompletionsTests
     public void Nothing_in_comments_or_unrelated_strings()
     {
         Assert.Empty(At("""console.log("a.""").Items);
-        Assert.Empty(At("// pm.").Items);
-        Assert.Empty(At("/* pm.").Items);
-        Assert.Empty(At("pm.environment.get(\"a\", \"").Items); // second argument
-        Assert.NotEmpty(At("/* x */ pm.").Items);
-        Assert.NotEmpty(At("// pm.\npm.").Items);
-        Assert.NotEmpty(At("const s = 'a.b'; pm.").Items);
+        Assert.Empty(At("// pf.").Items);
+        Assert.Empty(At("/* pf.").Items);
+        Assert.Empty(At("pf.environment.get(\"a\", \"").Items); // second argument
+        Assert.NotEmpty(At("/* x */ pf.").Items);
+        Assert.NotEmpty(At("// pf.\npf.").Items);
+        Assert.NotEmpty(At("const s = 'a.b'; pf.").Items);
     }
 
     [Fact]
     public void Json_body_paths_through_the_response_and_aliases()
     {
-        Assert.Equal(["data"], Labels(At("pm.response.json().")));
-        Assert.Equal(["token", "items"], Labels(At("const json = pm.response.json();\npm.expect(json.data.")));
-        Assert.Equal(["id"], Labels(At("pm.response.json().data.items[0].")));
-        Assert.Equal(["id"], Labels(At("pm.response.json()['data'].items[3].")));
+        Assert.Equal(["data"], Labels(At("pf.response.json().")));
+        Assert.Equal(["token", "items"], Labels(At("const json = pf.response.json();\npf.expect(json.data.")));
+        Assert.Equal(["id"], Labels(At("pf.response.json().data.items[0].")));
+        Assert.Equal(["id"], Labels(At("pf.response.json()['data'].items[3].")));
     }
 
     [Fact]
     public void Methods_snippets_and_ranking()
     {
-        var get = At("pm.environment.g").Items[0];
+        var get = At("pf.environment.g").Items[0];
         Assert.Equal(("get", "get()", 4), (get.Label, get.Insert, get.Caret));
-        Assert.Equal("toObject()", At("pm.environment.toO").Items[0].Insert[..10]);
-        Assert.Equal("get", At("pm.environment.g|(\"x\")").Items[0].Insert); // a call already follows
+        Assert.Equal("toObject()", At("pf.environment.toO").Items[0].Insert[..10]);
+        Assert.Equal("get", At("pf.environment.g|(\"x\")").Items[0].Insert); // a call already follows
 
-        Assert.Equal("collectionVariables", At("pm.cv").Items[0].Label); // fuzzy after no prefix match
-        Assert.Equal("environment", At("pm.env").Items[0].Label);
+        Assert.Equal("collectionVariables", At("pf.cv").Items[0].Label); // fuzzy after no prefix match
+        Assert.Equal("environment", At("pf.env").Items[0].Label);
 
         var snippet = At("if (x) {\n    test|").Items.Single(i => i.Label == "test status is 200");
         Assert.Equal(CompletionKind.Snippet, snippet.Kind);
-        Assert.Contains("\n        pm.response.to.have.status(200);\n    });", snippet.Insert);
+        Assert.Contains("\n        pf.response.to.have.status(200);\n    });", snippet.Insert);
         Assert.Equal(snippet.Insert.Length, snippet.Caret);
         Assert.DoesNotContain("test status is 200", Labels(At("", ScriptStage.PreRequest)));
 
         var recent = CompletionContext.For(ScriptStage.PostResponse, null, recent: ["has"]);
-        Assert.Equal("has", ScriptCompletions.Complete("pm.globals.", 11, recent).Items[0].Label);
+        Assert.Equal("has", ScriptCompletions.Complete("pf.globals.", 11, recent).Items[0].Label);
     }
 
     [Fact]
     public void Completes_a_long_script_quickly()
     {
-        var script = string.Concat(Enumerable.Repeat("pm.test(\"a\", () => { pm.expect(pm.response.json().data).to.have.property('x'); }); // c\n", 2000))
-            + "const json = pm.response.json();\njson.data.";
+        var script = string.Concat(Enumerable.Repeat("pf.test(\"a\", () => { pf.expect(pf.response.json().data).to.have.property('x'); }); // c\n", 2000))
+            + "const json = pf.response.json();\njson.data.";
         var ctx = Ctx(ScriptStage.PostResponse);
         ScriptCompletions.Complete(script, script.Length, ctx);
         var sw = Stopwatch.StartNew();

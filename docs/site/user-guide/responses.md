@@ -12,7 +12,7 @@ While a request is in flight the pane shows a progress ring with a **Cancel** bu
 | Time | Total time: milliseconds under a second (`850 ms`), seconds from there on (`1.25 s`). Left out when there is no response. The tooltip splits it into time to first byte, download and total when the first-byte time was measured. |
 | Size | Body plus headers. The tooltip lists the body and header sizes separately. Left out when there is no response. |
 | History dropdown | `Latest` or the time of the past response being viewed. Opens the list of recorded responses (see [Response history](response-history.md)). |
-| Transformed by script | Shown when a post-response script changed the response with `pm.response.setBody`, its headers or `setStatus`. The status, headers and body show the changed response. The toggle next to the badge shows the original response as received (the badge then reads **Original response**); toggle it again to go back. |
+| Transformed by script | Shown when a post-response script changed the response with `pf.response.setBody`, its headers or `setStatus`. The status, headers and body show the changed response. The toggle next to the badge shows the original response as received (the badge then reads **Original response**); toggle it again to go back. |
 
 If the send failed, the error message appears in red above the tabs, with a hint of what to check when one applies. With no response (a failed or cancelled send), or a response without a body, the **Body** tab says so instead of showing an empty editor.
 
@@ -56,7 +56,7 @@ The Body tab has up to five views. The view you pick is remembered, so the next 
 | Raw | Ctrl+Alt+2 | The body as received. |
 | Tree | Ctrl+Alt+3 | A JSON tree (see [JSON tree](#json-tree)). Shows "Not JSON: …" when the body doesn't parse. |
 | Preview | Ctrl+Alt+4 | Images, HTML pages, PDFs, and SVG or other binary bodies (see [Preview](#preview)). The tab is hidden when there is nothing to preview (JSON, XML, text). |
-| Visualize | Ctrl+Alt+5 | The HTML a script set with `pm.visualizer.set` (see [Visualize](#visualize)). Shown only when there is one. |
+| Visualize | Ctrl+Alt+5 | The HTML a script set with `pf.visualizer.set` (see [Visualize](#visualize)). Shown only when there is one. |
 
 Pretty, Raw and Tree are read-only editors.
 
@@ -94,7 +94,7 @@ There is no find in the HTML preview. Ctrl+F switches to Pretty, which searches 
 
 ### Visualize
 
-A test script can turn the response into its own HTML page with `pm.visualizer.set(template, data)` (see the [pm API reference](pm-api.md)). When it does, the Body tab gets a **Visualize** view, and it opens there. The HTML is drawn by the same engine as the HTML [Preview](#preview), with the same rules: scripts are removed, and images and stylesheets load from `http(s)` URLs, relative ones resolved against the request URL. Zoom works the same way.
+A test script can turn the response into its own HTML page with `pf.visualizer.set(template, data)` (see the [pf API reference](pf-api.md)). When it does, the Body tab gets a **Visualize** view, and it opens there. The HTML is drawn by the same engine as the HTML [Preview](#preview), with the same rules: scripts are removed, and images and stylesheets load from `http(s)` URLs, relative ones resolved against the request URL. Zoom works the same way.
 
 ### How the type is detected
 
@@ -181,7 +181,7 @@ The Cookies tab lists the cookies from this response's `Set-Cookie` headers with
 
 ## Tests
 
-The Tests tab lists every `pm.test(…)` result with a pass or fail icon; failed tests show the error after the name. The drop-down at the top shows **All**, **Passed** or **Failed**. With no tests the tab says "No tests ran. Add pm.test(…) calls to the request's test script." See [Scripts](scripts.md) and the [pm API reference](pm-api.md).
+The Tests tab lists every `pf.test(…)` result with a pass or fail icon; failed tests show the error after the name. The drop-down at the top shows **All**, **Passed** or **Failed**. With no tests the tab says "No tests ran. Add pf.test(…) calls to the request's test script." See [Scripts](scripts.md) and the [pf API reference](pf-api.md).
 
 ## Console
 

@@ -25,7 +25,7 @@ public sealed class VariableUsageTests : IDisposable
         shop.Variables.AddRange([new KeyValue { Key = "api", Value = "{{baseUrl}}/v1" }, new KeyValue { Key = "colOld", Value = "1" }]);
         var get = store.CreateRequest(shop, "Get");
         get.Url = "{{api}}/orders/{{orderId}}?t={{$timestamp}}";
-        get.Scripts.PreRequest = "pm.environment.set(\"orderId\", 42); pm.environment.get('fromScript');";
+        get.Scripts.PreRequest = "pf.environment.set(\"orderId\", 42); pf.environment.get('fromScript');";
         var post = store.CreateRequest(shop, "Post");
         post.Url = "{{api}}/orders?k={{missingKey}}";
         var dev = store.CreateEnvironment(ws, "Dev");

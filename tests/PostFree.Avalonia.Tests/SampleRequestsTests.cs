@@ -32,7 +32,7 @@ public sealed class SampleRequestsTests
         }
     }
 
-    /// <summary>Sends every sample against the live public services: no script errors, every pm.test passes. Needs network.</summary>
+    /// <summary>Sends every sample against the live public services: no script errors, every pf.test passes. Needs network.</summary>
     [Fact(Explicit = true)]
     public async Task Samples_run_live()
     {

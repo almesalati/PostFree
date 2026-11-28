@@ -34,12 +34,12 @@ Load a module in any pre-request or post-response script (or a collection's or f
 
 ```javascript
 const auth = require('scripts/auth/login');
-pm.request.headers.upsert({ key: 'Authorization', value: auth.header(pm.environment.get('user')) });
+pf.request.headers.upsert({ key: 'Authorization', value: auth.header(pf.environment.get('user')) });
 ```
 
 Typing `require('` suggests the library's modules (`scripts/…`) and then the bundled libraries; keep typing to narrow it, `Ctrl+Space` brings the list back.
 
-Modules are CommonJS: put what they share in `module.exports` (or on `exports`). Inside a module, `require('./format')` and `require('../shared/dates')` load other modules relative to its folder, and `require('lodash')` and the other [bundled libraries](scripts.md#libraries) work as in a script. A module can use `pm` like the script that loaded it. Each module runs once per script run, however many times it is required.
+Modules are CommonJS: put what they share in `module.exports` (or on `exports`). Inside a module, `require('./format')` and `require('../shared/dates')` load other modules relative to its folder, and `require('lodash')` and the other [bundled libraries](scripts.md#libraries) work as in a script. A module can use `pf` like the script that loaded it. Each module runs once per script run, however many times it is required.
 
 A path that leaves `scripts/` (`require('scripts/../x')`), a missing file and a `.sql` file fail with an error that says why. Modules load only in the app, from the open workspace.
 

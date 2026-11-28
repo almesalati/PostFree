@@ -1,6 +1,6 @@
 # Databases (SQL client)
 
-PostFree includes a SQL client for **PostgreSQL** and **SQLite**: a database explorer, query tabs with schema-aware autocomplete, a results grid that understands column types, a table data editor, query plans, object properties and generated DDL, and a dashboard for PostgreSQL servers. Scripts can read from a database with `pm.sql.query`.
+PostFree includes a SQL client for **PostgreSQL** and **SQLite**: a database explorer, query tabs with schema-aware autocomplete, a results grid that understands column types, a table data editor, query plans, object properties and generated DDL, and a dashboard for PostgreSQL servers. Scripts can read from a database with `pf.sql.query`.
 
 Connections, server groups and saved queries are workspace files, so they are versioned and synced with git and shared with teammates like requests. Passwords are not: they stay on your computer.
 
@@ -23,7 +23,7 @@ Every entry is also in the [command palette](command-palette.md): type `database
 
 | Field | PostgreSQL | SQLite |
 | --- | --- | --- |
-| Name | How the explorer and scripts call it (`pm.sql.query('orders', …)`); unique in the workspace. | Same. |
+| Name | How the explorer and scripts call it (`pf.sql.query('orders', …)`); unique in the workspace. | Same. |
 | Host, port, database, user | The server to connect to; the database is the one opened first. | – |
 | Password | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files, never sent to a collaboration server. | Only for encrypting SQLite builds. |
 | SSL mode | Prefer, Disable, Allow, Require, Verify CA, Verify full. | – |
@@ -196,14 +196,14 @@ It refreshes every two seconds while the tab is showing, and stops when the tab 
 
 **Cancel** stops a session's running query. **Terminate** closes the session. Both ask before acting.
 
-## Scripts: `pm.sql.query`
+## Scripts: `pf.sql.query`
 
 Pre-request and post-response scripts can read from a workspace connection:
 
 ```javascript
-const rows = pm.sql.query('orders', 'select id, total from orders where customer_id = $1 order by id', [42]);
-pm.test('the customer has orders', () => pm.expect(rows.length).to.be.above(0));
-pm.environment.set('lastOrderId', rows[rows.length - 1].id);
+const rows = pf.sql.query('orders', 'select id, total from orders where customer_id = $1 order by id', [42]);
+pf.test('the customer has orders', () => pf.expect(rows.length).to.be.above(0));
+pf.environment.set('lastOrderId', rows[rows.length - 1].id);
 ```
 
 - The first argument is the connection's name.

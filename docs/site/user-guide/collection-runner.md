@@ -34,8 +34,8 @@ Each request goes through the normal pipeline: collection, folder and request pr
 
 A data file supplies one row of values per iteration. In iteration *n* the runner uses row *n*; when there are more iterations than rows, the last row is repeated. Row values are available as:
 
-- `{{column}}` in the URL, headers, body and auth. The data scope is narrower than environment, collection and global variables, so a data column overrides a variable with the same name (only local variables set with `pm.variables.set` win over it).
-- `pm.iterationData.get("column")` in scripts.
+- `{{column}}` in the URL, headers, body and auth. The data scope is narrower than environment, collection and global variables, so a data column overrides a variable with the same name (only local variables set with `pf.variables.set` win over it).
+- `pf.iterationData.get("column")` in scripts.
 
 The format is picked by extension: `.json` is read as JSON, anything else as CSV.
 
@@ -60,7 +60,7 @@ A file that can't be read or parsed shows "Could not read the data file: …".
 
 ## Flow control
 
-A script can change what runs next with `pm.execution.setNextRequest(name)` (or the legacy `postman.setNextRequest(name)`):
+A script can change what runs next with `pf.execution.setNextRequest(name)` (or the legacy `postman.setNextRequest(name)`):
 
 - A request name jumps to the first request with exactly that name (case-sensitive) anywhere in the run order, so you can go back and loop.
 - `null`, or a name that doesn't exist, ends the current iteration; the next iteration starts from the first request.
@@ -68,12 +68,12 @@ A script can change what runs next with `pm.execution.setNextRequest(name)` (or 
 
 ```javascript
 // Post-response script of "List page": keep paging until there is no next link.
-const next = pm.response.json().next;
+const next = pf.response.json().next;
 if (next) {
-    pm.collectionVariables.set("pageUrl", next);
-    pm.execution.setNextRequest("List page");
+    pf.collectionVariables.set("pageUrl", next);
+    pf.execution.setNextRequest("List page");
 } else {
-    pm.execution.setNextRequest(null);
+    pf.execution.setNextRequest(null);
 }
 ```
 
@@ -82,7 +82,7 @@ if (next) {
 
 ## Variables during a run
 
-One set of variables spans the whole run, so a value set by one request's script is visible to every later request and iteration. This applies to `pm.environment`, `pm.collectionVariables`, `pm.globals` and `pm.variables`. Iteration data is replaced at the start of each iteration.
+One set of variables spans the whole run, so a value set by one request's script is visible to every later request and iteration. This applies to `pf.environment`, `pf.collectionVariables`, `pf.globals` and `pf.variables`. Iteration data is replaced at the start of each iteration.
 
 When the run ends (finished or cancelled), changes to environment variables are saved as current values of the active environment, as after a single send. Collection variables and globals set by scripts are not written back. Cookies received during the run are saved to the cookie jar.
 

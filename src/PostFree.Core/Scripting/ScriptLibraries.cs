@@ -11,7 +11,7 @@ namespace PostFree.Core.Scripting;
 
 /// <summary>
 /// The script libraries: <c>require('crypto-js' | 'lodash' | 'moment' | 'uuid')</c>, the workspace's library scripts (<c>require('scripts/…')</c>), the <c>CryptoJS</c> and <c>_</c> globals and
-/// <c>pm.crypto</c>. The prelude is untouched: these names are defined (<see cref="Install"/>) only when the script text mentions them
+/// <c>pf.crypto</c>. The prelude is untouched: these names are defined (<see cref="Install"/>) only when the script text mentions them
 /// (<see cref="Mentioned"/>), and each library is parsed once per process and run in an engine only when the script first reaches it.
 /// Cryptography runs in .NET (<see cref="PostFree.Core.Tools"/>) through one dispatcher, <c>__pf_tool(op, ...args)</c>; binary arguments
 /// travel as (text, encoding) pairs.
@@ -21,7 +21,7 @@ static class ScriptLibraries
     static readonly ConcurrentDictionary<string, Prepared<Script>> Parsed = new();
     static readonly Lazy<Prepared<Script>> Globals = new(() => Engine.PrepareScript(GlobalsJs, "libraries"));
 
-    /// <summary>Whether <paramref name="script"/> may reach a library: it names require, CryptoJS, pm.crypto or a standalone <c>_</c>.
+    /// <summary>Whether <paramref name="script"/> may reach a library: it names require, CryptoJS, pf.crypto or a standalone <c>_</c>.
     /// Scripts that don't skip <see cref="Install"/> entirely.</summary>
     // NOTE: a text check, so a name built at run time (globalThis['Crypto' + 'JS']) isn't seen. Fine for real scripts.
     public static bool Mentioned(string script)
@@ -104,9 +104,9 @@ static class ScriptLibraries
           lazy('CryptoJS', 'crypto-js');
           lazy('_', 'lodash');
           let crypto;
-          Object.defineProperty(pm, 'crypto', { configurable: true, enumerable: true, get: () => crypto ??= __pf_lib('pm.crypto') });
+          Object.defineProperty(pf, 'crypto', { configurable: true, enumerable: true, get: () => crypto ??= __pf_lib('pf.crypto') });
           let tools;
-          Object.defineProperty(pm, 'tools', { configurable: true, enumerable: true, get: () => tools ??= __pf_lib('pm.tools') });
+          Object.defineProperty(pf, 'tools', { configurable: true, enumerable: true, get: () => tools ??= __pf_lib('pf.tools') });
         })()
         """;
 
@@ -120,11 +120,11 @@ static class ScriptLibraries
             "lodash" => Lodash,
             "moment" => Moment,
             "uuid" => Uuid,
-            "pm.crypto" => PmCrypto,
-            "pm.tools" => PmTools,
+            "pf.crypto" => PfCrypto,
+            "pf.tools" => PfTools,
             _ => throw new ArgumentException($"Unknown library '{name}'."),
         };
-        if (name == "pm.tools" && engine.GetValue("__pf_devtool").IsUndefined())
+        if (name == "pf.tools" && engine.GetValue("__pf_devtool").IsUndefined())
             engine.SetValue("__pf_devtool", new ClrFunction(engine, "__pf_devtool", RunDevTool));
         if (engine.GetValue("__pf_tool").IsUndefined()) engine.SetValue("__pf_tool", new ClrFunction(engine, "__pf_tool", Tool));
         return engine.Evaluate(Parsed.GetOrAdd(name, static (n, s) => Engine.PrepareScript(s, n), source));
@@ -151,7 +151,7 @@ static class ScriptLibraries
                 }))
                 : "null");
         if (!ScriptTools.Value.TryGetValue(S(0), out var tool))
-            throw new ArgumentException($"pm.tools: no tool '{S(0)}' (pm.tools.list() names them; network tools aren't available to scripts).");
+            throw new ArgumentException($"pf.tools: no tool '{S(0)}' (pf.tools.list() names them; network tools aren't available to scripts).");
         var values = Tools.ToolCatalog.Defaults(tool);
         if (S(2) is { Length: > 2 } json)
             foreach (var p in JsonDocument.Parse(json).RootElement.EnumerateObject())
@@ -171,7 +171,7 @@ static class ScriptLibraries
         }));
     }
 
-    const string PmTools = """
+    const string PfTools = """
         (() => {
           const result = (id, input, options) => JSON.parse(__pf_devtool(String(id), input == null ? '' : String(input), JSON.stringify(options || {})));
           const run = (id, input, options) => {
@@ -402,7 +402,7 @@ static class ScriptLibraries
         })()
         """;
 
-    const string PmCrypto = """
+    const string PfCrypto = """
         (() => {
           const T = __pf_tool;
           const hexBytes = a => Array.from(a, b => ((b & 255) < 16 ? '0' : '') + (b & 255).toString(16)).join('');

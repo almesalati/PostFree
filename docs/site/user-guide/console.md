@@ -2,8 +2,8 @@
 
 The **Console** panel (View > Panels > Console, at the bottom edge) is the log of everything the workspace sent in this session, the way you would follow it in a browser's network tab. It lists:
 
-- **Network entries**: one per request sent from a tab, the collection runner, or `pm.sendRequest` in a script (marked with a code icon). Each shows the time, method, URL, status, duration and the request it came from. Click the chevron, or double-click the row, to see the request headers and body as sent and the response headers and body as received. JSON bodies are pretty-printed; bodies over 16 KB are cut short there (the response pane keeps the whole body).
-- **Script logs** from `console.log`, `info`, `debug`, `warn` and `error`, in the order they ran: pre-request lines before the request, post-response lines after it, and `pm.sendRequest` calls where they happened.
+- **Network entries**: one per request sent from a tab, the collection runner, or `pf.sendRequest` in a script (marked with a code icon). Each shows the time, method, URL, status, duration and the request it came from. Click the chevron, or double-click the row, to see the request headers and body as sent and the response headers and body as received. JSON bodies are pretty-printed; bodies over 16 KB are cut short there (the response pane keeps the whole body).
+- **Script logs** from `console.log`, `info`, `debug`, `warn` and `error`, in the order they ran: pre-request lines before the request, post-response lines after it, and `pf.sendRequest` calls where they happened.
 - **Failed tests** and **errors**, in red.
 - **Warnings** for `{{variables}}` that were still unresolved when the request was sent.
 

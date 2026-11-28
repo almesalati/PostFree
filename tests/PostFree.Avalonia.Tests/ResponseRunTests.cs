@@ -24,7 +24,7 @@ public sealed class ResponseRunTests
         Assert.False(plain.HasVisualizer);
         var before = plain.BodyView;
 
-        var visualized = Run(Data(200, "[]"), visualizer: "<table><tr><td>1</td></tr></table><script>pm.getData(x => x)</script>");
+        var visualized = Run(Data(200, "[]"), visualizer: "<table><tr><td>1</td></tr></table><script>pf.getData(x => x)</script>");
         Assert.True(visualized.HasVisualizer);
         Assert.Equal(ResponseViewModel.VisualizeView, visualized.BodyView);
         Assert.Equal("<table><tr><td>1</td></tr></table>", visualized.VisualizerHtml);

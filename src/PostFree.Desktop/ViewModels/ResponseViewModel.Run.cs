@@ -3,7 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
-/// What a send adds beyond the response: the Visualize body view (pm.visualizer.set), the original response when a post-response
+/// What a send adds beyond the response: the Visualize body view (pf.visualizer.set), the original response when a post-response
 /// script changed it (shown through <see cref="Shown"/> while <see cref="ShowOriginal"/>), and the Request section (what was sent).
 /// History entries have none of them.
 /// </summary>

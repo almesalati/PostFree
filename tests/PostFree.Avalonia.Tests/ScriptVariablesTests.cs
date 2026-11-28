@@ -19,9 +19,9 @@ public sealed class ScriptVariablesTests
             var request = store.CreateRequest(store.CreateCollection(created, "C"), "R");
             request.Url = "http://127.0.0.1:1/";
             request.Scripts.PreRequest = """
-                pm.environment.set("token", "abc");
-                pm.globals.set("g", "1");
-                pm.collectionVariables.set("c", "2");
+                pf.environment.set("token", "abc");
+                pf.globals.set("g", "1");
+                pf.collectionVariables.set("c", "2");
                 """;
             store.Save(request);
             var settings = new AppSettings();
@@ -47,7 +47,7 @@ public sealed class ScriptVariablesTests
             Assert.Contains("Environment \"Dev\": token = abc", line);
             Assert.Contains("Globals: g = 1", line);
 
-            // No environment selected: pm.environment.set still lands somewhere a later request can read.
+            // No environment selected: pf.environment.set still lands somewhere a later request can read.
             ws.SelectedEnvironment = ws.EnvironmentOptions[0];
             await tab.SendCoreAsync(null);
             next = ws.CreateVariableContext(ws.Workspace.AllItems().OfType<RequestItem>().Single());
@@ -92,7 +92,7 @@ public sealed class ScriptVariablesTests
             store.Save(env);
             var request = store.CreateRequest(store.CreateCollection(created, "C"), "R");
             request.Url = $"http://localhost:{port}/";
-            request.Scripts.Test = """pm.environment.set("token", pm.response.json().token);""";
+            request.Scripts.Test = """pf.environment.set("token", pf.response.json().token);""";
             store.Save(request);
             var settings = new AppSettings();
             AppSettings.Current = settings;
@@ -125,7 +125,7 @@ public sealed class ScriptVariablesTests
 
             // Preferences → Scripting "Scripts update initial values": the shared file gets the value, new keys too.
             ws.Engine.ScriptOptions = ws.Engine.ScriptOptions with { PersistToInitialValues = true };
-            tab.Scripts.PostResponse.Steps[0].Code += "\npm.environment.set('added', 'x');";
+            tab.Scripts.PostResponse.Steps[0].Code += "\npf.environment.set('added', 'x');";
             await tab.SendCoreAsync(null);
             var saved = LoadEnv();
             Assert.Equal("fresh3", saved.Variables.Single(v => v.Key == "token").Value);

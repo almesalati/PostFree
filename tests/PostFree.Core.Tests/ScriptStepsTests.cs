@@ -41,7 +41,7 @@ public sealed class ScriptStepsTests : IDisposable
         var store = new WorkspaceStore(_root);
         var ws = WorkspaceStore.Create(_root, "W");
         var req = store.CreateRequest(store.CreateCollection(ws, "C"), "R");
-        req.Scripts = new ScriptSet { PreRequest = "pm.environment.set('a', 1);", Test = "pm.test('t', () => {});" };
+        req.Scripts = new ScriptSet { PreRequest = "pf.environment.set('a', 1);", Test = "pf.test('t', () => {});" };
         store.Save(req);
         var before = File.ReadAllBytes(req.Path);
 
@@ -51,16 +51,16 @@ public sealed class ScriptStepsTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(req.Path));
 
         // One plain, enabled, unnamed step set through the step API is still today's string.
-        loaded.Scripts = Set(ScriptStage.PreRequest, Step("", "pm.environment.set('a', 1);"));
-        loaded.Scripts.SetSteps(ScriptStage.PostResponse, [Step("", "pm.test('t', () => {});")]);
+        loaded.Scripts = Set(ScriptStage.PreRequest, Step("", "pf.environment.set('a', 1);"));
+        loaded.Scripts.SetSteps(ScriptStage.PostResponse, [Step("", "pf.test('t', () => {});")]);
         store.Save(loaded);
         Assert.Equal(before, File.ReadAllBytes(req.Path));
 
         // A named step switches that stage (only) to the list.
-        loaded.Scripts.SetSteps(ScriptStage.PostResponse, [Step("Status", "pm.test('t', () => {});")]);
+        loaded.Scripts.SetSteps(ScriptStage.PostResponse, [Step("Status", "pf.test('t', () => {});")]);
         store.Save(loaded);
         var json = JsonNode.Parse(File.ReadAllText(req.Path))!["scripts"]!;
-        Assert.Equal("pm.environment.set('a', 1);", (string?)json["preRequest"]);
+        Assert.Equal("pf.environment.set('a', 1);", (string?)json["preRequest"]);
         Assert.Null(json["test"]);
         Assert.Null(json["preRequestSteps"]);
         Assert.Equal("Status", (string?)json["postResponseSteps"]![0]!["name"]);

@@ -10,7 +10,7 @@ namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// The workspace console (Console panel): every send of this session in order, as Postman's console shows it. A network entry
-/// per request (the request's own and each <c>pm.sendRequest</c>), expandable to the headers and bodies as sent and received,
+/// per request (the request's own and each <c>pf.sendRequest</c>), expandable to the headers and bodies as sent and received,
 /// with script logs, failed tests and errors in between, each error with a hint (<see cref="Diagnosis"/>). Entries are built
 /// on the pool (<see cref="ConsoleEntry.FromRun"/>); only <see cref="Add"/> runs on the UI thread.
 /// </summary>
@@ -157,7 +157,7 @@ public sealed partial class ConsoleEntry : ObservableObject
     public string? ResponseBody { get; private init; }
     /// <summary>What probably went wrong and what to try (<see cref="Diagnosis"/>).</summary>
     public string? Hint { get; private init; }
-    /// <summary>Made by <c>pm.sendRequest</c> rather than the request itself.</summary>
+    /// <summary>Made by <c>pf.sendRequest</c> rather than the request itself.</summary>
     public bool FromScript { get; private init; }
 
     public bool HasDetails => RequestHeaders is not null || ResponseHeaders is not null || RequestBody is not null || ResponseBody is not null;

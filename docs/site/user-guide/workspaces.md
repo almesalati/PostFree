@@ -20,7 +20,7 @@ It then opens the workspace and initialises a git repository in it.
 
 ## Sample requests
 
-**Help > Add sample requests** (also in the command palette, and a button on the home page of a workspace with no collections) adds a **Sample requests** collection: ready-to-send examples against public echo services (httpbin.org, jsonplaceholder.typicode.com, a public GraphQL API). It covers methods and body types, auth, HTML/XML/image responses, chained requests through variables, request and response transforms, the visualizer and `pm.sendRequest`. It's an ordinary collection: edit or delete it like any other.
+**Help > Add sample requests** (also in the command palette, and a button on the home page of a workspace with no collections) adds a **Sample requests** collection: ready-to-send examples against public echo services (httpbin.org, jsonplaceholder.typicode.com, a public GraphQL API). It covers methods and body types, auth, HTML/XML/image responses, chained requests through variables, request and response transforms, the visualizer and `pf.sendRequest`. It's an ordinary collection: edit or delete it like any other.
 
 ## Opening a workspace
 

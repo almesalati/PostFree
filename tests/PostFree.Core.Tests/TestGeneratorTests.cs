@@ -56,7 +56,7 @@ public sealed class TestGeneratorTests
     {
         var script = TestGenerator.FromResponse(Response("<p>hi</p>", "text/html"));
         Assert.Contains("text/html", script);
-        Assert.DoesNotContain("pm.response.json()", script);
+        Assert.DoesNotContain("pf.response.json()", script);
     }
 
     [Theory]

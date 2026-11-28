@@ -6,7 +6,7 @@ using PostFree.Core.Tools;
 
 namespace PostFree.Core.Tests;
 
-/// <summary>CryptoJS and pm.crypto in scripts. Expected values are real crypto-js 4.2 output or standard test vectors.</summary>
+/// <summary>CryptoJS and pf.crypto in scripts. Expected values are real crypto-js 4.2 output or standard test vectors.</summary>
 public sealed class ScriptCryptoTests
 {
     const string JwtIo = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
@@ -110,7 +110,7 @@ public sealed class ScriptCryptoTests
             JwtIo, "John Doe HS256", "true false",
             "36 16",
         ], Run("""
-            const c = pm.crypto, env = pm.environment;
+            const c = pf.crypto, env = pf.environment;
             console.log(c.hash('sha256', 'abc'));
             console.log(c.hash('MD5', 'hello', 'base64'));
             console.log(c.hmac('sha256', 'Jefe', 'what do ya want for nothing?', 'base64'));
@@ -136,9 +136,9 @@ public sealed class ScriptCryptoTests
     {
         var http = new HttpEngine(new CookieContainer(), new HttpClientHandler());
         string? Err(string s) => new ScriptEngine(http).Run(s, new ScriptContext(new VariableContext(), new RequestItem()), TestContext.Current.CancellationToken);
-        Assert.Contains("Unknown hash 'sha9'", Err("pm.crypto.hash('sha9', 'x')"));
+        Assert.Contains("Unknown hash 'sha9'", Err("pf.crypto.hash('sha9', 'x')"));
         Assert.Contains("needs an iv", Err("CryptoJS.AES.encrypt('x', CryptoJS.enc.Hex.parse('00'.repeat(16)))"));
         Assert.Contains("wrong passphrase", Err("CryptoJS.AES.decrypt('U2FsdGVkX1+3NnLE61AVXTYvkbWaiYz2FrQDGJjmrcm1w5WzMHZUSXDknjcLD4Ap', 'wrong')"));
-        Assert.Contains("PEM", Err("pm.crypto.rsaEncrypt('not a key', 'x')"));
+        Assert.Contains("PEM", Err("pf.crypto.rsaEncrypt('not a key', 'x')"));
     }
 }

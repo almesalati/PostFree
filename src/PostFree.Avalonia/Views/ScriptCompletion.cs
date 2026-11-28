@@ -16,7 +16,7 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// <c>views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PostResponse"</c> on a script <see cref="CodeEditor"/>:
-/// <c>pm.*</c>, variable, response header and JSON body suggestions (<see cref="ScriptCompletions"/>) in AvaloniaEdit's completion
+/// <c>pf.*</c>, variable, response header and JSON body suggestions (<see cref="ScriptCompletions"/>) in AvaloniaEdit's completion
 /// popup, the selected item's signature and doc beside it. Opens after <c>.</c>, <c>("</c>, <c>('</c> and <c>{{</c> (not inside comments or
 /// unrelated strings) and on Ctrl+Space; typing filters, Tab / Enter accept, Esc closes. Variables and the last response are read
 /// from the tab view-model when the popup opens; ranking runs on the pool (the JSON body's paths are parsed there, once per response).
@@ -45,7 +45,7 @@ public static class ScriptCompletion
 
     /// <summary>
     /// Hooks every <see cref="CodeEditor"/> (from its constructor). A script editor (<see cref="IsEnabledProperty"/>) completes
-    /// <c>pm.*</c> and the rest; any other editable editor with variable highlighting (request body, messages) completes
+    /// <c>pf.*</c> and the rest; any other editable editor with variable highlighting (request body, messages) completes
     /// <c>{{variables}}</c> on Ctrl+Space and after <c>{{</c>. gRPC message editors have their own completion.
     /// </summary>
     internal static void Attach(CodeEditor editor)

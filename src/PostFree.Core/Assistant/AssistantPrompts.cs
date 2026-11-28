@@ -38,13 +38,13 @@ public static partial class AssistantPrompts
 
     const string ScriptApi =
         """
-        PostFree scripts are JavaScript with a Postman-compatible API:
-        - pm.test(name, fn) records a test; pm.expect(value) starts a Chai BDD chain (to.equal, to.eql, to.be.a/an, to.have.property, to.include, to.be.above, to.have.lengthOf, to.match, ...).
-        - pm.response (post-response): code, status, responseTime, responseSize, headers.get(name), text(), json(), to.have.status(n), to.have.header(name), to.be.ok.
-        - pm.request: url, method, headers (add, upsert, remove), body; changes made by a pre-request script are sent.
-        - Variables: pm.environment, pm.collectionVariables, pm.globals, pm.iterationData and pm.variables (every scope, narrowest wins), each with get, set, has, unset. {{name}} in request fields resolves a variable at send time.
-        - pm.sendRequest(urlOrOptions, callback) sends another request; without a callback it returns a promise of the response.
-        - pm.visualizer.set(template, data), pm.execution.setNextRequest(name), console.log, btoa, atob, CryptoJS (hashes, HMAC, AES, PBKDF2, enc.*), _ (lodash), require('crypto-js' | 'lodash' | 'moment' | 'uuid'), and pm.crypto (hash, hmac, randomBytes, uuid, aesGcmEncrypt/Decrypt, rsaEncrypt/Decrypt/Sign/Verify, ecSign/ecVerify, jwt.sign/decode/verify).
+        PostFree scripts are JavaScript using the pf API:
+        - pf.test(name, fn) records a test; pf.expect(value) starts a Chai BDD chain (to.equal, to.eql, to.be.a/an, to.have.property, to.include, to.be.above, to.have.lengthOf, to.match, ...).
+        - pf.response (post-response): code, status, responseTime, responseSize, headers.get(name), text(), json(), to.have.status(n), to.have.header(name), to.be.ok.
+        - pf.request: url, method, headers (add, upsert, remove), body; changes made by a pre-request script are sent.
+        - Variables: pf.environment, pf.collectionVariables, pf.globals, pf.iterationData and pf.variables (every scope, narrowest wins), each with get, set, has, unset. {{name}} in request fields resolves a variable at send time.
+        - pf.sendRequest(urlOrOptions, callback) sends another request; without a callback it returns a promise of the response.
+        - pf.visualizer.set(template, data), pf.execution.setNextRequest(name), console.log, btoa, atob, CryptoJS (hashes, HMAC, AES, PBKDF2, enc.*), _ (lodash), require('crypto-js' | 'lodash' | 'moment' | 'uuid'), and pf.crypto (hash, hmac, randomBytes, uuid, aesGcmEncrypt/Decrypt, rsaEncrypt/Decrypt/Sign/Verify, ecSign/ecVerify, jwt.sign/decode/verify).
 
         """;
 
@@ -53,14 +53,14 @@ public static partial class AssistantPrompts
         Preamble + ScriptApi +
         "Write a post-response test script for the request and response below. Cover the status code, important headers (such as " +
         "Content-Type), the shape of the body (types of the key fields, arrays and their items) and key values that look stable. " +
-        "Use pm.test with clear names, pm.expect and pm.response.json(). Check masked or volatile values (ids, timestamps, tokens) " +
+        "Use pf.test with clear names, pf.expect and pf.response.json(). Check masked or volatile values (ids, timestamps, tokens) " +
         "by type, never literally. Reply with ONLY the JavaScript in one ```javascript fenced block, no explanation.",
         Describe(request, response));
 
     /// <summary>A pre-request script doing <paramref name="instruction"/>. Reply: only JavaScript, one fenced block.</summary>
     public static AssistantPrompt WritePreRequestScript(RequestItem request, string instruction) => Single(
         Preamble + ScriptApi +
-        "Write a pre-request script for the request below: it runs before the request is sent and can change pm.request and set " +
+        "Write a pre-request script for the request below: it runs before the request is sent and can change pf.request and set " +
         "variables. Reply with ONLY the JavaScript in one ```javascript fenced block, no explanation.",
         "Task: " + Cut(RedactText(instruction)) + "\n\n" + Describe(request, null));
 

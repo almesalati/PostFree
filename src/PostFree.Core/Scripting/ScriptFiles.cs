@@ -3,7 +3,7 @@ using PostFree.Core.Storage;
 namespace PostFree.Core.Scripting;
 
 /// <summary>
-/// Which local files a script may upload (pm.sendRequest, pm.request form-data file parts and file bodies), after Postman's working
+/// Which local files a script may upload (pf.sendRequest, pf.request form-data file parts and file bodies), after Postman's working
 /// directory. A relative path resolves against the workspace root; an absolute one must be inside it unless
 /// <see cref="ScriptOptions.AllowFilesOutsideWorkspace"/> is on. A path through a .postfree or .git folder, or into the app data
 /// folder, is never allowed. Links (symlinks, junctions) are followed segment by segment, the rules apply to the real path, and the

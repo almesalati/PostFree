@@ -47,9 +47,9 @@ public sealed class ScriptingTests
     public async Task PreRequest_sets_env_var_used_in_url_and_mutates_only_the_clone()
     {
         var handler = new FakeHandler();
-        var col = Collection(pre: "pm.environment.set('id', 42);");
+        var col = Collection(pre: "pf.environment.set('id', 42);");
         var req = Req(col, "R", "http://api.test/users/{{id}}",
-            pre: "pm.request.headers.add({ key: 'X-Id', value: pm.environment.get('id') }); pm.request.method = 'post';");
+            pre: "pf.request.headers.add({ key: 'X-Id', value: pf.environment.get('id') }); pf.request.method = 'post';");
         var vars = new VariableContext();
 
         var result = await new RequestRunner(Http(handler)).RunAsync(req, vars, TestContext.Current.CancellationToken);
@@ -68,12 +68,12 @@ public sealed class ScriptingTests
     public async Task Tests_pass_and_fail_with_response_helpers()
     {
         var req = Req(Collection(), "R", test: """
-            pm.test('status', () => pm.response.to.have.status(200));
-            pm.test('json', () => pm.expect(pm.response.json().tags).to.have.lengthOf(2));
-            pm.test('header', () => pm.expect(pm.response.headers.get('content-type')).to.include('application/json'));
-            pm.test('timing', () => pm.expect(pm.response.responseTime).to.be.a('number'));
-            pm.test('wrong status', () => pm.response.to.have.status(404));
-            pm.test('wrong name', () => pm.expect(pm.response.json().name).to.equal('bob'));
+            pf.test('status', () => pf.response.to.have.status(200));
+            pf.test('json', () => pf.expect(pf.response.json().tags).to.have.lengthOf(2));
+            pf.test('header', () => pf.expect(pf.response.headers.get('content-type')).to.include('application/json'));
+            pf.test('timing', () => pf.expect(pf.response.responseTime).to.be.a('number'));
+            pf.test('wrong status', () => pf.response.to.have.status(404));
+            pf.test('wrong name', () => pf.expect(pf.response.json().name).to.equal('bob'));
             """);
 
         var result = await new RequestRunner(Http()).RunAsync(req, new VariableContext(), TestContext.Current.CancellationToken);
@@ -87,43 +87,43 @@ public sealed class ScriptingTests
     }
 
     [Theory]
-    [InlineData("pm.expect(1).to.equal(1)", true)]
-    [InlineData("pm.expect(1).to.equal('1')", false)]
-    [InlineData("pm.expect({a:[1,{b:2}]}).to.eql({a:[1,{b:2}]})", true)]
-    [InlineData("pm.expect({a:1}).to.eql({a:2})", false)]
-    [InlineData("pm.expect({a:[1,{b:2}]}).to.deep.equal({a:[1,{b:2}]})", true)]
-    [InlineData("pm.expect({a:1}).to.deep.equal({a:2})", false)]
-    [InlineData("pm.expect({a:1}).to.not.deep.equal({a:2})", true)]
-    [InlineData("pm.expect({a:1}).to.equal({a:1})", false)]
-    [InlineData("pm.expect(true).to.be.true", true)]
-    [InlineData("pm.expect(1).to.be.true", false)]
-    [InlineData("pm.expect(false).to.be.false", true)]
-    [InlineData("pm.expect(null).to.be.null", true)]
-    [InlineData("pm.expect(undefined).to.be.undefined", true)]
-    [InlineData("pm.expect('x').to.be.ok", true)]
-    [InlineData("pm.expect(0).to.be.ok", false)]
-    [InlineData("pm.expect(5).to.be.above(3).and.below(10)", true)]
-    [InlineData("pm.expect(5).to.be.above(5)", false)]
-    [InlineData("pm.expect('hello').to.include('ell')", true)]
-    [InlineData("pm.expect([1,2,3]).to.include(2)", true)]
-    [InlineData("pm.expect({a:1,b:2}).to.include({a:1})", true)]
-    [InlineData("pm.expect({a:{b:1}}).to.have.property('a').that.has.property('b', 1)", true)]
-    [InlineData("pm.expect({a:1}).to.have.property('b')", false)]
-    [InlineData("pm.expect([1,2]).to.have.lengthOf(2)", true)]
-    [InlineData("pm.expect('abc').to.have.lengthOf(2)", false)]
-    [InlineData("pm.expect('abc123').to.match(/\\d+$/)", true)]
-    [InlineData("pm.expect(1).to.not.equal(2)", true)]
-    [InlineData("pm.expect(1).not.to.equal(1)", false)]
-    [InlineData("pm.expect({}).to.not.have.property('x')", true)]
-    [InlineData("pm.expect([]).to.be.an('array')", true)]
-    [InlineData("pm.expect([]).to.be.an('object')", false)]
-    [InlineData("pm.expect('s').to.be.a('string')", true)]
-    [InlineData("pm.expect(null).to.be.a('null')", true)]
+    [InlineData("pf.expect(1).to.equal(1)", true)]
+    [InlineData("pf.expect(1).to.equal('1')", false)]
+    [InlineData("pf.expect({a:[1,{b:2}]}).to.eql({a:[1,{b:2}]})", true)]
+    [InlineData("pf.expect({a:1}).to.eql({a:2})", false)]
+    [InlineData("pf.expect({a:[1,{b:2}]}).to.deep.equal({a:[1,{b:2}]})", true)]
+    [InlineData("pf.expect({a:1}).to.deep.equal({a:2})", false)]
+    [InlineData("pf.expect({a:1}).to.not.deep.equal({a:2})", true)]
+    [InlineData("pf.expect({a:1}).to.equal({a:1})", false)]
+    [InlineData("pf.expect(true).to.be.true", true)]
+    [InlineData("pf.expect(1).to.be.true", false)]
+    [InlineData("pf.expect(false).to.be.false", true)]
+    [InlineData("pf.expect(null).to.be.null", true)]
+    [InlineData("pf.expect(undefined).to.be.undefined", true)]
+    [InlineData("pf.expect('x').to.be.ok", true)]
+    [InlineData("pf.expect(0).to.be.ok", false)]
+    [InlineData("pf.expect(5).to.be.above(3).and.below(10)", true)]
+    [InlineData("pf.expect(5).to.be.above(5)", false)]
+    [InlineData("pf.expect('hello').to.include('ell')", true)]
+    [InlineData("pf.expect([1,2,3]).to.include(2)", true)]
+    [InlineData("pf.expect({a:1,b:2}).to.include({a:1})", true)]
+    [InlineData("pf.expect({a:{b:1}}).to.have.property('a').that.has.property('b', 1)", true)]
+    [InlineData("pf.expect({a:1}).to.have.property('b')", false)]
+    [InlineData("pf.expect([1,2]).to.have.lengthOf(2)", true)]
+    [InlineData("pf.expect('abc').to.have.lengthOf(2)", false)]
+    [InlineData("pf.expect('abc123').to.match(/\\d+$/)", true)]
+    [InlineData("pf.expect(1).to.not.equal(2)", true)]
+    [InlineData("pf.expect(1).not.to.equal(1)", false)]
+    [InlineData("pf.expect({}).to.not.have.property('x')", true)]
+    [InlineData("pf.expect([]).to.be.an('array')", true)]
+    [InlineData("pf.expect([]).to.be.an('object')", false)]
+    [InlineData("pf.expect('s').to.be.a('string')", true)]
+    [InlineData("pf.expect(null).to.be.a('null')", true)]
     public void Expect_variants(string assertion, bool passes)
     {
         var ctx = Ctx();
 
-        var error = new ScriptEngine(Http()).Run($"pm.test('t', () => {{ {assertion}; }});", ctx, TestContext.Current.CancellationToken);
+        var error = new ScriptEngine(Http()).Run($"pf.test('t', () => {{ {assertion}; }});", ctx, TestContext.Current.CancellationToken);
 
         Assert.Null(error);
         Assert.Equal(passes, Assert.Single(ctx.Tests).Passed);
@@ -138,10 +138,10 @@ public sealed class ScriptingTests
         ctx.Vars.Environment["c"] = "env";
 
         var error = new ScriptEngine(Http()).Run("""
-            pm.variables.set('v', pm.variables.get('g') + '-' + pm.variables.get('c'));
-            pm.globals.unset('g');
-            pm.collectionVariables.set('n', 1 + 1);
-            console.log(pm.variables.has('g'), pm.variables.get('missing'), pm.variables.replaceIn('{{v}}!'));
+            pf.variables.set('v', pf.variables.get('g') + '-' + pf.variables.get('c'));
+            pf.globals.unset('g');
+            pf.collectionVariables.set('n', 1 + 1);
+            console.log(pf.variables.has('g'), pf.variables.get('missing'), pf.variables.replaceIn('{{v}}!'));
             console.warn('obj', { a: 1 });
             console.log(btoa('user:pw'), atob('aGk='));
             """, ctx, TestContext.Current.CancellationToken);
@@ -160,7 +160,7 @@ public sealed class ScriptingTests
         var runner = new RequestRunner(Http(handler));
         var col = Collection();
         var badPre = Req(col, "Pre", pre: "console.log('before'); throw new Error('boom');");
-        var badTest = Req(col, "Test", test: "pm.test('ok', () => {}); undefinedFn();");
+        var badTest = Req(col, "Test", test: "pf.test('ok', () => {}); undefinedFn();");
 
         var pre = await runner.RunAsync(badPre, new VariableContext(), TestContext.Current.CancellationToken);
         var test = await runner.RunAsync(badTest, new VariableContext(), TestContext.Current.CancellationToken);
@@ -222,9 +222,9 @@ public sealed class ScriptingTests
     {
         var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath == "/token" ? Json("""{"token":"t1"}""") : null!);
         var req = Req(Collection(), "R", "http://api.test/data", pre: """
-            pm.sendRequest({ url: 'http://api.test/token', method: 'POST', header: { 'X-A': '1' }, body: { mode: 'raw', raw: '{}' } },
-              (err, res) => pm.variables.set('tok', res.json().token));
-            pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + pm.variables.get('tok') });
+            pf.sendRequest({ url: 'http://api.test/token', method: 'POST', header: { 'X-A': '1' }, body: { mode: 'raw', raw: '{}' } },
+              (err, res) => pf.variables.set('tok', res.json().token));
+            pf.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + pf.variables.get('tok') });
             """);
 
         var result = await new RequestRunner(Http(handler)).RunAsync(req, new VariableContext(), TestContext.Current.CancellationToken);
@@ -242,9 +242,9 @@ public sealed class ScriptingTests
         var vars = new VariableContext { Environment = { ["host"] = "http://api.test" } };
         var req = Req(Collection(), "R", "http://api.test/main", pre: """
             console.log('before');
-            pm.sendRequest('{{host}}/one', () => console.log('one done'));
-            pm.sendRequest({ url: 'http://api.test/fail', method: 'PUT' }, err => console.log(err.message));
-            """, test: "pm.sendRequest('http://api.test/two', () => {});");
+            pf.sendRequest('{{host}}/one', () => console.log('one done'));
+            pf.sendRequest({ url: 'http://api.test/fail', method: 'PUT' }, err => console.log(err.message));
+            """, test: "pf.sendRequest('http://api.test/two', () => {});");
 
         var result = await new RequestRunner(Http(handler)).RunAsync(req, vars, TestContext.Current.CancellationToken);
 
@@ -263,9 +263,9 @@ public sealed class ScriptingTests
         var col = Collection();
         var f = Sub(col, "F");
         var g = Sub(col, "G");
-        Req(g, "D", test: "pm.test('d', () => {});");
+        Req(g, "D", test: "pf.test('d', () => {});");
         Req(f, "C", test: "postman.setNextRequest(null);");
-        Req(col, "A", test: "pm.execution.setNextRequest('C');");
+        Req(col, "A", test: "pm.execution.setNextRequest('C');"); // pm: the legacy name of pf
         Req(col, "B");
         var runner = new CollectionRunner(new RequestRunner(Http()));
         List<string> progress = [];
@@ -286,9 +286,9 @@ public sealed class ScriptingTests
         var handler = new FakeHandler();
         var col = Collection();
         Req(col, "Get", "http://api.test/users/{{id}}", test: """
-            pm.collectionVariables.set('n', Number(pm.collectionVariables.get('n') || 0) + 1);
-            pm.test('has name', () => pm.expect(pm.iterationData.get('name')).to.be.a('string').and.not.equal(''));
-            pm.test('fails', () => pm.expect(pm.iterationData.get('id')).to.equal('1'));
+            pf.collectionVariables.set('n', Number(pf.collectionVariables.get('n') || 0) + 1);
+            pf.test('has name', () => pf.expect(pf.iterationData.get('name')).to.be.a('string').and.not.equal(''));
+            pf.test('fails', () => pf.expect(pf.iterationData.get('id')).to.equal('1'));
             """);
         var vars = new VariableContext();
 

@@ -38,7 +38,7 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 - **Git is the database.** Collections, environments and monitors are one JSON file per item, written with stable bytes and LF line endings, so diffs and code review just work.
 - **Secrets stay local.** Current values, cookies, drafts and response history live in a gitignored `.postfree/` folder. Secret values and fetched OAuth 2.0 tokens are protected with the OS keyring (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and are never sent to the server.
 - **Fast.** No UI-thread step over ~50 ms: file I/O, git, imports, parsing and network all run in the background. Run with `--perf` to see the timings yourself.
-- **Postman-compatible.** Import and export Postman Collection v2.1 and environments, paste cURL, and keep using the `pm.*` scripting API you know.
+- **Postman-compatible.** Import and export Postman Collection v2.1 and environments, paste cURL; imported scripts move to the `pf.*` scripting API automatically.
 
 ## Features
 
@@ -63,19 +63,19 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 
 ### Scripting and testing
 
-Pre-request and test scripts run in an embedded JavaScript engine (Jint) with a Postman-style API:
+Pre-request and test scripts run in an embedded JavaScript engine (Jint) with the `pf` API:
 
 ```js
-pm.test("returns the created user", () => {
-  pm.expect(pm.response.code).to.equal(201);
-  const user = pm.response.json();
-  pm.expect(user).to.have.property("id");
-  pm.environment.set("userId", user.id);
+pf.test("returns the created user", () => {
+  pf.expect(pf.response.code).to.equal(201);
+  const user = pf.response.json();
+  pf.expect(user).to.have.property("id");
+  pf.environment.set("userId", user.id);
 });
 ```
 
-- `pm.environment`, `pm.collectionVariables`, `pm.globals`, `pm.variables`, `pm.iterationData`
-- `pm.test` / `pm.expect` assertions, `pm.request`, `pm.response`, `pm.sendRequest`
+- `pf.environment`, `pf.collectionVariables`, `pf.globals`, `pf.variables`, `pf.iterationData`
+- `pf.test` / `pf.expect` assertions, `pf.request`, `pf.response`, `pf.sendRequest`
 - `setNextRequest` for flow control in the collection runner, plus `console.*`, `btoa` / `atob`
 
 ### Collections, runner, mocks and monitors
@@ -316,7 +316,7 @@ docs/                  Documentation site (docs/site, docfx) and design notes
 
 ## Documentation
 
-The full guide (every feature, the `pm.*` reference, the workspace file format, server deployment and REST API, and the developer guide) is in `docs/site`. Build and preview it with `dotnet docfx docs/site/docfx.json --serve`.
+The full guide (every feature, the `pf.*` reference, the workspace file format, server deployment and REST API, and the developer guide) is in `docs/site`. Build and preview it with `dotnet docfx docs/site/docfx.json --serve`.
 
 ## License
 

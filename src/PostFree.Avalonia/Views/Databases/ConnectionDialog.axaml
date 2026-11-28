@@ -24,7 +24,7 @@
                 <StackPanel Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Name" />
                     <TextBox x:Name="FirstField" Margin="{StaticResource Gap8B}" Text="{Binding Name}" PlaceholderText="orders-prod" AutomationProperties.Name="Name"
-                             ToolTip.Tip="Scripts find the connection by this name: pm.sql.query('orders-prod', …)" />
+                             ToolTip.Tip="Scripts find the connection by this name: pf.sql.query('orders-prod', …)" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Engine" />

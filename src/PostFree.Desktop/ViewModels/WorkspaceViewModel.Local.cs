@@ -81,7 +81,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>
     /// Postman-style: environment, global and collection values changed by scripts during a run become local current values
     /// (secrets stay secret). <paramref name="before"/> is taken before the run; <paramref name="env"/> is the environment it ran
-    /// with (none: <c>pm.environment</c> values are kept for "No environment").
+    /// with (none: <c>pf.environment</c> values are kept for "No environment").
     /// </summary>
     // NOTE: script-set globals, collection variables and "No environment" values are applied but not listed in an editor;
     // a current-value column in the globals and collection variable editors is the upgrade.
@@ -102,7 +102,7 @@ public sealed partial class WorkspaceViewModel
             log.Add($"Initial values of \"{env.Name}\" updated (shared)");
         }
         if (envChanged && env is not null) Publish(env, ChangeKind.Updated, remote: false);
-        // Says what the script changed and where, so a pm.environment.set is never a silent mystery.
+        // Says what the script changed and where, so a pf.environment.set is never a silent mystery.
         Console.Add([new ConsoleEntry(ConsoleLevel.Info, "Script variables (current values, this machine only): " + string.Join("; ", log), item.Name, DateTime.Now)]);
     }
 
@@ -130,7 +130,7 @@ public sealed partial class WorkspaceViewModel
 
     /// <summary>Preferences → Scripting "Scripts update initial values": the run's environment changes become shared initial
     /// values too, except for secret variables. True when <paramref name="env"/> changed.</summary>
-    // NOTE: pm.environment.unset/clear change only current values; the shared variable stays. Removing it is the upgrade if wanted.
+    // NOTE: pf.environment.unset/clear change only current values; the shared variable stays. Removing it is the upgrade if wanted.
     static bool PersistInitial(EnvironmentModel env, Dictionary<string, string> now, IReadOnlyDictionary<string, string> before)
     {
         var changed = false;

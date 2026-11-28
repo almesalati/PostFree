@@ -31,7 +31,7 @@ public sealed class SyntaxHighlightingTests
     public void Tool_text_syntax_is_sniffed_from_the_first_character(string text, string syntax) =>
         Assert.Equal(syntax, PostFree.Desktop.ViewModels.ToolRunner.SyntaxOf(text));
 
-    // Scripts are mostly pm.* calls: calls, members and object keys are colored, not only keywords, strings and numbers.
+    // Scripts are mostly pf.* calls: calls, members and object keys are colored, not only keywords, strings and numbers.
     [Theory]
     [InlineData("Light")]
     [InlineData("Dark")]
@@ -41,7 +41,7 @@ public sealed class SyntaxHighlightingTests
         await Sta.Idle();
         var editor = new CodeEditor { Syntax = "JavaScript" };
         await Sta.Idle();
-        var document = new TextDocument("if (x) pm.request.headers.upsert({ key: \"a\", value: 1 }); // note");
+        var document = new TextDocument("if (x) pf.request.headers.upsert({ key: \"a\", value: 1 }); // note");
 
         var line = new DocumentHighlighter(document, editor.SyntaxHighlighting!).HighlightLine(1);
         string? Color(string text) => line.Sections

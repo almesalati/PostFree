@@ -20,7 +20,7 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
 {
     readonly SemaphoreSlim _gate = new(1, 1);
     Task _tail = Task.CompletedTask;
-    /// <summary>Connection name → (model, password) for <c>pm.sql.query</c>, read on script threads: replaced whole, never mutated.</summary>
+    /// <summary>Connection name → (model, password) for <c>pf.sql.query</c>, read on script threads: replaced whole, never mutated.</summary>
     volatile IReadOnlyDictionary<string, (DbConnectionModel Connection, string? Password, string? Passphrase)> _scriptTargets =
         new Dictionary<string, (DbConnectionModel, string?, string?)>();
 

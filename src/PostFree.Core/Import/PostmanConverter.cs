@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
 using static PostFree.Core.Import.ImportUtil;
@@ -7,8 +8,13 @@ using static PostFree.Core.Import.ImportUtil;
 namespace PostFree.Core.Import;
 
 /// <summary>Postman Collection v2.1 / environment JSON ↔ PostFree model. Tolerant of the loose shapes Postman emits.</summary>
-public static class PostmanConverter
+public static partial class PostmanConverter
 {
+    // Postman scripts call pm.*, ours pf.*: renamed on import and back on export.
+    // NOTE: a token match, so "pm." inside a string or comment is renamed too; parsing the script is the upgrade.
+    [GeneratedRegex(@"(?<![\w.$])pm\.")] private static partial Regex PmCall();
+    [GeneratedRegex(@"(?<![\w.$])pf\.")] private static partial Regex PfCall();
+
     const string Schema = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
 
     // Postman auth type ↔ ours, with (postman key, our key) pairs.
@@ -193,6 +199,7 @@ public static class PostmanConverter
             var exec = e["script"]?["exec"];
             var code = exec is JsonArray lines ? string.Join("\n", lines.Select(Str)) : Str(exec);
             if (string.IsNullOrEmpty(code)) continue;
+            code = PmCall().Replace(code, "pf.");
             switch (Str(e["listen"]))
             {
                 case "prerequest": scripts.PreRequest = code; break;
@@ -342,11 +349,11 @@ public static class PostmanConverter
     {
         JsonArray events = [];
         foreach (var (listen, code) in new[] { ("prerequest", Joined(s, ScriptStage.PreRequest)), ("test", Joined(s, ScriptStage.PostResponse)) })
-            if (!string.IsNullOrEmpty(code))
+            if (!string.IsNullOrEmpty(code) && PfCall().Replace(code, "pm.") is var postman)
                 events.Add(new JsonObject
                 {
                     ["listen"] = listen,
-                    ["script"] = new JsonObject { ["type"] = "text/javascript", ["exec"] = new JsonArray([.. code.Split('\n').Select(l => (JsonNode)l)]) },
+                    ["script"] = new JsonObject { ["type"] = "text/javascript", ["exec"] = new JsonArray([.. postman.Split('\n').Select(l => (JsonNode)l)]) },
                 });
         return events.Count > 0 ? events : null;
     }

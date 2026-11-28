@@ -383,7 +383,7 @@ public sealed class PluginHooksTests : IDisposable
     public Task Only_the_tabs_own_send_runs_hooks_not_collection_runs_or_a_scripts_send() => Sta.Run(async () =>
     {
         await InstallAndStart();
-        var (ws, tab, saved) = await Open(null, r => r.Scripts.PreRequest = """pm.sendRequest(pm.variables.get("base") + "/from-script", () => {});""");
+        var (ws, tab, saved) = await Open(null, r => r.Scripts.PreRequest = """pf.sendRequest(pf.variables.get("base") + "/from-script", () => {});""");
 
         await tab.SendCoreAsync(null);
         Assert.Null(_server.Requests.Single(r => r.Path == "/from-script").Headers["X-Order"]);

@@ -85,7 +85,7 @@ public sealed class ImportTests : IDisposable
         var get = users.Requests.Single();
         Assert.Equal((AuthType.Inherit, "u"), (get.Auth.Type, get.EffectiveAuth().Get(AuthKeys.Username)));
         Assert.Equal("Fetch one", get.Description);
-        Assert.StartsWith("pm.test", get.Scripts.Test);
+        Assert.StartsWith("pf.test", get.Scripts.Test);
         Assert.False(get.Headers[1].Enabled);
         Assert.Equal([("Found", 200), ("Missing", 404)], get.Examples.Select(e => (e.Name, e.Status)));
         Assert.Equal("{\"id\":1}", get.Examples[0].Body);
@@ -104,6 +104,7 @@ public sealed class ImportTests : IDisposable
         Assert.Equal(("GET", "https://example.com/ping"), (R("Bare string request").Method, R("Bare string request").Url));
 
         var exported = PostmanConverter.ExportCollection(col);
+        Assert.Contains("pm.response.to.have.status", exported); // Postman's name on the way out
         PostmanConverter.ImportCollection(store, ws, exported);
         var reloaded = store.Load().Collections;
         Assert.Equal(2, reloaded.Count);

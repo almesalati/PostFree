@@ -17,7 +17,7 @@ public sealed record VariableReport(IReadOnlyList<MissingVariable> Missing, IRea
 /// which defined variables nothing uses. Reads files: call it off the UI thread.
 /// </summary>
 // NOTE: a script's use is found by the name in quotes ("token", 'token', `token`), so a name built at run time isn't seen, and any
-// quoted word that happens to be a variable's name counts as a use. Parsing the scripts' pm.* calls is the upgrade.
+// quoted word that happens to be a variable's name counts as a use. Parsing the scripts' pf.* calls is the upgrade.
 public static class VariableUsage
 {
     public static VariableReport Analyze(Workspace ws, EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues)

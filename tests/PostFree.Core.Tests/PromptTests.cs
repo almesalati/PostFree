@@ -129,7 +129,7 @@ public sealed class PromptTests
         {
             Name = "Login",
             Url = """https://api.test/login?otp={{$prompt "OTP"}}&who={{$prompt "Who" default=ann}}""",
-            Scripts = { PreRequest = "pm.variables.set('seen', 'yes');" },
+            Scripts = { PreRequest = "pf.variables.set('seen', 'yes');" },
         };
         var vars = new VariableContext();
         var ct = TestContext.Current.CancellationToken;
@@ -163,7 +163,7 @@ public sealed class PromptTests
         var req = new RequestItem
         {
             Url = """https://api.test/login?pw={{$prompt "Password" secret}}""",
-            Scripts = { Test = """console.log(pm.variables.replaceIn('{{$prompt "Password" secret}}'));""" },
+            Scripts = { Test = """console.log(pf.variables.replaceIn('{{$prompt "Password" secret}}'));""" },
         };
         var r = await runner.RunAsync(req, new VariableContext(), TestContext.Current.CancellationToken);
         Assert.Null(r.Error);

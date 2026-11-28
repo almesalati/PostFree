@@ -130,7 +130,7 @@ public sealed class HttpEngineBeforeSendTests
     {
         var handler = new Recorder();
         var request = Request();
-        request.Scripts.PreRequest = """pm.sendRequest("http://api.test/from-script", () => {});""";
+        request.Scripts.PreRequest = """pf.sendRequest("http://api.test/from-script", () => {});""";
         var saved = JsonSerializer.Serialize(request, WorkspaceStore.Json);
         List<string> hooked = [];
 

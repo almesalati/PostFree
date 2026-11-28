@@ -42,7 +42,7 @@ title: PostFree documentation
   <div class="col-md-6 col-lg-4"><div class="pf-card">
     <span class="pf-icon"><i class="bi bi-code-slash"></i></span>
     <h3>Scripts and automation</h3>
-    <p>Pre-request and test scripts with the <code>pm</code> API, the collection runner, local mock servers and monitors.</p>
+    <p>Pre-request and test scripts with the <code>pf</code> API, the collection runner, local mock servers and monitors.</p>
   </div></div>
   <div class="col-md-6 col-lg-4"><div class="pf-card">
     <span class="pf-icon"><i class="bi bi-box-arrow-in-down"></i></span>

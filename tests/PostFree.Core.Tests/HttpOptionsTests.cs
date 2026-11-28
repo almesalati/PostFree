@@ -209,7 +209,7 @@ public sealed class HttpOptionsTests : IDisposable
     public void SendRequest_can_be_disabled()
     {
         _engine.ScriptOptions = new ScriptOptions { AllowSendRequest = false };
-        var error = new ScriptEngine(_engine).Run($"pm.sendRequest('{Local("/plain")}', () => {{}});", Ctx(), TestContext.Current.CancellationToken);
+        var error = new ScriptEngine(_engine).Run($"pf.sendRequest('{Local("/plain")}', () => {{}});", Ctx(), TestContext.Current.CancellationToken);
         Assert.Contains("disabled in Preferences", error);
     }
 

@@ -129,7 +129,7 @@ public sealed partial class EnvironmentViewModel : ObservableObject
         Model = model;
         Name = model.Name;
         Variables.ReplaceAll(model.Variables.Select(v => Row(v, currentValues.GetValueOrDefault(v.Key))));
-        // Keys a script set that the environment doesn't define yet (pm.environment.set) show up as local-only rows.
+        // Keys a script set that the environment doesn't define yet (pf.environment.set) show up as local-only rows.
         foreach (var (key, value) in currentValues.Where(kv => model.Variables.All(v => v.Key != kv.Key)))
             Variables.Add(Row(null, value, key));
         _loadedKeys = [.. Variables.Select(v => v.Key)];

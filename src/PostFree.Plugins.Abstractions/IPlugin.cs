@@ -174,7 +174,7 @@ public enum PluginNoticeKind
     Error,
 }
 
-/// <summary>Runs around each HTTP request sent from a request tab; not collection runs, monitors, a script's <c>pm.sendRequest</c> or WebSocket, gRPC and other sessions. Implemented by plugins. Hooks are called off the UI thread and may run
+/// <summary>Runs around each HTTP request sent from a request tab; not collection runs, monitors, a script's <c>pf.sendRequest</c> or WebSocket, gRPC and other sessions. Implemented by plugins. Hooks are called off the UI thread and may run
 /// concurrently, so keep them thread-safe. Each call gets a token that is cancelled when its time budget ends; the host stops waiting then
 /// and carries on without the hook, so a slow or failing hook never blocks a send. The values are fully resolved and include secrets
 /// (for example an Authorization header): do not log them or send them anywhere the user did not ask for.</summary>

@@ -1,6 +1,6 @@
 # Scripts
 
-Scripts are JavaScript that runs before a request is sent (pre-request) and after its response arrives (post-response, also called tests). They use a Postman-compatible `pm` object: read and set variables, change the outgoing request, assert on the response, and steer a collection run. The full API is in the [pm API reference](pm-api.md).
+Scripts are JavaScript that runs before a request is sent (pre-request) and after its response arrives (post-response, also called tests). They use the `pf` object: read and set variables, change the outgoing request, assert on the response, and steer a collection run. The full API is in the [pf API reference](pf-api.md).
 
 Scripts run for HTTP and GraphQL requests, both when you send a single request and in the [collection runner](collection-runner.md) and [monitors](monitors.md). WebSocket and gRPC requests don't run scripts.
 
@@ -62,8 +62,8 @@ The editor highlights JavaScript and offers completion for the scripting API.
 
 Completion opens:
 
-- after `.` (members of `pm`, `pm.response`, `console`, assertion chains and so on);
-- after `("` or `('` as the first argument of variable and header methods, such as `pm.environment.get("`, listing the variable names of that scope or the last response's header names;
+- after `.` (members of `pf`, `pf.response`, `console`, assertion chains and so on);
+- after `("` or `('` as the first argument of variable and header methods, such as `pf.environment.get("`, listing the variable names of that scope or the last response's header names;
 - after `{{` inside a string, listing variable names and dynamic variables; the infrastructure inventory's `infra.*` values are a submenu: one `infra.` entry, then one per item, then its fields (accepting a level opens the next);
 - on Ctrl+Space, at once.
 
@@ -71,11 +71,11 @@ When opened by typing, completion waits for Preferences > General > **Autocomple
 
 What completion knows:
 
-- The `pm` surface, with each member's signature and a short description. Members that only make sense after the response (`pm.response`, `pm.test`, `pm.expect`) are offered in post-response scripts only.
-- The [libraries](#libraries): `CryptoJS` (encoders, hashes, AES and what they return), `_` and `pm.crypto`.
+- The `pf` surface, with each member's signature and a short description. Members that only make sense after the response (`pf.response`, `pf.test`, `pf.expect`) are offered in post-response scripts only.
+- The [libraries](#libraries): `CryptoJS` (encoders, hashes, AES and what they return), `_` and `pf.crypto`.
 - Variable names of each scope (environment, collection, globals, local, iteration data), labelled with the scope they resolve from.
-- In post-response scripts, the header names and the JSON body paths of the tab's last response: typing `pm.response.json().` lists the top-level properties, and the chain continues into nested objects and the first element of arrays. A one-line alias such as `const body = pm.response.json();` works too.
-- Tool ids of the [developer tools](developer-tools.md) in `pm.tools.run("`, `result("` and `options("`.
+- In post-response scripts, the header names and the JSON body paths of the tab's last response: typing `pf.response.json().` lists the top-level properties, and the chain continues into nested objects and the first element of arrays. A one-line alias such as `const body = pf.response.json();` works too.
+- Tool ids of the [developer tools](developer-tools.md) in `pf.tools.run("`, `result("` and `options("`.
 - Snippets: **test status is 200**, **test body has property**, **save token to environment** (post-response only), **set header** and **sendRequest**.
 
 Suggestions are ranked by prefix match first, then by fuzzy match; among equal matches, the ones you accepted recently in this session come first.
@@ -90,18 +90,18 @@ Scripts read and write the same scopes as `{{variable}}` references (see [Variab
 
 | Scope | Lasts |
 | --- | --- |
-| `pm.environment` | Saved after the send as current values of the environment it ran with (the active one, or the one picked in **Send with environment**), local to your machine; secret variables stay secret. With no environment active they are kept for "No environment", so later requests without one see them. |
-| `pm.collectionVariables`, `pm.globals` | Saved after the send, or the collection run, as local current values (of the collection, or of the globals): later requests read them. They are not written back to the collection or the workspace files, so they aren't shared or committed. |
-| `pm.variables` (`set`) | The send, or the whole collection run. |
-| `pm.iterationData` | The current iteration of a collection run. |
+| `pf.environment` | Saved after the send as current values of the environment it ran with (the active one, or the one picked in **Send with environment**), local to your machine; secret variables stay secret. With no environment active they are kept for "No environment", so later requests without one see them. |
+| `pf.collectionVariables`, `pf.globals` | Saved after the send, or the collection run, as local current values (of the collection, or of the globals): later requests read them. They are not written back to the collection or the workspace files, so they aren't shared or committed. |
+| `pf.variables` (`set`) | The send, or the whole collection run. |
+| `pf.iterationData` | The current iteration of a collection run. |
 
-Pre-request changes to `pm.request` (URL and query params, method, headers, body, auth) are what gets sent. They apply to a copy of the request; the saved request is never changed.
+Pre-request changes to `pf.request` (URL and query params, method, headers, body, auth) are what gets sent. They apply to a copy of the request; the saved request is never changed.
 
 ## Changing the response
 
-Post-response scripts can rewrite the response with `pm.response.setBody`, `pm.response.setStatus` and the `pm.response.headers` methods, for example to unwrap an API envelope or drop a noisy header. Later post-response steps see the changed response and it becomes the send's response; the response as received is kept as well. See [Changing the response](pm-api.md#changing-the-response).
+Post-response scripts can rewrite the response with `pf.response.setBody`, `pf.response.setStatus` and the `pf.response.headers` methods, for example to unwrap an API envelope or drop a noisy header. Later post-response steps see the changed response and it becomes the send's response; the response as received is kept as well. See [Changing the response](pf-api.md#changing-the-response).
 
-`pm.visualizer.set(template, data)` renders an HTML view of the response from a Handlebars-style template. See [pm.visualizer](pm-api.md#pmvisualizer).
+`pf.visualizer.set(template, data)` renders an HTML view of the response from a Handlebars-style template. See [pf.visualizer](pf-api.md#pfvisualizer).
 
 ## The request as sent
 
@@ -130,7 +130,7 @@ The usual Postman signing snippets work unchanged:
 const signature = CryptoJS.HmacSHA256(message, secret).toString(CryptoJS.enc.Base64);
 
 // MD5 in hex
-const hash = CryptoJS.MD5(pm.request.body.raw).toString();
+const hash = CryptoJS.MD5(pf.request.body.raw).toString();
 
 // Passphrase encryption (OpenSSL format, "U2FsdGVkX1..."), compatible with CryptoJS and openssl enc -aes-256-cbc -md md5
 const encrypted = CryptoJS.AES.encrypt("secret text", "passphrase").toString();
@@ -151,7 +151,7 @@ const ciphertext = CryptoJS.AES.encrypt("text", key, { iv, mode: CryptoJS.mode.C
 | `PBKDF2(password, salt, { keySize, iterations, hasher })` | `keySize` in 32-bit words (default 4); defaults follow crypto-js 4.2: 250000 iterations, `CryptoJS.algo.SHA256` |
 | `AES.encrypt` / `AES.decrypt` | A string key is a passphrase (key and IV derived as OpenSSL does; the result has `ciphertext`, `key`, `iv` and `salt`). A WordArray key takes `iv`, `mode` (`CryptoJS.mode.CBC`, `ECB`, `CTR`) and `padding` (`CryptoJS.pad.Pkcs7`, `NoPadding`). `decrypt` returns a WordArray: call `.toString(CryptoJS.enc.Utf8)` for text. |
 
-As in CryptoJS, a string passed where bytes are expected is read as UTF-8 text. Not included: SHA-224, CryptoJS's SHA3 (an early Keccak that differs from standard SHA-3; use `pm.crypto.hash('sha3-256', ...)`), RIPEMD-160, progressive hashing (`CryptoJS.algo.SHA256.create()`), DES, Triple DES, Rabbit, RC4 and the CFB and OFB modes.
+As in CryptoJS, a string passed where bytes are expected is read as UTF-8 text. Not included: SHA-224, CryptoJS's SHA3 (an early Keccak that differs from standard SHA-3; use `pf.crypto.hash('sha3-256', ...)`), RIPEMD-160, progressive hashing (`CryptoJS.algo.SHA256.create()`), DES, Triple DES, Rabbit, RC4 and the CFB and OFB modes.
 
 ### lodash
 
@@ -161,15 +161,15 @@ As in CryptoJS, a string passed where bytes are expected is read as UTF-8 text. 
 
 ```javascript
 const moment = require('moment');
-pm.environment.set('today', moment().format('YYYY-MM-DD'));
-pm.environment.set('expires', moment.utc().add(1, 'hour').toISOString());
+pf.environment.set('today', moment().format('YYYY-MM-DD'));
+pf.environment.set('expires', moment.utc().add(1, 'hour').toISOString());
 ```
 
 Supported: `moment()`, `moment(value)` for milliseconds, a `Date`, an ISO 8601 string or another moment, `moment.utc(...)`, `moment.unix(seconds)`; `format` with the tokens `YYYY YY MMMM MMM MM M Do DD D dddd ddd dd d HH H hh h mm m ss s SSS SS S A a Z ZZ X x Q` and `[literal text]`; `add` and `subtract` (years to milliseconds, or an object such as `{ days: 1 }`), `startOf` / `endOf`, `diff(other, unit, float)`, `isBefore`, `isAfter`, `isSame`, `utc()`, `local()`, `toISOString`, `toDate`, `unix`, `valueOf`, `clone`, `isValid` and the getters and setters (`year()`, `month()`, `date()`, `hour()`, ...). Not included: parsing with a format (`moment(text, 'DD/MM/YYYY')` reads `text` as ISO 8601), locales, durations, time zones other than UTC and this computer's, and relative time such as `fromNow()`.
 
-### pm.crypto
+### pf.crypto
 
-`pm.crypto` is a PostFree addition (not in Postman) for what CryptoJS can't do, such as AES-GCM, RSA, ECDSA and JWTs.
+`pf.crypto` is a PostFree addition (not in Postman) for what CryptoJS can't do, such as AES-GCM, RSA, ECDSA and JWTs.
 
 - **Binary inputs** (keys, data, IVs) are a string, read as UTF-8 text, or `{ hex: '...' }`, `{ base64: '...' }`, `{ base64url: '...' }`, a CryptoJS WordArray or a `Uint8Array`.
 - **Outputs** are strings in the encoding you name: `'hex'`, `'base64'`, `'base64url'` or `'utf8'`. Hashes default to `'hex'`, ciphertexts and signatures to `'base64'`.
@@ -199,16 +199,16 @@ PEM keys can be PKCS#8 (`BEGIN PRIVATE KEY`), PKCS#1 (`BEGIN RSA PRIVATE KEY`), 
 ```javascript
 // Sign a short-lived JWT for the request
 const now = Math.floor(Date.now() / 1000);
-const token = pm.crypto.jwt.sign({ sub: 'tester', iat: now, exp: now + 300 }, pm.environment.get('jwtSecret'));
-pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + token });
+const token = pf.crypto.jwt.sign({ sub: 'tester', iat: now, exp: now + 300 }, pf.environment.get('jwtSecret'));
+pf.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + token });
 
 // Encrypt a field with AES-GCM and a Base64 key
-const sealed = pm.crypto.aesGcmEncrypt({ base64: pm.environment.get('aesKey') }, JSON.stringify({ card: '4111' }));
+const sealed = pf.crypto.aesGcmEncrypt({ base64: pf.environment.get('aesKey') }, JSON.stringify({ card: '4111' }));
 ```
 
 ## Sandbox and limits
 
-Each step runs in its own fresh JavaScript engine. A variable or function declared in one step is not visible in the next; pass values between steps through `pm.variables` or another scope. Scripts have no access to .NET, the file system or npm packages (`require` loads only the [bundled libraries](#libraries) and the workspace's [script library](script-library.md)); the only way out is `pm.sendRequest`. A script can't read files, but it can name a file to upload (a form-data file part or a file body). Only files in the workspace folder are allowed, and never its `.postfree` or `.git` folders. See [Files from scripts](pm-api.md#files-from-scripts).
+Each step runs in its own fresh JavaScript engine. A variable or function declared in one step is not visible in the next; pass values between steps through `pf.variables` or another scope. Scripts have no access to .NET, the file system or npm packages (`require` loads only the [bundled libraries](#libraries) and the workspace's [script library](script-library.md)); the only way out is `pf.sendRequest`. A script can't read files, but it can name a file to upload (a form-data file part or a file body). Only files in the workspace folder are allowed, and never its `.postfree` or `.git` folders. See [Files from scripts](pf-api.md#files-from-scripts).
 
 Limits are set in Preferences > Scripting > Sandbox:
 
@@ -217,40 +217,40 @@ Limits are set in Preferences > Scripting > Sandbox:
 | Script timeout (ms) | 10000 | 100 to 600000 | A script running longer is stopped with "Script timed out after 10s." |
 | Memory limit (MB) | 256 | 16 to 4096 | A script allocating more is stopped. |
 | Recursion limit | 256 | 16 to 10000 | Deepest call stack a script may build. |
-| Allow pm.sendRequest | On | | Off: `pm.sendRequest` throws "pm.sendRequest is disabled in Preferences → Scripting." |
+| Allow pf.sendRequest | On | | Off: `pf.sendRequest` throws "pf.sendRequest is disabled in Preferences → Scripting." |
 | Allow files outside the workspace | Off | | On: scripts may upload files from anywhere on this computer. `.postfree`, `.git` and the app data folder stay off limits. |
-| Scripts update initial values | Off | | On: `pm.environment.set` also writes the shared initial value of a non-secret variable (adding the variable when the environment lacks it). `unset` and `clear` still change only current values. |
+| Scripts update initial values | Off | | On: `pf.environment.set` also writes the shared initial value of a non-secret variable (adding the variable when the environment lacks it). `unset` and `clear` still change only current values. |
 | Strict mode | Off | | Runs scripts as `"use strict"` JavaScript (undeclared variables are errors). |
 
-The timeout applies to each step separately, and time spent waiting for `pm.sendRequest` counts toward it. Cancelling the request also stops a running script.
+The timeout applies to each step separately, and time spent waiting for `pf.sendRequest` counts toward it. Cancelling the request also stops a running script.
 
 Scripts run off the UI thread, so a slow script doesn't freeze the app.
 
-### pm.tools
+### pf.tools
 
-`pm.tools` runs the offline [developer tools](developer-tools.md) from a script, with the same code as the Developer tools tab:
+`pf.tools` runs the offline [developer tools](developer-tools.md) from a script, with the same code as the Developer tools tab:
 
 ```javascript
 // Two-factor code for a login step
-pm.environment.set('otp', pm.tools.totp(pm.environment.get('totpSecret')));
+pf.environment.set('otp', pf.tools.totp(pf.environment.get('totpSecret')));
 
-// Any tool by id, with its options by key; pm.tools.list() names them
-const yaml = pm.tools.run('data-json-yaml', pm.response.text());
-const parts = pm.tools.result('web-url', pm.request.url.toString()).fields;
+// Any tool by id, with its options by key; pf.tools.list() names them
+const yaml = pf.tools.run('data-json-yaml', pf.response.text());
+const parts = pf.tools.result('web-url', pf.request.url.toString()).fields;
 
 // Shortcuts
-pm.tools.base64('text');            // encode; pm.tools.base64(b64, true) decodes
-pm.tools.gunzip(pm.response.text()); // gzip, zlib, deflate or brotli in Base64, to text
-pm.tools.timestamp('1730203200');    // { 'Unix seconds': ..., 'ISO 8601 (UTC)': ..., ... }
-pm.tools.hex('hi'); pm.tools.url('a b'); pm.tools.html('<b>');   // encode; a second argument true decodes
-pm.tools.formatJson(body);           // also minifyJson, jsonToYaml, jsonToXml, jsonToCsv: a string or a value
-pm.tools.jsonPath(body, '$.items[*].id'); // the matches, parsed
-pm.tools.yamlToJson(text);           // also csvToJson, xmlToJson: parsed values
-pm.tools.case('user id', 'snake_case'); // 'user_id'
+pf.tools.base64('text');            // encode; pf.tools.base64(b64, true) decodes
+pf.tools.gunzip(pf.response.text()); // gzip, zlib, deflate or brotli in Base64, to text
+pf.tools.timestamp('1730203200');    // { 'Unix seconds': ..., 'ISO 8601 (UTC)': ..., ... }
+pf.tools.hex('hi'); pf.tools.url('a b'); pf.tools.html('<b>');   // encode; a second argument true decodes
+pf.tools.formatJson(body);           // also minifyJson, jsonToYaml, jsonToXml, jsonToCsv: a string or a value
+pf.tools.jsonPath(body, '$.items[*].id'); // the matches, parsed
+pf.tools.yamlToJson(text);           // also csvToJson, xmlToJson: parsed values
+pf.tools.case('user id', 'snake_case'); // 'user_id'
 
 // Finding tools and their options
-pm.tools.find('yaml');               // [{ id, name, category, description }, ...]
-pm.tools.options('enc-url');         // [{ key: 'mode', kind: 'choice', choices: [...], default }]
+pf.tools.find('yaml');               // [{ id, name, category, description }, ...]
+pf.tools.options('enc-url');         // [{ key: 'mode', kind: 'choice', choices: [...], default }]
 ```
 
 `run` throws `Error('<id>: <message>')` for input a tool can't handle; `result` returns `{ output, fields, error }` instead. Only the offline tools are available: network tools, key generation and password hashing are left out, so a script (or a monitor on the server) can't probe networks or stall on a slow hash.

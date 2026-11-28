@@ -63,7 +63,7 @@ The collection becomes a new collection. Folders become folders, requests become
 | `prerequest` and `test` scripts on the collection, folders and requests | Pre-request and post-response scripts. |
 | Saved responses | Examples (name, status code, headers, body). |
 
-Auth types not in the list become Inherit. Other Postman fields are ignored. Scripts are imported as written; they use the `pm` API, which PostFree implements only in part (see the [pm API reference](pm-api.md)).
+Auth types not in the list become Inherit. Other Postman fields are ignored. Scripts are imported with `pm.` calls renamed to `pf.` (export renames them back); PostFree implements the API only in part (see the [pf API reference](pf-api.md)).
 
 ### Postman environment
 

@@ -21,9 +21,9 @@ public sealed record RunResult(
     public int Iteration { get; init; }
     /// <summary>The response as received; set only when a post-response script changed it (<see cref="Response"/> is then the changed one).</summary>
     public ResponseData? OriginalResponse { get; init; }
-    /// <summary>HTML from <c>pm.visualizer.set</c>; null if never called or cleared.</summary>
+    /// <summary>HTML from <c>pf.visualizer.set</c>; null if never called or cleared.</summary>
     public string? Visualizer { get; init; }
-    /// <summary><c>pm.sendRequest</c> calls of every stage, in order (<see cref="ScriptExchange.ConsoleIndex"/> places them among <see cref="Console"/>).</summary>
+    /// <summary><c>pf.sendRequest</c> calls of every stage, in order (<see cref="ScriptExchange.ConsoleIndex"/> places them among <see cref="Console"/>).</summary>
     public IReadOnlyList<ScriptExchange> Exchanges { get; init; } = [];
     /// <summary>Console line count after the pre-request stage: where the main request goes in the log.</summary>
     public int PreRequestConsoleCount { get; init; }
@@ -43,7 +43,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 
     /// <summary>Scripts run against a clone of <paramref name="request"/>; the saved model is never mutated. Variable changes land in <paramref name="vars"/>.
     /// <c>{{$prompt}}</c> values are asked first (<see cref="Prompt"/>) and answered for this send only, so a collection run asks each time.</summary>
-    /// <param name="beforeSend">Applies to the main request only, not a script's <c>pm.sendRequest</c>. Only a request tab passes one; collection runs and monitors don't.</param>
+    /// <param name="beforeSend">Applies to the main request only, not a script's <c>pf.sendRequest</c>. Only a request tab passes one; collection runs and monitors don't.</param>
     public Task<RunResult> RunAsync(RequestItem request, VariableContext vars, CancellationToken ct = default, BeforeSendHook? beforeSend = null)
     {
         if (request.Kind is not (RequestKind.Http or RequestKind.GraphQL))

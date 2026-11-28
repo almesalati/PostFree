@@ -16,7 +16,7 @@ public sealed class RequestDiffTests
         Headers = [new() { Key = "Accept", Value = "application/json" }, new() { Key = "Authorization", Value = "Bearer abc" }],
         Body = new RequestBody { Mode = BodyMode.Json, Raw = "{}" },
         Auth = new AuthConfig { Type = AuthType.Bearer, Values = { [AuthKeys.Token] = "secret-1" } },
-        Scripts = new ScriptSet { Test = "pm.test('ok')" },
+        Scripts = new ScriptSet { Test = "pf.test('ok')" },
         Examples = [new() { Name = "OK", Status = 200, Body = "{}" }],
         Grpc = new GrpcSettings { Service = "a.B" },
     };
@@ -33,7 +33,7 @@ public sealed class RequestDiffTests
         b.Headers.Add(new() { Key = "X-Trace", Value = "1", Enabled = false });
         b.Body.Raw = "{\"a\": 1}";
         b.Auth.Values[AuthKeys.Token] = "secret-2";
-        b.Scripts.Test = "pm.test('changed')";
+        b.Scripts.Test = "pf.test('changed')";
         b.Examples[0].Status = 201;
         b.Grpc!.UseReflection = false;
 
@@ -44,7 +44,7 @@ public sealed class RequestDiffTests
         Assert.Equal("text/plain", changes["Headers › Accept"].New);
         Assert.Equal("1 (disabled)", changes["Headers › X-Trace"].New);
         Assert.Equal("{\"a\": 1}", changes["Body › Content"].New);
-        Assert.Equal("pm.test('changed')", changes["Scripts › Post-response"].New);
+        Assert.Equal("pf.test('changed')", changes["Scripts › Post-response"].New);
         Assert.Equal("201", changes["Examples › OK › Status"].New);
         Assert.Equal(("true", "false"), (changes["gRPC › Use reflection"].Old, changes["gRPC › Use reflection"].New));
         Assert.True(changes["Headers › Authorization"].Masked);

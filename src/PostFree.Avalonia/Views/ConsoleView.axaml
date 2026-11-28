@@ -75,7 +75,7 @@
                                     <ToggleButton Theme="{StaticResource TreeChevronTheme}" IsChecked="{Binding IsExpanded}" IsVisible="{Binding HasDetails}"
                                                   ToolTip.Tip="Show headers and bodies" />
                                     <ContentControl Theme="{StaticResource MethodBadgeTheme}" Content="{Binding Method}" />
-                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" IsVisible="{Binding FromScript}" ToolTip.Tip="Sent by pm.sendRequest" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Code" IsVisible="{Binding FromScript}" ToolTip.Tip="Sent by pf.sendRequest" />
                                 </StackPanel>
                                 <SelectableTextBlock Grid.Column="2" Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding Text}" TextWrapping="Wrap"
                                                      VerticalAlignment="Center"
