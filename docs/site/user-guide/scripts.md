@@ -219,6 +219,7 @@ Limits are set in Preferences > Scripting > Sandbox:
 | Recursion limit | 256 | 16 to 10000 | Deepest call stack a script may build. |
 | Allow pm.sendRequest | On | | Off: `pm.sendRequest` throws "pm.sendRequest is disabled in Preferences → Scripting." |
 | Allow files outside the workspace | Off | | On: scripts may upload files from anywhere on this computer. `.postfree`, `.git` and the app data folder stay off limits. |
+| Scripts update initial values | Off | | On: `pm.environment.set` also writes the shared initial value of a non-secret variable (adding the variable when the environment lacks it). `unset` and `clear` still change only current values. |
 | Strict mode | Off | | Runs scripts as `"use strict"` JavaScript (undeclared variables are errors). |
 
 The timeout applies to each step separately, and time spent waiting for `pm.sendRequest` counts toward it. Cancelling the request also stops a running script.

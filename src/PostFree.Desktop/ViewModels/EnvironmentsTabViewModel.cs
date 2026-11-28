@@ -40,7 +40,8 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     }
 
     /// <summary>Environments or current values changed outside the editor (script run, import, sync): show them unless the user has pending edits.</summary>
-    // NOTE: a dirty environments tab keeps its edits without a conflict bar; saving overwrites the shared files (last writer wins).
+    // NOTE: a dirty tab merges local changes into its untouched rows (OnOtherChange) but has no conflict bar: a remote change to
+    // a row the user edited is overwritten on save (last writer wins). A per-row conflict marker is the upgrade.
     public void ReloadIfClean()
     {
         if (IsDirty) return;
@@ -50,7 +51,12 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
 
     protected override void OnOtherChange(WorkspaceChanged m)
     {
-        if (m.Workspace == Owner && m.Item is EnvironmentModel or WorkspaceInfo or null) ReloadIfClean();
+        if (m.Workspace != Owner || m.Item is not (EnvironmentModel or WorkspaceInfo or null)) return;
+        // With edits pending, a script run (or another local change) still reaches the rows the user hasn't touched, so a later
+        // Save doesn't write the stale values back over it.
+        if (IsDirty && m.Item is EnvironmentModel model && Environments.FirstOrDefault(e => e.Model.Id == model.Id) is { } env)
+            env.Merge(model, Owner.State.CurrentValues(model.Id));
+        else ReloadIfClean();
     }
 
     protected override object SnapshotModel() => new
@@ -76,6 +82,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
             Owner.Store.Save(env.Model);
             ClearState(env.Model.Id);
             foreach (var (key, (value, secret)) in env.CurrentValues()) Owner.State.Set(env.Model.Id, key, value, secret);
+            env.Rebase();
         }
         Owner.Workspace.Info.Globals = KeyValues.ToModel(Globals);
         Owner.Store.SaveInfo(Owner.Workspace.Info); // unchanged bytes are skipped
@@ -121,18 +128,48 @@ public sealed partial class EnvironmentViewModel : ObservableObject
     {
         Model = model;
         Name = model.Name;
-        Variables.ReplaceAll(model.Variables.Select(v => new EnvVarViewModel
-        {
-            Enabled = v.Enabled,
-            Key = v.Key,
-            Secret = v.Secret,
-            Value = v.Secret ? "" : v.Value,
-            Current = currentValues.GetValueOrDefault(v.Key) ?? "",
-        }));
+        Variables.ReplaceAll(model.Variables.Select(v => Row(v, currentValues.GetValueOrDefault(v.Key))));
         // Keys a script set that the environment doesn't define yet (pm.environment.set) show up as local-only rows.
         foreach (var (key, value) in currentValues.Where(kv => model.Variables.All(v => v.Key != kv.Key)))
-            Variables.Add(new EnvVarViewModel { Key = key, Current = value });
+            Variables.Add(Row(null, value, key));
+        _loadedKeys = [.. Variables.Select(v => v.Key)];
         Variables.Changed += (_, _) => OnPropertyChanged(nameof(Variables));
+    }
+
+    readonly HashSet<string> _loadedKeys;
+
+    static EnvVarViewModel Row(EnvVariable? v, string? current, string? key = null)
+    {
+        var value = v is null || v.Secret ? "" : v.Value;
+        return new EnvVarViewModel
+        {
+            Enabled = v?.Enabled ?? true, Key = v?.Key ?? key!, Secret = v?.Secret ?? false,
+            Value = value, LoadedValue = value, Current = current ?? "", LoadedCurrent = current ?? "",
+        };
+    }
+
+    /// <summary>After a save: what the rows hold now is the saved state <see cref="Merge"/> compares against.</summary>
+    public void Rebase()
+    {
+        foreach (var row in Variables) (row.LoadedValue, row.LoadedCurrent) = (row.Value, row.Current);
+        _loadedKeys.Clear();
+        _loadedKeys.UnionWith(Variables.Select(v => v.Key));
+    }
+
+    /// <summary>
+    /// Brings the rows the user hasn't edited up to date with <paramref name="model"/> and its <paramref name="current"/> values,
+    /// and adds rows for keys that appeared since loading. Rows with edits keep them; deleted rows stay deleted.
+    /// </summary>
+    public void Merge(EnvironmentModel model, IReadOnlyDictionary<string, string> current)
+    {
+        foreach (var row in Variables)
+        {
+            if (row.Current == row.LoadedCurrent) row.Current = row.LoadedCurrent = current.GetValueOrDefault(row.Key) ?? "";
+            if (!row.Secret && row.Value == row.LoadedValue && model.Variables.FirstOrDefault(v => v.Key == row.Key) is { Secret: false } saved)
+                row.Value = row.LoadedValue = saved.Value;
+        }
+        foreach (var v in model.Variables.Where(v => _loadedKeys.Add(v.Key))) Variables.Add(Row(v, current.GetValueOrDefault(v.Key)));
+        foreach (var (key, value) in current.Where(kv => _loadedKeys.Add(kv.Key))) Variables.Add(Row(null, value, key));
     }
 
     public EnvironmentModel Model { get; set; }
@@ -178,6 +215,10 @@ public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow
     public partial bool Secret { get; set; }
 
     /// <summary>Masked when <see cref="Secret"/>; the real value shows only while editing the cell.</summary>
+    /// <summary>Values as loaded (or last merged): a row still holding them has no edit, so <see cref="EnvironmentViewModel.Merge"/> may refresh it.</summary>
+    internal string LoadedValue { get; set; } = "";
+    internal string LoadedCurrent { get; set; } = "";
+
     public string DisplayValue => Mask(Value);
     public string DisplayCurrent => Mask(Current);
 

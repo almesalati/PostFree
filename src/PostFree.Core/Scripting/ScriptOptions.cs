@@ -14,6 +14,9 @@ public sealed record ScriptOptions
     /// <summary>Scripts may upload files from outside the workspace folder (never from .postfree, .git or the app data folder).
     /// See <see cref="ScriptFiles"/>.</summary>
     public bool AllowFilesOutsideWorkspace { get; set; }
+    /// <summary><c>pm.environment.set</c> also writes the shared initial value of a non-secret variable (adding the variable when
+    /// the environment lacks it), not only this computer's current value. Applied by the app after a run.</summary>
+    public bool PersistToInitialValues { get; set; }
     /// <summary>Wraps scripts in "use strict".</summary>
     public bool StrictMode { get; set; }
 }

@@ -95,6 +95,12 @@ public sealed partial class WorkspaceViewModel
             | envChanged;
         if (!changed) return;
         SaveState();
+        if (envChanged && env is not null && Engine.ScriptOptions.PersistToInitialValues && PersistInitial(env, vars.Environment, before.Environment))
+        {
+            Store.Save(env); // unchanged bytes are skipped
+            Changed($"Script values in {env.Name}");
+            log.Add($"Initial values of \"{env.Name}\" updated (shared)");
+        }
         if (envChanged && env is not null) Publish(env, ChangeKind.Updated, remote: false);
         // Says what the script changed and where, so a pm.environment.set is never a silent mystery.
         Console.Add([new ConsoleEntry(ConsoleLevel.Info, "Script variables (current values, this machine only): " + string.Join("; ", log), item.Name, DateTime.Now)]);
@@ -120,6 +126,23 @@ public sealed partial class WorkspaceViewModel
         return true;
 
         static string Shorten(string v) => v.Length <= 80 ? v : v[..80] + "…";
+    }
+
+    /// <summary>Preferences → Scripting "Scripts update initial values": the run's environment changes become shared initial
+    /// values too, except for secret variables. True when <paramref name="env"/> changed.</summary>
+    // NOTE: pm.environment.unset/clear change only current values; the shared variable stays. Removing it is the upgrade if wanted.
+    static bool PersistInitial(EnvironmentModel env, Dictionary<string, string> now, IReadOnlyDictionary<string, string> before)
+    {
+        var changed = false;
+        foreach (var (key, value) in now)
+        {
+            if (before.TryGetValue(key, out var old) && old == value) continue;
+            if (env.Variables.FirstOrDefault(v => v.Key == key) is not { } variable) env.Variables.Add(new EnvVariable { Key = key, Value = value });
+            else if (variable.Secret || variable.Value == value) continue;
+            else variable.Value = value;
+            changed = true;
+        }
+        return changed;
     }
 
     /// <summary>Sets <paramref name="key"/>'s current value in the active environment, as a script would (local, never committed).</summary>

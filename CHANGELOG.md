@@ -70,6 +70,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - A collection's or folder's page has its sidebar menu: right-click its header, press the context-menu key or Shift+F10 there, or use the **More actions** button next to Save.
 - Collection and folder **Overview** is Markdown: the description shows rendered (headings, lists, links, code, tables, task lists) in the app's theme, and **Edit** shows its source.
 - Workspace **Home**: right-click a collection (or the context-menu key) for its menu, as in the sidebar: rename, duplicate, delete, run, export and the rest.
+- Preferences > Scripting > **Scripts update initial values**: `pm.environment.set` also writes the shared initial value of the variable (added when the environment lacks it), not only your current value. Secret variables are never written. Off by default.
 
 ### Changed
 - Lists that refresh in place (the Hosts pane, the Proxmox VE pane) update only the rows that came or went when changes are far apart, instead of every row between them: a guest leaving one node and another arriving on a second costs a few milliseconds on a 500-guest cluster.
@@ -107,6 +108,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - The Racks page cut off its description and empty-state text and hid **New rack** off screen.
 - Hosts imported from an ssh config written with doubled backslashes (`C:\\Users\\me\\.ssh\\id_ed25519`) keep the key path as ssh reads it.
 - The console reads "1 error" and "1 warning", and Ansible inventory groups "1 group", instead of "1 errors" and "1 group(s)".
+- An environment value set by a script (`pm.environment.set`) while the environments tab had unsaved edits stayed hidden there, and saving the tab (or saving it when closing the app) put the old value back. The tab now shows script changes in the rows you haven't edited and keeps them when saved.
 
 ## [0.5.0] - 2026-11-05
 

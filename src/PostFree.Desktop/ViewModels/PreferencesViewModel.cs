@@ -303,6 +303,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public int ScriptRecursionLimit { get => P.Scripting.RecursionLimit; set => Set(Math.Clamp(value, 16, 10_000), ScriptRecursionLimit, v => Scripting = P.Scripting with { RecursionLimit = v }); }
     public bool AllowSendRequest { get => P.Scripting.AllowSendRequest; set => Set(value, AllowSendRequest, v => Scripting = P.Scripting with { AllowSendRequest = v }); }
     public bool AllowFilesOutsideWorkspace { get => P.Scripting.AllowFilesOutsideWorkspace; set => Set(value, AllowFilesOutsideWorkspace, v => Scripting = P.Scripting with { AllowFilesOutsideWorkspace = v }); }
+    public bool PersistToInitialValues { get => P.Scripting.PersistToInitialValues; set => Set(value, PersistToInitialValues, v => Scripting = P.Scripting with { PersistToInitialValues = v }); }
     public bool ScriptStrictMode { get => P.Scripting.StrictMode; set => Set(value, ScriptStrictMode, v => Scripting = P.Scripting with { StrictMode = v }); }
 
     // ---- Data ----

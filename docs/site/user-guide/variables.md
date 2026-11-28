@@ -110,6 +110,10 @@ Each environment variable has two values:
 
 An empty current value means "use the initial value". When a script changes an environment variable during a send (`pm.environment.set`), the new value is stored as the variable's current value, and a variable a script removes loses its current value. A variable that a script creates but the environment doesn't define appears in the editor as a row with only a current value.
 
+With **Scripts update initial values** on (Preferences > Scripting), a script's pm.environment.set also writes the variable's initial value in the shared environment file, which is committed and synced, and adds the variable when the environment doesn't define it. Secret variables are never written there. `unset` and `clear` still change only current values.
+
+With unsaved edits in the environments tab, a script's changes still appear in the rows you haven't edited, and saving the tab keeps them. Rows you edited keep your edits.
+
 Script changes to globals, collection variables and local variables only last for that send.
 
 ## Secrets

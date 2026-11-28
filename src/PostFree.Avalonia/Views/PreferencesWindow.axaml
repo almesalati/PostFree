@@ -560,6 +560,14 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
+                                    <TextBlock Text="Scripts update initial values" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="pm.environment.set also writes the shared initial value (committed with the workspace), not only this computer's current value. Secret variables are never written." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding PersistToInitialValues}" AutomationProperties.Name="Scripts update initial values" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
                                     <TextBlock Text="Strict mode" />
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Run scripts as &quot;use strict&quot; JavaScript (undeclared variables are errors)." />
                                 </StackPanel>
