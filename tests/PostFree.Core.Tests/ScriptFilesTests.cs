@@ -148,7 +148,7 @@ public sealed class ScriptFilesTests : IDisposable
         // Refused: the script fails and nothing is sent.
         error = new ScriptEngine(Engine(handler)).Run(
             "pf.sendRequest({ url: 'http://api.test/no', body: { mode: 'file', file: { src: '.postfree/state.json' } } }, () => {});", ctx, Ct);
-        Assert.Equal("pf.sendRequest: file '.postfree/state.json' is in a protected folder (.postfree, .git or the app data folder)", error);
+        Assert.Equal("Line 1: pf.sendRequest: file '.postfree/state.json' is in a protected folder (.postfree, .git or the app data folder)", error);
         Assert.DoesNotContain(handler.Seen, s => s.Path == "/no");
     }
 

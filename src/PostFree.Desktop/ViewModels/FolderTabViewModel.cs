@@ -51,6 +51,9 @@ public sealed partial class FolderTabViewModel : TabViewModel
     public ScriptsViewModel Scripts { get; }
     public TrackedCollection<KeyValueViewModel> Variables { get; } = [];
 
+    /// <summary>A variable for the Variables page to scroll to and focus (Ctrl+Click on it); the page resets it to null.</summary>
+    [ObservableProperty] public partial string? RevealVariable { get; set; }
+
     protected override bool IsModelProperty(string? name) => name is nameof(Description);
 
     protected override object ParseDraft(string json) => JsonSerializer.Deserialize<Folder>(json, WorkspaceStore.Json)!;

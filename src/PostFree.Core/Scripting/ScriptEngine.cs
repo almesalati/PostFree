@@ -1,8 +1,12 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Acornima;
 using Acornima.Ast;
 using Jint;
+using Jint.Runtime;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Sql;
@@ -33,11 +37,18 @@ public sealed class ScriptContext(VariableContext vars, RequestItem request)
     /// <summary>True once a script called setNextRequest; <see cref="NextRequest"/> null then means stop.</summary>
     public bool HasNextRequest { get; set; }
     public string? NextRequest { get; set; }
+    /// <summary>A pre-request script called <c>pf.execution.skipRequest()</c>: the request isn't sent.</summary>
+    public bool SkipRequest { get; set; }
+    /// <summary>Where the last script error happened in the script's own text (1-based); 0 when unknown.</summary>
+    public int ErrorLine { get; set; }
+    public int ErrorColumn { get; set; }
+    /// <summary>Set by <see cref="RequestRunner"/>: the step whose error stopped the run.</summary>
+    public ScriptErrorLocation? ErrorAt { get; set; }
 }
 
 /// <summary>Runs one script in a fresh sandboxed Jint engine (no CLR access) exposing the <c>pf</c> scripting API.
 /// Limits and capabilities come from <see cref="HttpEngine.ScriptOptions"/>; an explicit <paramref name="timeout"/> wins over its TimeoutMs.</summary>
-public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
+public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
@@ -95,6 +106,19 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         engine.SetValue("__pf_log", new Action<string, string>((level, text) => ctx.Console.Add(level == "log" ? text : $"[{level}] {text}")));
         engine.SetValue("__pf_test", new Action<string, bool, string?>((name, passed, error) => ctx.Tests.Add(new TestResult(name, passed, error))));
         engine.SetValue("__pf_next", new Action<string?>(name => (ctx.HasNextRequest, ctx.NextRequest) = (true, name)));
+        engine.SetValue("__pf_skip", new Action(() =>
+        {
+            if (ctx.Response is not null) throw new InvalidOperationException("pf.execution.skipRequest() works in pre-request scripts only.");
+            ctx.SkipRequest = true;
+        }));
+        engine.SetValue("__pf_info", new Func<string>(() => JsonSerializer.Serialize(new
+        {
+            eventName = ctx.Response is null ? "prerequest" : "test",
+            iteration = vars.Iteration,
+            iterationCount = vars.IterationCount,
+            requestName = ctx.Request.Name,
+            requestId = ctx.Request.Id.ToString(),
+        })));
         engine.SetValue("__pf_send", so.AllowSendRequest
             ? new Func<string, string>(json => Send(json, ctx, ct))
             : new Func<string, string>(_ => throw new InvalidOperationException("pf.sendRequest is disabled in Preferences → Scripting.")));
@@ -125,7 +149,49 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
         catch (Exception ex)
         {
             // Any failure of user code (JS throw, parse error, limits, cancellation) is a script error, not a crash.
-            return ex.Message;
+            (ctx.ErrorLine, ctx.ErrorColumn) = Where(ex);
+            return ctx.ErrorLine > 0 ? $"Line {ctx.ErrorLine}: {Message(ex)}" : ex.Message;
+        }
+    }
+
+    /// <summary>The line and column in the user's script where <paramref name="ex"/> happened: a syntax error's position, a throw's own
+    /// location, or (a throw inside the pf API, such as a failed assertion) the script's line that called it. (0, 0) when unknown.</summary>
+    static (int Line, int Column) Where(Exception ex)
+    {
+        switch (ex.InnerException as ParseErrorException ?? ex) // PrepareScript wraps the parser's error
+        {
+            case ParseErrorException p:
+                return (p.LineNumber, p.Column + 1);
+            case JavaScriptException js:
+                if (js.Location.SourceFile == "script") return (js.Location.Start.Line, js.Location.Start.Column + 1);
+                if (js.JavaScriptStackTrace is { } stack && ScriptFrame().Match(stack) is { Success: true } m)
+                    return (int.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].ValueSpan, CultureInfo.InvariantCulture));
+                return (0, 0);
+            default:
+                return (0, 0);
+        }
+    }
+
+    /// <summary>A syntax error's description without the position Acornima appends (the line is reported separately).</summary>
+    static string Message(Exception ex) => (ex.InnerException as ParseErrorException ?? ex as ParseErrorException) is { } p ? p.Description : ex.Message;
+
+    [GeneratedRegex(@"\bscript:(\d+):(\d+)")]
+    private static partial Regex ScriptFrame();
+
+    /// <summary>
+    /// The first syntax error of <paramref name="script"/>, or null when it parses. Parsing only (no engine, nothing runs): cheap
+    /// enough to call while typing, from any thread.
+    /// </summary>
+    public static (int Line, int Column, string Message)? SyntaxError(string script, bool strict = false)
+    {
+        try
+        {
+            Engine.PrepareScript(script, "script", strict); // the parser and options a run uses
+            return null;
+        }
+        catch (Exception e) when ((e.InnerException as ParseErrorException ?? e as ParseErrorException) is { } p)
+        {
+            return (p.LineNumber, p.Column + 1, p.Description);
         }
     }
 
@@ -364,8 +430,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
           class Assertion {
             constructor(obj) { this._obj = obj; this._not = false; this._deep = false; }
             _assert(ok, msg) {
-              if (!!ok === this._not) throw new AssertionError('expected ' + fmt(this._obj) + ' to ' + (this._not ? 'not ' : '') + msg);
-              return this;
+              if (!!ok !== this._not) return this;
+              const shown = fmt(this._obj); // a whole response body would bury the message
+              throw new AssertionError('expected ' + (shown.length > 120 ? shown.slice(0, 117) + '...' : shown) + ' to ' + (this._not ? 'not ' : '') + msg);
             }
             get not() { this._not = !this._not; return this; }
             // As in Chai: .deep.equal compares like .eql.
@@ -386,13 +453,40 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
             below(n) { return this._assert(this._obj < n, 'be below ' + n); }
             least(n) { return this._assert(this._obj >= n, 'be at least ' + n); }
             most(n) { return this._assert(this._obj <= n, 'be at most ' + n); }
-            include(v) {
+            _include(v) {
               const o = this._obj;
               const ok = typeof o === 'string' ? o.includes(v)
                 : Array.isArray(o) ? o.some(x => deepEq(x, v))
                 : o !== null && typeof o === 'object' && v !== null && typeof v === 'object' ? Object.keys(v).every(k => deepEq(o[k], v[k]))
                 : false;
               return this._assert(ok, 'include ' + fmt(v));
+            }
+            get any() { this._any = true; return this; }
+            get all() { this._any = false; return this; }
+            // Exactly these keys; after .include / .contain at least these; after .any at least one of them.
+            keys(...k) {
+              if (k.length === 1 && k[0] !== null && typeof k[0] === 'object') k = Array.isArray(k[0]) ? k[0] : Object.keys(k[0]);
+              k = k.map(String);
+              const o = this._obj, own = o !== null && typeof o === 'object' ? Object.keys(o) : [];
+              const found = k.filter(x => own.includes(x)).length;
+              const ok = this._any ? found > 0 : found === k.length && (this._contains || own.length === k.length);
+              return this._assert(ok, 'have ' + (this._any ? 'any of' : this._contains ? 'at least' : 'exactly') + ' the keys ' + k.map(fmt).join(', '));
+            }
+            oneOf(list) {
+              return this._assert(Array.isArray(list) && list.some(x => this._deep ? deepEq(x, this._obj) : x === this._obj), 'be one of ' + fmt(list));
+            }
+            within(lo, hi) { return this._assert(this._obj >= lo && this._obj <= hi, 'be within ' + lo + '..' + hi); }
+            // The same members in any order (compared deeply); after .include / .contain, a superset of them.
+            members(list) {
+              const o = this._obj, has = (a, x) => a.some(y => deepEq(x, y));
+              const ok = Array.isArray(o) && Array.isArray(list) && list.every(x => has(o, x))
+                && (this._contains || o.length === list.length && o.every(y => has(list, y)));
+              return this._assert(ok, (this._contains ? 'include' : 'have the same') + ' members as ' + fmt(list));
+            }
+            instanceOf(c) { return this._assert(typeof c === 'function' && this._obj instanceof c, 'be an instance of ' + (c && c.name || fmt(c))); }
+            jsonSchema(schema) {
+              const errors = validate(this._obj, schema);
+              return this._assert(errors.length === 0, 'match the JSON schema' + (errors.length ? ' (' + errors.slice(0, 5).join('; ') + ')' : ''));
             }
             property(name, ...val) {
               const o = this._obj;
@@ -406,16 +500,100 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
               return this._assert(l === n, 'have length ' + n + ' (got ' + l + ')');
             }
             match(re) { return this._assert(re.test(String(this._obj)), 'match ' + re); }
-            a(type) { return this._assert(typeOf(this._obj) === String(type).toLowerCase(), 'be a ' + type); }
+            _a(type) { return this._assert(typeOf(this._obj) === String(type).toLowerCase(), 'be a ' + type); }
           }
           const P = Assertion.prototype;
-          for (const [alias, target] of [['equals', 'equal'], ['eq', 'equal'], ['eqls', 'eql'], ['an', 'a'], ['includes', 'include'],
-            ['contain', 'include'], ['contains', 'include'], ['gt', 'above'], ['greaterThan', 'above'], ['lt', 'below'],
-            ['lessThan', 'below'], ['gte', 'least'], ['lte', 'most'], ['matches', 'match']])
+          for (const [alias, target] of [['equals', 'equal'], ['eq', 'equal'], ['eqls', 'eql'], ['gt', 'above'],
+            ['greaterThan', 'above'], ['lt', 'below'], ['lessThan', 'below'], ['gte', 'least'], ['lte', 'most'], ['matches', 'match'],
+            ['key', 'keys'], ['instanceof', 'instanceOf']])
             P[alias] = P[target];
           for (const w of ['to', 'be', 'been', 'is', 'that', 'which', 'and', 'has', 'have', 'with', 'at', 'of', 'same', 'does'])
             Object.defineProperty(P, w, { get() { return this; } });
+          // As in Chai, include is a chainable method: called, it asserts; read as a word (.include.keys, .contain.members), it makes
+          // the next keys / members check a subset one. The function stands in for the assertion (its prototype), so the chain goes on.
+          // a / an chain the same way (.to.be.an.instanceOf(Date)) without the flag.
+          const chainable = (method, contains) => ({
+            get() {
+              const f = v => this[method](v);
+              Object.setPrototypeOf(f, this);
+              if (contains) f._contains = true;
+              return f;
+            },
+          });
+          for (const w of ['include', 'includes', 'contain', 'contains']) Object.defineProperty(P, w, chainable('_include', true));
+          for (const w of ['a', 'an']) Object.defineProperty(P, w, chainable('_a', false));
+          Assertion.validate = validate;
           return Assertion;
+          };
+
+          // JSON Schema (draft 4 to 2020-12 core keywords, OpenAPI's nullable) for .jsonSchema: the problems found, each with its path.
+          // NOTE: no format checks, remote $refs, if/then/else or dependent* keywords; a library such as ajv if those matter.
+          const kind = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'number' ? (Number.isInteger(v) ? 'integer' : 'number') : typeof v;
+          const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+          const validate = (v, s, path = '$', root = s, errs = []) => {
+            const fail = m => { errs.push(path + ': ' + m); return errs; };
+            if (s === true || s == null) return errs;
+            if (s === false) return fail('no value is allowed here');
+            if (s.$ref !== undefined) {
+              const target = String(s.$ref).replace(/^#\/?/, '').split('/').filter(Boolean)
+                .reduce((o, k) => o == null ? undefined : o[decodeURIComponent(k).replace(/~1/g, '/').replace(/~0/g, '~')], root);
+              return target === undefined ? fail('unresolved $ref ' + s.$ref) : validate(v, target, path, root, errs);
+            }
+            const t = kind(v);
+            if (s.type !== undefined) {
+              const types = [].concat(s.type, s.nullable ? ['null'] : []);
+              if (!types.some(x => x === t || x === 'number' && t === 'integer')) return fail('expected ' + types.join(' or ') + ', got ' + t);
+            }
+            if (s.enum && !s.enum.some(e => deepEq(e, v))) fail('expected one of ' + fmt(s.enum) + ', got ' + fmt(v));
+            if (own(s, 'const') && !deepEq(s.const, v)) fail('expected ' + fmt(s.const) + ', got ' + fmt(v));
+            if (typeof v === 'number') {
+              if (s.minimum !== undefined && (s.exclusiveMinimum === true ? v <= s.minimum : v < s.minimum)) fail(v + ' is below the minimum ' + s.minimum);
+              if (s.maximum !== undefined && (s.exclusiveMaximum === true ? v >= s.maximum : v > s.maximum)) fail(v + ' is above the maximum ' + s.maximum);
+              if (typeof s.exclusiveMinimum === 'number' && v <= s.exclusiveMinimum) fail(v + ' is not above ' + s.exclusiveMinimum);
+              if (typeof s.exclusiveMaximum === 'number' && v >= s.exclusiveMaximum) fail(v + ' is not below ' + s.exclusiveMaximum);
+              if (s.multipleOf && Math.abs(v / s.multipleOf - Math.round(v / s.multipleOf)) > 1e-9) fail(v + ' is not a multiple of ' + s.multipleOf);
+            }
+            if (typeof v === 'string') {
+              const n = [...v].length;
+              if (s.minLength !== undefined && n < s.minLength) fail('shorter than ' + s.minLength + ' characters');
+              if (s.maxLength !== undefined && n > s.maxLength) fail('longer than ' + s.maxLength + ' characters');
+              if (s.pattern !== undefined && !new RegExp(s.pattern, 'u').test(v)) fail(fmt(v) + ' does not match ' + s.pattern);
+            }
+            if (Array.isArray(v)) {
+              if (s.minItems !== undefined && v.length < s.minItems) fail('fewer than ' + s.minItems + ' items');
+              if (s.maxItems !== undefined && v.length > s.maxItems) fail('more than ' + s.maxItems + ' items');
+              if (s.uniqueItems && v.some((x, i) => v.findIndex(y => deepEq(x, y)) !== i)) fail('items are not unique');
+              const tuple = Array.isArray(s.prefixItems) ? s.prefixItems : Array.isArray(s.items) ? s.items : null;
+              const rest = tuple ? (Array.isArray(s.items) ? s.additionalItems : s.items) : s.items;
+              v.forEach((x, i) => {
+                const item = tuple && i < tuple.length ? tuple[i] : rest;
+                if (item !== undefined) validate(x, item, path + '[' + i + ']', root, errs);
+              });
+              if (s.contains !== undefined && !v.some(x => validate(x, s.contains, path, root, []).length === 0)) fail('no item matches "contains"');
+            }
+            if (t === 'object') {
+              const props = s.properties || {}, patterns = s.patternProperties || {}, keys = Object.keys(v);
+              (s.required || []).forEach(k => { if (!own(v, k)) fail('missing required property ' + fmt(k)); });
+              if (s.minProperties !== undefined && keys.length < s.minProperties) fail('fewer than ' + s.minProperties + ' properties');
+              if (s.maxProperties !== undefined && keys.length > s.maxProperties) fail('more than ' + s.maxProperties + ' properties');
+              keys.forEach(k => {
+                const p = path + (/^[A-Za-z_$][\w$]*$/.test(k) ? '.' + k : '[' + JSON.stringify(k) + ']');
+                let matched = own(props, k);
+                if (matched) validate(v[k], props[k], p, root, errs);
+                Object.keys(patterns).forEach(re => { if (new RegExp(re, 'u').test(k)) { matched = true; validate(v[k], patterns[re], p, root, errs); } });
+                if (matched || s.additionalProperties === undefined || s.additionalProperties === true) return;
+                if (s.additionalProperties === false) errs.push(p + ': property is not allowed');
+                else validate(v[k], s.additionalProperties, p, root, errs);
+              });
+            }
+            if (s.allOf) s.allOf.forEach(x => validate(v, x, path, root, errs));
+            if (s.anyOf && !s.anyOf.some(x => validate(v, x, path, root, []).length === 0)) fail('matches none of "anyOf"');
+            if (s.oneOf) {
+              const n = s.oneOf.filter(x => validate(v, x, path, root, []).length === 0).length;
+              if (n !== 1) fail('matches ' + n + ' of "oneOf" (exactly 1 expected)');
+            }
+            if (s.not !== undefined && validate(v, s.not, path, root, []).length === 0) fail('must not match "not"');
+            return errs;
           };
 
           const norm = h => {
@@ -469,21 +647,59 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
                 r.status = reason === undefined ? __pf_reason(c) : String(reason);
                 touch();
               },
-              to: {
-                have: {
-                  status(n) {
-                    if (typeof n === 'number' ? r.code !== n : r.status !== n)
-                      throw new AssertionError('expected response to have status ' + n + ' but got ' + r.code);
-                  },
-                  header(k) {
-                    if (!headers.has(k)) throw new AssertionError("expected response to have header '" + k + "'");
-                  },
-                },
-                be: {
-                  get ok() { if (r.code < 200 || r.code > 299) throw new AssertionError('expected response to be 2xx but got ' + r.code); },
-                },
+              get to() { return responseTo(r, headers, false); },
+            };
+          };
+
+          // pf.response.to.have.* / .to.be.* (Postman's response assertions); .to.not negates them.
+          const responseTo = (r, headers, neg) => {
+            const check = (ok, msg) => { if (!!ok === neg) throw new AssertionError('expected response to ' + (neg ? 'not ' : '') + msg); };
+            const json = () => { try { return { ok: true, v: JSON.parse(r.body) }; } catch (e) { return { ok: false }; } };
+            // A property path such as data.items[0].id (a leading $. is allowed).
+            const at = (o, p) => {
+              for (const part of String(p).replace(/^\$\.?/, '').match(/[^.[\]]+|\[\d+\]/g) || []) {
+                const k = part[0] === '[' ? Number(part.slice(1, -1)) : part;
+                if (o === null || typeof o !== 'object' || !(k in o)) return { found: false };
+                o = o[k];
+              }
+              return { found: true, v: o };
+            };
+            const have = {
+              status(n) { check(typeof n === 'number' ? r.code === n : r.status === n, 'have status ' + n + ' but got ' + r.code); },
+              header(k, ...v) {
+                if (!v.length) return check(headers.has(k), "have header '" + k + "'");
+                const got = headers.get(k);
+                check(got === str(v[0]), "have header '" + k + "' of " + fmt(str(v[0])) + (got === undefined ? '' : ' but got ' + fmt(got)));
+              },
+              body(v) {
+                if (v === undefined) return check(r.body.length > 0, 'have a body');
+                if (v instanceof RegExp) return check(v.test(r.body), 'have a body matching ' + v);
+                check(r.body === str(v), 'have body ' + fmt(str(v)));
+              },
+              jsonBody(path, ...v) {
+                const j = json();
+                if (!j.ok || path === undefined) return check(j.ok, 'have a JSON body');
+                if (typeof path === 'object') return check(deepEq(j.v, path), 'have JSON body ' + fmt(path));
+                const got = at(j.v, path);
+                if (!v.length) return check(got.found, 'have JSON body property ' + fmt(path));
+                check(got.found && deepEq(got.v, v[0]), 'have JSON body property ' + fmt(path) + ' of ' + fmt(v[0]) + (got.found ? ' but got ' + fmt(got.v) : ''));
+              },
+              jsonSchema(schema) {
+                const j = json(), errors = j.ok ? validate(j.v, schema) : ['the body is not JSON'];
+                check(errors.length === 0, 'match the JSON schema' + (errors.length ? ': ' + errors.slice(0, 5).join('; ') : ''));
               },
             };
+            const be = {};
+            const range = (lo, hi, what) => () => check(r.code >= lo && r.code <= hi, 'be ' + what + ' but got ' + r.code);
+            const code = (c, what) => () => check(r.code === c, 'be ' + what + ' (' + c + ') but got ' + r.code);
+            for (const [name, get] of [['ok', range(200, 299, '2xx')], ['success', range(200, 299, '2xx')], ['info', range(100, 199, '1xx')],
+              ['redirection', range(300, 399, '3xx')], ['clientError', range(400, 499, '4xx')], ['serverError', range(500, 599, '5xx')],
+              ['error', range(400, 599, '4xx or 5xx')], ['created', code(201, 'created')], ['accepted', code(202, 'accepted')],
+              ['noContent', code(204, 'no content')], ['badRequest', code(400, 'bad request')], ['unauthorized', code(401, 'unauthorized')],
+              ['forbidden', code(403, 'forbidden')], ['notFound', code(404, 'not found')], ['rateLimited', code(429, 'rate limited')],
+              ['json', () => check(json().ok, 'be JSON')], ['withBody', () => check(r.body.length > 0, 'have a body')]])
+              Object.defineProperty(be, name, { get, enumerable: true });
+            return { have, be, get not() { return responseTo(r, headers, !neg); } };
           };
 
           // Each class is built on first use of its member, so a script that only adds a header pays for none of the others.
@@ -691,7 +907,7 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
           }
 
           // pf.request / pf.response are parsed on first use; __pf_export returns null when neither was touched (no cost then).
-          let request, rs, response, responseChanged = false;
+          let request, rs, response, responseChanged = false, info;
           globalThis.__pf_export = () => request === undefined && !responseChanged ? null : JSON.stringify({
             request: request && request._export(),
             response: responseChanged ? { code: rs.code, status: rs.status, headers: response.headers._h, body: rs.bodySet ? rs.body : null } : null,
@@ -761,7 +977,9 @@ public sealed class ScriptEngine(HttpEngine http, TimeSpan? timeout = null)
               set(template, data) { __pf_vis((render ??= defineTemplates())(str(template), data === undefined ? {} : data)); },
               clear() { __pf_vis(null); },
             },
-            execution: { setNextRequest },
+            execution: { setNextRequest, skipRequest() { __pf_skip(); } },
+            // eventName ('prerequest' or 'test'), iteration, iterationCount, requestName, requestId.
+            get info() { return info ??= JSON.parse(__pf_info()); },
           };
           // Imported Postman scripts and workspaces written before the rename still call pm.* and postman.*.
           globalThis.pm = globalThis.pf;

@@ -138,6 +138,52 @@ public sealed class InsomniaImportTests : IDisposable
     }
 
     [Fact]
+    public void Scripts_are_imported_with_the_insomnia_api_renamed()
+    {
+        const string v4 = """
+        { "_type": "export", "__export_format": 4, "resources": [
+          { "_id": "wrk_1", "_type": "workspace", "parentId": null, "name": "Shop" },
+          { "_id": "fld_1", "_type": "request_group", "parentId": "wrk_1", "name": "Users",
+            "preRequestScript": "insomnia.request.headers.add({ key: 'X-Trace', value: '1' });" },
+          { "_id": "req_1", "_type": "request", "parentId": "fld_1", "name": "List", "method": "GET", "url": "https://x/users",
+            "preRequestScript": "const base = insomnia.baseEnvironment.get('base');\ninsomnia.environment.set('t', Date.now());",
+            "afterResponseScript": "insomnia.test('ok', () => insomnia.expect(insomnia.response.code).to.eql(200));\nconst c = insomnia.cookies.get('sid');\nconst myinsomnia = 1;" }
+        ] }
+        """;
+        var (store, ws) = NewWorkspace();
+        var result = ImportDetector.Import(store, ws, v4, "shop.json");
+
+        var folder = Assert.Single(result.Collections).Folders.Single();
+        Assert.Equal("pf.request.headers.add({ key: 'X-Trace', value: '1' });", folder.Scripts.PreRequest);
+        var list = folder.Requests.Single();
+        Assert.Equal("const base = pf.collectionVariables.get('base');\npf.environment.set('t', Date.now());", list.Scripts.PreRequest);
+        Assert.Equal("pf.test('ok', () => pf.expect(pf.response.code).to.eql(200));\nconst c = pf.cookies.get('sid');\nconst myinsomnia = 1;", list.Scripts.Test);
+        Assert.Contains(result.Warnings, w => w.Contains("insomnia.cookies", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("not imported", StringComparison.Ordinal));
+
+        const string v5 = """
+        type: collection.insomnia.rest/5.0
+        name: Pets
+        meta:
+          id: wrk_5
+        collection:
+          - url: https://x/pets
+            name: List pets
+            meta: { id: req_51 }
+            method: GET
+            scripts:
+              preRequest: insomnia.variables.set("n", 1);
+              afterResponse: |-
+                insomnia.test("200", () => {
+                  insomnia.response.to.have.status(200);
+                });
+        """;
+        var pets = Assert.Single(ImportDetector.Import(store, ws, v5, "pets.yaml").Collections).Requests.Single();
+        Assert.Equal("pf.variables.set(\"n\", 1);", pets.Scripts.PreRequest);
+        Assert.Equal("pf.test(\"200\", () => {\n  pf.response.to.have.status(200);\n});", pets.Scripts.Test);
+    }
+
+    [Fact]
     public void V5_yaml_maps_collection_tree_and_environments()
     {
         var (store, ws) = NewWorkspace();

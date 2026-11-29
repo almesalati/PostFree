@@ -9,6 +9,8 @@
     <!-- NOTE: the aliases bind FluentAvalonia's brush instances per theme variant when this dictionary loads; an accent colour
          changed in the OS while the app runs shows in the dock after a restart. Upgrade: alias the Color keys with
          DynamicResource once Dock needs live accent changes. -->
+    <!-- DockTabActiveIndicatorBrush (below, per theme) is the rule under the document tab strip, accent while the documents have
+         focus: a neutral hairline here, as the selected tab's own accent line (Shell.axaml) shows which pane has focus. -->
     <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="Transparent" />
     <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="Transparent" />
     <SolidColorBrush x:Key="DockSurfaceSidebarBrush" Color="Transparent" />
@@ -43,7 +45,7 @@
             <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="CardBackgroundFillColorDefaultBrush" />
             <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <StaticResource x:Key="DockTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
-            <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
             <StaticResource x:Key="DockTabCloseHoverBackgroundBrush" ResourceKey="SubtleFillColorTertiaryBrush" />
             <StaticResource x:Key="DockDocumentTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <StaticResource x:Key="DockDocumentTabPointerOverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
@@ -83,7 +85,7 @@
             <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="CardBackgroundFillColorDefaultBrush" />
             <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <StaticResource x:Key="DockTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
-            <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="AccentFillColorDefaultBrush" />
+            <StaticResource x:Key="DockTabActiveIndicatorBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
             <StaticResource x:Key="DockTabCloseHoverBackgroundBrush" ResourceKey="SubtleFillColorTertiaryBrush" />
             <StaticResource x:Key="DockDocumentTabSelectedForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <StaticResource x:Key="DockDocumentTabPointerOverForegroundBrush" ResourceKey="TextFillColorPrimaryBrush" />

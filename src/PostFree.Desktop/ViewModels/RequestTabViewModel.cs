@@ -340,6 +340,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Owner.Console.Add(entries);
             var resolvedUrl = Owner.MaskSecrets(result.Response?.RequestUrl ?? vars.Resolve(request.Url)); // the URL as sent, not a second resolution
             Response.OnSent(request, resolvedUrl, result);
+            MarkScriptError(result);
             _ = Perf.Rendered("response received → rendered", t);
             return result;
         }

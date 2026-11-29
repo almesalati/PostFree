@@ -7,6 +7,10 @@ namespace PostFree.Core.Scripting;
 
 public sealed record TestResult(string Name, bool Passed, string? Error);
 
+/// <summary>A script error's place: the item (request, folder or collection) whose step failed, the stage, the step's index in that
+/// stage, and the 1-based line and column in the step's code.</summary>
+public sealed record ScriptErrorLocation(Guid ItemId, ScriptStage Stage, int Step, int Line, int Column);
+
 public sealed record RunResult(
     RequestItem Request,
     ResponseData? Response,
@@ -17,6 +21,10 @@ public sealed record RunResult(
     /// <summary>True if a script called setNextRequest; <see cref="NextRequest"/> null then means stop.</summary>
     public bool HasNextRequest { get; init; }
     public string? NextRequest { get; init; }
+    /// <summary>A pre-request script called <c>pf.execution.skipRequest()</c>: nothing was sent and <see cref="Error"/> says so.</summary>
+    public bool Skipped { get; init; }
+    /// <summary>The script step that failed and where, when <see cref="Error"/> is a script error with a known position.</summary>
+    public ScriptErrorLocation? ScriptError { get; init; }
     /// <summary>Collection runner iteration (0-based).</summary>
     public int Iteration { get; init; }
     /// <summary>The response as received; set only when a post-response script changed it (<see cref="Response"/> is then the changed one).</summary>
@@ -36,6 +44,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 
     /// <summary>The error of a run the user cancelled (the send, or a <c>{{$prompt}}</c> dialog).</summary>
     public const string CancelledMessage = "Request cancelled.";
+    public const string SkippedMessage = "Not sent: a pre-request script called pf.execution.skipRequest().";
 
     /// <summary>Asks for the request's <c>{{$prompt}}</c> values before it runs. Null (unattended runs such as server monitors):
     /// a request with prompts fails with "needs user input".</summary>
@@ -83,7 +92,8 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
         // Scripts can block up to the timeout; keep them off the caller's (UI) thread.
         var error = await Task.Run(() => RunStage(chain, ScriptStage.PreRequest, ctx, ct), ct).ConfigureAwait(false);
         var preConsole = ctx.Console.Count;
-        if (error is null)
+        if (error is null && ctx.SkipRequest) error = SkippedMessage;
+        else if (error is null)
         {
             try
             {
@@ -124,6 +134,8 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
             Visualizer = ctx.Visualizer,
             Exchanges = ctx.Exchanges,
             PreRequestConsoleCount = preConsole,
+            Skipped = ctx.SkipRequest,
+            ScriptError = ctx.ErrorAt,
         };
     }
 
@@ -164,12 +176,14 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
                 var label = steps[i].Label(i);
                 var logged = ctx.Console.Count;
                 var err = _scripts.Run(steps[i].Code, ctx, ct);
+                if (err is not null && ctx.ErrorLine > 0) ctx.ErrorAt = new ScriptErrorLocation(item.Id, stage, i, ctx.ErrorLine, ctx.ErrorColumn);
                 if (steps.Count > 1)
                     for (var n = logged; n < ctx.Console.Count; n++) ctx.Console[n] = $"[{label}] {ctx.Console[n]}";
                 if (err is not null)
                     return steps.Count == 1 && string.IsNullOrEmpty(steps[i].Name)
                         ? $"{kind} script of '{item.Name}': {err}"
                         : $"{kind} step '{label}' of '{item.Name}': {err}";
+                if (stage == ScriptStage.PreRequest && ctx.SkipRequest) return null; // the rest of the pre-request steps don't run either
             }
         }
         return null;

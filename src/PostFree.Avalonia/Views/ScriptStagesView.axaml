@@ -15,7 +15,8 @@
         <Style Selector="Button ic|SymbolIcon">
             <Setter Property="FontSize" Value="{StaticResource IconSize}" />
         </Style>
-        <!-- Step header too narrow for name, "Enabled" and three buttons: the check box keeps its box and tooltip, drops the label. -->
+        <!-- Step header too narrow for name, Snippets, "Enabled" and three buttons: the snippets button and the check box keep their icon /
+             box and tooltip, and drop their labels. -->
         <ContainerQuery Name="StepHeader" Query="max-width:300">
             <Style Selector="TextBlock.enabledLabel">
                 <Setter Property="IsVisible" Value="False" />
@@ -55,11 +56,14 @@
                              Background="Transparent" AutomationProperties.Name="Pre-request steps">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:ScriptStepViewModel">
-                                <Grid ColumnDefinitions="Auto,*">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
                                     <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" MinWidth="0" ToolTip.Tip="Enabled (Space)"
                                               AutomationProperties.Name="Enabled" />
                                     <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                Theme="{StaticResource StateTextTheme}" Classes.disabledStep="{Binding !Enabled}" />
+                                    <ic:SymbolIcon Grid.Column="2" Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" Margin="4,0,0,0"
+                                                   IsVisible="{Binding Problem, Converter={StaticResource NullToBool}}" ToolTip.Tip="{Binding Problem.Text}"
+                                                   AutomationProperties.Name="Problem" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -103,11 +107,14 @@
                              Background="Transparent" AutomationProperties.Name="Post-response steps">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:ScriptStepViewModel">
-                                <Grid ColumnDefinitions="Auto,*">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
                                     <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" MinWidth="0" ToolTip.Tip="Enabled (Space)"
                                               AutomationProperties.Name="Enabled" />
                                     <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                Theme="{StaticResource StateTextTheme}" Classes.disabledStep="{Binding !Enabled}" />
+                                    <ic:SymbolIcon Grid.Column="2" Theme="{StaticResource CriticalIconTheme}" Symbol="ErrorCircle" Margin="4,0,0,0"
+                                                   IsVisible="{Binding Problem, Converter={StaticResource NullToBool}}" ToolTip.Tip="{Binding Problem.Text}"
+                                                   AutomationProperties.Name="Problem" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -123,57 +130,93 @@
                        Text="Select a step on the left, or add one with +." />
 
             <DockPanel IsVisible="{Binding PreRequest.IsActive}">
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
                       Container.Name="StepHeader" Container.Sizing="Width"
                       DataContext="{Binding PreRequest.SelectedStep}" x:DataType="vm:ScriptStepViewModel">
                     <TextBox x:Name="PreName" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{Binding DisplayName}"
                              ToolTip.Tip="Step name (F2). Shown in console lines and errors." AutomationProperties.Name="Step name" />
-                    <CheckBox Grid.Column="1" Margin="8,0,4,0" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)"
+                    <Button x:Name="PreSnippets" Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Margin="8,0,0,0" Click="Snippets_Click"
+                            ToolTip.Tip="Insert a ready-made script at the caret: tests, variables, signing, flow control" AutomationProperties.Name="Snippets">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Symbol="Code" FontSize="{StaticResource IconSizeSmall}" />
+                            <TextBlock Classes="enabledLabel" Text="Snippets" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <CheckBox Grid.Column="2" Margin="8,0,4,0" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)"
                               AutomationProperties.Name="Enabled">
                         <TextBlock Classes="enabledLabel" Text="Enabled" />
                     </CheckBox>
-                    <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveUpCommand}"
+                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveUpCommand}"
                             ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
                         <ic:SymbolIcon Symbol="ArrowUp" />
                     </Button>
-                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveDownCommand}"
+                    <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.MoveDownCommand}"
                             ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
                         <ic:SymbolIcon Symbol="ArrowDown" />
                     </Button>
-                    <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.RemoveCommand}"
+                    <Button Grid.Column="5" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PreRequest.RemoveCommand}"
                             ToolTip.Tip="Delete step (Del)" AutomationProperties.Name="Delete step">
                         <ic:SymbolIcon Symbol="Delete" />
                     </Button>
                 </Grid>
-                <views:CodeEditor Code="{Binding PreRequest.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
-                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PreRequest" />
+                <!-- A syntax error while typing, or where the last send failed in this step: click (or Enter) goes there. -->
+                <Button DockPanel.Dock="Bottom" Theme="{StaticResource ErrorBarTheme}" Margin="0,6,0,0" Click="Problem_Click" Tag="{Binding #PreEditor}"
+                        ToolTip.Tip="Go to the problem" IsVisible="{Binding PreRequest.SelectedStep.Problem, Converter={StaticResource NullToBool}, FallbackValue=False}">
+                    <DockPanel>
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                        <TextBlock Text="{Binding PreRequest.SelectedStep.Problem.Text, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </DockPanel>
+                </Button>
+                <views:CodeEditor x:Name="PreEditor" Code="{Binding PreRequest.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
+                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PreRequest"
+                                  views:ScriptProblemMark.Problem="{Binding PreRequest.SelectedStep.Problem, FallbackValue={x:Null}}" />
             </DockPanel>
 
             <DockPanel IsVisible="{Binding PostResponse.IsActive}">
-                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" Margin="{StaticResource Gap8B}"
                       Container.Name="StepHeader" Container.Sizing="Width"
                       DataContext="{Binding PostResponse.SelectedStep}" x:DataType="vm:ScriptStepViewModel">
                     <TextBox x:Name="PostName" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="{Binding DisplayName}"
                              ToolTip.Tip="Step name (F2). Shown in console lines and errors." AutomationProperties.Name="Step name" />
-                    <CheckBox Grid.Column="1" Margin="8,0,4,0" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)"
+                    <Button x:Name="PostSnippets" Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Margin="8,0,0,0" Click="Snippets_Click"
+                            ToolTip.Tip="Insert a ready-made script at the caret: tests, variables, signing, flow control" AutomationProperties.Name="Snippets">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Symbol="Code" FontSize="{StaticResource IconSizeSmall}" />
+                            <TextBlock Classes="enabledLabel" Text="Snippets" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <CheckBox Grid.Column="2" Margin="8,0,4,0" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="Enabled (Space in the list)"
                               AutomationProperties.Name="Enabled">
                         <TextBlock Classes="enabledLabel" Text="Enabled" />
                     </CheckBox>
-                    <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveUpCommand}"
+                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveUpCommand}"
                             ToolTip.Tip="Move up (Alt+Up)" AutomationProperties.Name="Move up">
                         <ic:SymbolIcon Symbol="ArrowUp" />
                     </Button>
-                    <Button Grid.Column="3" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveDownCommand}"
+                    <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.MoveDownCommand}"
                             ToolTip.Tip="Move down (Alt+Down)" AutomationProperties.Name="Move down">
                         <ic:SymbolIcon Symbol="ArrowDown" />
                     </Button>
-                    <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.RemoveCommand}"
+                    <Button Grid.Column="5" Theme="{StaticResource IconButtonTheme}" Command="{Binding #Root.((vm:ScriptsViewModel)DataContext).PostResponse.RemoveCommand}"
                             ToolTip.Tip="Delete step (Del)" AutomationProperties.Name="Delete step">
                         <ic:SymbolIcon Symbol="Delete" />
                     </Button>
                 </Grid>
-                <views:CodeEditor Code="{Binding PostResponse.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
-                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PostResponse" />
+                <!-- A syntax error while typing, or where the last send failed in this step: click (or Enter) goes there. -->
+                <Button DockPanel.Dock="Bottom" Theme="{StaticResource ErrorBarTheme}" Margin="0,6,0,0" Click="Problem_Click" Tag="{Binding #PostEditor}"
+                        ToolTip.Tip="Go to the problem" IsVisible="{Binding PostResponse.SelectedStep.Problem, Converter={StaticResource NullToBool}, FallbackValue=False}">
+                    <DockPanel>
+                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ErrorCircle" IconVariant="Filled" Margin="0,0,6,0"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
+                        <TextBlock Text="{Binding PostResponse.SelectedStep.Problem.Text, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </DockPanel>
+                </Button>
+                <views:CodeEditor x:Name="PostEditor" Code="{Binding PostResponse.SelectedStep.Code, Mode=TwoWay, FallbackValue=''}" Syntax="JavaScript"
+                                  views:ScriptCompletion.IsEnabled="True" views:ScriptCompletion.Stage="PostResponse"
+                                  views:ScriptProblemMark.Problem="{Binding PostResponse.SelectedStep.Problem, FallbackValue={x:Null}}" />
             </DockPanel>
         </Panel>
     </Grid>

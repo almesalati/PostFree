@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Model;
+using PostFree.Core.Scripting;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -23,6 +24,73 @@ public sealed partial class ScriptStepViewModel : ObservableObject
     public string DisplayName => Name.Length > 0 ? Name : $"Step {Number}";
 
     public ScriptStep ToModel() => new() { Name = Name.Trim(), Code = Code, Enabled = Enabled };
+
+    // ---- Problems: a syntax error found while typing, else where the last send failed in this step ----
+
+    /// <summary>What the error bar under the editor shows; a new instance per check, so the editor redraws its underline.</summary>
+    [ObservableProperty] public partial ScriptProblem? Problem { get; private set; }
+
+    (int Line, int Column, string Message)? _syntax, _run;
+    string? _runCode;
+    bool _watched;
+    CancellationTokenSource? _check;
+
+    /// <summary>Starts checking this step's code (it's in the editor): steps never shown are never parsed.</summary>
+    public void Watch()
+    {
+        if (_watched) return;
+        _watched = true;
+        ScheduleCheck();
+    }
+
+    /// <summary>The last send failed at this line of this step (kept until the code is edited); null clears it.</summary>
+    public void SetRunError((int Line, int Column, string Message)? error)
+    {
+        (_run, _runCode) = (error, Code);
+        Show();
+    }
+
+    partial void OnCodeChanged(string value)
+    {
+        if (_watched) ScheduleCheck();
+        if (_run is not null && value != _runCode) SetRunError(null);
+    }
+
+    async void ScheduleCheck()
+    {
+        _check?.Cancel();
+        var code = Code;
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            _syntax = null;
+            Show();
+            return;
+        }
+        var cts = _check = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(300, cts.Token);
+            var result = await Task.Run(() => ScriptEngine.SyntaxError(code), cts.Token);
+            if (cts.IsCancellationRequested) return;
+            _syntax = result;
+            Show();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    void Show() => Problem = _syntax is var (l, c, m) ? new ScriptProblem(l, c, m, false)
+        : _run is var (rl, rc, rm) ? new ScriptProblem(rl, rc, rm, true)
+        : null;
+}
+
+/// <summary>A problem in a script step at a 1-based line and column: a syntax error, or (<paramref name="FromRun"/>) the last send's error.</summary>
+public sealed class ScriptProblem(int line, int column, string message, bool fromRun)
+{
+    public int Line { get; } = line;
+    public int Column { get; } = column;
+    public string Message { get; } = message;
+    public bool FromRun { get; } = fromRun;
+    public string Text => FromRun ? $"The last send failed here, line {Line}: {Message}" : $"Syntax error, line {Line}: {Message}";
 }
 
 /// <summary>An enabled step of a parent folder or collection that runs before (pre-request) or after (post-response) this item's own.</summary>
@@ -62,6 +130,7 @@ public sealed partial class ScriptStageViewModel : ObservableObject
     partial void OnSelectedStepChanged(ScriptStepViewModel? value)
     {
         if (value is null) IsActive = false;
+        value?.Watch();
     }
 
     [ObservableProperty]

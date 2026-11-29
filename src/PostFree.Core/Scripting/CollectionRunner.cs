@@ -37,6 +37,7 @@ public sealed class CollectionRunner(RequestRunner runner)
         for (var it = 0; it < iterations; it++)
         {
             vars.Data.Clear();
+            (vars.Iteration, vars.IterationCount) = (it, iterations);
             if (data.Count > 0)
                 foreach (var (k, v) in data[Math.Min(it, data.Count - 1)]) vars.Data[k] = v;
 
@@ -47,7 +48,7 @@ public sealed class CollectionRunner(RequestRunner runner)
                 var r = await runner.RunAsync(order[i], vars, ct).ConfigureAwait(false) with { Iteration = it };
                 results.Add(r);
                 progress?.Report(r);
-                if (options.StopOnError && r.Error is not null) return new(results, sw.Elapsed);
+                if (options.StopOnError && r.Error is not null && !r.Skipped) return new(results, sw.Elapsed);
                 // setNextRequest: jump by name; null or unknown name ends this iteration.
                 i = !r.HasNextRequest ? i + 1 : r.NextRequest is { } next ? IndexOrEnd(order, next) : order.Count;
             }

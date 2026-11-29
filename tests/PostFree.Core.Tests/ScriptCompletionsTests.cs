@@ -205,4 +205,34 @@ public sealed class ScriptCompletionsTests
         for (var i = 0; i < 10; i++) Assert.NotEmpty(ScriptCompletions.Complete(script, script.Length, ctx).Items);
         Assert.True(sw.Elapsed.TotalMilliseconds / 10 < 20, $"{sw.Elapsed.TotalMilliseconds / 10:0.0} ms per completion");
     }
+
+    [Fact]
+    public void Names_declared_in_the_script_are_offered()
+    {
+        const string script = """
+            const json = pf.response.json();
+            let { data: payload, items = [], ...rest } = json;
+            var [first, second] = items;
+            function check(status, body = {}) { return status; }
+            class Client {}
+            try { x(); } catch (err) { }
+            pf.sendRequest(req, (error, res) => { const inner = 1; });
+            items.forEach(item => item);
+            // const commented = 1;
+            const s = "let quoted = 1";
+            for (const entry of items) {}
+
+            """;
+        var names = Labels(At(script + "|"));
+        string[] declared = ["json", "payload", "items", "rest", "first", "second", "check", "status", "body", "Client", "err", "error", "res", "inner", "item", "s", "entry"];
+        Assert.Equal(declared, names[..declared.Length]); // declared names first on Ctrl+Space, in order
+        Assert.DoesNotContain("data", names); // a renamed key binds its new name
+        Assert.DoesNotContain("commented", names);
+        Assert.DoesNotContain("quoted", names);
+        Assert.Contains("pf", names); // the globals still follow
+
+        Assert.Equal("payload", At(script + "pay").Items[0].Label);
+        Assert.Equal(CompletionKind.Local, At(script + "pay").Items[0].Kind);
+        Assert.DoesNotContain("later", Labels(At("const a = |;" + Environment.NewLine + "const later = 1;"))); // only what's declared above the caret
+    }
 }

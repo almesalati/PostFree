@@ -34,6 +34,8 @@ Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and strin
 | `pf.sql.query(connection, sql, params?)` | both | Runs one read-only SQL statement on a workspace database connection; returns the rows. |
 | `pf.visualizer` | post-response | Renders an HTML view of the response from a template. |
 | `pf.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
+| `pf.execution.skipRequest()` | pre-request | Doesn't send the request. |
+| `pf.info` | both | The request's name and id, the event and the collection run's iteration. |
 | `pf.crypto` | both | PostFree only (not in Postman): hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values. See [pf.crypto](scripts.md#pfcrypto). |
 
 Completion in the editor offers `pf.response`, `pf.test`, `pf.expect` and `pf.visualizer` in post-response scripts only, but all of them except `pf.response` work in either stage.
@@ -207,13 +209,22 @@ Available in post-response scripts.
 | `setBody(body)` | | Replaces the body. An object is stored as its JSON text. PostFree only, not in Postman. |
 | `setStatus(code, reason?)` | | Replaces the status code and reason phrase (by default the standard phrase, such as `Not Found` for 404). PostFree only. |
 | `to.have.status(code)` | | Throws unless the status matches. A number is compared with `code`, a string with the reason phrase. |
-| `to.have.header(name)` | | Throws unless the response has this header. |
-| `to.be.ok` | | Throws unless the status is 2xx (a property, not a call). |
+| `to.have.header(name, value?)` | | Throws unless the response has this header (with exactly this value, when given). |
+| `to.have.body(text?)` | | Throws unless the body is non-empty, equals `text`, or (a regular expression) matches it. |
+| `to.have.jsonBody(path?, value?)` | | Throws unless the body is JSON; with a path such as `data.items[0].id`, unless that property exists (and deeply equals `value`, when given); with an object, unless the body deeply equals it. |
+| `to.have.jsonSchema(schema)` | | Throws unless the JSON body matches the [JSON Schema](#json-schema). |
+| `to.be.ok`, `to.be.success` | | Throws unless the status is 2xx (a property, not a call; so are the ones below). |
+| `to.be.info`, `redirection`, `clientError`, `serverError`, `error` | | 1xx, 3xx, 4xx, 5xx, and 4xx or 5xx. |
+| `to.be.created`, `accepted`, `noContent`, `badRequest`, `unauthorized`, `forbidden`, `notFound`, `rateLimited` | | 201, 202, 204, 400, 401, 403, 404, 429. |
+| `to.be.json`, `to.be.withBody` | | The body parses as JSON; the body is non-empty. |
+| `to.not.…` | | Negates the assertion that follows: `pf.response.to.not.be.error`. |
 
 ```javascript
 pf.test("Created", () => {
-    pf.response.to.have.status(201);
+    pf.response.to.be.created;
     pf.response.to.have.header("Location");
+    pf.response.to.have.jsonBody("data.id");
+    pf.response.to.have.jsonBody("data.status", "active");
 });
 ```
 
@@ -245,7 +256,9 @@ These words return the same assertion and only make the chain readable:
 
 `to`, `be`, `been`, `is`, `that`, `which`, `and`, `has`, `have`, `with`, `at`, `of`, `same`, `does`
 
-`not` negates every assertion after it in the chain. `deep` makes a following `equal` compare deeply, like `eql`: `pf.expect({a: 1}).to.deep.equal({a: 1})` passes.
+`not` negates every assertion after it in the chain. `deep` makes a following `equal` or `oneOf` compare deeply, like `eql`: `pf.expect({a: 1}).to.deep.equal({a: 1})` passes.
+
+`include` and `contain` (and `includes`, `contains`) are also words: before `keys` or `members` they make the check a subset one, `pf.expect(obj).to.include.keys("id")`. `any` before `keys` passes with at least one of the keys; `all` (the default) needs every one. `a` and `an` can be words too: `pf.expect(d).to.be.an.instanceOf(Date)`.
 
 ### Assertions
 
@@ -273,7 +286,39 @@ These words return the same assertion and only make the chain readable:
 
 `true`, `false`, `null`, `undefined`, `ok`, `exist` and `empty` are properties, not calls. `property` continues the chain on the property's value (unless negated), so `pf.expect(body).to.have.property("user").that.has.property("id")` works.
 
-Other Chai assertions (such as `keys`, `oneOf`, `within`, `members` or `instanceOf`) are not available.
+A failed assertion's message shows the value (cut to 120 characters) and what was expected. Other Chai assertions (such as `closeTo`, `satisfy`, `ownProperty` or `nested.property`) are not available.
+
+### JSON Schema
+
+`pf.response.to.have.jsonSchema(schema)` and `pf.expect(value).to.have.jsonSchema(schema)` check a value against a JSON Schema written as a JavaScript object. Supported keywords:
+
+| Applies to | Keywords |
+| --- | --- |
+| Any value | `type` (a name or a list; `integer` too), `enum`, `const`, `allOf`, `anyOf`, `oneOf`, `not`, `$ref` within the same schema (`#/definitions/…`, `#/$defs/…`), `nullable` (OpenAPI) |
+| Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` (numbers, or draft 4 booleans), `multipleOf` |
+| Strings | `minLength`, `maxLength` (in characters), `pattern` |
+| Arrays | `items` (one schema, or a list for tuples), `prefixItems`, `additionalItems`, `minItems`, `maxItems`, `uniqueItems`, `contains` |
+| Objects | `properties`, `required`, `additionalProperties` (`false` or a schema), `patternProperties`, `minProperties`, `maxProperties` |
+
+`format`, remote `$ref`s, `if` / `then` / `else` and the `dependent…` keywords are not checked. A failure names each problem with its path:
+
+```text
+expected response to match the JSON schema: $.items[0].id: expected integer, got string; $: missing required property 'email'
+```
+
+```javascript
+const schema = {
+    type: "object",
+    required: ["id", "email"],
+    properties: {
+        id: { type: "integer", minimum: 1 },
+        email: { type: "string", pattern: "@" },
+        roles: { type: "array", items: { enum: ["admin", "user"] }, uniqueItems: true },
+    },
+    additionalProperties: false,
+};
+pf.test("User matches the schema", () => pf.response.to.have.jsonSchema(schema));
+```
 
 ```javascript
 const body = pf.response.json();
@@ -417,6 +462,28 @@ postman.setNextRequest("Login");        // same, legacy form
 ```
 
 In the [collection runner](collection-runner.md) and in [monitors](monitors.md), the run continues with the request whose name matches exactly (case-sensitive), wherever it is in the run order, including earlier requests. `null` or a name that doesn't exist ends the current iteration. If several calls happen during one request, the last one wins. When you send a single request, the call has no effect.
+
+## pf.execution.skipRequest
+
+```javascript
+if (!pf.environment.get("token")) pf.execution.skipRequest();
+```
+
+Pre-request scripts only (a post-response call fails the script). The rest of the calling step runs; later pre-request steps, the send and the post-response scripts don't. The result is **Not sent: a pre-request script called pf.execution.skipRequest().** A collection run continues with the next request, and **Stop on error** doesn't stop on a skipped request.
+
+## pf.info
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `requestName` | string | The request's name. |
+| `requestId` | string | The request's id. |
+| `eventName` | string | `"prerequest"` or `"test"` (post-response), as in Postman. |
+| `iteration` | number | The collection run's iteration, from 0; 0 outside a run. |
+| `iterationCount` | number | How many iterations the run has; 1 outside a run. |
+
+```javascript
+if (pf.info.iteration === 0) console.log("First pass of", pf.info.requestName);
+```
 
 ## console
 

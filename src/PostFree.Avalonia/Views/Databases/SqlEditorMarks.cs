@@ -11,7 +11,8 @@ namespace PostFree.Desktop.Views;
 /// <summary>
 /// Marks in the SQL editor: a light wash over the statement <c>Ctrl+Enter</c> runs (when the text has more than one), and a wavy
 /// underline under the last error (the token the server pointed at, else its statement) with the message on hover. The error
-/// clears as soon as the text is edited. AvaloniaEdit draws only the visible lines.
+/// clears as soon as the text is edited. AvaloniaEdit draws only the visible lines. Script editors use the underline alone
+/// (<see cref="ScriptProblemMark"/>).
 /// </summary>
 sealed class SqlEditorMarks : IBackgroundRenderer
 {
@@ -22,12 +23,13 @@ sealed class SqlEditorMarks : IBackgroundRenderer
     (int Start, int Length)? _statement, _error;
     string? _errorText;
 
-    public SqlEditorMarks(CodeEditor editor)
+    /// <param name="statements">False: only the error underline (script editors reuse it).</param>
+    public SqlEditorMarks(CodeEditor editor, bool statements = true)
     {
         _editor = editor;
         var view = editor.TextArea.TextView;
         view.BackgroundRenderers.Add(this);
-        editor.TextArea.Caret.PositionChanged += (_, _) => UpdateStatement();
+        if (statements) editor.TextArea.Caret.PositionChanged += (_, _) => UpdateStatement();
         editor.Document.Changed += (_, _) =>
         {
             if (_error is null) return;

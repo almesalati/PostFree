@@ -65,5 +65,17 @@ public sealed partial class RequestTabViewModel
         stage.SelectedStep = step;
     }
 
+    /// <summary>The Scripts tab marks the line of this request's own step where the send's script error happened (until it's edited).</summary>
+    void MarkScriptError(RunResult result)
+    {
+        foreach (var step in Scripts.PreRequest.Steps.Concat(Scripts.PostResponse.Steps)) step.SetRunError(null);
+        if (result.ScriptError is not { } at || at.ItemId != _item.Id || result.Error is not { } error) return;
+        var steps = (at.Stage == ScriptStage.PreRequest ? Scripts.PreRequest : Scripts.PostResponse).Steps;
+        if (at.Step >= steps.Count) return;
+        var marker = $"Line {at.Line}: ";
+        var i = error.IndexOf(marker, StringComparison.Ordinal);
+        steps[at.Step].SetRunError((at.Line, at.Column, i < 0 ? error : error[(i + marker.Length)..]));
+    }
+
     static string JsString(string s) => "'" + s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal) + "'";
 }

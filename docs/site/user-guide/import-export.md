@@ -84,6 +84,7 @@ Insomnia v4 exports (JSON or YAML) and v5 YAML files (collections and environmen
 | Base environment | Collection variables of the new collection; an environment when the file has no requests. |
 | Sub-environments | Environments. Secret values go to local state. Nested objects become dotted names (`auth.user`). |
 | Folder environment | Merged into the collection variables (with a warning). |
+| Pre-request and after-response scripts of requests and folders | Pre-request and post-response scripts, with `insomnia.` calls renamed to `pf.` and `insomnia.baseEnvironment` to `pf.collectionVariables` (the base environment becomes the collection variables). |
 | Embedded API spec | Imported as OpenAPI (see below). |
 
 Items are ordered by Insomnia's sort key. Bodies map by MIME type: URL-encoded and multipart forms (file fields keep the file name), `application/json` as a JSON body, `application/octet-stream` as a binary body, anything else as raw with its content type.
@@ -106,7 +107,7 @@ See [Dynamic variables](dynamic-variables.md) for these variables.
 Not imported, each reported as a warning:
 
 - Other template tags (`{% … %}`) are kept as text.
-- Insomnia scripts (the `insomnia.*` API).
+- Script lines that use Insomnia-only APIs (`insomnia.parentFolders`, `insomnia.cookies`, `insomnia.vault`) are imported as written and fail when they run, until rewritten.
 - gRPC proto files: those requests are set to server reflection. A gRPC request without a selected method is skipped.
 - API key auth sent as a cookie becomes a header; other OAuth 2.0 grants keep their URLs and client but need a grant type; unsupported auth types inherit.
 - Secrets of the base environment, when it becomes collection variables (collection variables are committed, so the value is left empty).

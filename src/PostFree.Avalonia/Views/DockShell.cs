@@ -476,12 +476,10 @@ public sealed partial class DockShell : UserControl
         var state = new Panel { Theme = AppThemes.Get("TabStateTheme"), Children = { dot, close, pin } };
         Grid.SetColumn(state, 3);
         root.Children.Add(state);
-        ToolTip.SetTip(root, tab switch
-        {
-            RequestTabViewModel r => $"{PathOf(r.ItemModel)}\n{r.Method} {r.Url}",
-            FolderTabViewModel f => PathOf(f.ItemModel),
-            _ => tab.Title,
-        });
+        // Requests and folders: a card built as it opens, so it shows the current method, URL and state; other tabs: the title.
+        ToolTip.SetTip(root, tab.Title);
+        if (tab is RequestTabViewModel or FolderTabViewModel)
+            ToolTip.AddToolTipOpeningHandler(root, (_, _) => ToolTip.SetTip(root, TabTip(tab)));
 
         ListBoxItem? item = null; // the strip item: its hover and selection pick the state too
         // Pinned: the pin. Otherwise close while hovered, or while selected unless dirty; else the dirty dot (hidden on hover).
@@ -543,7 +541,36 @@ public sealed partial class DockShell : UserControl
 
     static readonly Converters.MethodBrushConverter MethodBrushes = new();
 
-    static string PathOf(TreeItem item) => string.Join(" / ", item.Chain().Select(i => i.Name));
+    /// <summary>
+    /// A request's or folder's hover card: method and name, the folders it sits in, the URL as written and, when it has variables,
+    /// as it would be sent with the active environment (secrets masked), then unsaved / pinned. Wraps at a readable width.
+    /// </summary>
+    internal static Control TabTip(TabViewModel tab)
+    {
+        var card = new StackPanel { Spacing = 4, MaxWidth = 520 };
+        var head = new DockPanel();
+        if (tab is RequestTabViewModel badged)
+        {
+            var badge = MethodBadge(badged);
+            badge.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(badge, Avalonia.Controls.Dock.Left);
+            head.Children.Add(badge);
+        }
+        head.Children.Add(new TextBlock { Text = tab.Title, Theme = AppThemes.Get("BodyStrongTextTheme"), TextWrapping = TextWrapping.Wrap });
+        card.Children.Add(head);
+        if (tab.Item is TreeItem { Parent: not null } item)
+            card.Children.Add(new TextBlock { Text = string.Join("  ›  ", item.Chain().SkipLast(1).Select(i => i.Name)), Theme = AppThemes.Get("HintTextTheme") });
+        if (tab is RequestTabViewModel { Url.Length: > 0 } r)
+        {
+            card.Children.Add(new TextBlock { Text = r.Url, Theme = AppThemes.Get("MonoTextTheme"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            if (r.Url.Contains("{{", StringComparison.Ordinal)
+                && VariableMenu.Masked(VariableMenu.Context(r), VariableMenu.EnvironmentOf(r).Secrets).Resolve(r.Url) is var sent && sent != r.Url)
+                card.Children.Add(new TextBlock { Text = "→ " + sent, Theme = AppThemes.Get("MonoHintTextTheme") });
+        }
+        var state = string.Join(" · ", new[] { tab.IsDirty ? "Unsaved changes" : null, tab.IsPinned ? "Pinned" : null }.OfType<string>());
+        if (state.Length > 0) card.Children.Add(new TextBlock { Text = state, Theme = AppThemes.Get("CaptionTextTheme"), Margin = new Thickness(0, 4, 0, 0) });
+        return card;
+    }
 
     /// <summary>Tab context menu, filled each time it opens, as WPF's.</summary>
     void FillTabMenu(ContextMenu menu, IDockable doc, TabViewModel tab)

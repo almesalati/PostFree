@@ -29,7 +29,7 @@ public sealed class ScriptLibrariesTests
     {
         Assert.Equal(["undefined"], Run("pf.variables.set('a', 1); console.log(typeof __pf_tool);"));
         Assert.Equal(["function"], Run("CryptoJS.MD5('a'); console.log(typeof __pf_tool);"));
-        Assert.Equal("require: 'chai' isn't available; available: atob, btoa, crypto-js, lodash, moment, uuid, or a library script as 'scripts/<path>'", Exec("require('chai')").Error);
+        Assert.Equal("Line 1: require: 'chai' isn't available; available: atob, btoa, crypto-js, lodash, moment, uuid, or a library script as 'scripts/<path>'", Exec("require('chai')").Error);
         Assert.Equal(["aGk=", "hi", "true"], Run("console.log(require('btoa')('hi')); console.log(require('atob')('aGk=')); console.log(require('lodash') === _);"));
     }
 

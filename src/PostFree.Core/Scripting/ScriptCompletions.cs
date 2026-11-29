@@ -7,7 +7,7 @@ using PostFree.Core.Text;
 
 namespace PostFree.Core.Scripting;
 
-public enum CompletionKind { Property, Method, Variable, Header, JsonPath, Snippet, Keyword, Schema, Table, Column, Function }
+public enum CompletionKind { Property, Method, Variable, Header, JsonPath, Snippet, Keyword, Schema, Table, Column, Function, Local }
 
 /// <summary>
 /// One suggestion. Accepting it replaces the script from <see cref="CompletionResult.Start"/> up to the caret with
@@ -81,7 +81,6 @@ public static class ScriptCompletions
         public bool HasArgs => IsMethod && Signature[Name.Length + 1] != ')';
     }
 
-    sealed record Snippet(string Label, string Body, string Doc, bool PostOnly = false, bool PreBoost = false);
 
     static readonly Member[] ScopeMembers =
     [
@@ -150,7 +149,15 @@ public static class ScriptCompletions
         new("null", "null: Assertion", "Asserts the value is null.", "assertion"),
         new("undefined", "undefined: Assertion", "Asserts the value is undefined.", "assertion"),
         new("empty", "empty: Assertion", "Asserts an empty string, array or object.", "assertion"),
-        new("deep", "deep: Assertion", "Readable chain word (no effect).", "assertion"),
+        new("deep", "deep: Assertion", "Makes a following equal or oneOf compare deeply.", "assertion"),
+        new("keys", "keys(...names: string[])", "Has exactly these keys (after include / contain: at least these; after any: at least one).", "assertion"),
+        new("any", "any: Assertion", "A following keys check passes with at least one of the keys.", "assertion"),
+        new("all", "all: Assertion", "A following keys check needs every key (the default).", "assertion"),
+        new("oneOf", "oneOf(values: any[])", "The value is one of these (=== , or deep after .deep).", "assertion"),
+        new("within", "within(low: number, high: number)", "low <= value <= high.", "assertion"),
+        new("members", "members(values: any[])", "The same members in any order (after include / contain: at least these).", "assertion"),
+        new("instanceOf", "instanceOf(constructor)", "value instanceof constructor (e.g. Date, Array).", "assertion"),
+        new("jsonSchema", "jsonSchema(schema: object)", "Matches the JSON Schema (type, properties, required, items, enum, $ref, ...); the failure names the path.", "assertion"),
         new("is", "is: Assertion", "Readable chain word (no effect).", "assertion"),
         new("and", "and: Assertion", "Readable chain word (no effect).", "assertion"),
         new("has", "has: Assertion", "Readable chain word (no effect).", "assertion"),
@@ -270,7 +277,8 @@ public static class ScriptCompletions
             new("sendRequest", "sendRequest(request: string | { url, method, header, body, auth, timeout }, callback?: (err, res: Response) => void): Promise<Response> | undefined",
                 "Sends another request (synchronously); the callback gets the response. Without a callback, returns a promise of it."),
             new("visualizer", "visualizer", "Renders an HTML view of the response from a template and data.", "visualizer", PostOnly: true),
-            new("execution", "execution", "Controls the collection run.", "execution"),
+            new("execution", "execution", "Skips the request or picks the next one in a collection run.", "execution"),
+            new("info", "info", "The request's name and id, the event (prerequest / test) and the collection run's iteration.", "info"),
             new("crypto", "crypto", "PostFree extension: hashes, HMAC, AES-GCM, RSA, ECDSA, JWT and random values.", "pfCrypto"),
             new("tools", "tools", "PostFree extension: the offline developer tools (encoders, converters, TOTP, compression, ...).", "pfTools"),
         ],
@@ -461,24 +469,59 @@ public static class ScriptCompletions
             new("headers", "headers: HeaderList", "The response headers; changes show in the response.", "responseHeaders"),
             new("setBody", "setBody(body: string | object)", "Replaces the body shown and seen by later scripts (objects become JSON)."),
             new("setStatus", "setStatus(code: number, reason?: string)", "Replaces the status (the reason defaults to the standard phrase)."),
-            new("to", "to", "Response assertions: to.have.status(n), to.have.header(name), to.be.ok.", "responseTo"),
+            new("to", "to", "Response assertions: to.have.status / header / body / jsonBody / jsonSchema, to.be.ok / success / clientError / notFound / json, to.not.", "responseTo"),
             new("status", "status: string", "The reason phrase, e.g. 'OK'."),
             new("responseTime", "responseTime: number", "Time taken, in milliseconds."),
             new("responseSize", "responseSize: number", "Body size, in bytes."),
         ],
         ["responseTo"] =
         [
-            new("have", "have", "status(code) and header(name) assertions.", "responseHave"),
-            new("be", "be", "The ok assertion.", "responseBe"),
+            new("have", "have", "status, header, body, jsonBody and jsonSchema assertions.", "responseHave"),
+            new("be", "be", "Status class and content assertions: ok, success, clientError, notFound, json, ...", "responseBe"),
+            new("not", "not", "Negates the response assertion that follows.", "responseTo"),
         ],
         ["responseHave"] =
         [
             new("status", "status(code: number | string)", "Throws unless the status code (or reason phrase) matches."),
-            new("header", "header(name: string)", "Throws unless the response has this header."),
+            new("header", "header(name: string, value?: string)", "Throws unless the response has this header (with this value when given)."),
+            new("body", "body(text?: string | RegExp)", "Throws unless the body is non-empty, equals the text, or matches the regular expression."),
+            new("jsonBody", "jsonBody(path?: string | object, value?)", "Throws unless the body is JSON, has the property path (e.g. 'data.items[0].id'), equals the object, or the path has the value."),
+            new("jsonSchema", "jsonSchema(schema: object)", "Throws unless the JSON body matches the schema; the error names the failing paths."),
         ],
-        ["responseBe"] = [new("ok", "ok", "Throws unless the status is 2xx.")],
+        ["responseBe"] =
+        [
+            new("ok", "ok", "Throws unless the status is 2xx."),
+            new("success", "success", "Throws unless the status is 2xx."),
+            new("clientError", "clientError", "Throws unless the status is 4xx."),
+            new("serverError", "serverError", "Throws unless the status is 5xx."),
+            new("error", "error", "Throws unless the status is 4xx or 5xx."),
+            new("redirection", "redirection", "Throws unless the status is 3xx."),
+            new("info", "info", "Throws unless the status is 1xx."),
+            new("created", "created", "Throws unless the status is 201."),
+            new("accepted", "accepted", "Throws unless the status is 202."),
+            new("noContent", "noContent", "Throws unless the status is 204."),
+            new("badRequest", "badRequest", "Throws unless the status is 400."),
+            new("unauthorized", "unauthorized", "Throws unless the status is 401."),
+            new("forbidden", "forbidden", "Throws unless the status is 403."),
+            new("notFound", "notFound", "Throws unless the status is 404."),
+            new("rateLimited", "rateLimited", "Throws unless the status is 429."),
+            new("json", "json", "Throws unless the body parses as JSON."),
+            new("withBody", "withBody", "Throws unless the body is non-empty."),
+        ],
+        ["info"] =
+        [
+            new("requestName", "requestName: string", "The request's name."),
+            new("requestId", "requestId: string", "The request's id."),
+            new("eventName", "eventName: 'prerequest' | 'test'", "The stage running: 'prerequest' or 'test' (post-response)."),
+            new("iteration", "iteration: number", "The collection run's iteration, from 0 (0 outside a run)."),
+            new("iterationCount", "iterationCount: number", "How many iterations the collection run has (1 outside a run)."),
+        ],
         ["assertion"] = Assertion,
-        ["execution"] = SetNextRequest,
+        ["execution"] =
+        [
+            .. SetNextRequest,
+            new("skipRequest", "skipRequest()", "Pre-request scripts: the request isn't sent (later pre-request steps and post-response scripts don't run).", PreBoost: true),
+        ],
         ["postman"] = SetNextRequest,
         ["console"] =
         [
@@ -490,33 +533,6 @@ public static class ScriptCompletions
         ],
     };
 
-    // $0 marks the caret; continuation lines get the current line's indentation.
-    static readonly Snippet[] Snippets =
-    [
-        new("test status is 200", """
-            pf.test("Status code is 200", () => {
-                pf.response.to.have.status(200);
-            });$0
-            """, "A test asserting a 200 status.", PostOnly: true),
-        new("test body has property", """
-            pf.test("Body has property", () => {
-                pf.expect(pf.response.json()).to.have.property("$0");
-            });
-            """, "A test asserting a property of the JSON body.", PostOnly: true),
-        new("save token to environment", """pf.environment.set("token", pf.response.json().$0);""",
-            "Stores a value of the JSON body in the active environment.", PostOnly: true),
-        new("set header", """pf.request.headers.upsert({ key: "$0", value: "" });""", "Adds or replaces a request header.", PreBoost: true),
-        new("sendRequest", """
-            pf.sendRequest({
-                url: "$0",
-                method: "GET",
-                header: { Accept: "application/json" },
-            }, (err, res) => {
-                if (err) { console.error(err.message); return; }
-                console.log(res.code, res.text());
-            });
-            """, "Sends another request and handles its response."),
-    ];
 
     readonly record struct Candidate(CompletionItem Item, bool Boost);
 
@@ -565,10 +581,114 @@ public static class ScriptCompletions
         }
 
         var indent = Indent(script, start);
+        var locals = Declared(code, start).Select(n => new Candidate(new(n, CompletionKind.Local, n, n.Length, null, "Declared in this script"), true));
         var globals = Members("global", ctx).Select(m => new Candidate(ToItem(m, callFollows), false));
-        var snippets = Snippets.Where(s => !s.PostOnly || ctx.Stage == ScriptStage.PostResponse)
+        var snippets = ScriptSnippets.For(ctx.Stage)
             .Select(s => new Candidate(ToItem(s, indent), s.PreBoost && ctx.Stage == ScriptStage.PreRequest));
-        return Rank(start, prefix, globals.Concat(snippets), ctx);
+        return Rank(start, prefix, locals.Concat(globals).Concat(snippets), ctx);
+    }
+
+    static readonly string[] Keywords = ["const", "let", "var", "function", "class", "catch", "return", "await", "async", "typeof", "new", "of", "in"];
+
+    /// <summary>
+    /// Names the script declares before <paramref name="end"/>: <c>const|let|var</c> names (and the names in a <c>{ a, b: c }</c> or
+    /// <c>[a, b]</c> pattern), function and class names, function, arrow and <c>catch</c> parameters. Distinct, in order of appearance.
+    /// </summary>
+    // NOTE: a lexical scan, not scopes: a name declared inside a closed block is still offered, later declarators of one statement
+    // (`let a = 1, b`) and hoisted functions below the caret are not. Upgrade: Acornima's scope analysis if it matters.
+    internal static List<string> Declared(char[] code, int end)
+    {
+        List<string> names = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        void Add(string name)
+        {
+            if (IsIdentifier(name) && !Keywords.Contains(name) && seen.Add(name)) names.Add(name);
+        }
+        // Identifiers of a parameter list or pattern between open and close: the bound names, not defaults, keys renamed with ':' or nested values.
+        void Pattern(int open, int close)
+        {
+            var expectName = true;
+            for (var i = open + 1; i < close; i++)
+            {
+                var c = code[i];
+                if (c is ',' or '{' or '[') { expectName = true; continue; }
+                if (c is '=' or '}' or ']' or ')') { expectName = c != '='; continue; }
+                if (c == ':') { expectName = true; continue; }
+                if (!IsIdent(c) || !expectName) continue;
+                var w = i;
+                while (i < close && IsIdent(code[i])) i++;
+                var name = new string(code, w, i - w);
+                var next = i;
+                while (next < close && code[next] is ' ' or '\t' or '\n' or '\n') next++;
+                if (next >= close || code[next] != ':') Add(name); // { key: name } binds name
+                i--;
+                expectName = false;
+            }
+        }
+        for (var i = 0; i < end; i++)
+        {
+            if (code[i] == '=' && i + 1 < end && code[i + 1] == '>')
+            {
+                var b = SkipSpaceBack(code, i);
+                if (b > 0 && code[b - 1] == ')')
+                {
+                    var open = Opening(code, b - 1, '(', ')');
+                    if (open >= 0) Pattern(open, b - 1);
+                }
+                else
+                {
+                    var w = b;
+                    while (w > 0 && IsIdent(code[w - 1])) w--;
+                    Add(new string(code, w, b - w));
+                }
+                continue;
+            }
+            if (!IsIdent(code[i]) || i > 0 && IsIdent(code[i - 1])) continue;
+            var start = i;
+            while (i < end && IsIdent(code[i])) i++;
+            var word = new string(code, start, i - start);
+            var j = i;
+            while (j < end && code[j] is ' ' or '\t' or '\n' or '\n') j++;
+            i--;
+            if (j >= end) break;
+            switch (word)
+            {
+                case "const" or "let" or "var" or "class":
+                    if (code[j] is '{' or '[' && word != "class") Pattern(j, Closing(code, j, end));
+                    else Add(WordAt(code, j, end));
+                    break;
+                case "function":
+                    if (code[j] == '*') j++;
+                    while (j < end && code[j] is ' ' or '\t') j++;
+                    var fn = WordAt(code, j, end);
+                    Add(fn);
+                    j += fn.Length;
+                    while (j < end && code[j] is ' ' or '\t') j++;
+                    if (j < end && code[j] == '(') Pattern(j, Closing(code, j, end));
+                    break;
+                case "catch" when code[j] == '(':
+                    Pattern(j, Closing(code, j, end));
+                    break;
+            }
+        }
+        return names;
+    }
+
+    static string WordAt(char[] code, int at, int end)
+    {
+        var e = at;
+        while (e < end && IsIdent(code[e])) e++;
+        return new string(code, at, e - at);
+    }
+
+    /// <summary>The bracket closing the one at <paramref name="open"/>, or <paramref name="end"/> when it isn't closed yet.</summary>
+    static int Closing(char[] code, int open, int end)
+    {
+        var depth = 0;
+        for (var i = open; i < end; i++)
+            if (code[i] is '(' or '[' or '{') depth++;
+            else if (code[i] is ')' or ']' or '}' && --depth == 0) return i;
+        return end;
     }
 
     /// <summary>
@@ -804,13 +924,10 @@ public static class ScriptCompletions
         return new(m.Name, kind, m.Name + "()", m.Name.Length + (m.HasArgs ? 1 : 2), m.Signature, m.Doc);
     }
 
-    static CompletionItem ToItem(Snippet s, string indent)
+    static CompletionItem ToItem(ScriptSnippet s, string indent)
     {
-        var raw = s.Body.ReplaceLineEndings("\n");
-        var body = raw.Replace("\n", "\n" + indent);
-        var caret = body.IndexOf("$0", StringComparison.Ordinal);
-        var text = caret < 0 ? body : body.Remove(caret, 2);
-        return new(s.Label, CompletionKind.Snippet, text, caret < 0 ? text.Length : caret, raw.Replace("$0", ""), s.Doc);
+        var (text, caret) = ScriptSnippets.Expand(s, indent);
+        return new(s.Label, CompletionKind.Snippet, text, caret, s.Body.ReplaceLineEndings("\n").Replace("$0", "", StringComparison.Ordinal), s.Doc);
     }
 
     const string InfraHead = "infra.";

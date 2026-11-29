@@ -21,7 +21,9 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
     static readonly HashSet<string> V4Types =
         ["workspace", "request_group", "request", "websocket_request", "websocket_payload", "grpc_request", "environment", "api_spec", "cookie_jar"];
 
-    bool _templateTags, _scripts;
+    bool _templateTags;
+    /// <summary>Insomnia-only script APIs met (insomnia.parentFolders, .cookies, .vault): kept as written, named in one warning.</summary>
+    readonly SortedSet<string> _unsupportedScriptApis = new(StringComparer.Ordinal);
     int _protoFiles;
 
     internal static void Import(WorkspaceStore store, Workspace ws, JsonObject root, ImportResult result)
@@ -40,7 +42,8 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
             c.ImportV5(root);
         }
         if (c._templateTags) result.Warn("Insomnia template tags ({% … %}) were kept as text; replace them with variables or scripts.");
-        if (c._scripts) result.Warn("Insomnia scripts use the insomnia.* API and were not imported.");
+        if (c._unsupportedScriptApis.Count > 0)
+            result.Warn($"Scripts use Insomnia-only APIs that PostFree doesn't have ({string.Join(", ", c._unsupportedScriptApis.Select(a => "insomnia." + a))}); those lines fail until rewritten.");
         if (c._protoFiles > 0) result.Warn($"{c._protoFiles} gRPC request(s) used Insomnia proto files; they were set to server reflection.");
     }
 
@@ -133,7 +136,7 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
                     folder.Description = NonEmpty(item["description"]);
                     folder.Auth = ReadAuth(item["authentication"], name);
                     FolderEnvironment(item, parent.Collection, name);
-                    Scripts(item);
+                    Scripts(item, folder);
                     store.Save(folder);
                     ImportItems(folder, childrenOf(item));
                     break;
@@ -169,7 +172,7 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
         req.Auth = ReadAuth(o["authentication"], req.Name);
         req.Url = WithQuery(Vars(Str(o["url"]) ?? ""), Pairs(o["parameters"]), req);
         req.Body = ReadBody(o["body"] as JsonObject, req);
-        Scripts(o);
+        Scripts(o, req);
     }
 
     void ReadWebSocket(RequestItem req, JsonObject o)
@@ -285,12 +288,27 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
         }
     }
 
-    void Scripts(JsonObject o)
+    /// <summary>
+    /// A request's or folder's pre-request and after-response scripts (v4 preRequestScript / afterResponseScript, v5 scripts.*).
+    /// Insomnia's script API follows Postman's, so <c>insomnia.</c> becomes <c>pf.</c>; the base environment is imported as
+    /// collection variables, so <c>insomnia.baseEnvironment</c> becomes <c>pf.collectionVariables</c>.
+    /// </summary>
+    // NOTE: a token match, as for Postman's pm.: "insomnia." inside a string or comment is renamed too; parsing the script is the upgrade.
+    void Scripts(JsonObject o, TreeItem target)
     {
-        if (NonEmpty(o["preRequestScript"]) is not null || NonEmpty(o["afterResponseScript"]) is not null
-            || NonEmpty(o["scripts"]?["preRequest"]) is not null || NonEmpty(o["scripts"]?["afterResponse"]) is not null)
-            _scripts = true;
+        if ((NonEmpty(o["preRequestScript"]) ?? NonEmpty(o["scripts"]?["preRequest"])) is { } pre) target.Scripts.PreRequest = Script(pre);
+        if ((NonEmpty(o["afterResponseScript"]) ?? NonEmpty(o["scripts"]?["afterResponse"])) is { } post) target.Scripts.Test = Script(post);
     }
+
+    string Script(string code)
+    {
+        foreach (Match m in InsomniaOnly().Matches(code)) _unsupportedScriptApis.Add(m.Groups[1].Value);
+        return InsomniaCall().Replace(BaseEnvironmentCall().Replace(code, "pf.collectionVariables."), "pf.");
+    }
+
+    [GeneratedRegex(@"(?<![\w.$])insomnia\.")] private static partial Regex InsomniaCall();
+    [GeneratedRegex(@"(?<![\w.$])insomnia\.baseEnvironment\.")] private static partial Regex BaseEnvironmentCall();
+    [GeneratedRegex(@"(?<![\w.$])insomnia\.(parentFolders|cookies|vault)\b")] private static partial Regex InsomniaOnly();
 
     // ---------- environments ----------
 

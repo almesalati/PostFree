@@ -62,7 +62,13 @@
                 <views:ScriptStagesView DataContext="{Binding Scripts}" />
             </TabItem>
             <TabItem views:TabIcon.Symbol="BracesVariable" Header="Variables" IsVisible="{Binding IsCollection}">
-                <views:KeyValueGrid DataContext="{Binding Variables}" />
+                <DockPanel>
+                    <TextBox DockPanel.Dock="Top" Theme="{StaticResource SearchBoxTheme}" Width="260" HorizontalAlignment="Left" Margin="0,0,0,6"
+                             Text="{Binding #VariablesGrid.Filter}" PlaceholderText="Search variables" AutomationProperties.Name="Search variables" />
+                    <!-- RevealKey: Ctrl+Click on a {{variable}} of this collection lands on its row (TabViewModel.EditVariable). -->
+                    <views:KeyValueGrid x:Name="VariablesGrid" DataContext="{Binding Variables}"
+                                        RevealKey="{Binding $parent[TabControl].((vm:FolderTabViewModel)DataContext).RevealVariable}" />
+                </DockPanel>
             </TabItem>
         </TabControl>
     </Grid>

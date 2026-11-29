@@ -14,6 +14,9 @@ public sealed partial class VariableContext
     /// <summary>Per-iteration data (collection runner data files).</summary>
     public Dictionary<string, string> Data { get; } = [];
     public Dictionary<string, string> Local { get; } = [];
+    /// <summary>The collection run's iteration (0-based) and how many there are; 0 of 1 outside a run (<c>pf.info</c>).</summary>
+    public int Iteration { get; set; }
+    public int IterationCount { get; set; } = 1;
     /// <summary>Answers to <c>{{$prompt "Label"}}</c> by label, filled before a send (<see cref="Prompts"/>). An unanswered prompt stays literal.</summary>
     public Dictionary<string, string> Prompts { get; } = [];
     /// <summary>OAuth2 tokens fetched into local state (<see cref="LocalState.GetToken"/>), by the Id of the item that owns the auth.

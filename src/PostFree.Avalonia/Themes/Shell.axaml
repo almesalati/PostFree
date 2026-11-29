@@ -137,6 +137,36 @@
         <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
     </Style>
 
+    <!-- ===== Dock tabs: which one is selected =====
+         Dock's Fluent theme marks the selected document tab only with the card fill (faint) and, while another pane has focus, not
+         at all. Here the selected tab joins its card (same fill, primary text) under an accent line; the line turns neutral while
+         focus is in another pane, so the focused pane still stands out. Every tab keeps a transparent line of the same width: no shift
+         on selection. Tool tabs (the strip under a pane group) get the line on the side that touches the pane. -->
+    <Style Selector="dock|DocumentTabStripItem">
+        <Setter Property="BorderThickness" Value="0,2,0,0" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="dock|DocumentTabStripItem:selected">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+    </Style>
+    <Style Selector="dock|DocumentTabStripItem:selected:active">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <Style Selector="dock|ToolTabStripItem">
+        <Setter Property="BorderThickness" Value="0,2,0,0" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="{DynamicResource DockToolTabItemPadding}" />
+    </Style>
+    <Style Selector="dock|ToolTabStripItem:selected">
+        <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="0,2,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Padding" Value="{DynamicResource DockToolTabItemPadding}" />
+    </Style>
+
     <!-- The auto-hidden console's flyout overlays the sidebar and documents: opaque, as the dock surfaces are transparent. -->
     <Style Selector="dock|ToolChromeControl:pinned">
         <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}" />

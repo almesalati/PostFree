@@ -35,11 +35,17 @@ The Scripts tab shows this pipeline on the left: inherited steps (with a lock ic
 The error shows above the response tabs and names the item, for example:
 
 ```text
-Pre-request script of 'Get user': token is not defined
-Post-response step 'Check schema' of 'Users': expected 'a' to equal 'b'
+Pre-request script of 'Get user': Line 2: token is not defined
+Post-response step 'Check schema' of 'Users': Line 5: expected 'a' to equal 'b'
 ```
 
-The short form is used when a stage is a single unnamed step. With several steps, the step name (or `Step n` for an unnamed step) appears in the error.
+The short form is used when a stage is a single unnamed step. With several steps, the step name (or `Step n` for an unnamed step) appears in the error. The line is the line in that step's code: where a syntax error is, where an error was thrown, or, for a failed `pf.*` call such as an assertion outside `pf.test`, the line that made the call.
+
+When the failing step is one of the request's own steps, the Scripts tab marks it: an error icon on its row, a wavy underline on the line, and a red bar under the editor (**The last send failed here, line n: …**). Click the bar to go to the line. The mark stays until you edit the step or send again.
+
+### Skipping the request
+
+`pf.execution.skipRequest()` in a pre-request script stops the send: the rest of that step runs, later pre-request steps and all post-response steps don't, and nothing is sent. The response area says **Not sent: a pre-request script called pf.execution.skipRequest().** A collection run moves on to the next request (with **Stop on error**, a skipped request doesn't stop the run).
 
 ## Editing steps
 
@@ -58,7 +64,29 @@ The step name is shown in console lines and errors. An unnamed step is labelled 
 
 ## The script editor
 
-The editor highlights JavaScript and offers completion for the scripting API.
+The editor highlights JavaScript, checks the syntax as you type and offers completion for the scripting API.
+
+### Syntax check
+
+A moment after you stop typing, the step's code is parsed (not run). A syntax error shows as a wavy underline from the error to the end of its line, with the message on hover, an error icon on the step's row, and a red bar under the editor: **Syntax error, line n: …**. Click the bar to put the caret on the error. The check uses the same parser and options as a send, so code that passes it starts running.
+
+### Snippets
+
+**Snippets** in the step's header inserts ready-made code at the caret: on the caret's line when it's blank, else on a new line under it with the same indentation. The caret then sits on the part to fill in (a name, a path, a URL). Each entry's tooltip says what it does. The snippets come in five groups, each limited to the stage where it works:
+
+| Group | Snippets |
+| --- | --- |
+| Tests (post-response) | Status is 200, status is 2xx, status is one of, response time, body is JSON, content type, header value, body has property, JSON value at a path, body contains text, JSON Schema, every item in a list, object keys, error response |
+| Variables | Get a variable; set an environment, collection or global variable; unset; save a token or a response header to the environment (post-response); resolve variables in text |
+| Request | Set or remove a header, set a query parameter, Bearer token from the environment, Basic auth header, timestamp and request id headers, HMAC signature header, JSON body, fetch a token when missing |
+| Flow | Skip the request when a variable isn't set (pre-request), run a request next, stop the collection run, only on the first iteration |
+| Requests and output | sendRequest (GET with a callback, POST JSON with a promise), log the response, visualize a JSON array as a table (post-response) |
+
+In a post-response step of a request that has a response, the menu starts with **Generate tests from the response**: a new step with tests for the status, a response-time budget, the content type and the JSON body's shape (as the response menu's **Generate tests**).
+
+The same snippets are offered by completion.
+
+### Completion
 
 Completion opens:
 
@@ -76,7 +104,8 @@ What completion knows:
 - Variable names of each scope (environment, collection, globals, local, iteration data), labelled with the scope they resolve from.
 - In post-response scripts, the header names and the JSON body paths of the tab's last response: typing `pf.response.json().` lists the top-level properties, and the chain continues into nested objects and the first element of arrays. A one-line alias such as `const body = pf.response.json();` works too.
 - Tool ids of the [developer tools](developer-tools.md) in `pf.tools.run("`, `result("` and `options("`.
-- Snippets: **test status is 200**, **test body has property**, **save token to environment** (post-response only), **set header** and **sendRequest**.
+- Names the script declares above the caret: `const`, `let` and `var` names (destructured ones too), functions, classes, and function, arrow-callback and `catch` parameters. They come first on Ctrl+Space.
+- The [snippets](#snippets), for the stage being edited.
 
 Suggestions are ranked by prefix match first, then by fuzzy match; among equal matches, the ones you accepted recently in this session come first.
 

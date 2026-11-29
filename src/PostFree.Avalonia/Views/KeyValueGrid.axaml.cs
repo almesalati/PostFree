@@ -35,6 +35,14 @@ public partial class KeyValueGrid : UserControl
     public static readonly DirectProperty<KeyValueGrid, string> ExtraLabelProperty =
         AvaloniaProperty.RegisterDirect<KeyValueGrid, string>(nameof(ExtraLabel), g => g.ExtraLabel);
 
+    /// <summary>Shows only the rows whose key or value contains this text (case-insensitive), without the placeholder row.</summary>
+    public static readonly StyledProperty<string?> FilterProperty =
+        AvaloniaProperty.Register<KeyValueGrid, string?>(nameof(Filter), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
+    /// <summary>Set to a key: scrolls to that row, focuses its value with the text selected, then resets to null.</summary>
+    public static readonly StyledProperty<string?> RevealKeyProperty =
+        AvaloniaProperty.Register<KeyValueGrid, string?>(nameof(RevealKey), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
+
     /// <summary>The placeholder row at the end of the list.</summary>
     internal static readonly KeyValueNewRow NewRowItem = new();
 
@@ -101,6 +109,54 @@ public partial class KeyValueGrid : UserControl
         set => SetValue(HeaderNamesProperty, value);
     }
 
+    public string? Filter
+    {
+        get => GetValue(FilterProperty);
+        set => SetValue(FilterProperty, value);
+    }
+
+    public string? RevealKey
+    {
+        get => GetValue(RevealKeyProperty);
+        set => SetValue(RevealKeyProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == FilterProperty) ApplyFilter();
+        else if (change.Property == RevealKeyProperty && change.NewValue is string { Length: > 0 })
+            Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Loaded); // after the tab showing the grid is laid out
+    }
+
+    bool Matches(IKeyValueRow r) => string.IsNullOrEmpty(Filter)
+        || r.Key.Contains(Filter, StringComparison.OrdinalIgnoreCase) || r.Value.Contains(Filter, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The filtered rows are a snapshot taken when the filter or the row list changes, not when a cell is edited, so a row being
+    /// typed in stays put while its text stops matching.
+    /// </summary>
+    void ApplyFilter()
+    {
+        if (_rows is null) return;
+        List.ItemsSource = string.IsNullOrEmpty(Filter) ? _view : Rows.Where(Matches).ToList();
+    }
+
+    void OnRowListChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(Filter)) ApplyFilter();
+    }
+
+    void Reveal()
+    {
+        var key = RevealKey;
+        RevealKey = null;
+        if (key is null || Rows.FirstOrDefault(r => r.Key == key) is not { } row) return;
+        if (BulkToggle.IsChecked == true) BulkToggle.IsChecked = false;
+        if (!Matches(row)) Filter = null;
+        FocusCell(row, "ValueBox", selectAll: true);
+    }
+
     bool IsEnvironment => _rowType == typeof(EnvVarViewModel);
 
     public string KeyLabel { get => _keyLabel; private set => SetAndRaise(KeyLabelProperty, ref _keyLabel, value); }
@@ -122,6 +178,7 @@ public partial class KeyValueGrid : UserControl
         ExtraHeader.Text = ExtraLabel;
         _view = _rows is null ? null : new RowsWithPlaceholder(_rows, NewRowItem);
         List.ItemsSource = _view;
+        ApplyFilter();
         Watch(this.IsAttachedToVisualTree());
         // Preferences → bulk editor for headers: header grids (the ones with name suggestions) open as text. Posted: HeaderNames
         // is bound after DataContext.
@@ -150,6 +207,11 @@ public partial class KeyValueGrid : UserControl
             if (on) tracked.Changed += RowsChanged;
             else tracked.Changed -= RowsChanged;
         }
+        if (_rows is INotifyCollectionChanged list)
+        {
+            if (on) list.CollectionChanged += OnRowListChanged;
+            else list.CollectionChanged -= OnRowListChanged;
+        }
         _view?.Watch(on);
     }
 
@@ -159,6 +221,7 @@ public partial class KeyValueGrid : UserControl
         if (_watching) return;
         Watch(true);
         RowsChanged(null, EventArgs.Empty);
+        if (!string.IsNullOrEmpty(Filter)) ApplyFilter();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -199,7 +262,7 @@ public partial class KeyValueGrid : UserControl
         else if (row is KeyValueViewModel kv) kv.Description = text;
     }
 
-    void FocusCell(object row, string field)
+    void FocusCell(object row, string field, bool selectAll = false)
     {
         List.ScrollIntoView(row);
         Dispatcher.UIThread.Post(() =>
@@ -207,7 +270,8 @@ public partial class KeyValueGrid : UserControl
             if (List.ContainerFromItem(row) is not { } container) return;
             if (container.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Name == field) is not { } box) return;
             box.Focus();
-            box.CaretIndex = box.Text?.Length ?? 0;
+            if (selectAll) box.SelectAll();
+            else box.CaretIndex = box.Text?.Length ?? 0;
         }, DispatcherPriority.Loaded);
     }
 

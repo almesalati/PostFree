@@ -62,7 +62,11 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
         if (scope == "Collection" && Item is TreeItem item)
         {
             Owner.Open(item.Collection);
-            if (Owner.SelectedTab is FolderTabViewModel folder) folder.SubTab = 3; // Variables
+            if (Owner.SelectedTab is FolderTabViewModel folder)
+            {
+                folder.SubTab = 3; // Variables
+                folder.RevealVariable = name;
+            }
             return;
         }
         Owner.OpenEnvironments();
