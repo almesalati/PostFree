@@ -179,7 +179,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
             return
             [
                 new MoveTarget(Mark(current is null, "None"), new RelayCommand(() => owner.SetDefaultEnvironment(collection, null))),
-                .. owner.Workspace.Environments.Select(e => new MoveTarget(Mark(current?.Id == e.Id, e.Display), new RelayCommand(() => owner.SetDefaultEnvironment(collection, e)))),
+                .. owner.Workspace.Environments.Where(e => e.AppliesTo(collection)).Select(e => new MoveTarget(Mark(current?.Id == e.Id, e.Display), new RelayCommand(() => owner.SetDefaultEnvironment(collection, e)))),
             ];
         }
     }

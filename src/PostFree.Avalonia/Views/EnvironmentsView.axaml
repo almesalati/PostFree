@@ -1,13 +1,108 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:icm="using:FluentIcons.Avalonia.Markup"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
              xmlns:views="using:PostFree.Desktop.Views"
              xmlns:sc="using:PostFree.Desktop.Shortcuts"
              x:Class="PostFree.Desktop.Views.EnvironmentsView"
              x:DataType="vm:EnvironmentsTabViewModel">
-    <!-- Environment manager and globals. DataContext: EnvironmentsTabViewModel. -->
+    <!-- Environment home, manager and globals. DataContext: EnvironmentsTabViewModel. -->
+    <UserControl.Styles>
+        <StyleInclude Source="avares://PostFree/Views/NodeMenus.axaml" /> <!-- the submenu (moveTo) item style -->
+    </UserControl.Styles>
+    <UserControl.Resources>
+        <!-- An environment row's menu, on the overview and the list. -->
+        <ContextMenu x:Key="EnvironmentMenu" x:DataType="vm:EnvironmentActions">
+            <MenuItem Header="{Binding UseHeader}" Icon="{icm:SymbolIcon Symbol=CheckmarkCircle}" Command="{Binding UseCommand}" />
+            <MenuItem Header="Edit" Icon="{icm:SymbolIcon Symbol=Edit}" Command="{Binding EditCommand}" />
+            <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" Command="{Binding DuplicateCommand}" ToolTip.Tip="A copy with its variables, current values and lock" />
+            <MenuItem Classes="moveTo" Header="Lock to collection" Icon="{icm:SymbolIcon Symbol=LockClosed}" ItemsSource="{Binding LockTargets}"
+                      ToolTip.Tip="A locked environment applies only to that collection's requests. Save with Ctrl+S." />
+            <MenuItem Header="{Binding PinHeader}" Icon="{icm:SymbolIcon Symbol=Pin}" Command="{Binding TogglePinCommand}" />
+            <MenuItem Header="Compare with…" Icon="{icm:SymbolIcon Symbol=BranchCompare}" Command="{Binding CompareCommand}" />
+            <Separator />
+            <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" Command="{Binding DeleteCommand}" />
+        </ContextMenu>
+    </UserControl.Resources>
     <TabControl Margin="{StaticResource Space8}" SelectedIndex="{Binding Section}">
+        <!-- Overview: every environment at a glance. Double-click a row to edit it. -->
+        <TabItem views:TabIcon.Symbol="Home" Header="Overview">
+            <Grid RowDefinitions="Auto,*" Margin="0,8,0,0" MaxWidth="960">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap16B}">
+                    <ic:SymbolIcon Symbol="Globe" FontSize="28" Margin="{StaticResource Gap8R}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Theme="{StaticResource TitleTextTheme}" Text="Environments" />
+                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding HomeSummary}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" Command="{Binding CreateCommand}" AutomationProperties.Name="New environment">
+                        <StackPanel Theme="{StaticResource IconLabelTheme}">
+                            <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
+                            <TextBlock Text="New environment" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <ListBox x:Name="HomeList" Grid.Row="1" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="All environments"
+                         ItemsSource="{Binding Home}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="HomeList_DoubleTapped" ContextRequested="List_ContextRequested"
+                         IsVisible="{Binding !!Home.Count}">
+                    <ListBox.Styles>
+                        <Style Selector="ic|SymbolIcon.cardIcon">
+                            <Setter Property="FontSize" Value="20" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Style>
+                        <Style Selector="ic|SymbolIcon.cardIcon.active">
+                            <Setter Property="IconVariant" Value="Filled" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        </Style>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="{StaticResource Space12}" />
+                            <Setter Property="Margin" Value="{StaticResource Gap4B}" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:EnvironmentHomeRow">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
+                                  ToolTip.Tip="Double-click to edit">
+                                <ic:SymbolIcon Symbol="Globe" Classes="cardIcon" Classes.active="{Binding IsActive}" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Env.Name}" TextTrimming="CharacterEllipsis" />
+                                        <Border Theme="{StaticResource AccentBadgeTheme}" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
+                                            <TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="Active" />
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                        <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Env.IsLocked}"
+                                                    ToolTip.Tip="Locked: applies only to this collection's requests">
+                                            <ic:SymbolIcon Symbol="LockClosed" Theme="{StaticResource InlineIconTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Env.Collection.Name}" />
+                                        </StackPanel>
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="All collections" IsVisible="{Binding !Env.IsLocked}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Env.Model.Folder, StringFormat='· {0}'}" IsVisible="{Binding !!Env.Model.Folder.Length}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" VerticalAlignment="Center" Text="{Binding Env.Variables.Count, StringFormat='{}{0} variables'}" />
+                                <Button Grid.Column="3" VerticalAlignment="Center" Content="{Binding UseLabel}"
+                                        ToolTip.Tip="Make it the active environment, or stop using it"
+                                        Command="{Binding $parent[ListBox].((vm:EnvironmentsTabViewModel)DataContext).UseCommand}" CommandParameter="{Binding Env}" />
+                                <Button Grid.Column="4" Theme="{StaticResource IconButtonTheme}" VerticalAlignment="Center" ToolTip.Tip="Edit" AutomationProperties.Name="Edit"
+                                        Command="{Binding $parent[ListBox].((vm:EnvironmentsTabViewModel)DataContext).EditCommand}" CommandParameter="{Binding Env}">
+                                    <ic:SymbolIcon Symbol="Edit" Theme="{StaticResource InlineIconTheme}" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="1" Theme="{StaticResource EmptyStateTheme}" IsVisible="{Binding !Home.Count}">
+                    <ic:SymbolIcon Theme="{StaticResource EmptyStateIconTheme}" Symbol="Globe" />
+                    <TextBlock Theme="{StaticResource EmptyStateTitleTheme}" Text="No environments yet" />
+                    <TextBlock Theme="{StaticResource EmptyStateHintTheme}" Text="An environment is a set of variables, such as baseUrl or token, that requests use as {{name}}." />
+                </StackPanel>
+            </Grid>
+        </TabItem>
         <TabItem views:TabIcon.Symbol="Globe" Header="Environments">
             <Grid Margin="0,8,0,0">
                 <!-- The list gives way on narrow windows so the variable grid keeps its columns. -->
@@ -29,7 +124,7 @@
                         </Button>
                     </StackPanel>
                     <ListBox Grid.Row="1" ItemsSource="{Binding Environments}" SelectedItem="{Binding Selected}"
-                             AutomationProperties.Name="Environments">
+                             AutomationProperties.Name="Environments" ContextRequested="List_ContextRequested">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:EnvironmentViewModel">
                                 <StackPanel ToolTip.Tip="{Binding Model.Display}">
@@ -50,9 +145,14 @@
 
                 <Grid Grid.Column="1" Margin="8,0,0,0" RowDefinitions="Auto,*,Auto"
                       IsVisible="{Binding Selected, Converter={StaticResource NullToBool}}">
-                    <TextBox PlaceholderText="Environment name" Text="{Binding Selected.Name, FallbackValue=''}" Width="320"
-                             HorizontalAlignment="Left" Margin="0,0,0,6" AutomationProperties.Name="Environment name" />
-                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Selected.Variables}" />
+                    <WrapPanel Margin="0,0,0,6">
+                        <TextBox PlaceholderText="Environment name" Text="{Binding Selected.Name, FallbackValue=''}" Width="320"
+                                 Margin="{StaticResource Gap8R}" AutomationProperties.Name="Environment name" />
+                        <ComboBox ItemsSource="{Binding CollectionChoices}" SelectedItem="{Binding Selected.Collection, FallbackValue={x:Null}}" MinWidth="200"
+                                  AutomationProperties.Name="Collection" ToolTip.Tip="Lock it to a collection: it then applies only to that collection's requests, and the picker offers it only there" />
+                    </WrapPanel>
+                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Selected.Variables}"
+                                        RevealKey="{Binding $parent[TabControl].((vm:EnvironmentsTabViewModel)DataContext).RevealVariable}" />
                     <TextBlock Grid.Row="2" Margin="0,6,0,0" Theme="{StaticResource HintTextTheme}"
                                Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
                 </Grid>
@@ -60,7 +160,8 @@
         </TabItem>
         <TabItem views:TabIcon.Symbol="Earth" Header="Globals">
             <Grid Margin="0,8,0,0" RowDefinitions="*,Auto">
-                <views:KeyValueGrid DataContext="{Binding Globals}" />
+                <views:KeyValueGrid DataContext="{Binding Globals}"
+                                    RevealKey="{Binding $parent[TabControl].((vm:EnvironmentsTabViewModel)DataContext).RevealVariable}" />
                 <TextBlock Grid.Row="1" Margin="0,6,0,0" Theme="{StaticResource HintTextTheme}"
                            Text="Globals apply to every request in the workspace, below environment and collection variables. They are shared through workspace.json, so keep secrets in an environment instead. Save with Ctrl+S." />
             </Grid>

@@ -69,10 +69,18 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
             }
             return;
         }
+        // The environment this tab resolves with: the editor's own selection, else the active one where it applies.
+        var env = this is EnvironmentsTabViewModel { Selected: { } selected } ? selected.Model : Item is TreeItem t ? Owner.EnvironmentFor(t) : Owner.ActiveEnvironment;
         Owner.OpenEnvironments();
-        if (Owner.SelectedTab is EnvironmentsTabViewModel envs) envs.Section = scope == "Globals" ? 1 : 0;
-        if (scope is null && Owner.SelectedTab is EnvironmentsTabViewModel { Selected: { } env } && env.Variables.All(v => v.Key != name))
-            env.Variables.Add(new EnvVarViewModel { Key = name });
+        if (Owner.SelectedTab is not EnvironmentsTabViewModel envs) return;
+        if (scope == "Globals") envs.Section = EnvironmentsTabViewModel.GlobalsSection;
+        else
+        {
+            envs.Edit(envs.Environments.FirstOrDefault(e => e.Model.Id == env?.Id) ?? envs.Selected);
+            if (scope is null && envs.Selected is { } target && target.Variables.All(v => v.Key != name))
+                target.Variables.Add(new EnvVarViewModel { Key = name });
+        }
+        envs.RevealVariable = name;
     }
 
     /// <summary>The item as currently edited (what <see cref="Save"/> would persist).</summary>

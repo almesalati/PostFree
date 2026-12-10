@@ -172,6 +172,7 @@ public partial class ShellToolbar : UserControl
     void PeekEdit_Click(object? sender, RoutedEventArgs e)
     {
         PeekButton.Flyout?.Hide();
-        _main?.OpenEnvironmentsCommand.Execute(null);
+        if (_main?.Workspace is { ActiveEnvironment: { } env } ws) ws.EditEnvironment(env);
+        else _main?.OpenEnvironmentsCommand.Execute(null);
     }
 }

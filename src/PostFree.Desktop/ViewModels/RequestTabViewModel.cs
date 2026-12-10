@@ -305,7 +305,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         // WebSocket and gRPC tabs have their own Connect / Invoke paths (RequestTabViewModel.Sessions.cs).
         if (!IsHttpLike || IsSending) return null;
         var request = BuildRequest();
-        var target = env ?? Owner.ActiveEnvironment;
+        var target = Owner.EnvironmentFor(request, env);
         var vars = Owner.CreateVariableContext(request, target);
         var before = ScopeSnapshot.Of(vars);
         var hooks = PluginService.Current?.BeginSend(request.Name); // only a request tab's send, and null with no hook plugin

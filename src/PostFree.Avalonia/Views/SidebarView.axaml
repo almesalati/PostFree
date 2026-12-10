@@ -58,6 +58,8 @@
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
             <MenuItem Classes="moveTo" Header="Move to" Icon="{icm:SymbolIcon Symbol=FolderArrowRight}" ItemsSource="{Binding MoveTargets}" />
+            <MenuItem Classes="moveTo" Header="Lock to collection" Icon="{icm:SymbolIcon Symbol=LockClosed}" ItemsSource="{Binding LockTargets}"
+                      ToolTip.Tip="A locked environment applies only to that collection's requests" />
             <MenuItem Header="{Binding PinHeader}" Icon="{icm:SymbolIcon Symbol=Pin}" Command="{Binding TogglePinCommand}" />
             <MenuItem Header="Compare with…" Icon="{icm:SymbolIcon Symbol=BranchCompare}" Command="{Binding CompareCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
@@ -434,8 +436,12 @@
                                 </Button>
                                 <TextBlock Grid.Column="1" Classes="name" Classes.active="{Binding IsActive}" Text="{Binding Name}" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !IsEditing}" />
-                                <ic:SymbolIcon Grid.Column="2" Theme="{StaticResource InlineIconTheme}" Symbol="Pin" IsVisible="{Binding IsPinnedCopy}" ToolTip.Tip="Pinned"
-                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="LockClosed" IsVisible="{Binding LockTip, Converter={StaticResource NullToBool}}"
+                                                   ToolTip.Tip="{Binding LockTip}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Pin" IsVisible="{Binding IsPinnedCopy}" ToolTip.Tip="Pinned"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                </StackPanel>
                                 <TextBox Grid.Column="1" Theme="{StaticResource RenameBoxTheme}" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
                                          AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
                                          PropertyChanged="RenameBox_PropertyChanged" Loaded="RenameBox_Loaded" KeyDown="RenameBox_KeyDown" LostFocus="RenameBox_LostFocus" />

@@ -68,14 +68,22 @@ public sealed partial class WorkspaceViewModel
 
     // ---- Environments (sidebar list) ----
 
-    public void SetActiveEnvironment(EnvironmentModel? env) =>
+    public void SetActiveEnvironment(EnvironmentModel? env)
+    {
+        // One locked to a collection the picker isn't showing: the picker moves to that collection.
+        if (env is not null && EnvironmentOptions.All(e => e.Id != env.Id) && Workspace.Collections.FirstOrDefault(c => c.Id == env.CollectionId) is { } collection)
+        {
+            EnvironmentScope = collection;
+            RefreshEnvironments();
+        }
         SelectedEnvironment = env is null ? NoEnvironment : EnvironmentOptions.FirstOrDefault(e => e.Id == env.Id) ?? NoEnvironment;
+    }
 
     /// <summary>Opens the environment editor on <paramref name="env"/>.</summary>
     public void EditEnvironment(EnvironmentModel env)
     {
         OpenEnvironments();
-        if (SelectedTab is EnvironmentsTabViewModel tab && tab.Environments.FirstOrDefault(e => e.Model.Id == env.Id) is { } vm) tab.Selected = vm;
+        if (SelectedTab is EnvironmentsTabViewModel tab) tab.Edit(tab.Environments.FirstOrDefault(e => e.Model.Id == env.Id));
     }
 
     /// <summary>A new environment in <paramref name="folder"/> (a path under environments/, "" for the top), renamed in place.</summary>
@@ -231,12 +239,23 @@ public sealed partial class WorkspaceViewModel
     public void DuplicateEnvironment(EnvironmentModel source) => Try(() =>
     {
         var env = Store.CreateEnvironment(Workspace, source.Name + " Copy", source.Folder);
-        env.Variables = Clone(source.Variables);
+        (env.Variables, env.CollectionId) = (Clone(source.Variables), source.CollectionId);
         Store.Save(env);
         foreach (var (key, value) in State.CurrentValues(source.Id))
             State.Set(env.Id, key, value, source.Variables.Any(v => v.Key == key && v.Secret), fromScript: State.IsScriptSet(source.Id, key));
         SaveState();
         EnvironmentAdded(env, $"Duplicate environment {source.Name}");
+    });
+
+    /// <summary>Locks <paramref name="env"/> to a collection (null: every collection).</summary>
+    public void LockEnvironment(EnvironmentModel env, Folder? collection) => Try(() =>
+    {
+        if (env.CollectionId == collection?.Id) return;
+        env.CollectionId = collection?.Id;
+        Store.Save(env);
+        RefreshEnvironments();
+        Publish(env, ChangeKind.Updated, remote: false); // the sidebar and an open environments tab follow
+        Changed(collection is null ? $"Unlock environment {env.Name}" : $"Lock environment {env.Name} to {collection.Name}");
     });
 
     void EnvironmentAdded(EnvironmentModel env, string message)
@@ -250,7 +269,7 @@ public sealed partial class WorkspaceViewModel
     public void RenameEnvironment(EnvironmentModel env, string name) => Try(() =>
     {
         var renamed = Store.CreateEnvironment(Workspace, name, env.Folder);
-        (renamed.Id, renamed.Variables) = (env.Id, env.Variables);
+        (renamed.Id, renamed.Variables, renamed.CollectionId) = (env.Id, env.Variables, env.CollectionId);
         Store.Save(renamed);
         Store.Delete(Workspace, env);
         RefreshEnvironments();

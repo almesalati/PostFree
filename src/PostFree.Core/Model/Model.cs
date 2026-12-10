@@ -390,7 +390,12 @@ public sealed class EnvironmentModel
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
+    /// <summary>The collection it's locked to: it applies only to that collection's requests. Null: every collection.</summary>
+    public Guid? CollectionId { get; set; }
     public List<EnvVariable> Variables { get; set; } = [];
+
+    /// <summary>Whether its values apply to requests of <paramref name="collection"/> (<see cref="CollectionId"/>).</summary>
+    public bool AppliesTo(Folder collection) => CollectionId is not { } id || id == collection.Id;
 
     [JsonIgnore] public string Path { get; set; } = "";
     /// <summary>Its folder under environments/ ("staging/eu"), "" at the top; from the file's place, not stored in it.</summary>

@@ -33,6 +33,8 @@ public sealed partial class VariableContext
     /// <param name="envValues">Local "current values" (incl. secrets) overriding the shared env values.</param>
     public static VariableContext For(Workspace ws, TreeItem item, EnvironmentModel? env, IReadOnlyDictionary<string, string>? envValues = null)
     {
+        // An environment locked to another collection doesn't reach this one (nor do its current values).
+        if (env is not null && !env.AppliesTo(item.Collection)) (env, envValues) = (null, null);
         var ctx = new VariableContext();
         foreach (var kv in ws.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
         ctx.AddInfra(ws);

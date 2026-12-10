@@ -535,7 +535,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         List<(string Key, int Depth, string? Folder, EnvironmentModel? Env, int Count)> target = [];
         // Pinned ones first, at the top level (they stay in their folders too).
         foreach (var e in _ws.Workspace.Environments.Where(e => _ws.Pins.IsPinned(Pins.Environment(e.Id))).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
-            target.Add(("P:" + e.Id + ":" + e.Name, 0, null, e, -1));
+            target.Add(("P:" + e.Id + ":" + e.Name + ":" + e.CollectionId, 0, null, e, -1));
         void Level(List<EnvironmentModel> envs, string prefix, int depth)
         {
             string Rest(EnvironmentModel e) => e.Folder.Length <= prefix.Length ? "" : prefix.Length == 0 ? e.Folder : e.Folder[(prefix.Length + 1)..];
@@ -548,7 +548,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
                 if (!_collapsedEnvFolders.Contains(path)) Level(inside, path, depth + 1);
             }
             foreach (var e in envs.Where(e => Rest(e).Length == 0).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
-                target.Add(("E:" + e.Id + ":" + e.Name, depth, null, e, 0));
+                target.Add(("E:" + e.Id + ":" + e.Name + ":" + e.CollectionId, depth, null, e, 0));
         }
         Level([.. _ws.Workspace.Environments], "", 0);
         if (Environments.Count == target.Count && Environments.Select(r => r.Key).SequenceEqual(target.Select(t => t.Key))
@@ -687,7 +687,23 @@ public sealed partial class SidebarEnvironment(EnvironmentModel model, Workspace
 {
     public EnvironmentModel Model { get; } = model;
     public string Name => Model.Name;
-    internal override string Key => (IsPinnedCopy ? "P:" : "E:") + Model.Id + ":" + Model.Name;
+    internal override string Key => (IsPinnedCopy ? "P:" : "E:") + Model.Id + ":" + Model.Name + ":" + Model.CollectionId;
+    /// <summary>"Only for Shop" when it's locked to a collection, else null (no lock icon).</summary>
+    public string? LockTip => ws.CollectionNameOf(Model) is { Length: > 0 } c ? $"Only for {c}" : null;
+
+    /// <summary>Lock to collection ▸: All collections or one of them, the current choice marked.</summary>
+    public IReadOnlyList<MoveTarget> LockTargets
+    {
+        get
+        {
+            string Mark(bool on, string label) => (on ? "✓ " : "") + label;
+            return
+            [
+                new MoveTarget(Mark(Model.CollectionId is null, "All collections"), new RelayCommand(() => ws.LockEnvironment(Model, null))),
+                .. ws.Workspace.Collections.Select(c => new MoveTarget(Mark(Model.CollectionId == c.Id, c.Name), new RelayCommand(() => ws.LockEnvironment(Model, c)))),
+            ];
+        }
+    }
     /// <summary>The copy in the pinned group at the top (the environment shows in its folder too).</summary>
     public bool IsPinnedCopy { get; init; }
     public bool IsPinned { get; init; }

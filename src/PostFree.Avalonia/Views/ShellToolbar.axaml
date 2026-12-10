@@ -181,7 +181,12 @@
                           ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.SwitchEnvironment}, Label='Active environment; switch'}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="model:EnvironmentModel">
-                            <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Display}" />
+                            <!-- Only environments that apply to the current collection are listed; a lock marks those locked to it. -->
+                            <DockPanel ToolTip.Tip="{Binding Display}">
+                                <ic:SymbolIcon DockPanel.Dock="Left" Theme="{StaticResource InlineIconTheme}" Symbol="LockClosed" Margin="{StaticResource Gap4R}"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" IsVisible="{Binding CollectionId, Converter={StaticResource NullToBool}}" />
+                                <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>

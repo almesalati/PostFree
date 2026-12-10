@@ -45,7 +45,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     CancellationTokenSource? _cts;
 
     public string Title => $"Run \"{folder.Name}\"";
-    public string EnvironmentName => owner.ActiveEnvironment?.Name ?? "No environment";
+    public string EnvironmentName => owner.EnvironmentFor(folder)?.Name ?? "No environment";
     [ObservableProperty] public partial int RequestCount { get; private set; }
 
     /// <summary>0 = one iteration per data row (or 1 without data).</summary>
@@ -98,7 +98,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     {
         Results.Clear();
         (_passed, _failed, _errors) = (0, 0, 0);
-        var env = owner.ActiveEnvironment;
+        var env = owner.EnvironmentFor(folder);
         var vars = owner.CreateVariableContext(folder, env);
         var before = ScopeSnapshot.Of(vars);
         var options = new CollectionRunOptions(Math.Max(0, Iterations), _data, Math.Max(0, DelayMs), StopOnError);

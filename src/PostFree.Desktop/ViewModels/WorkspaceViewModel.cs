@@ -84,7 +84,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// <param name="env">Defaults to the active environment.</param>
     public VariableContext CreateVariableContext(TreeItem item, EnvironmentModel? env = null)
     {
-        env ??= ActiveEnvironment;
+        env = EnvironmentFor(item, env);
         var vars = VariableContext.For(Workspace, item, env, State.CurrentValues(env?.Id ?? LocalState.NoEnvironmentScope));
         vars.Overlay(vars.Globals, State.CurrentValues(LocalState.GlobalsScope));
         vars.Overlay(vars.Collection, State.CurrentValues(item.Collection.Id));
@@ -92,12 +92,29 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         return vars;
     }
 
+    /// <summary><paramref name="env"/> (default: the active one) when it applies to <paramref name="item"/>'s collection, else none.</summary>
+    public EnvironmentModel? EnvironmentFor(TreeItem item, EnvironmentModel? env = null)
+    {
+        env ??= ActiveEnvironment;
+        return env is not null && env.AppliesTo(item.Collection) ? env : null;
+    }
+
+    /// <summary>The collection the environment picker offers environments for: the last selected request or folder tab's (null at first: all).</summary>
+    public Folder? EnvironmentScope { get; private set; }
+
     partial void OnSelectedTabChanged(TabViewModel? value)
     {
         Perf.Frame("tab switch → next frame", Perf.Now);
         _ = Perf.Rendered("tab switch → rendered", Perf.Now);
         SessionChanged();
-        if (value?.Item is TreeItem item) FollowDefaultEnvironment(item.Collection);
+        if (value?.Item is not TreeItem item) return;
+        var was = ActiveEnvironment; // before the refresh drops one locked to another collection
+        if (EnvironmentScope != item.Collection)
+        {
+            EnvironmentScope = item.Collection;
+            RefreshEnvironments();
+        }
+        FollowDefaultEnvironment(item.Collection, was);
     }
 
     const string DefaultEnvironmentKey = "defaultEnvironment";
@@ -111,22 +128,37 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         if (env is null) State.Remove(collection.Id, DefaultEnvironmentKey);
         else State.Set(collection.Id, DefaultEnvironmentKey, env.Id.ToString());
         SaveState();
-        FollowDefaultEnvironment(collection);
+        FollowDefaultEnvironment(collection, ActiveEnvironment);
     }
 
-    /// <summary>Switches to the collection's default environment when another is active, and says so.</summary>
-    void FollowDefaultEnvironment(Folder collection)
+    /// <summary>
+    /// Switches to the collection's default environment when another is active; else away from one locked to another collection, to
+    /// the first locked to this one (or none). Says so.
+    /// </summary>
+    void FollowDefaultEnvironment(Folder collection, EnvironmentModel? was)
     {
-        if (DefaultEnvironmentOf(collection) is not { } env || SelectedEnvironment.Id == env.Id) return;
-        SetActiveEnvironment(env);
-        Notice = $"Switched to {env.Display}, the environment of {collection.Name}.";
+        var env = DefaultEnvironmentOf(collection) is { } d && d.AppliesTo(collection) ? d
+            : was is not null && !was.AppliesTo(collection)
+                ? Workspace.Environments.Where(e => e.CollectionId == collection.Id).OrderBy(e => e.Display, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault() ?? NoEnvironment
+                : null;
+        if (env is null || was?.Id == env.Id) return;
+        if (SelectedEnvironment.Id != env.Id) SetActiveEnvironment(env == NoEnvironment ? null : env);
+        Notice = env == NoEnvironment ? $"No environment: the active one is locked to another collection than {collection.Name}."
+            : $"Switched to {env.Display}, the environment of {collection.Name}.";
     }
+
+    /// <summary>The name of the collection <paramref name="env"/> is locked to ("" when it isn't; "missing collection" when that's gone).</summary>
+    public string CollectionNameOf(EnvironmentModel env) => env.CollectionId is not { } id ? ""
+        : Workspace.Collections.FirstOrDefault(c => c.Id == id)?.Name ?? "missing collection";
 
     public void RefreshEnvironments()
     {
         var selectedId = SelectedEnvironment.Id;
-        // Pinned environments first (Pins), then the rest in their folders' order; one notification for the whole list.
-        EnvironmentOptions.ReplaceAll(Workspace.Environments.OrderBy(e => Pins.IsPinned(Pins.Environment(e.Id)) ? 0 : 1).Prepend(NoEnvironment).ToList());
+        // Only those that apply to the selected tab's collection; pinned ones first (Pins), then those locked to the collection,
+        // then the rest in their folders' order; one notification for the whole list.
+        var scope = EnvironmentScope is { } c && Workspace.Collections.Contains(c) ? c : null;
+        EnvironmentOptions.ReplaceAll(Workspace.Environments.Where(e => scope is null || e.AppliesTo(scope))
+            .OrderBy(e => Pins.IsPinned(Pins.Environment(e.Id)) ? 0 : e.CollectionId is null ? 2 : 1).Prepend(NoEnvironment).ToList());
         SelectedEnvironment = EnvironmentOptions.FirstOrDefault(e => e.Id == selectedId) ?? NoEnvironment;
     }
 

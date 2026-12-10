@@ -257,7 +257,7 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
     {
         if (main.Workspace is not { } ws) return [];
         return Rank(ws.EnvironmentOptions.Select(e => (
-            new PaletteItem(e.Display, $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", "Globe24", e),
+            new PaletteItem(e.Display, ws.CollectionNameOf(e) is { Length: > 0 } c ? $"{e.Variables.Count} variable(s) · only {c}" : $"{e.Variables.Count} variable(s)", "", e == ws.SelectedEnvironment ? "active" : "", "Globe24", e),
             Score(query, e.Name))));
     }
 

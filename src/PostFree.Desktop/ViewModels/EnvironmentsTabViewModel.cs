@@ -5,7 +5,8 @@ using PostFree.Core.Model;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
-/// Environment manager and globals editor. Create/delete hit disk immediately; names, variables and globals are saved with Ctrl+S.
+/// Environment home (every environment at a glance), manager and globals editor. Create/delete hit disk immediately; names,
+/// collection locks, variables and globals are saved with Ctrl+S.
 /// Initial values go to the shared .env.json; current values (and every secret) go to <see cref="WorkspaceViewModel.State"/>.
 /// Globals are shared through workspace.json.
 /// </summary>
@@ -16,7 +17,21 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Title = "Environments";
         LoadFields(Owner.ActiveEnvironment?.Id ?? Guid.Empty);
         Environments.Changed += MarkDirty;
+        Environments.CollectionChanged += (_, _) => RefreshHome();
         Globals.Changed += MarkDirty;
+        Owner.PropertyChanged += OnOwnerChanged;
+        RefreshHome();
+    }
+
+    void OnOwnerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RefreshHome();
+    }
+
+    public override void OnClosed()
+    {
+        Owner.PropertyChanged -= OnOwnerChanged;
+        base.OnClosed();
     }
 
     protected override bool IsModelProperty(string? name) => false;
@@ -29,12 +44,40 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     [ObservableProperty] public partial EnvironmentViewModel? Selected { get; set; }
     public TrackedCollection<KeyValueViewModel> Globals { get; } = [];
 
-    /// <summary>0: environments, 1: globals.</summary>
+    public const int OverviewSection = 0, EnvironmentsSection = 1, GlobalsSection = 2;
+
+    /// <summary><see cref="OverviewSection"/>, <see cref="EnvironmentsSection"/> or <see cref="GlobalsSection"/>.</summary>
     [ObservableProperty] public partial int Section { get; set; }
+
+    /// <summary>A variable row to scroll to and focus (Ctrl+Click on a <c>{{variable}}</c>); the grid clears it.</summary>
+    [ObservableProperty] public partial string? RevealVariable { get; set; }
+
+    /// <summary>The overview's rows: every environment, by folder then name, the active one marked.</summary>
+    public RowList<EnvironmentHomeRow> Home { get; } = [];
+
+    /// <summary>"5 environments · 2 locked to a collection".</summary>
+    [ObservableProperty] public partial string HomeSummary { get; private set; } = "";
+
+    /// <summary>What an environment can be locked to: every collection, or one of them.</summary>
+    public List<CollectionChoice> CollectionChoices { get; private set; } = [];
+
+    void RefreshHome()
+    {
+        var active = Owner.ActiveEnvironment?.Id;
+        Home.ReplaceAll([.. Environments.OrderBy(e => e.Model.Folder, StringComparer.CurrentCultureIgnoreCase).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(e => new EnvironmentHomeRow(e, e.Model.Id == active))]);
+        var locked = Environments.Count(e => e.Collection.Id is not null);
+        HomeSummary = $"{Environments.Count} environment{(Environments.Count == 1 ? "" : "s")}" + (locked > 0 ? $" · {locked} locked to a collection" : "");
+    }
+
+    CollectionChoice Choice(Guid? id) => id is null ? CollectionChoice.All
+        : CollectionChoices.FirstOrDefault(c => c.Id == id) ?? new CollectionChoice(id, "Missing collection");
 
     void Load(Guid? selectId)
     {
-        Environments.ReplaceAll(Owner.Workspace.Environments.Select(e => new EnvironmentViewModel(e, Owner.State.CurrentValues(e.Id))));
+        CollectionChoices = [CollectionChoice.All, .. Owner.Workspace.Collections.Select(c => new CollectionChoice(c.Id, c.Name))];
+        OnPropertyChanged(nameof(CollectionChoices));
+        Environments.ReplaceAll(Owner.Workspace.Environments.Select(e => new EnvironmentViewModel(e, Owner.State.CurrentValues(e.Id)) { Collection = Choice(e.CollectionId) }));
         Selected = Environments.FirstOrDefault(e => e.Model.Id == selectId) ?? Environments.FirstOrDefault();
         Globals.ReplaceAll(Owner.Workspace.Info.Globals.Select(KeyValueViewModel.From));
     }
@@ -61,7 +104,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
 
     protected override object SnapshotModel() => new
     {
-        Environments = Environments.Select(e => new { e.Model.Id, e.Name, Variables = e.ToModel(), Current = e.CurrentValues() }).ToList(),
+        Environments = Environments.Select(e => new { e.Model.Id, e.Name, Collection = e.Collection.Id, Variables = e.ToModel(), Current = e.CurrentValues() }).ToList(),
         Globals = KeyValues.ToModel(Globals),
     };
 
@@ -79,6 +122,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
             }
             env.NormalizeSecrets();
             env.Model.Variables = env.ToModel();
+            env.Model.CollectionId = env.Collection.Id;
             Owner.Store.Save(env.Model);
             ClearState(env.Model.Id);
             foreach (var (key, (value, secret)) in env.CurrentValues()) Owner.State.Set(env.Model.Id, key, value, secret);
@@ -89,6 +133,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Owner.SaveState();
         Owner.RefreshEnvironments();
         Owner.Changed("Update environments");
+        RefreshHome();
     }
 
     void ClearState(Guid envId)
@@ -103,6 +148,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         var vm = new EnvironmentViewModel(model, new Dictionary<string, string>());
         Environments.Add(vm);
         Selected = vm;
+        Section = EnvironmentsSection;
         Owner.RefreshEnvironments();
         Owner.Changed("Add environment");
     }
@@ -119,6 +165,76 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         Owner.RefreshEnvironments();
         Owner.Changed($"Delete environment {env.Name}");
     }
+
+    /// <summary>Overview: open the environment in the editor.</summary>
+    [RelayCommand]
+    public void Edit(EnvironmentViewModel? env)
+    {
+        if (env is not null) Selected = env;
+        Section = EnvironmentsSection;
+    }
+
+    /// <summary>Overview: make it the active environment (or none, when it already is).</summary>
+    [RelayCommand]
+    void Use(EnvironmentViewModel? env)
+    {
+        if (env is not null) Owner.SetActiveEnvironment(Owner.ActiveEnvironment?.Id == env.Model.Id ? null : env.Model);
+    }
+
+    /// <summary>A copy of the environment as the tab shows it (unsaved edits included), written at once like <see cref="Create"/>.</summary>
+    [RelayCommand]
+    public void Duplicate(EnvironmentViewModel? source)
+    {
+        if (source is null) return;
+        source.NormalizeSecrets(); // a secret typed as an initial value is kept as the copy's current value, as a save would
+        var model = Owner.Store.CreateEnvironment(Owner.Workspace, source.Name.Trim() + " Copy", source.Model.Folder);
+        (model.Variables, model.CollectionId) = (source.ToModel(), source.Collection.Id);
+        Owner.Store.Save(model);
+        foreach (var (key, (value, secret)) in source.CurrentValues()) Owner.State.Set(model.Id, key, value, secret);
+        Owner.SaveState();
+        var vm = new EnvironmentViewModel(model, Owner.State.CurrentValues(model.Id)) { Collection = source.Collection };
+        Environments.Add(vm);
+        Selected = vm;
+        Owner.RefreshEnvironments();
+        Owner.Changed($"Duplicate environment {source.Name}");
+    }
+}
+
+/// <summary>
+/// An environment's menu on the Environments tab (overview and list). It acts on the tab's copy: the collection lock is an edit
+/// saved with Ctrl+S, like the lock box; duplicate and delete hit disk at once, like New.
+/// </summary>
+public sealed partial class EnvironmentActions(EnvironmentsTabViewModel tab, EnvironmentViewModel env)
+{
+    WorkspaceViewModel Ws => tab.Owner;
+    public string UseHeader => Ws.ActiveEnvironment?.Id == env.Model.Id ? "Stop using" : "Set active";
+    public string PinHeader => Ws.Pins.IsPinned(Pins.Environment(env.Model.Id)) ? "Unpin" : "Pin to top";
+
+    /// <summary>Lock to collection ▸: All collections or one of them, the current choice marked.</summary>
+    public IReadOnlyList<MoveTarget> LockTargets =>
+        [.. tab.CollectionChoices.Select(c => new MoveTarget((c == env.Collection ? "✓ " : "") + c.Name, new RelayCommand(() => env.Collection = c)))];
+
+    [RelayCommand] void Use() => tab.UseCommand.Execute(env);
+    [RelayCommand] void Edit() => tab.Edit(env);
+    [RelayCommand] void Duplicate() => tab.Duplicate(env);
+    [RelayCommand] void TogglePin() => Ws.Pins.Toggle(Pins.Environment(env.Model.Id));
+    [RelayCommand] void Compare() => EnvironmentCompareViewModel.Open(Ws, env.Model);
+    [RelayCommand] Task Delete() => tab.DeleteCommand.ExecuteAsync(env);
+}
+
+/// <summary>What an environment is locked to (<see cref="EnvironmentModel.CollectionId"/>); <see cref="All"/>: not locked.</summary>
+public sealed record CollectionChoice(Guid? Id, string Name)
+{
+    public static readonly CollectionChoice All = new(null, "All collections");
+    public override string ToString() => Name;
+}
+
+/// <summary>One environment on the overview: a row rebuilt when the list or the active environment changes, not on each edit.</summary>
+public sealed class EnvironmentHomeRow(EnvironmentViewModel env, bool isActive)
+{
+    public EnvironmentViewModel Env { get; } = env;
+    public bool IsActive { get; } = isActive;
+    public string UseLabel => IsActive ? "Stop using" : "Use";
 }
 
 public sealed partial class EnvironmentViewModel : ObservableObject
@@ -174,6 +290,13 @@ public sealed partial class EnvironmentViewModel : ObservableObject
 
     public EnvironmentModel Model { get; set; }
     [ObservableProperty] public partial string Name { get; set; } = "";
+
+    /// <summary>The collection it's locked to, or <see cref="CollectionChoice.All"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLocked))]
+    public partial CollectionChoice Collection { get; set; } = CollectionChoice.All;
+
+    public bool IsLocked => Collection.Id is not null;
     public TrackedCollection<EnvVarViewModel> Variables { get; } = [];
 
     /// <summary>What's written to the shared file: initial values, secrets blanked.</summary>
