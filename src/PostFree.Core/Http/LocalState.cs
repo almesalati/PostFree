@@ -61,6 +61,10 @@ public sealed class LocalState
     /// <summary>Current-value scope of <c>pf.globals</c> (script-set globals, local like an environment's current values).</summary>
     public static readonly Guid GlobalsScope = new("00000000-0000-0000-0000-000000000001");
 
+    /// <summary>Each collection's environment choices, by collection Id (the last one used there, and its default): kept apart from
+    /// the collection's own scope, whose values are collection variables.</summary>
+    public static readonly Guid EnvironmentChoiceScope = new("00000000-0000-0000-0000-000000000002");
+
     /// <summary>Last answers of <c>{{$prompt … remember}}</c> by label, offered next time. Never secret prompts.</summary>
     public Dictionary<string, string> PromptValues { get; }
 

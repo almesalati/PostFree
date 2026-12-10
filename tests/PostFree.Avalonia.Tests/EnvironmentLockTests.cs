@@ -55,7 +55,7 @@ public sealed class EnvironmentLockTests
             Assert.Equal("token", ((EnvVarViewModel)focused!.DataContext!).Key);
 
             envs.Section = EnvironmentsTabViewModel.OverviewSection;
-            Assert.Equal(["Admin dev", "Shared", "Shop dev"], envs.Home.Select(r => r.Env.Name));
+            Assert.Equal(["Admin dev", "Shop dev", "Shared"], envs.Home.Select(r => r.Env.Name)); // by collection, shared ones last
             Assert.Equal("Admin dev", envs.Home.Single(r => r.IsActive).Env.Name);
             Assert.Equal("3 environments · 2 locked to a collection", envs.HomeSummary);
             await PluginShellKit.Until(() => window.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.Name == "HomeList") is { } list
@@ -88,6 +88,54 @@ public sealed class EnvironmentLockTests
             envs.Save();
             Assert.Null(ws.Workspace.Environments.Single(e => e.Name == "Admin dev").CollectionId);
             Assert.Contains(ws.EnvironmentOptions, e => e.Name == "Admin dev");
+            await ws.FlushOnExit();
+            await PluginShellKit.CloseAsync(window);
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    });
+
+    [Fact]
+    public Task Each_collection_keeps_its_own_environment() => Sta.Run(async () =>
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-envpick-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var created = WorkspaceStore.Create(root, "Picks");
+            var store = new WorkspaceStore(root);
+            store.CreateRequest(store.CreateCollection(created, "Shop"), "list");
+            store.CreateRequest(store.CreateCollection(created, "Admin"), "users");
+            store.CreateEnvironment(created, "Dev");
+            store.CreateEnvironment(created, "Prod");
+            var (main, window) = await PluginShellKit.OpenWindowAsync(root);
+            var ws = main.Workspace!;
+            Folder Collection(string name) => ws.Workspace.Collections.Single(c => c.Name == name);
+            EnvironmentModel Env(string name) => ws.Workspace.Environments.Single(e => e.Name == name);
+
+            ws.Open(Collection("Shop").Requests.Single());
+            ws.SelectedEnvironment = ws.EnvironmentOptions.Single(e => e.Name == "Prod"); // the toolbar picker
+            ws.Open(Collection("Admin").Requests.Single());
+            Assert.Equal("Prod", ws.SelectedEnvironment.Name); // nothing picked for Admin yet: no switch
+            ws.SelectedEnvironment = ws.EnvironmentOptions.Single(e => e.Name == "Dev");
+            ws.Open(Collection("Shop").Requests.Single());
+            Assert.Equal("Prod", ws.SelectedEnvironment.Name); // Shop's own pick back, Admin's didn't override it
+            ws.Open(Collection("Admin").Requests.Single());
+            Assert.Equal("Dev", ws.SelectedEnvironment.Name);
+            ws.SelectedEnvironment = WorkspaceViewModel.NoEnvironment; // "none" is a pick too
+            ws.Open(Collection("Shop").Requests.Single());
+            ws.Open(Collection("Admin").Requests.Single());
+            Assert.Null(ws.ActiveEnvironment);
+            Assert.Empty(ws.State.CurrentValues(Collection("Shop").Id)); // the picks aren't collection variables
+
+            ws.OpenEnvironments(); // a new environment belongs to the collection being worked on
+            var tab = Assert.IsType<EnvironmentsTabViewModel>(ws.SelectedTab);
+            tab.CreateCommand.Execute(null);
+            Assert.Equal(Collection("Admin").Id, Env("New Environment").CollectionId);
+            Assert.Equal("Admin", tab.Selected?.Collection.Name);
+            tab.Save();
             await ws.FlushOnExit();
             await PluginShellKit.CloseAsync(window);
         }

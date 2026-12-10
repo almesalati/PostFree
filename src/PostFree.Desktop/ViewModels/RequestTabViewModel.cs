@@ -45,6 +45,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         LoadFields(item);
 
         Params.Changed += OnParamsChanged;
+        PathParams.Changed += MarkDirty;
         Headers.Changed += MarkDirty;
         Form.Changed += MarkDirty;
         Examples.Changed += MarkDirty;
@@ -80,6 +81,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
                 return (p.Index, row);
             })));
         _syncingParams = false;
+        PathParams.ReplaceAll((PathVariables.Sync(item.Url, item.PathVariables) ?? []).Select(KeyValueViewModel.From));
         Headers.ReplaceAll(item.Headers.Select(KeyValueViewModel.From));
         BodyMode = item.Body.Mode;
         BodyRaw = item.Body.Raw ?? "";
@@ -140,6 +142,8 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [ObservableProperty] public partial string Method { get; set; } = "GET";
     [ObservableProperty] public partial string Url { get; set; } = "";
     public TrackedCollection<KeyValueViewModel> Params { get; } = [];
+    /// <summary>The URL's <c>:name</c> path segments with their values (<see cref="PathVariables"/>): rows follow the URL as it's typed.</summary>
+    public TrackedCollection<KeyValueViewModel> PathParams { get; } = [];
     public TrackedCollection<KeyValueViewModel> Headers { get; } = [];
 
     [ObservableProperty] public partial BodyMode BodyMode { get; set; }
@@ -188,6 +192,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
 
     partial void OnUrlChanged(string value)
     {
+        SyncPathParams(value);
         if (_syncingParams) return;
         _syncingParams = true;
         // Per keystroke: update rows in place when the shape is unchanged (no grid row churn); rebuild only when it isn't.
@@ -203,6 +208,22 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Params.ReplaceAll(KeyValue.Interleave(parsed.Select(p => new KeyValueViewModel { Key = p.Key, Value = p.Value }), disabled));
         }
         _syncingParams = false;
+    }
+
+    /// <summary>Path variable rows for the URL's names. Per keystroke: nothing when the names are the same, a rename in place when only
+    /// names changed (typing <c>:i</c>, <c>:id</c> keeps the value); else rows are matched by name.</summary>
+    void SyncPathParams(string url)
+    {
+        if (PathParams.Count == 0 && !url.Contains("/:", StringComparison.Ordinal)) return; // most URLs, every keystroke: no allocation
+        var names = PathVariables.Names(url);
+        if (names.Count == PathParams.Count)
+        {
+            for (var i = 0; i < names.Count; i++)
+                if (PathParams[i].Key != names[i]) PathParams[i].Key = names[i];
+            return;
+        }
+        var old = PathParams.ToList();
+        PathParams.ReplaceAll(names.Select(n => old.FirstOrDefault(p => p.Key == n) ?? new KeyValueViewModel { Key = n }));
     }
 
     void OnParamsChanged(object? sender, EventArgs e)
@@ -240,6 +261,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Id = _item.Id, Name = _item.Name, Seq = _item.Seq, Parent = _item.Parent, Path = _item.Path,
             Kind = Kind, Method = Method.Trim().ToUpperInvariant(), Url = Url.Trim(),
             DisabledParams = DisabledParamsModel(),
+            PathVariables = PathParams.Count == 0 ? null : [.. PathParams.Select(p => p.ToModel())],
             Description = Description.Length == 0 ? null : Description,
             Headers = KeyValues.ToModel(Headers),
             Body = new RequestBody

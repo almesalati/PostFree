@@ -19,7 +19,7 @@ public sealed partial class HttpEngine
         var options = Options.With(request.Settings);
         var auth = request.EffectiveAuth();
         CheckLocalFiles(request.Body);
-        using var msg = new HttpRequestMessage(new HttpMethod(request.Method), WithQueryAuth(vars.Resolve(request.Url), auth, vars))
+        using var msg = new HttpRequestMessage(new HttpMethod(request.Method), WithQueryAuth(vars.Resolve(request.UrlWithPathVariables()), auth, vars))
         {
             Content = BuildContent(request.Body, graphQL: false, vars, out _),
         };

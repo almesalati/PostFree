@@ -16,6 +16,8 @@ The method box lists GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS and TRACE, and
 
 Type the URL, using `{{variables}}` anywhere (for example `{{baseUrl}}/users`). Ctrl+L focuses the URL box. Variables are highlighted as you type; see [Variables and environments](variables.md#variables-in-editors).
 
+**Extract to variable**: select part of the URL (or of any text box, cell or body that takes variables), right-click and choose **Extract to variable…**. Name it and pick where it goes (the environment the request uses, its collection, or the globals); the selection becomes `{{name}}`. See [Variables and environments](variables.md#extract-and-set-as-variable).
+
 **Pasting a cURL command** into the URL box doesn't insert the text: PostFree asks "Import cURL?" and, if you confirm with **Import**, replaces the request's method, URL, headers, body and auth with the command's.
 
 ## Params
@@ -23,6 +25,12 @@ Type the URL, using `{{variables}}` anywhere (for example `{{baseUrl}}/users`). 
 **Params** (Ctrl+Alt+1) edits the URL's query string as rows. The URL and the rows stay in sync both ways: typing in the URL updates the rows, editing a row rewrites the URL. The tab header shows the number of enabled params.
 
 Unchecking a row removes it from the URL but keeps it in the request (saved with its position), so checking it again puts it back where it was. Keys and values are not URL-encoded by the grid, so `{{variables}}` stay exactly as typed.
+
+### Path variables
+
+A path segment that starts with `:` is a path variable: `{{baseUrl}}/users/:id/posts/:postId`. Each one gets a row under **Path variables** in the Params tab as you type it, with a value and a description. When the request is sent, `:id` is replaced by its value, which can hold `{{variables}}` (`{{userId}}`). A path variable with an empty value is sent as written.
+
+Only the path counts: `:8080` in a host, and `:name` in the query string or fragment, are left alone. Path variables are saved with the request, imported from and exported to Postman collections (`url.variable`), used by **Copy as cURL** and generated code, and exported to OpenAPI as path parameters (`/users/{id}`).
 
 ## Headers
 
@@ -45,7 +53,7 @@ Params, headers, form fields, collection variables, globals and environment vari
 - Drag a row by its grip to reorder.
 - Params, headers and form rows have a **Description** column. The cell shows one line; the button at its end (always shown when the description runs over several lines) opens it in a Markdown editor with a **Preview** of the rendered text: tables, lists, code and links. Descriptions open rendered, empty ones ready to type.
 - **Bulk edit** switches the grid to text: one `key: value` per line, and a line starting with `//` is disabled. **Preferences > General > Bulk editor for headers** opens header tables as text by default.
-- The right-click menu has **Cut**, **Copy**, **Paste**, **Copy rows** (**Row**, **All as JSON**, **All as key: value**), **Paste rows** (a JSON object, a JSON array of `{key, value}` objects, or `key: value` lines), **Duplicate row**, **Enable row** / **Disable row**, **Delete row**, and **Insert variable**.
+- The right-click menu has **Cut**, **Copy**, **Paste**, **Copy rows** (**Row**, **All as JSON**, **All as key: value**, **All as .env**), **Paste rows** (a JSON object, a JSON array of `{key, value}` objects, a `.env` file, or `key: value` lines), **Duplicate row**, **Enable row** / **Disable row**, **Delete row**, **Extract to variable…** (with text selected in a cell) and **Insert variable**.
 
 ## Body
 

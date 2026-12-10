@@ -167,7 +167,26 @@
                             <TabItem views:TabIcon.Symbol="Options" Header="{Binding ParamsHeader}" ToolTip.Tip="Query parameters (Ctrl+Alt+1)">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                        <views:KeyValueGrid DataContext="{Binding Params}" />
+                                        <DockPanel>
+                                            <!-- Path variables: one row per :name segment of the URL's path, named by the URL. -->
+                                            <StackPanel DockPanel.Dock="Bottom" IsVisible="{Binding PathParams.Count, Converter={x:Static views:ShellStatusBar.NonZero}}" Margin="0,8,0,0" Spacing="2">
+                                                <TextBlock Text="Path variables" Theme="{StaticResource HintTextTheme}" Margin="4,0,0,2" />
+                                                <ItemsControl ItemsSource="{Binding PathParams}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:KeyValueViewModel">
+                                                            <Grid ColumnDefinitions="2*,3*,3*">
+                                                                <TextBlock Text="{Binding Key, StringFormat=':{0}'}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+                                                                <TextBox Grid.Column="1" Theme="{StaticResource KeyValueCellTheme}" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}"
+                                                                         PlaceholderText="Value" AutomationProperties.Name="{Binding Key, StringFormat='Path variable {0}'}" />
+                                                                <TextBox Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Text="{Binding Description}" PlaceholderText="Description"
+                                                                         AutomationProperties.Name="Description" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                            <views:KeyValueGrid DataContext="{Binding Params}" />
+                                        </DockPanel>
                                     </DataTemplate>
                                 </views:LazyContent>
                             </TabItem>

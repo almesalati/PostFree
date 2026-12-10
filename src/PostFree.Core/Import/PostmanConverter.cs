@@ -106,6 +106,7 @@ public static partial class PostmanConverter
         var disabled = Arr((r["url"] as JsonObject)?["query"]).Select(KeyValueOf).Select((q, i) => { q.Index = i; return q; })
             .Where(q => !q.Enabled).ToList();
         req.DisabledParams = disabled.Count > 0 ? disabled : null;
+        req.PathVariables = Http.PathVariables.Sync(req.Url, [.. Arr((r["url"] as JsonObject)?["variable"]).Select(KeyValueOf)]);
         req.Headers = [.. Arr(r["header"]).Select(KeyValueOf)];
         req.Auth = ReadAuth(r["auth"]);
         req.Scripts = ReadScripts(item["event"]);
@@ -304,7 +305,7 @@ public static partial class PostmanConverter
         {
             ["method"] = r.Method,
             ["header"] = KeyValues(r.Headers),
-            ["url"] = r.DisabledParams is { Count: > 0 } off ? UrlNode(r.Url, off) : r.Url,
+            ["url"] = r.DisabledParams is { Count: > 0 } || r.PathVariables is { Count: > 0 } ? UrlNode(r.Url, r.DisabledParams ?? [], r.PathVariables) : r.Url,
             ["description"] = r.Description,
         };
         if (WriteAuth(r.Auth) is { } auth) request["auth"] = auth;
@@ -405,13 +406,16 @@ public static partial class PostmanConverter
     };
 
     /// <summary>{raw, query}: Postman shows url.query as the params, so it lists the URL's (enabled) params plus the disabled ones.</summary>
-    static JsonObject UrlNode(string url, List<KeyValue> disabled)
+    static JsonObject UrlNode(string url, List<KeyValue> disabled, List<KeyValue>? pathVariables)
     {
+        if (disabled.Count == 0) return new JsonObject { ["raw"] = url, ["variable"] = KeyValues(pathVariables!) };
         var q = url.IndexOf('?');
         var query = q < 0 ? "" : url[(q + 1)..].Split('#')[0];
         var enabled = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2))
             .Select(p => new KeyValue { Key = p[0], Value = p.Length > 1 ? p[1] : "" });
-        return new JsonObject { ["raw"] = url, ["query"] = KeyValues(Model.KeyValue.Interleave(enabled, disabled.Select(d => (d.Index, d)))) };
+        var node = new JsonObject { ["raw"] = url, ["query"] = KeyValues(Model.KeyValue.Interleave(enabled, disabled.Select(d => (d.Index, d)))) };
+        if (pathVariables is { Count: > 0 }) node["variable"] = KeyValues(pathVariables);
+        return node;
     }
 
     static JsonArray KeyValues(IEnumerable<KeyValue> items) => [.. items.Select(kv => (JsonNode)KeyValue(kv))];

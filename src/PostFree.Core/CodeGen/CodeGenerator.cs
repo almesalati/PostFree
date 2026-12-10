@@ -59,7 +59,7 @@ public static class CodeGenerator
             var auth = request.EffectiveAuth();
             var graphQL = request.Kind == RequestKind.GraphQL || request.Body.Mode == BodyMode.GraphQL;
             var method = graphQL ? "POST" : request.Method.Trim().ToUpperInvariant();
-            var url = HttpEngine.WithQueryAuth(R(request.Url), auth, ctx);
+            var url = HttpEngine.WithQueryAuth(R(request.UrlWithPathVariables()), auth, ctx);
 
             List<(string, string)> headers =
                 [.. request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)).Select(h => (R(h.Key), R(h.Value)))];

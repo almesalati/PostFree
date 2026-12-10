@@ -39,5 +39,7 @@ public static partial class AppShortcuts
         RenameStep,
         ToggleStep,
         new("Space", "Enable / disable a params, headers, form or variables row (on its check box; Shift+Tab from the key)", RequestArea) { Fixed = true },
+        new("Up / Down", "Same cell of the row above / below in a params, headers, form or variables grid", RequestArea) { Fixed = true },
+        new("Ctrl+F / Ctrl+H", "Search / replace in environment, globals and collection variables (Esc clears the search)", RequestArea) { Fixed = true },
     ];
 }

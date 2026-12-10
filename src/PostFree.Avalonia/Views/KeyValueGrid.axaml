@@ -7,7 +7,7 @@
     <!--
         DataContext: a TrackedCollection of KeyValueViewModel or EnvVarViewModel. Always-editable compact rows; typing in the
         last (placeholder) row adds a row. Drag the grip to reorder, right-click (or Shift+F10) for copy/paste/duplicate/insert
-        variable, "Bulk edit" swaps to key: value text (disabled rows prefixed with //). The header check box enables / disables
+        variable, Up / Down move to the same cell of the row above / below, "Bulk edit" swaps to key: value text (disabled rows prefixed with //). The header check box enables / disables
         every row; Space on a row's check box toggles that row. Disabled rows are dimmed (the off class) and never sent.
     -->
     <UserControl.Styles>
@@ -35,10 +35,27 @@
         <Style Selector="Grid.row:pointerover Button#DescribeButton, Grid.row:focus-within Button#DescribeButton, Button#DescribeButton.long">
             <Setter Property="Opacity" Value="1" />
         </Style>
+        <!-- The secret toggle's tip; named like a secret but not one, with a shared value: a caution lock and a tip that says why. -->
+        <Style Selector="ToggleButton#SecretToggle">
+            <Setter Property="ToolTip.Tip" Value="Secret: masked, and never written to the shared environment file" />
+        </Style>
+        <Style Selector="ToggleButton#SecretToggle.warn">
+            <Setter Property="ToolTip.Tip" Value="This looks like a secret, and its initial value is shared through the workspace (and git). Click to make it secret: the value stays on this computer only." />
+        </Style>
+        <Style Selector="ToggleButton.warn ic|SymbolIcon#SecretIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+            <Setter Property="Symbol" Value="Warning" />
+        </Style>
         <!-- A secret row's toggle shows the filled lock. -->
         <Style Selector="ToggleButton:checked ic|SymbolIcon#SecretIcon">
             <Setter Property="Symbol" Value="LockClosed" />
             <Setter Property="IconVariant" Value="Filled" />
+        </Style>
+        <!-- The row a Ctrl+Click (or a search bar's reveal) landed on: an accent outline until focus moves to another row. -->
+        <Style Selector="ContentPresenter.revealed Border#RowHover">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
         </Style>
         <Style Selector="Grid.row.off TextBox.cell">
             <Setter Property="Opacity" Value="0.5" />
@@ -148,8 +165,8 @@
                                     </TextBlock.IsVisible>
                                 </TextBlock>
                             </Panel>
-                            <ToggleButton Grid.Column="5" Theme="{StaticResource SecretToggleTheme}" IsChecked="{Binding Secret}" AutomationProperties.Name="Secret"
-                                          ToolTip.Tip="Secret: masked, and never written to the shared environment file">
+                            <ToggleButton x:Name="SecretToggle" Grid.Column="5" Theme="{StaticResource SecretToggleTheme}" IsChecked="{Binding Secret}" AutomationProperties.Name="Secret"
+                                          Classes.warn="{Binding LooksSecret}">
                                 <ic:SymbolIcon x:Name="SecretIcon" Symbol="LockOpen" FontSize="{StaticResource IconSizeSmall}" />
                             </ToggleButton>
                             <Button Grid.Column="6" x:Name="RowDelete" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">

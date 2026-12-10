@@ -235,6 +235,49 @@ public static class VariableMenu
     public static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "…";
 
     /// <summary>Replaces the selection in <paramref name="box"/> with <paramref name="text"/> and puts the caret after it.</summary>
+    /// <summary>
+    /// "Extract to variable…" (<paramref name="replace"/> set: the selection becomes <c>{{name}}</c>) or "Set as variable…" (read-only
+    /// text) for a selection: <see cref="TabViewModel.ExtractVariableAsync"/>. Null without a selection or a tab.
+    /// </summary>
+    public static MenuItem? Extract(Control owner, string? selection, Action<string>? replace)
+    {
+        if (string.IsNullOrWhiteSpace(selection) || FindTab(owner) is not { } tab) return null;
+        var item = new MenuItem { Header = replace is null ? "Set as variable…" : "Extract to variable…" };
+        ToolTip.SetTip(item, replace is null ? "Save the selected text as a variable" : "Save the selected text as a variable and put {{name}} in its place");
+        item.Click += (_, _) => Dispatcher.UIThread.Post(() => _ = tab.ExtractVariableAsync(selection, replace)); // after the menu closed
+        return item;
+    }
+
+    /// <summary>Replaces <paramref name="box"/>'s current selection, captured now, later (after a dialog took the focus).</summary>
+    public static Action<string> ReplaceLater(TextBox box)
+    {
+        var (start, end, text) = (Math.Min(box.SelectionStart, box.SelectionEnd), Math.Max(box.SelectionStart, box.SelectionEnd), box.Text ?? "");
+        return v =>
+        {
+            if (box.Text != text) return; // edited meanwhile: the selection no longer stands where it was
+            box.Text = text[..start] + v + text[end..];
+            box.CaretIndex = start + v.Length;
+        };
+    }
+
+    /// <summary>The menu of a variable text box outside a grid (the URL, auth fields): Cut, Copy, Paste, Extract to variable… and Insert variable.</summary>
+    public static void FillBox(ItemsControl menu, TextBox box)
+    {
+        var mod = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+        MenuItem Item(string header, Action action, Key key, bool enabled)
+        {
+            var item = new MenuItem { Header = header, InputGesture = new KeyGesture(key, mod), IsEnabled = enabled };
+            item.Click += (_, _) => action();
+            return item;
+        }
+        menu.Items.Add(Item("Cut", box.Cut, Key.X, box.CanCut));
+        menu.Items.Add(Item("Copy", box.Copy, Key.C, box.CanCopy));
+        menu.Items.Add(Item("Paste", box.Paste, Key.V, box.CanPaste));
+        menu.Items.Add(new Separator());
+        if (!box.IsReadOnly && Extract(box, box.SelectedText, ReplaceLater(box)) is { } extract) menu.Items.Add(extract);
+        if (!box.IsReadOnly) menu.Items.Add(Build(box, v => InsertInto(box, v)));
+    }
+
     public static void InsertInto(TextBox box, string text)
     {
         var at = Math.Min(box.SelectionStart, box.SelectionEnd);

@@ -7,6 +7,14 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ## [Unreleased]
 
 ### Added
+- Path variables: a `:name` segment in a request's path (`{{baseUrl}}/users/:id`) gets a row under **Path variables** in the Params tab, with a value (which can use `{{variables}}`) and a description, filled in when the request is sent. Postman collections bring theirs in and out (`url.variable`), and cURL, generated code and OpenAPI export use them.
+- **Extract to variable…** in the right-click menu of the URL, key-value cells, auth fields and request bodies: the selected text is saved as a variable in the request's environment, its collection or the globals (secret if you like), and replaced by `{{name}}`. **Set as variable…** does the same from text selected in a response.
+- **Rename everywhere…** on a variable in an environment, the globals or a collection's variables: renames it in every environment, environment folder, collection and the globals (current values follow), every `{{name}}` in requests, folders, collections and variable values, and scripts' `pf.environment.get("name")`-style calls.
+- Variable grids read `.env` files with **Paste rows** (`KEY=value`, `export`, quotes, `#` comments; in a variable editor, existing names get the new value) and copy them with **Copy rows > All as .env**.
+- An environment variable named like a secret (password, token, key…) that isn't one and has a shared initial value shows a warning in place of its lock, with a tip saying the value goes to git.
+- Search and replace in the environment, **Globals** and collection variable editors (Ctrl+F / Ctrl+H): search by name, initial or current value (secret values never match; the search stays while switching environments), with a match count; **Replace all** changes the values shown, optionally names too, and leaves secrets alone.
+- Variable grids: Up / Down move to the same cell of the row above or below; right-click a row for **Copy as {{name}}** and **Sort by name**, and in an environment **Current values ▸** to persist current values as initial values or reset them, one or all.
+- Each collection keeps its own environment: the one picked in the toolbar while working in a collection comes back when its requests are opened again (a collection's default environment still wins).
 - Environments can be locked to a collection (**Lock to collection** in an environment's sidebar menu, or the collection box next to its name in the environments tab). A locked environment applies only to that collection's requests, runs and monitors; the pickers offer it only there, and opening another collection's request moves to an environment of that collection. The lock is stored in the environment file and shared with the workspace.
 - The environments tab opens on an **Overview** of every environment: active or not, its collection lock, folder and variable count, with **Use** and **Edit** on each. Right-click an environment there or in the tab's list for **Set active**, **Edit**, **Duplicate** (unsaved edits, current values and lock included), **Lock to collection**, **Pin to top**, **Compare with…** and **Delete**.
 - Ctrl+Click (Cmd+Click) on an environment variable opens the environment the request resolves it from, scrolls to its row and selects its value; a global goes to its row in **Globals** the same way.
@@ -83,6 +91,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Preferences > Scripting > **Scripts update initial values**: `pm.environment.set` also writes the shared initial value of the variable (added when the environment lacks it), not only your current value. Secret variables are never written. Off by default.
 
 ### Changed
+- Ctrl+Click on a variable now outlines its row in the editor until focus moves to another row.
+- A new environment (environments tab or sidebar) is locked to the collection being worked on; the environments tab lists each environment's collection, and its Overview groups environments by collection.
 - The toolbar's environment picker lists only the environments that apply to the current collection, those locked to it first, with a lock icon on them; the peek's **Edit** opens the active environment itself.
 - Script errors start with the line they happened on (`Line 3: token is not defined`); for a failed `pf.*` call such as an assertion, the line of the call.
 - A request or folder tab's hover card is laid out in parts: the method and name, the folders it's in, the URL as written and as it would be sent with the active environment (secrets masked), then unsaved or pinned. It wraps at a readable width and is built as it opens, so it follows edits.
@@ -105,6 +115,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Param, header and form-field descriptions stay one line in the grid; the button at the cell's end opens the whole description in a Markdown editor with a rendered preview (tables, lists, code, links).
 
 ### Fixed
+- A request changed by a teammate (or on disk) no longer loses its disabled query params and response schemas when it reloads.
+- A collection's default environment no longer shows up as a `{{defaultEnvironment}}` collection variable.
 - Creating a Proxmox virtual machine from the New VM builder no longer ends the app; the New VM and container builders create exactly what was picked when **Create** was pressed.
 - The CBOR package behind the binary tools (CBOR to text) is updated to 10.0.15 for a security advisory (GHSA-vmv3-wvjp-wqpj).
 - The HTML preview showed some pages blank, for example error pages that lay their body out with flexbox. Pages in modern CSS now show with their colours, sizes and backgrounds: CSS variables, `rem` sizes, `hsl()` colours, the `background` shorthand and HTML5 elements like `<main>` and `<section>` are understood; flex and grid layouts show as stacked blocks; and embedded web fonts are skipped, so such pages also lay out faster.

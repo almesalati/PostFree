@@ -346,6 +346,11 @@ public sealed class RequestItem : TreeItem
     public string Url { get; set; } = "";
     /// <summary>Disabled query params: kept here because the URL holds only the enabled ones. Null when there are none.</summary>
     public List<KeyValue>? DisabledParams { get; set; }
+    /// <summary>Values of the URL's <c>:name</c> path segments (<see cref="Http.PathVariables"/>). Null when there are none.</summary>
+    public List<KeyValue>? PathVariables { get; set; }
+
+    /// <summary><see cref="Url"/> with its path variables filled in (not yet resolved).</summary>
+    public string UrlWithPathVariables() => Http.PathVariables.Apply(Url, PathVariables);
     /// <summary>Http headers, WebSocket handshake headers, or gRPC metadata.</summary>
     public List<KeyValue> Headers { get; set; } = [];
     public RequestBody Body { get; set; } = new();

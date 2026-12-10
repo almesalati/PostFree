@@ -94,11 +94,14 @@ public sealed partial class CodeEditor
         var wrap = Action("Word wrap", () => WordWrap = !WordWrap);
         (wrap.ToggleType, wrap.IsChecked) = (MenuItemToggleType.CheckBox, WordWrap);
         menu.Items.Add(wrap);
-        if (editable)
+        var (start, length) = (SelectionStart, SelectionLength);
+        var extract = length == 0 || length > 64 * 1024 ? null : VariableMenu.Extract(this, SelectionText, editable ? v =>
         {
-            menu.Items.Add(new Separator());
-            menu.Items.Add(VariableMenu.Build(this, Insert));
-        }
+            if (start + length <= Document.TextLength) Document.Replace(start, length, v);
+        } : null);
+        if (editable || extract is not null) menu.Items.Add(new Separator());
+        if (extract is not null) menu.Items.Add(extract);
+        if (editable) menu.Items.Add(VariableMenu.Build(this, Insert));
     }
 
     /// <summary>Formats on the pool (multi-MB bodies take a while); skipped if the text changed meanwhile.</summary>

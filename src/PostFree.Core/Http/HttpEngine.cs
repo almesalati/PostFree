@@ -144,7 +144,7 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
     async Task<ResponseData> SendAsync(RequestItem request, VariableContext vars, HttpOptions options, CancellationTokenSource timeout, BeforeSendHook? beforeSend, CancellationToken ct)
     {
         var auth = request.EffectiveAuth();
-        var resolvedUrl = vars.Resolve(request.Url);
+        var resolvedUrl = vars.Resolve(request.UrlWithPathVariables());
         var url = WithQueryAuth(resolvedUrl, auth, vars);
         var graphQL = request.Kind == RequestKind.GraphQL || request.Body.Mode == BodyMode.GraphQL;
         CheckLocalFiles(request.Body);

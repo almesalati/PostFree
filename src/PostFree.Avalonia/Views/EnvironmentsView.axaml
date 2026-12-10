@@ -129,6 +129,11 @@
                             <DataTemplate x:DataType="vm:EnvironmentViewModel">
                                 <StackPanel ToolTip.Tip="{Binding Model.Display}">
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    <!-- The collection it belongs to: same-named environments of different collections stay apart. -->
+                                    <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsLocked}">
+                                        <ic:SymbolIcon Symbol="LockClosed" Theme="{StaticResource InlineIconTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Collection.Name}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Model.Folder}" TextTrimming="CharacterEllipsis"
                                                IsVisible="{Binding !!Model.Folder.Length}" />
                                 </StackPanel>
@@ -149,9 +154,11 @@
                         <TextBox PlaceholderText="Environment name" Text="{Binding Selected.Name, FallbackValue=''}" Width="320"
                                  Margin="{StaticResource Gap8R}" AutomationProperties.Name="Environment name" />
                         <ComboBox ItemsSource="{Binding CollectionChoices}" SelectedItem="{Binding Selected.Collection, FallbackValue={x:Null}}" MinWidth="200"
-                                  AutomationProperties.Name="Collection" ToolTip.Tip="Lock it to a collection: it then applies only to that collection's requests, and the picker offers it only there" />
+                                  Margin="{StaticResource Gap8R}" AutomationProperties.Name="Collection" ToolTip.Tip="Lock it to a collection: it then applies only to that collection's requests, and the picker offers it only there" />
+                        <!-- Kept while switching environments: the same search runs on the next one. -->
+                        <views:GridSearchBar Target="{Binding #EnvGrid}" />
                     </WrapPanel>
-                    <views:KeyValueGrid Grid.Row="1" DataContext="{Binding Selected.Variables}"
+                    <views:KeyValueGrid x:Name="EnvGrid" Grid.Row="1" DataContext="{Binding Selected.Variables}"
                                         RevealKey="{Binding $parent[TabControl].((vm:EnvironmentsTabViewModel)DataContext).RevealVariable}" />
                     <TextBlock Grid.Row="2" Margin="0,6,0,0" Theme="{StaticResource HintTextTheme}"
                                Text="Initial values are shared with the workspace. Current values stay on this machine (.postfree/) and override them; scripts update current values. Secret values are never written to the shared environment file." />
@@ -159,10 +166,11 @@
             </Grid>
         </TabItem>
         <TabItem views:TabIcon.Symbol="Earth" Header="Globals">
-            <Grid Margin="0,8,0,0" RowDefinitions="*,Auto">
-                <views:KeyValueGrid DataContext="{Binding Globals}"
+            <Grid Margin="0,8,0,0" RowDefinitions="Auto,*,Auto">
+                <views:GridSearchBar Target="{Binding #GlobalsGrid}" HorizontalAlignment="Left" Margin="0,0,0,6" />
+                <views:KeyValueGrid x:Name="GlobalsGrid" Grid.Row="1" DataContext="{Binding Globals}"
                                     RevealKey="{Binding $parent[TabControl].((vm:EnvironmentsTabViewModel)DataContext).RevealVariable}" />
-                <TextBlock Grid.Row="1" Margin="0,6,0,0" Theme="{StaticResource HintTextTheme}"
+                <TextBlock Grid.Row="2" Margin="0,6,0,0" Theme="{StaticResource HintTextTheme}"
                            Text="Globals apply to every request in the workspace, below environment and collection variables. They are shared through workspace.json, so keep secrets in an environment instead. Save with Ctrl+S." />
             </Grid>
         </TabItem>

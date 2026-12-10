@@ -51,7 +51,7 @@ public static partial class Exporter
                 var server = Server(rawServer, vars);
 
                 JsonArray parameters = [];
-                var path = VariableContext.VarPattern().Replace(rawPath, m =>
+                var path = VariableContext.VarPattern().Replace(PathVariables.Replace(rawPath, name => "{{" + name + "}}"), m =>
                 {
                     var name = m.Groups[1].Value;
                     if (!parameters.Any(p => AsString(p?["name"]) == name))

@@ -43,6 +43,10 @@ public partial class KeyValueGrid : UserControl
     public static readonly StyledProperty<string?> RevealKeyProperty =
         AvaloniaProperty.Register<KeyValueGrid, string?>(nameof(RevealKey), defaultBindingMode: Avalonia.Data.BindingMode.TwoWay);
 
+    /// <summary>Rows the <see cref="Filter"/> shows; -1 without a filter.</summary>
+    public static readonly DirectProperty<KeyValueGrid, int> MatchCountProperty =
+        AvaloniaProperty.RegisterDirect<KeyValueGrid, int>(nameof(MatchCount), g => g.MatchCount);
+
     /// <summary>The placeholder row at the end of the list.</summary>
     internal static readonly KeyValueNewRow NewRowItem = new();
 
@@ -67,7 +71,15 @@ public partial class KeyValueGrid : UserControl
         List.ContainerPrepared += (_, e) =>
         {
             if (ShowFileColumn && e.Container.DataContext is KeyValueViewModel row) row.Resolver = ResolveVariables;
+            e.Container.Classes.Set("revealed", _revealed is not null && ReferenceEquals(e.Container.DataContext, _revealed));
         };
+        List.ContainerClearing += (_, e) => e.Container.Classes.Set("revealed", false);
+        AddHandler(KeyDownEvent, OnCellKeyDown);
+        // Focus moving to another row ends the reveal highlight.
+        AddHandler(GotFocusEvent, (_, e) =>
+        {
+            if (_revealed is not null && (e.Source as Control)?.DataContext is { } item && !ReferenceEquals(item, _revealed)) Highlight(null);
+        });
     }
 
     /// <summary>
@@ -115,6 +127,9 @@ public partial class KeyValueGrid : UserControl
         set => SetValue(FilterProperty, value);
     }
 
+    public int MatchCount { get => _matchCount; private set => SetAndRaise(MatchCountProperty, ref _matchCount, value); }
+    int _matchCount = -1;
+
     public string? RevealKey
     {
         get => GetValue(RevealKeyProperty);
@@ -129,8 +144,10 @@ public partial class KeyValueGrid : UserControl
             Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Loaded); // after the tab showing the grid is laid out
     }
 
-    bool Matches(IKeyValueRow r) => string.IsNullOrEmpty(Filter)
-        || r.Key.Contains(Filter, StringComparison.OrdinalIgnoreCase) || r.Value.Contains(Filter, StringComparison.OrdinalIgnoreCase);
+    /// <summary>By name or value; an environment row by its current value too. A secret's values never match: the search would reveal them.</summary>
+    bool Matches(IKeyValueRow r) => string.IsNullOrEmpty(Filter) || r.Key.Contains(Filter, StringComparison.OrdinalIgnoreCase)
+        || r is not EnvVarViewModel { Secret: true } && (r.Value.Contains(Filter, StringComparison.OrdinalIgnoreCase)
+            || r is EnvVarViewModel env && env.Current.Contains(Filter, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The filtered rows are a snapshot taken when the filter or the row list changes, not when a cell is edited, so a row being
@@ -138,8 +155,20 @@ public partial class KeyValueGrid : UserControl
     /// </summary>
     void ApplyFilter()
     {
-        if (_rows is null) return;
-        List.ItemsSource = string.IsNullOrEmpty(Filter) ? _view : Rows.Where(Matches).ToList();
+        if (_rows is null)
+        {
+            MatchCount = -1;
+            return;
+        }
+        if (string.IsNullOrEmpty(Filter))
+        {
+            List.ItemsSource = _view;
+            MatchCount = -1;
+            return;
+        }
+        var shown = Rows.Where(Matches).ToList();
+        List.ItemsSource = shown;
+        MatchCount = shown.Count;
     }
 
     void OnRowListChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -154,7 +183,57 @@ public partial class KeyValueGrid : UserControl
         if (key is null || Rows.FirstOrDefault(r => r.Key == key) is not { } row) return;
         if (BulkToggle.IsChecked == true) BulkToggle.IsChecked = false;
         if (!Matches(row)) Filter = null;
+        Highlight(row);
         FocusCell(row, "ValueBox", selectAll: true);
+    }
+
+    object? _revealed;
+
+    /// <summary>The revealed row keeps an accent outline (the revealed class on its container) until focus moves to another row.</summary>
+    void Highlight(object? row)
+    {
+        _revealed = row;
+        foreach (var c in List.GetRealizedContainers()) c.Classes.Set("revealed", row is not null && ReferenceEquals(c.DataContext, row));
+    }
+
+    /// <summary>The row shown with the reveal highlight (tests).</summary>
+    internal object? Revealed => _revealed;
+
+    /// <summary>Up / Down in a cell: the same cell of the previous / next row shown (the placeholder row included), like a sheet.</summary>
+    void OnCellKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Up or Key.Down) || e.Source is not TextBox { Name: { } field } box
+            || box.FindAncestorOfType<ItemsControl>() != List || List.ItemsSource is not IList shown) return;
+        var at = shown.IndexOf(box.DataContext);
+        var to = at + (e.Key == Key.Down ? 1 : -1);
+        if (at < 0 || to < 0 || to >= shown.Count) return;
+        FocusCell(shown[to]!, field);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="find"/> (any case) with <paramref name="with"/> in the values of the rows the filter shows (all rows
+    /// without one): initial and current values of a variable, and names too when <paramref name="names"/>. Secret values are left
+    /// alone, as the search never matches them. Returns the number of cells changed.
+    /// </summary>
+    public int Replace(string find, string with, bool names)
+    {
+        if (find.Length == 0 || _rows is null) return 0;
+        var changed = 0;
+        string Swap(string text)
+        {
+            var next = text.Replace(find, with, StringComparison.OrdinalIgnoreCase);
+            if (next != text) changed++;
+            return next;
+        }
+        foreach (var r in (List.ItemsSource as IEnumerable)?.OfType<IKeyValueRow>().ToList() ?? [])
+        {
+            if (names) r.Key = Swap(r.Key);
+            if (r is EnvVarViewModel { Secret: true }) continue;
+            r.Value = Swap(r.Value);
+            if (r is EnvVarViewModel env) env.Current = Swap(env.Current);
+        }
+        return changed;
     }
 
     bool IsEnvironment => _rowType == typeof(EnvVarViewModel);
@@ -169,6 +248,7 @@ public partial class KeyValueGrid : UserControl
     {
         if (BulkToggle.IsChecked == true) BulkToggle.IsChecked = false; // applies to the old list
         Watch(false);
+        _revealed = null;
         _rows = DataContext as IList;
         RowsChanged(null, EventArgs.Empty);
         _rowType = _rows?.GetType().GetGenericArguments().FirstOrDefault() ?? typeof(KeyValueViewModel);
@@ -480,20 +560,63 @@ public partial class KeyValueGrid : UserControl
         if (row is not null) copy.Items.Add(Item("Row", () => CopyText(Format([row]).TrimEnd())));
         copy.Items.Add(Item("All as JSON", () => CopyText(AsJson())));
         copy.Items.Add(Item("All as key: value", () => CopyText(Format(Rows))));
+        // What a request uses: an environment row's current value when set, else its initial value.
+        copy.Items.Add(Item("All as .env", () => CopyText(KeyValueText.FormatDotEnv(Rows.Select(r => new KeyValue
+        {
+            Key = r.Key, Enabled = r.Enabled, Value = r is EnvVarViewModel { Current.Length: > 0 } env ? env.Current : r.Value,
+        })))));
         menu.Items.Add(copy);
         // NOTE: always enabled; the clipboard is async in Avalonia, so an empty clipboard is found on click (and pastes nothing).
         menu.Items.Add(Item("Paste rows", () => _ = PasteRowsAsync(row)));
         if (row is not null)
         {
+            if (row.Key.Length > 0) menu.Items.Add(Item("Copy as {{" + row.Key + "}}", () => CopyText("{{" + row.Key + "}}")));
             menu.Items.Add(Item("Duplicate row", () => _rows?.Insert(_rows.IndexOf(row) + 1, Duplicate(row))));
             menu.Items.Add(Item(row.Enabled ? "Disable row" : "Enable row", () => row.Enabled = !row.Enabled));
             menu.Items.Add(Item("Delete row", () => _rows?.Remove(row)));
         }
+        menu.Items.Add(Item("Sort by name", SortByName, enabled: Rows.Skip(1).Any()));
+        // Variable editors (environments, globals, collection variables): rename it and every use of it.
+        if (row is { Key.Length: > 0 } && VariableMenu.FindTab(this) is (EnvironmentsTabViewModel or FolderTabViewModel) and { } tab)
+            menu.Items.Add(Item("Rename everywhere…", () => _ = tab.RenameVariableEverywhereAsync(row.Key)));
+        if (IsEnvironment)
+        {
+            // Postman's persist / reset: current values (this machine) to initial values (shared), or back. Secrets stay out of the
+            // shared file, so persist skips them.
+            var env = row as EnvVarViewModel;
+            var values = new MenuItem { Header = "Current values" };
+            if (env is not null)
+            {
+                values.Items.Add(Item("Persist this one (current → initial)", () => env.Value = env.Current, enabled: !env.Secret && env.Current.Length > 0));
+                values.Items.Add(Item("Reset this one (clear current)", () => env.Current = "", enabled: env.Current.Length > 0));
+                values.Items.Add(new Separator());
+            }
+            values.Items.Add(Item("Persist all (current → initial)", () =>
+            {
+                foreach (var v in Rows.OfType<EnvVarViewModel>().Where(v => !v.Secret && v.Current.Length > 0)) v.Value = v.Current;
+            }));
+            values.Items.Add(Item("Reset all (clear current values)", () =>
+            {
+                foreach (var v in Rows.OfType<EnvVarViewModel>()) v.Current = "";
+            }));
+            menu.Items.Add(values);
+        }
         if (box is not null)
         {
             menu.Items.Add(new Separator());
+            if (VariableMenu.Extract(box, box.SelectedText, VariableMenu.ReplaceLater(box)) is { } extract) menu.Items.Add(extract);
             menu.Items.Add(VariableMenu.Build(box, v => VariableMenu.InsertInto(box, v)));
         }
+    }
+
+    /// <summary>A to Z by name (stable: rows of the same name keep their order); empty names last.</summary>
+    void SortByName()
+    {
+        if (_rows is null) return;
+        var sorted = Rows.OrderBy(r => r.Key.Length == 0).ThenBy(r => r.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        if (sorted.SequenceEqual(Rows)) return;
+        _rows.Clear();
+        foreach (var r in sorted) _rows.Add(r);
     }
 
     static string Format(IEnumerable<IKeyValueRow> rows) =>
@@ -517,12 +640,18 @@ public partial class KeyValueGrid : UserControl
         return copy;
     }
 
-    /// <summary>Clipboard rows: a JSON object / array of {key, value}, or key: value lines. Inserted after <paramref name="after"/>.</summary>
+    /// <summary>
+    /// Clipboard rows: a JSON object / array of {key, value}, a .env file, or key: value lines. Inserted after <paramref name="after"/>;
+    /// in a variable editor (environment, globals, collection variables) a name it already has gets the new value instead.
+    /// </summary>
     async Task PasteRowsAsync(IKeyValueRow? after)
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard || await clipboard.TryGetTextAsync() is not { Length: > 0 } text || _rows is null) return;
+        var variables = IsEnvironment || VariableMenu.FindTab(this) is EnvironmentsTabViewModel or FolderTabViewModel;
         var at = after is null ? _rows.Count : _rows.IndexOf(after) + 1;
-        foreach (var kv in ParseRows(text)) _rows.Insert(at++, NewRow(kv.Key, kv.Value, kv.Enabled));
+        foreach (var kv in ParseRows(text))
+            if (variables && kv.Key.Length > 0 && Rows.FirstOrDefault(r => r.Key == kv.Key) is { } row) (row.Value, row.Enabled) = (kv.Value, kv.Enabled);
+            else _rows.Insert(at++, NewRow(kv.Key, kv.Value, kv.Enabled));
     }
 
     internal static List<KeyValue> ParseRows(string text)
@@ -543,7 +672,7 @@ public partial class KeyValueGrid : UserControl
             }
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { }
-        return KeyValueText.Parse(text);
+        return KeyValueText.ParseDotEnv(text) ?? KeyValueText.Parse(text);
     }
 
     static void CopyText(string text) => _ = Ui.CopyTextAsync(text);

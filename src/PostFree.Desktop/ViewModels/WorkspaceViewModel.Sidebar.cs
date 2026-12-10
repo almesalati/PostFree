@@ -86,10 +86,18 @@ public sealed partial class WorkspaceViewModel
         if (SelectedTab is EnvironmentsTabViewModel tab) tab.Edit(tab.Environments.FirstOrDefault(e => e.Model.Id == env.Id));
     }
 
-    /// <summary>A new environment in <paramref name="folder"/> (a path under environments/, "" for the top), renamed in place.</summary>
+    /// <summary>
+    /// A new environment in <paramref name="folder"/> (a path under environments/, "" for the top), renamed in place. It is locked to
+    /// the collection being worked on (<see cref="ScopeCollection"/>), so each collection gets its own.
+    /// </summary>
     public void NewEnvironment(string folder = "") => Try(() =>
     {
         var env = Store.CreateEnvironment(Workspace, "New Environment", folder);
+        if (ScopeCollection is { } collection)
+        {
+            env.CollectionId = collection.Id;
+            Store.Save(env);
+        }
         EnvironmentAdded(env, "Add environment");
         Sidebar.Environments.OfType<SidebarEnvironment>().FirstOrDefault(e => e.Model == env)?.BeginRenameCommand.Execute(null);
     });

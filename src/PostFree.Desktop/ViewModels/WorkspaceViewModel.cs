@@ -117,32 +117,74 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         FollowDefaultEnvironment(item.Collection, was);
     }
 
-    const string DefaultEnvironmentKey = "defaultEnvironment";
+    /// <summary>Before choices moved to <see cref="LocalState.EnvironmentChoiceScope"/>: the default in the collection's own scope.</summary>
+    const string LegacyDefaultKey = "defaultEnvironment";
+
+    static string DefaultKey(Folder collection) => collection.Id + ":default";
 
     /// <summary>The environment a collection switches to when one of its requests is opened (this computer's choice; null: none).</summary>
     public EnvironmentModel? DefaultEnvironmentOf(Folder collection) =>
-        State.CurrentValue(collection.Id, DefaultEnvironmentKey) is { } text && Guid.TryParse(text, out var id) ? Workspace.Environments.FirstOrDefault(e => e.Id == id) : null;
+        (State.CurrentValue(LocalState.EnvironmentChoiceScope, DefaultKey(collection)) ?? State.CurrentValue(collection.Id, LegacyDefaultKey)) is { } text
+        && Guid.TryParse(text, out var id) ? Workspace.Environments.FirstOrDefault(e => e.Id == id) : null;
 
     public void SetDefaultEnvironment(Folder collection, EnvironmentModel? env)
     {
-        if (env is null) State.Remove(collection.Id, DefaultEnvironmentKey);
-        else State.Set(collection.Id, DefaultEnvironmentKey, env.Id.ToString());
+        State.Remove(collection.Id, LegacyDefaultKey);
+        if (env is null) State.Remove(LocalState.EnvironmentChoiceScope, DefaultKey(collection));
+        else State.Set(LocalState.EnvironmentChoiceScope, DefaultKey(collection), env.Id.ToString());
         SaveState();
         FollowDefaultEnvironment(collection, ActiveEnvironment);
     }
 
     /// <summary>
-    /// Switches to the collection's default environment when another is active; else away from one locked to another collection, to
-    /// the first locked to this one (or none). Says so.
+    /// The environment last picked while <paramref name="collection"/>'s requests were open (<see cref="NoEnvironment"/> for none), so
+    /// each collection keeps its own; null when never picked there, or when that one is gone or no longer applies.
+    /// </summary>
+    public EnvironmentModel? LastEnvironmentOf(Folder collection) =>
+        State.CurrentValue(LocalState.EnvironmentChoiceScope, collection.Id.ToString()) switch
+        {
+            null => null,
+            "" => NoEnvironment,
+            var text => Guid.TryParse(text, out var id) && Workspace.Environments.FirstOrDefault(e => e.Id == id) is { } env && env.AppliesTo(collection) ? env : null,
+        };
+
+    /// <summary>Set while the picker follows a tab to its collection: only the user's own picks are remembered per collection.</summary>
+    bool _followingScope;
+
+    /// <summary>Remembers the pick for the collection the picker shows (<see cref="LastEnvironmentOf"/>).</summary>
+    void RememberEnvironmentChoice()
+    {
+        if (_followingScope || EnvironmentScope is not { } collection || !Workspace.Collections.Contains(collection)) return;
+        var value = ActiveEnvironment?.Id.ToString() ?? "";
+        if (State.CurrentValue(LocalState.EnvironmentChoiceScope, collection.Id.ToString()) == value) return;
+        State.Set(LocalState.EnvironmentChoiceScope, collection.Id.ToString(), value);
+        SaveState();
+    }
+
+    /// <summary>
+    /// Switches to the collection's default environment, else to the one last picked there (each collection keeps its own); else
+    /// away from one locked to another collection, to the first locked to this one (or none). Says so, except for a remembered pick.
     /// </summary>
     void FollowDefaultEnvironment(Folder collection, EnvironmentModel? was)
     {
-        var env = DefaultEnvironmentOf(collection) is { } d && d.AppliesTo(collection) ? d
-            : was is not null && !was.AppliesTo(collection)
-                ? Workspace.Environments.Where(e => e.CollectionId == collection.Id).OrderBy(e => e.Display, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault() ?? NoEnvironment
-                : null;
-        if (env is null || was?.Id == env.Id) return;
-        if (SelectedEnvironment.Id != env.Id) SetActiveEnvironment(env == NoEnvironment ? null : env);
+        var remembered = false;
+        EnvironmentModel? env;
+        if (DefaultEnvironmentOf(collection) is { } d && d.AppliesTo(collection)) env = d;
+        else if (LastEnvironmentOf(collection) is { } last) (env, remembered) = (last, true);
+        else env = was is not null && !was.AppliesTo(collection)
+            ? Workspace.Environments.Where(e => e.CollectionId == collection.Id).OrderBy(e => e.Display, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault() ?? NoEnvironment
+            : null;
+        if (env is null || (was ?? NoEnvironment).Id == env.Id) return;
+        _followingScope = true;
+        try
+        {
+            if (SelectedEnvironment.Id != env.Id) SetActiveEnvironment(env == NoEnvironment ? null : env);
+        }
+        finally
+        {
+            _followingScope = false;
+        }
+        if (remembered) return;
         Notice = env == NoEnvironment ? $"No environment: the active one is locked to another collection than {collection.Name}."
             : $"Switched to {env.Display}, the environment of {collection.Name}.";
     }
@@ -151,15 +193,28 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public string CollectionNameOf(EnvironmentModel env) => env.CollectionId is not { } id ? ""
         : Workspace.Collections.FirstOrDefault(c => c.Id == id)?.Name ?? "missing collection";
 
+    /// <summary>The collection of the last request or folder tab, while it still exists: new environments are locked to it.</summary>
+    public Folder? ScopeCollection => EnvironmentScope is { } c && Workspace.Collections.Contains(c) ? c : null;
+
     public void RefreshEnvironments()
     {
         var selectedId = SelectedEnvironment.Id;
         // Only those that apply to the selected tab's collection; pinned ones first (Pins), then those locked to the collection,
         // then the rest in their folders' order; one notification for the whole list.
-        var scope = EnvironmentScope is { } c && Workspace.Collections.Contains(c) ? c : null;
-        EnvironmentOptions.ReplaceAll(Workspace.Environments.Where(e => scope is null || e.AppliesTo(scope))
-            .OrderBy(e => Pins.IsPinned(Pins.Environment(e.Id)) ? 0 : e.CollectionId is null ? 2 : 1).Prepend(NoEnvironment).ToList());
-        SelectedEnvironment = EnvironmentOptions.FirstOrDefault(e => e.Id == selectedId) ?? NoEnvironment;
+        var scope = ScopeCollection;
+        // Not the user's picks: the picker re-selecting while its list is replaced, or dropping one that doesn't apply here.
+        var following = _followingScope;
+        _followingScope = true;
+        try
+        {
+            EnvironmentOptions.ReplaceAll(Workspace.Environments.Where(e => scope is null || e.AppliesTo(scope))
+                .OrderBy(e => Pins.IsPinned(Pins.Environment(e.Id)) ? 0 : e.CollectionId is null ? 2 : 1).Prepend(NoEnvironment).ToList());
+            SelectedEnvironment = EnvironmentOptions.FirstOrDefault(e => e.Id == selectedId) ?? NoEnvironment;
+        }
+        finally
+        {
+            _followingScope = following;
+        }
     }
 
     // ---- Search: debounced, matched off the UI thread, applied as one row list (WorkspaceViewModel.Sidebar.cs) ----

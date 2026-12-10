@@ -443,7 +443,7 @@ public sealed partial class WorkspaceViewModel
             case (RequestItem t, RequestItem s):
                 (t.Kind, t.Method, t.Url, t.Headers, t.Body, t.Examples, t.WebSocket, t.Grpc, t.Sse, t.SocketIo, t.Settings) =
                     (s.Kind, s.Method, s.Url, s.Headers, s.Body, s.Examples, s.WebSocket, s.Grpc, s.Sse, s.SocketIo, s.Settings);
-                t.Mqtt = s.Mqtt;
+                (t.Mqtt, t.DisabledParams, t.PathVariables, t.ResponseSchemas) = (s.Mqtt, s.DisabledParams, s.PathVariables, s.ResponseSchemas);
                 break;
         }
     }

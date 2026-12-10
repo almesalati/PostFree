@@ -95,9 +95,11 @@ public static class VariableHighlight
                 old.Unhook();
                 Boxes.Remove(box);
                 VariableCompletion.Detach(box);
+                box.ContextRequested -= OnBoxContext;
             }
             if (e.NewValue is not true) return;
             Boxes.Add(box, new Marks(box));
+            box.ContextRequested += OnBoxContext;
             VariableCompletion.Attach(box); // Ctrl+Space / {{ suggest the same names the marks resolve
         });
         _ = Task.Run(() => FakeData.Names.Count); // its first use builds the generators (~200 ms): not on the UI thread
@@ -130,6 +132,17 @@ public static class VariableHighlight
         r = new VariableResolver(tab);
         cache?.Add(tab, r);
         return r;
+    }
+
+    /// <summary>Right-click in a variable box outside a grid (a grid's cells have the grid's menu): <see cref="VariableMenu.FillBox"/>.</summary>
+    static void OnBoxContext(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not TextBox box || box.FindAncestorOfType<KeyValueGrid>() is not null || VariableMenu.FindTab(box) is null) return;
+        var menu = new ContextMenu();
+        VariableMenu.FillBox(menu, box);
+        box.ContextMenu = menu;
+        menu.Open(box);
+        e.Handled = true;
     }
 
     static void OnOwnerChanged(object? sender, PropertyChangedEventArgs e)

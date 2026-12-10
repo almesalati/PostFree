@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="PostFree.Desktop.Views.GridSearchBar">
+    <!-- Search / replace over a KeyValueGrid (Target): Ctrl+F searches, Ctrl+H replaces, Esc clears; GridSearchBar.axaml.cs. -->
+    <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBox x:Name="FindBox" Theme="{StaticResource SearchBoxTheme}" Width="240" PlaceholderText="Search variables"
+                     AutomationProperties.Name="Search variables" ToolTip.Tip="By name or value (Ctrl+F; Esc clears)" />
+            <ToggleButton x:Name="ReplaceToggle" Theme="{StaticResource IconToggleButtonTheme}" ToolTip.Tip="Replace (Ctrl+H)" AutomationProperties.Name="Replace">
+                <ic:SymbolIcon Symbol="ArrowSwap" Theme="{StaticResource InlineIconTheme}" />
+            </ToggleButton>
+            <TextBlock x:Name="CountText" Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding #ReplaceToggle.IsChecked}">
+            <TextBox x:Name="WithBox" Width="240" PlaceholderText="Replace with" AutomationProperties.Name="Replace with"
+                     ToolTip.Tip="Replaces the search text, in any case, in the values shown (Enter); secret values are left alone" />
+            <CheckBox x:Name="NamesCheck" Content="Names too" VerticalAlignment="Center" ToolTip.Tip="Replace in variable names as well as values" />
+            <Button x:Name="ReplaceAllButton" Content="Replace all" AutomationProperties.Name="Replace all" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

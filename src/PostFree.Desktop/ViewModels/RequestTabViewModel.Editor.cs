@@ -297,6 +297,7 @@ public sealed partial class RequestTabViewModel
         to.Method = from.Method;
         to.Url = from.Url;
         to.DisabledParams = from.DisabledParams;
+        to.PathVariables = from.PathVariables;
         to.Description = from.Description;
         to.Headers = from.Headers;
         to.Body = from.Body;

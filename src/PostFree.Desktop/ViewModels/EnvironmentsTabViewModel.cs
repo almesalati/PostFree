@@ -52,7 +52,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     /// <summary>A variable row to scroll to and focus (Ctrl+Click on a <c>{{variable}}</c>); the grid clears it.</summary>
     [ObservableProperty] public partial string? RevealVariable { get; set; }
 
-    /// <summary>The overview's rows: every environment, by folder then name, the active one marked.</summary>
+    /// <summary>The overview's rows: every environment, by collection, folder then name, the active one marked.</summary>
     public RowList<EnvironmentHomeRow> Home { get; } = [];
 
     /// <summary>"5 environments · 2 locked to a collection".</summary>
@@ -64,7 +64,9 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     void RefreshHome()
     {
         var active = Owner.ActiveEnvironment?.Id;
-        Home.ReplaceAll([.. Environments.OrderBy(e => e.Model.Folder, StringComparer.CurrentCultureIgnoreCase).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+        // By collection (each collection's own together, those for every collection last), then folder and name.
+        Home.ReplaceAll([.. Environments.OrderBy(e => e.Collection.Id is null).ThenBy(e => e.Collection.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(e => e.Model.Folder, StringComparer.CurrentCultureIgnoreCase).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(e => new EnvironmentHomeRow(e, e.Model.Id == active))]);
         var locked = Environments.Count(e => e.Collection.Id is not null);
         HomeSummary = $"{Environments.Count} environment{(Environments.Count == 1 ? "" : "s")}" + (locked > 0 ? $" · {locked} locked to a collection" : "");
@@ -145,7 +147,12 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     void Create()
     {
         var model = Owner.Store.CreateEnvironment(Owner.Workspace, "New Environment");
-        var vm = new EnvironmentViewModel(model, new Dictionary<string, string>());
+        if (Owner.ScopeCollection is { } collection) // each collection gets its own; the lock box changes it
+        {
+            model.CollectionId = collection.Id;
+            Owner.Store.Save(model);
+        }
+        var vm = new EnvironmentViewModel(model, new Dictionary<string, string>()) { Collection = Choice(model.CollectionId) };
         Environments.Add(vm);
         Selected = vm;
         Section = EnvironmentsSection;
@@ -321,12 +328,16 @@ public sealed partial class EnvironmentViewModel : ObservableObject
 public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow
 {
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
-    [ObservableProperty] public partial string Key { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LooksSecret))] public partial string Key { get; set; } = "";
 
     /// <summary>Initial value: shared through the workspace files.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayValue))]
+    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(LooksSecret))]
     public partial string Value { get; set; } = "";
+
+    /// <summary>Not a secret, but named like one (password, token, key…) with an initial value: that value goes to the shared file
+    /// and git. The lock toggle shows a warning.</summary>
+    public bool LooksSecret => !Secret && Value.Length > 0 && Core.Assistant.AssistantPrompts.IsSecretName(Key);
 
     /// <summary>Current value: local only; overrides <see cref="Value"/> when set.</summary>
     [ObservableProperty]
@@ -334,7 +345,7 @@ public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow
     public partial string Current { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(DisplayCurrent))]
+    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(DisplayCurrent), nameof(LooksSecret))]
     public partial bool Secret { get; set; }
 
     /// <summary>Masked when <see cref="Secret"/>; the real value shows only while editing the cell.</summary>

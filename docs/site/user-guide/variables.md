@@ -34,7 +34,7 @@ Hovering a variable shows which scope its value comes from (see [Variables in ed
 
 ## Collection variables
 
-Open a collection's settings (Enter on the collection, or click the collection picker's name in the sidebar) and use the **Variables** tab. Folders don't have variables. Collection variables are saved with the collection and apply to every request in it. Save with Ctrl+S.
+Open a collection's settings (Enter on the collection, or click the collection picker's name in the sidebar) and use the **Variables** tab. Folders don't have variables. Collection variables are saved with the collection and apply to every request in it. Save with Ctrl+S. The search bar above the grid works as in the environments tab (see [Searching and editing variables](#searching-and-editing-variables)).
 
 ## Globals
 
@@ -75,9 +75,9 @@ Environments can be grouped in folders (`staging`, `regions/eu`), which the side
 
 **Workspace > Environments**, or the gear in the sidebar's ENVIRONMENTS section, opens the environments tab. It has two sections:
 
-- **Overview**: every environment at a glance, by folder then name: whether it's active, the collection it's locked to (or **All collections**), its folder and its number of variables. **Use** makes one active (**Stop using** goes back to no environment); **Edit** or a double-click opens it in the **Environments** section; **New environment** creates one. Right-click an environment here or in the **Environments** list for **Set active**, **Edit**, **Duplicate** (a copy of what the tab shows, unsaved edits, current values and collection lock included), **Lock to collection** (saved with the tab), **Pin to top**, **Compare with…** and **Delete**.
-- **Environments**: the list of environments with **New**, a delete button and a save button. Selecting one shows its name, the collection it's locked to, and its variables grid.
-- **Globals**: the globals grid.
+- **Overview**: every environment at a glance, grouped by collection (those for all collections last), then by folder and name: whether it's active, the collection it's locked to (or **All collections**), its folder and its number of variables. **Use** makes one active (**Stop using** goes back to no environment); **Edit** or a double-click opens it in the **Environments** section; **New environment** creates one. Right-click an environment here or in the **Environments** list for **Set active**, **Edit**, **Duplicate** (a copy of what the tab shows, unsaved edits, current values and collection lock included), **Lock to collection** (saved with the tab), **Pin to top**, **Compare with…** and **Delete**.
+- **Environments**: the list of environments with **New**, a delete button and a save button; each shows the collection it's locked to, so same-named environments of different collections stay apart. **New** (here, on the Overview or in the sidebar) locks the new environment to the collection of the request or folder tab you last opened; change it in the collection box. Selecting one shows its name, the collection it's locked to, a search bar and its variables grid. The search stays while you switch environments.
+- **Globals**: the globals grid, with a search bar above it.
 
 The variables grid has these columns:
 
@@ -91,13 +91,36 @@ The variables grid has these columns:
 
 Creating and deleting environments take effect at once. Names, collection locks, variables and globals are saved with Ctrl+S or the save button.
 
+### Searching and editing variables
+
+The environment, globals and collection variable editors share these tools:
+
+- **Search** (Ctrl+F, Esc clears): shows the rows whose name or value contains the text, in any case; in an environment the current value counts too. A secret matches only by its name. The count of matching rows shows beside it.
+- **Replace** (Ctrl+H, or the button beside the search): type the replacement and press Enter or **Replace all**. It replaces the search text, in any case, in the values of the rows shown (initial and current values), and in names too with **Names too**. Secret values are left alone. Nothing is saved until Ctrl+S.
+- **Up / Down** in a cell move to the same cell of the row above or below.
+- Right-click a row for **Copy as {{name}}**, **Duplicate row**, **Sort by name** and the other row actions. In an environment, **Current values** > **Persist** copies a current value into the initial value (secrets excepted) and **Reset** clears it, for one row or all.
+
+### Rename everywhere
+
+Right-click a variable in an environment, the globals or a collection's variables and choose **Rename everywhere…**. Type the new name, and PostFree changes, in the saved files:
+
+- the variable itself, in every environment, environment folder, collection and the globals that define it (your current values follow);
+- every `{{name}}` in requests, folders and collections (URL, params, path variables, headers, bodies, auth, examples) and in other variables' values;
+- scripts that read or write it by name: `pf.environment.get("name")`, `pf.collectionVariables.set('name', …)`, `pf.globals.unset(…)` and the like (`pm.` too).
+
+Save or discard the tabs with unsaved edits first; the rename is refused while there are any. The status bar says how many files changed, and the workspace's history (git) has the change if you want it back. A name a script builds at run time, the script library and the database, broker, host and Proxmox files are not changed.
+
+### .env files
+
+**Paste rows** in a variable grid reads a `.env` file from the clipboard: `KEY=value` lines (`export` in front allowed), values bare, in single quotes or in double quotes (with `\n` and `\"`), `#` comments. In an environment, the globals or a collection's variables, a name the grid already has gets the new value instead of a second row. **Copy rows > All as .env** copies the enabled rows as a `.env` file; in an environment it copies what requests use (the current value when set, secrets included, so mind where you paste it).
+
 ### Choosing the active environment
 
 - The environment picker in the toolbar. It lists the environments that apply to the collection of the request or folder tab you last opened: the ones locked to it first, then the shared ones.
 - The environment item in the status bar, or Ctrl+E (**Workspace > Switch environment…**), which opens the palette's environment list.
 - The circle before an environment's name in the sidebar (click the check mark of the active one to deactivate it).
 
-The active environment is remembered per workspace on this machine (in `.postfree/state.json`), so teammates can use different environments without affecting each other.
+Each collection keeps its own active environment: the one you pick while working in a collection's requests comes back when you open one of its requests again, so picking an environment for one collection doesn't change another's. A collection's default environment, when set, wins over the last pick. These choices are remembered per workspace on this machine (in `.postfree/state.json`), so teammates can use different environments without affecting each other.
 
 The **peek** button (the eye next to the toolbar's environment picker) lists the active environment's enabled variables with their effective values (the current value when set, else the initial value), secrets masked, and has an **Edit** link that opens that environment in the environments tab.
 
@@ -118,6 +141,13 @@ With unsaved edits in the environments tab, a script's changes still appear in t
 
 Script changes to globals, collection variables and local variables only last for that send.
 
+## Extract and set as variable
+
+- **Extract to variable…**: select text in the URL, a key-value cell, an auth field or a request body, right-click and choose it. Give the variable a name and choose where it goes: **Environment** (the one the request resolves with), **Collection** (the request's) or **Globals**. The selected text becomes its value and is replaced by `{{name}}`. A URL is offered the name `baseUrl`.
+- **Set as variable…**: the same from text selected in a response (a token, an id), without changing the response.
+
+In an environment the value becomes the variable's initial value and your current value for it is cleared, so the new value is the one that applies. **Secret** (offered for environments, and ticked when the name looks like a password, token or key, or the value like a bearer token or JWT) keeps the value on this computer only. An editor of that scope with unsaved edits gets the row too, so saving it keeps the variable.
+
 ## Secrets
 
 Toggle the lock on a variable row to make it a secret:
@@ -132,6 +162,8 @@ Toggle the lock on a variable row to make it a secret:
 
 **Preferences > General > Reveal passwords** shows secret values in clear in the editors.
 
+A variable named like a secret (`password`, `token`, `apiKey`, `secret`, `Authorization`…) that isn't one and has an initial value shows a warning sign in place of its lock: that value is shared through the workspace and git. Click it to make the variable a secret; saving moves the value to your current value.
+
 ## Variables in editors
 
 Text boxes that accept variables (the URL, key-value cells, auth fields and others) and the code editors (bodies, scripts) highlight every `{{…}}` token:
@@ -144,7 +176,7 @@ Text boxes that accept variables (the URL, key-value cells, auth fields and othe
 
 Hovering a token shows its value and scope (for example `{{baseUrl}} = https://api.example.com` and `Environment · Staging`). Secrets show as `••••••••`. A value that contains other variables shows what it resolves to. Hovering a dynamic variable shows its description and a sample value.
 
-Ctrl+Click (Cmd+Click on macOS) on a variable opens where it is defined, scrolls to its row and selects its value: the collection's **Variables** tab, the **Globals** section, or the environment the request resolves it from in the environments tab. Ctrl+Click on an undefined variable adds a row with that name to that environment.
+Ctrl+Click (Cmd+Click on macOS) on a variable opens where it is defined, scrolls to its row, selects its value and outlines the row until you move to another one: the collection's **Variables** tab, the **Globals** section, or the environment the request resolves it from in the environments tab. Ctrl+Click on an undefined variable adds a row with that name to that environment.
 
 Right-click in a key-value cell or an editable code editor for **Insert variable**, which lists every variable in scope grouped by scope, plus **Fake data…** (a searchable picker of dynamic variables with sample values) and **Prompt…** (inserts `{{$prompt "Value"}}` with the label selected).
 

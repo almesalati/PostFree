@@ -83,6 +83,53 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
         envs.RevealVariable = name;
     }
 
+    /// <summary>
+    /// Extract to variable (<paramref name="replace"/> set: the selection becomes <c>{{name}}</c>) or Set as variable (a response's
+    /// text): asks for a name and a scope (the environment this tab resolves with, its collection, the globals) and saves it there.
+    /// </summary>
+    public async Task<bool> ExtractVariableAsync(string value, Action<string>? replace)
+    {
+        var item = Item as TreeItem;
+        var env = this is EnvironmentsTabViewModel { Selected: { } selected } ? selected.Model : item is not null ? Owner.EnvironmentFor(item) : Owner.ActiveEnvironment;
+        List<(string Label, VariableScope Scope)> scopes = [];
+        if (env is not null) scopes.Add(($"Environment: {env.Display}", VariableScope.Environment));
+        if (item is not null) scopes.Add(($"Collection: {item.Collection.Name}", VariableScope.Collection));
+        scopes.Add(("Globals (shared with the workspace)", VariableScope.Globals));
+        var looksSecret = value.StartsWith("eyJ", StringComparison.Ordinal) || value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
+        var name = value.StartsWith("http", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(value, UriKind.Absolute, out _) ? "baseUrl" : "";
+        var picked = await Ui.VariableAsync(replace is null ? "Set as variable" : "Extract to variable", value, name,
+            [.. scopes.Select(s => s.Label)], env is null ? -1 : 0, looksSecret);
+        if (picked is not { } p) return false;
+        var where = Owner.SetVariable(scopes[p.Scope].Scope, item, p.Name, value, p.Secret, env);
+        if (where is null) return false;
+        replace?.Invoke("{{" + p.Name + "}}");
+        Owner.Notice = $"{p.Name} saved in {where}";
+        return true;
+    }
+
+    /// <summary>Rename everywhere (a variable row's menu): asks for the new name, then <see cref="WorkspaceViewModel.RenameVariableAsync"/>.</summary>
+    public async Task RenameVariableEverywhereAsync(string from)
+    {
+        if (Owner.DirtyCount > 0)
+        {
+            await Ui.AlertAsync("Rename variable", "Save or discard the tabs with unsaved edits first: renaming rewrites the saved files.");
+            return;
+        }
+        var to = (await Ui.InputAsync("Rename variable everywhere",
+            $"New name for {from}. Every {{{{{from}}}}} in requests, folders and collections, scripts' pf.environment / collectionVariables / globals " +
+            $"get and set of it, and other variables' values change with it, as does the variable itself in every environment, collection and the globals.",
+            "New name", from, "Rename"))?.Trim();
+        if (string.IsNullOrEmpty(to) || to == from) return;
+        if (to.Any(c => char.IsWhiteSpace(c) || c is '{' or '}') || to[0] == '$')
+        {
+            await Ui.AlertAsync("Rename variable", "A name can't hold spaces or braces, nor start with $.");
+            return;
+        }
+        var count = await Owner.RenameVariableAsync(from, to);
+        Owner.Notice = count is null ? "Nothing renamed: save or discard the tabs with unsaved edits first."
+            : $"Renamed {from} to {to}: {count} file{(count == 1 ? "" : "s")} changed";
+    }
+
     /// <summary>The item as currently edited (what <see cref="Save"/> would persist).</summary>
     protected abstract object SnapshotModel();
     protected abstract void SaveCore();

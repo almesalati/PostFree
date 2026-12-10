@@ -170,6 +170,52 @@ internal static class Ui
         return await ShowAsync(dialog) == FAContentDialogResult.Primary ? (box.Text ?? "", check?.IsChecked == true) : null;
     }
 
+    /// <summary>
+    /// Extract to / Set as variable: a name, one of <paramref name="scopes"/> and Secret (shown for the scope at
+    /// <paramref name="secretScope"/> only; it follows the name, Authorization or token-like, until clicked). Null when cancelled.
+    /// </summary>
+    public static async Task<(string Name, int Scope, bool Secret)?> VariableAsync(string title, string value, string name,
+        IReadOnlyList<string> scopes, int secretScope, bool secret)
+    {
+        var box = new TextBox { Text = name, PlaceholderText = "Variable name", AcceptsReturn = false };
+        AutomationProperties.SetName(box, "Variable name");
+        var scope = new ComboBox { ItemsSource = scopes, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(scope, "Scope");
+        var check = new CheckBox { Content = "Secret (kept on this computer, never in the shared file)", IsChecked = secret };
+        var touched = false;
+        check.Click += (_, _) => touched = true;
+        box.TextChanged += (_, _) => { if (!touched) check.IsChecked = secret || Core.Assistant.AssistantPrompts.IsSecretName(box.Text ?? ""); };
+        scope.SelectionChanged += (_, _) => check.IsVisible = scope.SelectedIndex == secretScope;
+        check.IsVisible = secretScope == 0;
+        var shown = value.Length > 120 ? value[..120] + "…" : value;
+        var error = new TextBlock { Foreground = Brushes.IndianRed, IsVisible = false, TextWrapping = TextWrapping.Wrap };
+        var dialog = new FAContentDialog
+        {
+            Title = title,
+            Content = new StackPanel
+            {
+                Spacing = 8, MinWidth = 380, MaxWidth = 480,
+                Children =
+                {
+                    new TextBlock { Text = "Value: " + (secret ? Views.VariableMenu.Mask : shown.ReplaceLineEndings(" ")), TextWrapping = TextWrapping.Wrap, Theme = AppThemes.Get("HintTextTheme") },
+                    box, scope, check, error,
+                },
+            },
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = FAContentDialogButton.Primary,
+        };
+        // Names can't hold spaces or braces ({{name}} wouldn't parse), nor start with $ (dynamic variables).
+        dialog.PrimaryButtonClick += (_, e) =>
+        {
+            var n = box.Text?.Trim() ?? "";
+            if (n.Length > 0 && !n.Any(c => char.IsWhiteSpace(c) || c is '{' or '}') && n[0] != '$') return;
+            (error.Text, error.IsVisible, e.Cancel) = ("A name without spaces or braces, not starting with $.", true, true);
+        };
+        dialog.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
+        return await ShowAsync(dialog) == FAContentDialogResult.Primary ? ((box.Text ?? "").Trim(), scope.SelectedIndex, check.IsVisible && check.IsChecked == true) : null;
+    }
+
     /// <summary>Several lines of text (monospace): what was typed when the user picked <paramref name="primary"/>, else null.</summary>
     public static async Task<string?> TextAsync(string title, string message, string initial, string placeholder = "", string primary = "Save")
     {

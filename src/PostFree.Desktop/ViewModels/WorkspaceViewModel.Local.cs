@@ -73,7 +73,9 @@ public sealed partial class WorkspaceViewModel
 
     partial void OnSelectedEnvironmentChanged(EnvironmentModel value)
     {
-        if (value is null || State.ActiveEnvironmentId == ActiveEnvironment?.Id) return;
+        if (value is null) return;
+        RememberEnvironmentChoice();
+        if (State.ActiveEnvironmentId == ActiveEnvironment?.Id) return;
         State.ActiveEnvironmentId = ActiveEnvironment?.Id;
         SaveState();
     }
