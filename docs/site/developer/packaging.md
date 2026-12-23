@@ -128,7 +128,7 @@ The runtime image runs as the non-root `app` user, listens on port 8080, keeps i
 pwsh packaging/third-party-notices.ps1
 ```
 
-The script builds `src/PostFree.Avalonia` and `src/PostFree.Server` in Release and reads the packages each ships from its `.deps.json`. For each package it uses the package's own license and notice files, or its license expression and copyright from the `.nuspec`. It adds what isn't a package of its own: the .NET runtime in the self-contained packages, the JetBrains Mono and Inter fonts, the Fluent UI System Icons, and the git built into the server image. Identical license texts and notice files are printed once, and the standard license texts are fetched from the SPDX license list, so the script needs network access.
+The script builds `src/PostFree.Avalonia` and `src/PostFree.Server` in Release and reads the packages each ships from its `.deps.json`. For each package it uses the package's own license and notice files, or its license expression and copyright from the `.nuspec`. It adds what isn't a package of its own: the .NET runtime in the self-contained packages, the JetBrains Mono and Inter fonts, the Fluent UI System Icons, the git built into the server image, and the notices that the PDFium and HtmlRenderer packages leave out (from their sources). Identical license texts and notice files are printed once, and the standard license texts are fetched from the SPDX license list, so the script needs network access.
 
 The desktop project copies `LICENSE` and the notices next to the executable and embeds both, so **Help > About PostFree > Licenses** can show them even from the portable single-file exe. Run the script after any package change and commit the result.
 

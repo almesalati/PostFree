@@ -8,6 +8,9 @@ public sealed class LicenseTests
     [Theory]
     [InlineData("LICENSE", "MIT License")]
     [InlineData("THIRD-PARTY-NOTICES.txt", "Avalonia")]
+    [InlineData("THIRD-PARTY-NOTICES.txt", "The PDFium Authors")]
+    [InlineData("THIRD-PARTY-NOTICES.txt", "Arthur Teplitzki")]
+    [InlineData("THIRD-PARTY-NOTICES.txt", "Jeff Mott")]
     public void License_texts_are_embedded(string name, string expected)
     {
         using var stream = typeof(MainViewModel).Assembly.GetManifestResourceStream(name);

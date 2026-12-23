@@ -6,7 +6,8 @@
     <!-- Core -->
     <PackageVersion Include="LibGit2Sharp" Version="0.32.0" />
     <PackageVersion Include="Jint" Version="4.17.0" />
-    <PackageVersion Include="JsonPath.Net" Version="3.0.3" />
+    <!-- JsonPath.Net 2.2.0: the last under plain MIT; the 3.x packages come with a maintenance fee agreement. -->
+    <PackageVersion Include="JsonPath.Net" Version="2.2.0" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Bogus" Version="35.6.5" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />

@@ -91,6 +91,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Preferences > Scripting > **Scripts update initial values**: `pm.environment.set` also writes the shared initial value of the variable (added when the environment lacks it), not only your current value. Secret variables are never written. Off by default.
 
 ### Changed
+- JSONPath filtering uses JsonPath.Net 2.2.0, the last version under the plain MIT license.
 - Ctrl+Click on a variable now outlines its row in the editor until focus moves to another row.
 - A new environment (environments tab or sidebar) is locked to the collection being worked on; the environments tab lists each environment's collection, and its Overview groups environments by collection.
 - The toolbar's environment picker lists only the environments that apply to the current collection, those locked to it first, with a lock icon on them; the peek's **Edit** opens the active environment itself.
@@ -115,6 +116,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Param, header and form-field descriptions stay one line in the grid; the button at the cell's end opens the whole description in a Markdown editor with a rendered preview (tables, lists, code, links).
 
 ### Fixed
+- The third-party notices (**Help > About PostFree > Licenses**) include the licenses of PDFium and the libraries built into it, HTML-Renderer and CryptoJS.
 - A request changed by a teammate (or on disk) no longer loses its disabled query params and response schemas when it reloads.
 - A collection's default environment no longer shows up as a `{{defaultEnvironment}}` collection variable.
 - Creating a Proxmox virtual machine from the New VM builder no longer ends the app; the New VM and container builders create exactly what was picked when **Create** was pressed.

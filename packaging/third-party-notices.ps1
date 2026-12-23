@@ -2,7 +2,7 @@
 # Release .deps.json (their own license and notice files, or license expression and copyright), plus the bundled .NET
 # runtime, fonts, icons and the server image's git. Run after changing dependencies and commit the result:
 #   pwsh packaging/third-party-notices.ps1
-# Needs network access once per run for the standard license texts (SPDX).
+# Needs network access: the standard license texts (SPDX), and the notices PDFium and HtmlRenderer leave out of their packages.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $nuget = ((dotnet nuget locals global-packages --list) -replace '^global-packages:\s*', '').Trim()
@@ -67,6 +67,32 @@ $components.Add([pscustomobject]@{ Name = 'Fluent UI System Icons (via FluentIco
 $components.Add([pscustomobject]@{ Name = "Git $gitVersion"; Products = 'server Docker image (/opt/git)'; Url = 'https://git-scm.com'
     Copyright = 'Copyright (C) Linus Torvalds and the Git contributors'; Spdx = 'GPL-2.0-only'; Notices = $null
     LicenseText = "Built unmodified from the release source, available at https://mirrors.edge.kernel.org/pub/software/scm/git/git-$gitVersion.tar.xz" })
+
+# CryptoJS: the WordArray of require('crypto-js') in ScriptLibraries.cs follows its code.
+$components.Add([pscustomobject]@{ Name = 'CryptoJS (parts, in the script libraries)'; Products = 'desktop app, server'; Url = 'https://github.com/brix/crypto-js'
+    Copyright = "Copyright (c) 2009-2013 Jeff Mott`nCopyright (c) 2013-2016 Evan Vosberg"; Spdx = 'MIT'; LicenseText = $null; Notices = $null })
+
+# Packages whose code has third-party notices the package itself doesn't carry: taken from their sources.
+# HtmlRenderer: its repository got the notice after 12.0.0, so it is read at the commit that added it.
+$html = $components | Where-Object Name -Like 'Avalonia.HtmlRenderer *'
+$html.Notices = ((Invoke-RestMethod 'https://raw.githubusercontent.com/AvaloniaUI/Avalonia.HtmlRenderer/28ede58ff141af9de9a09c1a00849b19bff69ed1/THIRD-PARTY-NOTICES.txt') -replace "`r`n", "`n").Trim()
+
+# PDFium: the release's licenses folder has PDFium's own license and those of the libraries built into it (the same on every OS).
+$pdfium = @($components | Where-Object Name -Like 'bblanchon.PDFium.*')
+$build = ($pdfium[0].Name -split '\.')[-1]
+$temp = Join-Path ([IO.Path]::GetTempPath()) "postfree-pdfium-$build-$PID"
+New-Item -ItemType Directory $temp | Out-Null
+try {
+    Invoke-WebRequest "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$build/pdfium-win-x64.tgz" -OutFile "$temp/pdfium.tgz"
+    Push-Location $temp
+    try { tar -xzf pdfium.tgz } finally { Pop-Location }
+    if ($LASTEXITCODE) { throw 'cannot unpack the PDFium release' }
+    $files = @(Get-ChildItem "$temp/licenses" -File | Sort-Object Name)
+    if ('pdfium.txt' -notin $files.Name) { throw 'the PDFium release has no licenses/pdfium.txt' }
+    $text = ($files | ForEach-Object { "# $($_.BaseName)`n`n$(Read-Text $_.FullName)" }) -join "`n`n"
+    foreach ($c in $pdfium) { $c.Notices = $text }
+}
+finally { Remove-Item -Recurse -Force $temp }
 
 $rule = '-' * 80
 $out = [Text.StringBuilder]::new()
