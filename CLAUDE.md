@@ -37,7 +37,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Run the app: `dotnet run --project src/PostFree.Avalonia` (timing: add `--perf`).
 - Publish: `dotnet publish src/PostFree.Avalonia -c Release -r <rid>` gives one self-contained single-file executable; packages via `installer/build.ps1`, `packaging/linux/build-appimage.sh`, `packaging/macos/build-app.sh`.
 - CI (`.github/workflows`): `build.yml` builds only the projects a change affects (`dotnet affected`, no tests) on every push to main and pull request; `release.yml` packages win-x64, linux-x64 and osx-arm64 when a GitHub Release is published and attaches them to it (a release published without notes gets its `CHANGELOG.md` section plus `.github/release-notes.md`); a manual run only builds.
-- Docs: `dotnet tool restore && dotnet docfx docs/site/docfx.json` (docfx site in `docs/site/`, output `artifacts/docs/`, must build with 0 warnings); preview with `dotnet docfx docs/site/docfx.json --serve`.
+- Docs: `dotnet tool restore && dotnet docfx docs/site/docfx.json` (docfx site in `docs/site/`, output `artifacts/docs/`, must build with 0 warnings); preview with `dotnet docfx docs/site/docfx.json --serve`. `.github/workflows/docs.yml` publishes it to https://almesalati.github.io/PostFree/ on pushes to main that touch the docs or Core.
 
 ## Conventions
 - Central package versions in `Directory.Packages.props` (no `Version` in csproj). After adding, removing or upgrading a package, run `pwsh packaging/third-party-notices.ps1` and commit the regenerated `THIRD-PARTY-NOTICES.txt` (embedded in the app, shipped in every package).

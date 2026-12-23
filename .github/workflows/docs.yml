@@ -1,0 +1,57 @@
+# Builds the docfx site in docs/site and publishes it to GitHub Pages: https://almesalati.github.io/PostFree/
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/site/**
+      - art/**
+      - src/PostFree.Core/**
+      - .config/dotnet-tools.json
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+# One deployment at a time; a running one finishes.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet tool restore
+
+      # The API reference is generated from the project, which needs its packages.
+      - run: dotnet restore src/PostFree.Core
+
+      - run: dotnet docfx docs/site/docfx.json --warningsAsErrors
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: artifacts/docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
