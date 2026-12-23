@@ -3,6 +3,7 @@
 #   packaging/linux/build-appimage.sh [version]
 # Output: artifacts/linux/PostFree-<version>-x86_64.AppImage and PostFree-<version>-linux-x64.tar.gz
 # Needs appimagetool on PATH (or APPIMAGETOOL=/path/to/appimagetool); without it only the tarball is built.
+# APPIMAGE_RUNTIME=/path/to/runtime-x86_64 uses that AppImage runtime instead of letting appimagetool download one.
 # NOTE: untested on macOS/Linux.
 set -euo pipefail
 version="${1:-1.0.0}"
@@ -39,7 +40,7 @@ tar -czf "$out/$name-linux-x64.tar.gz" -C "$out" --transform "s,^PostFree.AppDir
 
 tool="${APPIMAGETOOL:-$(command -v appimagetool || true)}"
 if [[ -n "$tool" ]]; then
-  ARCH=x86_64 "$tool" "$appdir" "$out/$name-x86_64.AppImage"
+  ARCH=x86_64 "$tool" ${APPIMAGE_RUNTIME:+--runtime-file "$APPIMAGE_RUNTIME"} "$appdir" "$out/$name-x86_64.AppImage"
 else
   echo "appimagetool not found: skipped the AppImage" >&2
 fi
