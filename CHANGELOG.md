@@ -6,6 +6,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 ### Added
 - Path variables: a `:name` segment in a request's path (`{{baseUrl}}/users/:id`) gets a row under **Path variables** in the Params tab, with a value (which can use `{{variables}}`) and a description, filled in when the request is sent. Postman collections bring theirs in and out (`url.variable`), and cURL, generated code and OpenAPI export use them.
 - **Extract to variable…** in the right-click menu of the URL, key-value cells, auth fields and request bodies: the selected text is saved as a variable in the request's environment, its collection or the globals (secret if you like), and replaced by `{{name}}`. **Set as variable…** does the same from text selected in a response.
@@ -402,7 +404,8 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/almesalati/PostFree/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/almesalati/PostFree/compare/v0.3.0...v0.5.0
 [0.4.0]: https://github.com/almesalati/PostFree/commit/718331e
 [0.3.1]: https://github.com/almesalati/PostFree/commit/fde8eed
