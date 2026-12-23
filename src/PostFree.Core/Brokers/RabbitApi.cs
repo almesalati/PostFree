@@ -376,10 +376,24 @@ public sealed class RabbitApi : IDisposable
         else
         {
             using var doc = await GetAsync($"users/{E(name)}", ct).ConfigureAwait(false);
-            body["password_hash"] = doc.RootElement.GetProperty("password_hash").GetString();
-            if (doc.RootElement.TryGetProperty("hashing_algorithm", out var alg)) body["hashing_algorithm"] = alg.GetString();
+            var user = doc.RootElement;
+            // RabbitMQ 4.4+ says only whether there is a password here; the hash is in the definitions. A PUT without it removes the password.
+            if (RabbitTables.Get(user, "password_hash") is null && RabbitTables.Get(user, "has_password") is not { ValueKind: JsonValueKind.False })
+            {
+                using var definitions = await GetAsync("definitions", ct).ConfigureAwait(false);
+                CopyHash(definitions.RootElement.GetProperty("users").EnumerateArray().FirstOrDefault(u => u.GetProperty("name").GetString() == name));
+                if (body["password_hash"] is null)
+                    throw new InvalidOperationException($"The broker doesn't give the current password hash of {name}, so saving would remove the password. Enter a password to save.");
+            }
+            else CopyHash(user);
         }
         await PutAsync($"users/{E(name)}", body, ct).ConfigureAwait(false);
+
+        void CopyHash(JsonElement user)
+        {
+            if (RabbitTables.Get(user, "password_hash") is { } hash) body["password_hash"] = hash.GetString();
+            if (RabbitTables.Get(user, "hashing_algorithm") is { } alg) body["hashing_algorithm"] = alg.GetString();
+        }
     }
 
     /// <summary>Creates or updates a virtual host, keeping what the call doesn't change (description, tags, default queue type, tracing).</summary>

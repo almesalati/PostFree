@@ -280,6 +280,10 @@ public sealed class RabbitBrokerTests(RabbitFixture mq) : IClassFixture<RabbitFi
         Assert.Equal("management", alice.Values[1]);
         using (var who = await new RabbitApi(mq.Target with { Username = "alice", Password = "pa55" }).GetAsync("whoami", Ct))
             Assert.Equal("alice", who.RootElement.GetProperty("name").GetString());
+        using (await Api.SendAsync(HttpMethod.Put, "users/nopass", new JsonObject { ["tags"] = "" }, Ct)) { }
+        await Api.PutUserAsync("nopass", null, "management", Ct); // a user without a password stays without one
+        Assert.Equal("management", (await Api.ListAsync(RabbitTables.Users, null, new(), Ct)).Rows.Single(r => r.Key == "nopass").Values[1]);
+        await Api.DeleteAsync("users/nopass", Ct);
 
         await Api.PutVhostAsync("shop", Ct, description: "the shop", tags: "prod", defaultQueueType: "quorum");
         await Api.SetPermissionsAsync("shop", "alice", "", "^orders", ".*", Ct);
