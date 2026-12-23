@@ -14,7 +14,7 @@ Requests, databases, message brokers and servers in one app. Your workspace is a
 ![Docker](https://img.shields.io/badge/deploy-Docker-2496ED?logo=docker&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-xUnit%20v3-5E2A84)
 
-[Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [License](#license) · [Support](#support)
+[Features](#features) · [Quick start](#quick-start) · [Workspaces on disk](#workspaces-on-disk) · [Collaboration server](#collaboration-server) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [Documentation](https://almesalati.github.io/PostFree/) · [License](#license) · [Support](#support)
 
 <br />
 
@@ -364,7 +364,7 @@ docs/                  Documentation site (docs/site, docfx) and design notes
 
 ## Documentation
 
-The full documentation is in `docs/site`: the [user guide](docs/site/user-guide/index.md), the [`pf` API reference](docs/site/user-guide/pf-api.md), the [workspace format](docs/site/workspace-format/index.md), the [server guide](docs/site/server/index.md) and the [developer guide](docs/site/developer/index.md). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). Build and preview the site with `dotnet docfx docs/site/docfx.json --serve`.
+Read the full documentation at **[almesalati.github.io/PostFree](https://almesalati.github.io/PostFree/)**. Its source is in `docs/site`: the [user guide](docs/site/user-guide/index.md), the [`pf` API reference](docs/site/user-guide/pf-api.md), the [workspace format](docs/site/workspace-format/index.md), the [server guide](docs/site/server/index.md) and the [developer guide](docs/site/developer/index.md). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). Build and preview the site with `dotnet docfx docs/site/docfx.json --serve`.
 
 ## License
 
