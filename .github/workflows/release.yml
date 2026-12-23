@@ -1,5 +1,5 @@
 # Release builds for Windows, Linux and macOS through the packaging scripts.
-# Publishing a GitHub Release (tag v<version>) builds the packages and attaches them to it; a release published without notes
+# Publishing a GitHub Release (tag v<version>) builds the packages, each attached to it as soon as it is built; a release published without notes
 # gets its description from .github/release-notes.sh (the version's CHANGELOG.md section). A manual run only builds.
 name: Release
 
@@ -12,12 +12,14 @@ on:
         description: Version number (e.g. 1.2.0)
         required: true
 
-# Only the release job, which attaches the packages, gets write access. Actions are pinned to commits (the tag is in the comment).
+# Jobs ask for write access themselves, to attach packages and the description. Actions are pinned to commits (the tag is in the comment).
 permissions:
   contents: read
 
 jobs:
   package:
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -92,9 +94,21 @@ jobs:
             artifacts/macos/*.dmg
             artifacts/macos/*.zip
 
-  release:
-    needs: package
-    if: github.event_name == 'release'
+      # Each platform on its own, so a slow or failed one doesn't hold back the rest. The token is given to this step only.
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/installer/*.exe artifacts/linux/*.AppImage artifacts/linux/*.tar.gz artifacts/macos/*.dmg artifacts/macos/*.zip)
+          gh release upload "$TAG" --clobber "${files[@]}"
+
+  # A release published without a description gets one.
+  notes:
+    if: github.event_name == 'release' && !github.event.release.body
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -104,19 +118,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Attach to the release
+      - name: Describe the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-          BODY: ${{ github.event.release.body }}
         run: |
-          # Artifacts keep their folders (installer/, linux/, macos/): upload the files.
-          find dist -type f -exec gh release upload "$TAG" --clobber {} +
-          [ -z "$BODY" ] || exit 0
           bash .github/release-notes.sh "$TAG" > notes.md
           gh release edit "$TAG" --notes-file notes.md

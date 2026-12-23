@@ -138,7 +138,7 @@ Releases are built by `.github/workflows/release.yml`:
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [x.y.z] - YYYY-MM-DD`, add a new empty `## [Unreleased]` above it, update the compare links at the bottom, and commit.
 2. Publish a GitHub Release with the tag `vx.y.z`, leaving the description empty.
-3. The workflow builds the Windows installer, the portable exe, the macOS disk image and zip, and the Linux AppImage and tarball in parallel, and attaches them to the release.
+3. The workflow builds the Windows installer, the portable exe, the macOS disk image and zip, and the Linux AppImage and tarball in parallel, and attaches each to the release as soon as it is built.
 4. Because the description is empty, the workflow sets it from `.github/release-notes.sh`: the version's `CHANGELOG.md` section, then the download notes in `.github/release-notes.md`, then a compare link to the previous release.
 
 A manual run of the workflow (with a version) builds the same files and attaches them to the run, without a release. `.github/workflows/build.yml` builds only the projects a push or pull request affects (`dotnet affected`) and doesn't run tests.
