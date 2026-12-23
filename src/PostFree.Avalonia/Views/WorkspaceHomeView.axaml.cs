@@ -3,7 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using FluentIcons.Common;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -22,6 +24,14 @@ public partial class WorkspaceHomeView : UserControl
     void AllWorkspaces_Click(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this)?.DataContext is MainViewModel main) main.OpenWorkspacesHomeCommand.Execute(null);
+    }
+
+    void House_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.ClickCount != 5) return;
+        (House.Symbol, House.IconVariant) = (Symbol.Heart, IconVariant.Filled);
+        Ui.Notify("Oops", "You weren't supposed to find this. Unless you're the one.", UiNotice.Info);
+        DispatcherTimer.RunOnce(() => (House.Symbol, House.IconVariant) = (Symbol.Home, IconVariant.Regular), TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Anywhere on a card, its padding included (the template's grid stops short of the item's edges).</summary>

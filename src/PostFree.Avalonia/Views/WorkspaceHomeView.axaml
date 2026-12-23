@@ -41,8 +41,9 @@
             </StackPanel>
         </Button>
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap16B}">
-            <ic:SymbolIcon Symbol="Home" FontSize="28" Margin="{StaticResource Gap8R}" VerticalAlignment="Center"
-                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Border Background="Transparent" Margin="{StaticResource Gap8R}" VerticalAlignment="Center" PointerPressed="House_PointerPressed">
+                <ic:SymbolIcon x:Name="House" Symbol="Home" FontSize="28" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Theme="{StaticResource TitleTextTheme}" Text="{Binding Owner.Name}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" />

@@ -81,6 +81,8 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
 
     partial void OnQueryChanged(string value) => Refresh();
 
+    static readonly PaletteItem ForTheOne = new("For the one", "You found it", "", "", "Heart24", new object());
+
     void Refresh()
     {
         var t = Perf.Now;
@@ -89,7 +91,8 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
         if (mode == PaletteMode.Requests && query.StartsWith('>')) (mode, query) = (PaletteMode.Commands, query[1..].TrimStart());
         _filter?.Cancel();
         _filter = null;
-        if (mode == PaletteMode.Requests && query.Length > 0 && main.Workspace is { } ws)
+        if (mode == PaletteMode.Requests && query.Equals(ForTheOne.Title, StringComparison.OrdinalIgnoreCase)) Show([ForTheOne]);
+        else if (mode == PaletteMode.Requests && query.Length > 0 && main.Workspace is { } ws)
             _ = FilterRequestsAsync(RequestIndex(ws), query);
         else
             Show(mode switch
@@ -332,6 +335,9 @@ public sealed partial class CommandPaletteViewModel(MainViewModel main) : Observ
                     break;
                 case Folder { Parent: null } collection when main.Workspace is { } ws:
                     ws.Sidebar.SelectCollection(collection);
+                    break;
+                case var one when one == ForTheOne.Payload:
+                    _ = Ui.AlertAsync("For the one ♥", "All of this was made for one person.\nIf you found this, it's you.");
                     break;
                 case var all when all == SidebarViewModel.AllCollections && main.Workspace is { } ws:
                     ws.Sidebar.SelectCollection(null);

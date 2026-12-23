@@ -49,6 +49,23 @@ public sealed class CommandPaletteTests
             while (palette.IsFiltering) await Sta.Idle(5);
             Assert.Empty(palette.Rows);
             Assert.Null(palette.Selected);
+
+            palette.Query = "for the one";
+            Assert.False(palette.IsFiltering);
+            Assert.Equal("Heart24", Assert.Single(palette.Items).Icon);
+            object? shown = null;
+            Ui.ContentDialogOverride = dialog =>
+            {
+                shown = dialog.Title;
+                return Task.FromResult(FluentAvalonia.UI.Controls.FAContentDialogResult.None);
+            };
+            try
+            {
+                palette.Accept(false);
+                for (var i = 0; i < 50 && shown is null; i++) await Sta.Idle(5);
+            }
+            finally { Ui.ContentDialogOverride = null; }
+            Assert.Equal("For the one ♥", shown);
             await vm.Workspace!.FlushOnExit();
         }
         finally

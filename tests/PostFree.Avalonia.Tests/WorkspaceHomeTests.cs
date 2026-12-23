@@ -255,4 +255,34 @@ public sealed class WorkspaceHomeTests
         }
         finally { Close(window, root); }
     });
+
+    [Fact]
+    public Task Clicking_the_house_five_times_says_oops() => Sta.Run(async () =>
+    {
+        var root = Generate(1);
+        var (window, _, ws) = await Open(root);
+        var toasts = new List<string>();
+        Ui.NotifyOverride = (title, _, _) => toasts.Add(title);
+        try
+        {
+            ws.OpenHome();
+            await Settle(6);
+            var house = window.GetVisualDescendants().OfType<FluentIcons.Avalonia.SymbolIcon>().Single(i => i.Name == "House");
+            var at = house.TranslatePoint(new Point(house.Bounds.Width / 2, house.Bounds.Height / 2), window)!.Value;
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.DoesNotContain("Oops", toasts);
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+            }
+            Assert.Contains("Oops", toasts);
+            Assert.Equal(FluentIcons.Common.Symbol.Heart, house.Symbol);
+            await ws.FlushOnExit();
+        }
+        finally
+        {
+            Ui.NotifyOverride = null;
+            Close(window, root);
+        }
+    });
 }
