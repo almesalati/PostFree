@@ -4,9 +4,9 @@
 
 # PostFree
 
-**A fast, offline-first API client for Windows, macOS and Linux, with an optional self-hosted collaboration server.**
+**A fast, offline-first API client and backend toolbox for Windows, macOS and Linux, with an optional self-hosted collaboration server.**
 
-Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-in.
+Requests, databases, message brokers and servers in one app. Your workspace is a plain git repo of readable files. No account, no cloud, no lock-in.
 
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![Desktop](https://img.shields.io/badge/desktop-Avalonia%20(Windows%20%C2%B7%20macOS%20%C2%B7%20Linux)-8B44AC)
@@ -35,35 +35,40 @@ Your workspace is a plain git repo of JSON files. No account, no cloud, no lock-
 ## Why PostFree
 
 - **Offline first.** Everything works with no network and no sign-in. The server is optional.
-- **Git is the database.** Collections, environments and monitors are one JSON file per item, written with stable bytes and LF line endings, so diffs and code review just work.
+- **Git is the database.** Collections, environments, database connections, hosts and the rest are one file per item, written with stable bytes and LF line endings, so diffs and code review just work.
 - **Secrets stay local.** Current values, cookies, drafts and response history live in a gitignored `.postfree/` folder. Secret values and fetched OAuth 2.0 tokens are protected with the OS keyring (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and are never sent to the server.
 - **Fast.** No UI-thread step over ~50 ms: file I/O, git, imports, parsing and network all run in the background. Run with `--perf` to see the timings yourself.
-- **Postman-compatible.** Import and export Postman Collection v2.1 and environments, paste cURL; imported scripts move to the `pf.*` scripting API automatically.
+- **Bring your collections.** Import from Postman, Insomnia, OpenAPI / Swagger and cURL, and export back out. Imported scripts move to the `pf.*` scripting API automatically.
+- **One workspace for the whole backend.** The database, broker and server behind an API sit next to its requests, and are shared with the team the same way.
 
 ## Features
+
+A summary; every feature has a page in the [user guide](docs/site/user-guide/index.md). Items marked * are on `main` and not in the 0.5.0 release yet; [CHANGELOG.md](CHANGELOG.md) has the details.
 
 ### Requests
 
 | | |
 |---|---|
-| **Protocols** | HTTP, GraphQL, WebSocket, gRPC (dynamic, via server reflection or `.proto`) |
+| **Protocols** | HTTP, GraphQL, WebSocket, gRPC (all four call types, via server reflection or `.proto`), server-sent events, Socket.IO, MQTT |
 | **Bodies** | None, raw text, JSON, `x-www-form-urlencoded`, multipart form data, binary file, GraphQL query + variables |
 | **Auth** | Inherit from parent, None, Basic, Bearer, API key (header or query), Digest, NTLM, OAuth 2.0 |
-| **Variables** | `{{var}}` from globals, collection variables, environments and iteration data, with live resolution in the URL box |
+| **Variables** | `{{var}}` from globals, collections, environments and iteration data, with autocomplete and live resolution; dynamic values such as `{{$guid}}`; path variables (`/users/:id`)* |
+| **Environments** | Folders with shared variables*, side-by-side compare*, locking to a collection*, rename a variable everywhere*, `.env` paste and copy* |
 | **Cookies** | Per-workspace cookie jar with a cookie manager |
-| **Code snippets** | cURL, C# `HttpClient`, JavaScript `fetch`, Python `requests`, HTTPie, generated from exactly what the engine would send |
-| **Examples** | Saved response examples per request, which also drive mock servers |
+| **Code snippets** | cURL, C# `HttpClient`, JavaScript `fetch`, Python `requests`, Go, HTTPie, generated from exactly what the engine would send |
+| **Import** | Postman collections and environments, Insomnia v4 and v5, OpenAPI 3 and Swagger 2, cURL |
+| **Export** | Postman v2.1, OpenAPI 3.1, Insomnia v4, HAR, `.http`, cURL, and PostFree bundles without secrets* |
 
 ### Responses
 
-- Pretty, Raw, Tree and Preview views with code folding and find.
+- Pretty, Raw, Tree, Preview and Visualize views with code folding and find.
 - **JSONPath filter** over the response body.
 - **Response history** per request, with side-by-side **compare** of any two responses.
-- Timing, size, headers, cookies and test results at a glance.
+- Timing, size, headers, cookies and test results at a glance, and a **console** of everything sent in the session.
 
 ### Scripting and testing
 
-Pre-request and test scripts run in an embedded JavaScript engine (Jint) with the `pf` API:
+Pre-request and post-response scripts run in an embedded JavaScript engine (Jint) with the `pf` API. Scripts written for `pm` keep working.
 
 ```js
 pf.test("returns the created user", () => {
@@ -74,54 +79,73 @@ pf.test("returns the created user", () => {
 });
 ```
 
-- `pf.environment`, `pf.collectionVariables`, `pf.globals`, `pf.variables`, `pf.iterationData`
-- `pf.test` / `pf.expect` assertions, `pf.request`, `pf.response`, `pf.sendRequest`
-- `setNextRequest` for flow control in the collection runner, plus `console.*`, `btoa` / `atob`
+- Chai-style assertions, `pf.sendRequest`, variables of every scope, and `setNextRequest` for flow control in the runner.
+- `pf.sql.query` for read-only database checks and `pf.tools` for hashes, encodings and conversions.
+- A **script library** of JavaScript modules shared through `require('scripts/…')`.
+- Autocomplete, ready-made snippets*, and syntax and runtime errors marked on their line*.
+- **Collection runner** with iterations, CSV / JSON data files and pass/fail per request.
+- **Mock servers** that answer from saved examples, and **monitors** that run a collection on a schedule. Both run locally or on the server.
 
-### Collections, runner, mocks and monitors
+### Databases and message brokers
 
-- **Collection runner** with iterations, data files and flow control, showing pass/fail per request.
-- **Local mock server** that answers from a collection's saved examples, matching on method, path (`:id` and `{{var}}` segments) and headers.
-- **Monitors**: schedule a collection to run periodically, locally while the app is open, or on the server.
-- **Import / export**: Postman Collection v2.1, Postman environments, cURL.
+- **SQL client** for PostgreSQL and SQLite: explorer, schema-aware autocomplete, typed results grid, table data editor that shows its SQL before saving, query plans as a diagram, and a PostgreSQL server dashboard.
+- **Database diagrams (ERD)**: view a schema or design one on the canvas, then review and apply the migration SQL.
+- **RabbitMQ management**: live overview and charts, health panel, queues, exchanges and policies, and an editable topology map.
 
-### The workspace UI
+### Servers and infrastructure
 
-- Dockable, floatable panes (Dock.Avalonia), tabs with most-recently-used switching and reopen-closed-tab.
-- **Workspace home** (`Alt+Home`): every collection with its counts; click one to show it in the sidebar.
-- **Quick open** (`Ctrl+P`), **command palette** (`Ctrl+Shift+P`) and a built-in shortcut cheat sheet (`F1`).
+- **Remote hosts (SSH)**: saved hosts in folders with jump hosts and tunnels, terminals, an SFTP file browser with edit in place, and one command on many hosts.
+- **Server management** for Linux hosts: health summary and live charts, plus a merged view of journal, file and container logs.
+- **Remote desktop (RDP)** and a built-in **VNC viewer***.
+- **Ansible**: build playbooks, inventories and roles from forms, saved as plain Ansible files, and run them with results per host.
+- **Proxmox VE***: guests, consoles, cloud-init, storage, backups, firewall, HA, Ceph, SDN and a network map; Proxmox Backup Server too.
+- **Infrastructure inventory** of hardware, systems, services and networks, with a rack builder and `{{infra.…}}` variables.
+
+### Tools
+
+- **Developer tools**: encoders, hashes, JWTs, certificates, data converters and text tools that run on your computer.
+- **Network tools**: connectivity diagnosis, device scan, DNS, traceroute, ping and ports, TLS check, host monitor and live traffic.
+- **Terminal** tabs with your own shell.
+- **Assistant** (off until you set it up): writes tests and explains responses with a language model you choose, hosted or local.
+- **MCP server** (off by default): lets MCP clients on your computer list, create and send requests in the open workspace.
+- **Plugins**: install local `.pfplugin` packages, or [write your own](docs/site/developer/writing-plugins.md). Plugins are not sandboxed, so install only ones you trust.
+
+### The app
+
+- Dockable, floatable panes, and tabs with most-recently-used switching and reopen-closed-tab.
+- **Quick open** (`Ctrl+P`), **command palette** (`Ctrl+Shift+P`), and shortcuts you can rebind, with a cheat sheet (`F1`).
 - Session **drafts**: unsaved edits survive restarts, with an "unsaved changes" overview.
-- Fluent design (FluentAvaloniaUI) with light and dark themes, comfortable and compact density, zoom, and bundled JetBrains Mono.
-- **Git built in**: history, diffs, blame, branches, merge and pull requests. Changes commit automatically, or turn that off in Preferences and commit yourself from *Uncommitted changes*.
-- Response below or beside the request (`Ctrl+Alt+L`).
+- Light and dark themes, comfortable and compact density, zoom, and bundled JetBrains Mono.
+- **Git built in**: history, diffs, blame, branches, merge and pull requests. Changes commit automatically, or turn that off in Preferences and commit yourself.
 
 ### Collaboration (with the server)
 
 - Sign in, create shared workspaces and invite people by code with **Viewer / Editor / Owner** roles.
 - Sync is plain git push/pull against the server, with a conflict-resolution dialog when edits collide.
-- **Realtime presence** and live updates over SignalR: see who is in the workspace and get their changes as they save.
-- **Hosted mocks** and **server-side monitors** that keep running when nobody has the app open.
+- **Realtime presence** and live updates: see who is in the workspace and get their changes as they save.
+- **Pull requests** with comments, plus **hosted mocks** and **server-side monitors** that keep running when nobody has the app open.
 
 ## Quick start
 
 ### Install the desktop app
 
-Build the installer (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php), `winget install JRSoftware.InnoSetup`):
+Download a package from the [latest release](https://github.com/almesalati/PostFree/releases/latest). The builds are self-contained: no .NET install needed.
 
-```powershell
-pwsh installer/build.ps1 -Version 1.0.0
-# → artifacts/installer/PostFree-1.0.0.0-win-x64-setup.exe
-```
+| Platform | File | Notes |
+|---|---|---|
+| Windows x64 | `PostFree-<version>-win-x64-setup.exe` | Installer. SmartScreen may warn: the builds aren't code-signed yet |
+| Windows x64 | `PostFree-<version>-win-x64.exe` | Portable single file |
+| macOS (Apple Silicon) | `PostFree-<version>-osx-arm64.dmg` / `.zip` | Not notarized: the first time, right-click PostFree.app → **Open** |
+| Linux x64 | `PostFree-<version>-x86_64.AppImage` | `chmod +x` and run |
+| Linux x64 | `PostFree-<version>-linux-x64.tar.gz` | Unpack anywhere and run `AppRun` |
 
-macOS (`.app` + `.dmg`) and Linux (AppImage + tarball) packages come from `packaging/macos/build-app.sh` and `packaging/linux/build-appimage.sh`.
-
-Or run it straight from source:
+Or run the current `main` from source (needs the .NET 10 SDK):
 
 ```powershell
 dotnet run --project src/PostFree.Avalonia
 ```
 
-Then create a workspace in any folder, or import a Postman collection from the welcome screen.
+Then create a workspace in any folder, or import a Postman, Insomnia, OpenAPI or cURL source from the welcome screen.
 
 ### Run the collaboration server
 
@@ -156,14 +180,23 @@ my-workspace/
 │   └── Staging.env.json
 ├── monitors/
 │   └── Nightly smoke.monitor.json
+├── databases/                       # SQL connections, saved queries, diagrams
+├── brokers/                         # RabbitMQ brokers
+├── hosts/                           # SSH and remote desktop hosts, command snippets
+├── proxmox/                         # Proxmox connections, cloud-init profiles
+├── infrastructure/                  # inventory (YAML)
+├── ansible/                         # plain playbooks, inventories and roles
+├── scripts/                         # script library: JavaScript modules and SQL
 └── .postfree/                       # local only, never committed
-    ├── state.json                   # active environment, current values, OAuth 2.0 tokens (secrets keyring-protected)
+    ├── state.json                   # active environment, current values, passwords and tokens (secrets keyring-protected)
     └── ...                          # cookies, drafts, response history, monitor runs
 ```
 
+Folders appear when their first item is saved. Every file is described in the [workspace format reference](docs/site/workspace-format/index.md).
+
 Writes are atomic (temp file + rename), unchanged files are never rewritten, and the format is pinned by a test, so upgrading PostFree won't churn your repo.
 
-App-wide settings live in `%AppData%/PostFree.Avalonia/` (the folder name predates the rename and is kept so settings carry over).
+App-wide settings live in the `PostFree.Avalonia` folder of your application data (`%AppData%` on Windows). Running from the repo keeps them in the git-ignored `artifacts/appdata/` instead.
 
 ## Collaboration server
 
@@ -176,14 +209,16 @@ ASP.NET Core minimal APIs with ASP.NET Core Identity bearer tokens, EF Core on P
 | Workspaces | `GET` / `POST /workspaces`, `GET` / `PATCH` / `DELETE /workspaces/{id}` |
 | Members | `GET /workspaces/{id}/members`, `PUT` / `DELETE /workspaces/{id}/members/{userId}` |
 | Invites | `GET` / `POST /workspaces/{id}/invites`, `DELETE …/invites/{code}`, `POST /invites/{code}/redeem` |
+| Branches and settings | `GET` / `DELETE /workspaces/{id}/branches`, `GET` / `PUT /workspaces/{id}/settings` |
+| Pull requests | `GET` / `POST /workspaces/{id}/pulls`, `GET` / `PATCH …/pulls/{number}`, `GET` / `POST …/{number}/comments`, `POST …/{number}/merge` |
 | Git remote | `/git/{workspaceId}.git/…` (smart HTTP: clone, fetch, push) |
 | Realtime | SignalR hub at `/hubs/workspace` (presence and live item changes) |
 | Mocks | `GET` / `PUT /workspaces/{id}/mocks/{collectionId}`, served at `/mock/{workspaceId}/{collectionId}/…` |
 | Monitors | `GET /workspaces/{id}/monitors/runs`, `POST /workspaces/{id}/monitors/{monitorId}/run` |
-| Admin | `/admin/stats`, `/admin/users[/{id}[/password]]`, `/admin/workspaces[/{id}[/members[/{userId}]]]`, `/admin/settings` (Admin role only) |
+| Admin | `/admin/stats`, `/admin/users[/{id}[/password]]`, `/admin/workspaces[/{id}[/members[/{userId}]]]`, `/admin/settings`, `/admin/health`, `/admin/connections`, `/admin/logs`, `/admin/files` (Admin role only) |
 | Health | `GET /health` |
 
-The OpenAPI document is available in the Development environment.
+See the [REST API reference](docs/site/server/rest-api.md) for the details. The OpenAPI document is available in the Development environment.
 
 **Configuration** (`appsettings.json` or environment variables):
 
@@ -209,7 +244,8 @@ flowchart LR
     end
     subgraph Core["PostFree.Core (net10.0, UI-free)"]
         Store[WorkspaceStore]
-        Http[HttpEngine · WebSocket · gRPC]
+        Http[HttpEngine · WebSocket · gRPC · MQTT]
+        Ops[SQL · RabbitMQ · SSH · Proxmox · Ansible]
         Script[Jint scripting · runners]
         Git[GitSync · LibGit2Sharp]
         Client[PostFreeClient · RealtimeClient]
@@ -224,7 +260,7 @@ flowchart LR
     PG[(PostgreSQL)]
     Repos[(Bare repos)]
 
-    UI --> Store & Http & Script & Git & Client
+    UI --> Store & Http & Ops & Script & Git & Client
     Store <--> Disk
     Git <--> Disk
     Git <-- push / pull --> GitHttp
@@ -245,7 +281,7 @@ Press `F1` or `Ctrl+/` in the app for the full list. The essentials:
 | `Ctrl+Enter` | Send request / connect / invoke |
 | `Ctrl+N` / `Ctrl+Shift+N` | New request / new collection |
 | `Ctrl+S` / `Ctrl+Alt+S` | Save / save all unsaved tabs |
-| `Ctrl+P` | Quick open request |
+| `Ctrl+P` | Quick open (requests, hosts, databases, …) |
 | `Ctrl+Shift+P` | Command palette |
 | `Ctrl+E` | Switch environment |
 | `Ctrl+L` | Focus the URL |
@@ -258,10 +294,14 @@ Press `F1` or `Ctrl+/` in the app for the full list. The essentials:
 | `Ctrl+Alt+F` | Beautify JSON body |
 | `Ctrl+Shift+H` | Response history |
 | `Esc` | Cancel the running request |
+| `Ctrl+Alt+D` / `Ctrl+Alt+M` | Databases / message brokers |
+| `Ctrl+Alt+H` / `Ctrl+Alt+P` | Remote hosts / Proxmox VE |
+| `Ctrl+Alt+A` / `Ctrl+Alt+J` | Ansible / script library |
+| `Ctrl+Alt+T` | Developer tools |
 
 ## Development
 
-**Requirements:** .NET 10 SDK, Docker for the server stack and server tests. The installer needs Windows and Inno Setup; the macOS package needs Xcode command-line tools.
+**Requirements:** .NET 10 SDK, Docker for the server stack and server tests. The installer needs Windows and [Inno Setup 6](https://jrsoftware.org/isinfo.php); the macOS package needs Xcode command-line tools.
 
 ```powershell
 # Build everything (warnings are errors)
@@ -285,20 +325,28 @@ dotnet test --project tests/PostFree.Avalonia.Tests --filter-class "*ReadmeScree
 dotnet tool restore
 dotnet docfx docs/site/docfx.json --serve
 
-# Desktop timing log and UI-stall watchdog → %AppData%/PostFree.Avalonia/perf.log
+# Desktop timing log and UI-stall watchdog → artifacts/appdata/perf.log
 dotnet run --project src/PostFree.Avalonia -- --perf
+
+# Windows installer and portable exe → artifacts/installer
+# (macOS: packaging/macos/build-app.sh, Linux: packaging/linux/build-appimage.sh)
+pwsh installer/build.ps1 -Version 1.0.0
 ```
 
 ### Repository layout
 
 ```text
 src/
-  PostFree.Core/       Model, Storage, Http, Scripting, Grpc, Git, Import, Mocks, CodeGen, Text, Server client
+  PostFree.Core/       UI-free library: model, storage, protocols, scripting, git, SQL, brokers, SSH, Proxmox, Ansible, …
   PostFree.Avalonia/   Desktop app: Views, Themes (design tokens, palettes, density), Ui seam, perf harness
   PostFree.Desktop/    Retired WPF app; its ViewModels, Shortcuts and AppSettings are the desktop app's linked source
   PostFree.Server/     Minimal API feature slices, EF Core data, SignalR hub, git proxy, monitor scheduler
-tests/                 Core, Avalonia (headless UI) and Server test projects
-docker/                Dockerfile and compose stack
+  PostFree.Plugins.Abstractions/  The contract plugins compile against
+  PostFree.Plugins.Tool/          postfree-plugin: checks and packs plugins
+samples/               Sample plugin
+templates/             dotnet new template for plugins
+tests/                 Core, Avalonia (headless UI), Server and plugin test projects
+docker/                Dockerfile and compose stack, SSH test servers
 installer/             Inno Setup script and build script (Windows)
 packaging/             macOS and Linux package scripts
 art/                   Logo source and rendered PNGs
@@ -316,7 +364,7 @@ docs/                  Documentation site (docs/site, docfx) and design notes
 
 ## Documentation
 
-The full guide (every feature, the `pf.*` reference, the workspace file format, server deployment and REST API, and the developer guide) is in `docs/site`. Build and preview it with `dotnet docfx docs/site/docfx.json --serve`.
+The full documentation is in `docs/site`: the [user guide](docs/site/user-guide/index.md), the [`pf` API reference](docs/site/user-guide/pf-api.md), the [workspace format](docs/site/workspace-format/index.md), the [server guide](docs/site/server/index.md) and the [developer guide](docs/site/developer/index.md). To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md). Build and preview the site with `dotnet docfx docs/site/docfx.json --serve`.
 
 ## License
 
