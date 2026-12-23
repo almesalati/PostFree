@@ -2,21 +2,51 @@ name: Bug report
 description: Something in PostFree doesn't work as it should.
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Don't post it here: [report it privately](https://github.com/almesalati/PostFree/security/advisories/new).
+
+        **Issues are public.** Remove passwords, tokens, cookies, `Authorization` headers, private host names and customer data from text, logs, attached files and screenshots. If you post a secret by mistake, revoke it: editing the issue keeps the old text in its history.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the open and closed issues and didn't find this one.
+          required: true
+        - label: It happens on the latest release or on `main`.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true
+        - label: I removed secrets and private data from everything I'm posting.
+          required: true
   - type: textarea
     id: what
     attributes:
       label: What happened
-      description: What you did, what you expected, and what happened instead. Screenshots help.
+      description: What you expected, and what happened instead. Screenshots help.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
+      description: The shortest steps that show it, starting from a new workspace if you can. Use a public or made-up URL in place of a private one.
       placeholder: |
         1. Open a workspace ...
         2. Send a request to ...
         3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often
+      options:
+        - Every time
+        - Sometimes
+        - Once
     validations:
       required: true
   - type: dropdown
@@ -33,17 +63,37 @@ body:
     id: version
     attributes:
       label: Version
-      description: Help > About PostFree, or the release you downloaded (`main` if you built it yourself).
+      description: Help > About PostFree, or the release you downloaded. If you built it yourself, `main` and the commit hash.
       placeholder: 0.5.0
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: How you installed it
+      options:
+        - Windows installer
+        - Windows portable exe
+        - macOS app (.dmg or .zip)
+        - Linux AppImage
+        - Linux tar.gz
+        - Docker (server)
+        - Built from source
     validations:
       required: true
   - type: input
     id: os
     attributes:
       label: Operating system
-      placeholder: Windows 11, macOS 15, Ubuntu 24.04 ...
+      description: Name and version; on Linux, also the desktop and X11 or Wayland.
+      placeholder: Windows 11 25H2, macOS 15, Ubuntu 24.04 GNOME Wayland ...
     validations:
       required: true
+  - type: input
+    id: regression
+    attributes:
+      label: Last version that worked
+      description: If it used to work.
   - type: textarea
     id: logs
     attributes:

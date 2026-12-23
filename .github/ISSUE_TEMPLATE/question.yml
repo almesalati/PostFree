@@ -1,0 +1,20 @@
+name: Question or documentation problem
+description: Ask how something works, or point out missing or wrong documentation.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you're trying to do and what you've tried. For a documentation problem, link the page. Remove passwords, tokens and private addresses first.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the open and closed issues and the documentation.
+          required: true
+        - label: This is not a security vulnerability (those are reported privately, see SECURITY.md).
+          required: true

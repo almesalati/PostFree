@@ -23,7 +23,7 @@ Requests, databases, message brokers and servers in one app. Your workspace is a
 </div>
 
 > [!WARNING]
-> **Disclaimer:** PostFree is a vibe-coded project. It is not professional software and was not built with professional engineering practices. Honestly, I'm ashamed of making it this way: I just vibe coded it. Use it at your own risk and don't rely on it for anything important.
+> **Disclaimer:** PostFree is a vibe-coded project, made with AI: I used [Claude](https://claude.com/product/claude-code) by Anthropic to write its code, tests and documentation. Honestly, I'm ashamed of making it this way: I just vibe coded it. Use it at your own risk and don't rely on it for anything important.
 
 | | | |
 |---|---|---|
