@@ -6,6 +6,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 - MCP server: new tools to describe the workspace, read folders and collections, read earlier responses, send one-off requests, run a collection or folder with its tests, generate code and create folders. `send_request` takes a JSONPath `filter`, so a client can read only the part of a large response it needs.
 - MCP server: **Full access** (Preferences > General > MCP server, off by default) adds tools that edit and delete requests, folders and collections, set variables, import collections and run read-only database queries. An item with unsaved edits in the app is never overwritten.
@@ -431,7 +433,8 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/almesalati/PostFree/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/almesalati/PostFree/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/almesalati/PostFree/compare/v0.3.0...v0.5.0
 [0.4.0]: https://github.com/almesalati/PostFree/commit/718331e
