@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
@@ -7,8 +8,28 @@ namespace PostFree.Desktop.ViewModels;
 
 public enum SyncState { LocalOnly, Idle, Syncing, Synced, Error, Conflict }
 
-/// <summary>One row of the environment quick peek (secrets masked).</summary>
-public sealed record EnvPeekRow(string Key, string Value, bool Secret);
+/// <summary>One row of the environment quick peek; <see cref="Commit"/> keeps an edited value as the current value (the view masks secrets).</summary>
+public sealed partial class EnvPeekRow(WorkspaceViewModel workspace, EnvironmentModel? environment, string key, string value, bool secret) : ObservableObject
+{
+    string _saved = value;
+
+    public string Key => key;
+    public bool Secret => secret;
+    [ObservableProperty] public partial string Value { get; set; } = value;
+    /// <summary>The peek's search, for the matches shown in the name.</summary>
+    [ObservableProperty] public partial Regex? Pattern { get; set; }
+
+    public bool Matches(string search) => Key.Contains(search, StringComparison.OrdinalIgnoreCase) || !Secret && Value.Contains(search, StringComparison.OrdinalIgnoreCase);
+
+    public void Commit()
+    {
+        if (Value == _saved) return;
+        workspace.SetCurrentValue(Key, Value, environment);
+        _saved = Value = workspace.EffectiveValue(Key, environment) ?? "";
+    }
+
+    public void Revert() => Value = _saved;
+}
 
 /// <summary>Toolbar and status bar state: sync, monitors, mocks, account, environment peek and the DEBUG stall indicator.</summary>
 public sealed partial class MainViewModel
@@ -161,7 +182,7 @@ public sealed partial class MainViewModel
     // ---- Environment peek ----
 
     /// <summary>The active environment's enabled variables with current values, plus keys only a script set (pf.environment.set);
-    /// with no environment selected, the values scripts kept for "No environment". Secrets masked.</summary>
+    /// with no environment selected, the values scripts kept for "No environment".</summary>
     public IReadOnlyList<EnvPeekRow> PeekEnvironment()
     {
         if (Workspace is not { } ws) return [];
@@ -169,7 +190,7 @@ public sealed partial class MainViewModel
         var current = ws.State.CurrentValues(env?.Id ?? LocalState.NoEnvironmentScope);
         var defined = env?.Variables ?? [];
         return [.. defined.Where(v => v.Enabled && v.Key.Length > 0).Select(v =>
-                new EnvPeekRow(v.Key, v.Secret ? "••••••" : current.GetValueOrDefault(v.Key) ?? v.Value, v.Secret)),
-            .. current.Where(kv => defined.All(v => v.Key != kv.Key)).Select(kv => new EnvPeekRow(kv.Key, kv.Value, false))];
+                new EnvPeekRow(ws, env, v.Key, current.GetValueOrDefault(v.Key) ?? v.Value, v.Secret)),
+            .. current.Where(kv => defined.All(v => v.Key != kv.Key)).Select(kv => new EnvPeekRow(ws, env, kv.Key, kv.Value, false))];
     }
 }

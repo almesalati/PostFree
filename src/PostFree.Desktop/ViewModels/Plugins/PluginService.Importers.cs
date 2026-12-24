@@ -94,6 +94,9 @@ static class PluginImportCheck
         return new() { Collections = collections, Warnings = warnings };
     }
 
+    /// <summary>One request, copied and checked by the same rules.</summary>
+    internal static PluginImportRequest Snapshot(PluginImportRequest? request) => Request(request, new Budget());
+
     sealed class Budget
     {
         int _items;
@@ -201,15 +204,25 @@ static class PluginImportCheck
         foreach (var request in source.Requests)
         {
             var item = store.CreateRequest(parent, request.Name);
-            item.Method = request.Method;
-            item.Url = request.Url;
-            item.Headers = [.. request.Headers.Select(h => new KeyValue { Key = h.Name, Value = h.Value })];
-            if (request.Body is { Length: > 0 } body)
-            {
-                item.Body.Raw = body;
-                item.Body.Mode = request.Headers.Any(h => h.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) && h.Value.Contains("json", StringComparison.OrdinalIgnoreCase)) ? BodyMode.Json : BodyMode.Raw;
-            }
+            Fill(item, request);
             store.Save(item);
         }
+    }
+
+    internal static RequestItem ToItem(PluginImportRequest request)
+    {
+        var item = new RequestItem { Name = request.Name };
+        Fill(item, request);
+        return item;
+    }
+
+    static void Fill(RequestItem item, PluginImportRequest request)
+    {
+        item.Method = request.Method;
+        item.Url = request.Url;
+        item.Headers = [.. request.Headers.Select(h => new KeyValue { Key = h.Name, Value = h.Value })];
+        if (request.Body is not { Length: > 0 } body) return;
+        item.Body.Raw = body;
+        item.Body.Mode = request.Headers.Any(h => h.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) && h.Value.Contains("json", StringComparison.OrdinalIgnoreCase)) ? BodyMode.Json : BodyMode.Raw;
     }
 }

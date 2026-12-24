@@ -58,7 +58,7 @@ public sealed partial class CodeEditor : TextEditor
         // Ctrl+F find, Ctrl+H replace (F3 / Shift+F3 next / previous, Esc closes): AvaloniaEdit's own search panel.
         Resource(this, SearchResultsBrushProperty, "EditorSearchMarkerBrush");
         InitEditing(); // CodeEditor.Editing.cs: context menu, auto-closing brackets
-        _ = new VariableColorizer(this); // {{variable}} colours, hover and Ctrl+Click (editable editors)
+        _variables = new VariableColorizer(this); // {{variable}} colours, hover and Ctrl+Click (editable editors)
         ScriptCompletion.Attach(this); // pf.* in script editors, {{variables}} on Ctrl+Space in the others
     }
 

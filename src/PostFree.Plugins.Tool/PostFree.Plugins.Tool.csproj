@@ -7,7 +7,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>postfree-plugin</ToolCommandName>
     <PackageId>PostFree.Plugins.Tool</PackageId>
-    <Version>1.0.0</Version>
+    <Version>$(PluginSdkVersion)</Version>
     <Description>Checks a PostFree plugin with the rules the app uses at install, warns about what would fail later, and packs a build output into a .pfplugin.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>postfree;plugin;api-client</PackageTags>

@@ -2,6 +2,8 @@
   href: index.md
 - name: Install
   href: install.md
+- name: Getting started
+  href: getting-started.md
 - name: Workspaces
   href: workspaces.md
 - name: Infrastructure inventory

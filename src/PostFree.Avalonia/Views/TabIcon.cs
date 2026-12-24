@@ -34,8 +34,10 @@ public static class TabIcon
             var icon = new SymbolIcon { Symbol = symbol, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             icon.Bind(SymbolIcon.FontSizeProperty, icon.GetResourceObservable("IconSizeSmall"));
             var content = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center };
-            content.Bind(ContentPresenter.ContentProperty, content.GetObservable(StyledElement.DataContextProperty));
-            return new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, content } };
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, content } };
+            // From the panel: a ContentPresenter makes its content its own DataContext, so bound to itself it stays at the first value.
+            content.Bind(ContentPresenter.ContentProperty, panel.GetObservable(StyledElement.DataContextProperty));
+            return panel;
         }, supportsRecycling: true);
         return Templates[symbol] = template;
     }

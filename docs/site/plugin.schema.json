@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://almesalati.github.io/PostFree/plugin.schema.json",
+  "title": "PostFree plugin manifest",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "publisher",
+    "apiVersion",
+    "entryAssembly",
+    "entryType"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "description": "Reverse-DNS and lower case, such as com.example.hello. Never change it: updates and settings follow it.",
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$"
+    },
+    "name": {
+      "type": "string",
+      "description": "The name users see.",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "version": {
+      "type": "string",
+      "description": "major.minor.patch, with an optional -prerelease. Raise it for every package you hand out.",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "publisher": {
+      "type": "string",
+      "description": "Who publishes it. Users see it marked as unverified.",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "description": "What it does, for the install prompt.",
+      "maxLength": 2000
+    },
+    "apiVersion": {
+      "type": "string",
+      "description": "The contract version it was built against, major.minor. permissions and mcpTools need 1.1.",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "entryAssembly": {
+      "type": "string",
+      "description": "The plugin's own .dll file name, with no folder.",
+      "pattern": "\\.dll$"
+    },
+    "entryType": {
+      "type": "string",
+      "description": "The full name of the class that implements IPlugin."
+    },
+    "permissions": {
+      "type": "array",
+      "description": "What IPluginHost.Workspace may be used for. The install prompt shows it.",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "requests",
+          "variables"
+        ]
+      }
+    },
+    "contributions": {
+      "type": "object",
+      "description": "Everything the plugin adds. Register a handler for each id in ActivateAsync.",
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "type": "array",
+          "description": "Commands in the menu and the command palette.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "$ref": "#/$defs/title"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "shortcut": {
+                "type": "string",
+                "description": "A key gesture, such as Ctrl+Alt+Shift+H."
+              }
+            }
+          }
+        },
+        "panes": {
+          "type": "array",
+          "description": "Sidebar panes.",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          }
+        },
+        "documents": {
+          "type": "array",
+          "description": "Tabs.",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          }
+        },
+        "optionsPages": {
+          "type": "array",
+          "description": "Preferences pages.",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          }
+        },
+        "hostActions": {
+          "type": "array",
+          "description": "Actions on Remote hosts.",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          }
+        },
+        "requestHooks": {
+          "type": "array",
+          "description": "Hooks that see and change requests sent from a tab.",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          }
+        },
+        "importers": {
+          "type": "array",
+          "description": "Importers for file formats.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "fileExtensions"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "$ref": "#/$defs/title"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "fileExtensions": {
+                "type": "array",
+                "description": "The extensions it reads, each with its dot.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^\\."
+                }
+              }
+            }
+          }
+        },
+        "statusBarItems": {
+          "type": "array",
+          "description": "Status bar items.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "$ref": "#/$defs/title"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "command": {
+                "type": "string",
+                "description": "The id of a command in this manifest, run on click."
+              }
+            }
+          }
+        },
+        "requestMenuItems": {
+          "type": "array",
+          "description": "Entries in a request's right-click menu.",
+          "items": {
+            "$ref": "#/$defs/contribution"
+          }
+        },
+        "responseViewers": {
+          "type": "array",
+          "description": "Extra views of a response.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "contentTypes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "$ref": "#/$defs/title"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "contentTypes": {
+                "type": "array",
+                "description": "The media types it shows: application/x-foo or image/*.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^*/]+/.+$"
+                }
+              }
+            }
+          }
+        },
+        "mcpTools": {
+          "type": "array",
+          "description": "Tools for MCP clients, while the app's MCP server is on.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "description"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "$ref": "#/$defs/title"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "description": {
+                "type": "string",
+                "description": "What the tool does and when to use it.",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "inputSchema": {
+                "type": "object",
+                "description": "The JSON Schema of its arguments, with \"type\": \"object\"."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "description": "Unique within its kind. The code registers its handler under it.",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "title": {
+      "type": "string",
+      "description": "What users see. For a command, a menu path such as Tools/Hello/Say hello.",
+      "minLength": 1
+    },
+    "icon": {
+      "type": "string",
+      "description": "A FluentIcons symbol name, such as Beaker."
+    },
+    "contribution": {
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        }
+      }
+    }
+  }
+}

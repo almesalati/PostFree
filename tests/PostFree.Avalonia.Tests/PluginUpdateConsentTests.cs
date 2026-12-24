@@ -109,6 +109,28 @@ public sealed class PluginUpdateConsentTests : IDisposable
         Assert.Null(vm.NewWarning);
     }
 
+    /// <summary>The same decision, for access to the workspace.</summary>
+    [Fact]
+    public Task An_update_that_asks_for_more_access_says_so_in_red() => Sta.Run(async () =>
+    {
+        async Task<PluginInspection> With(string version, string permissions) =>
+            await PluginPackage.InspectAsync(PluginTestKit.StubPackage(_kit.Folder, PluginTestKit.Manifest(id: Id, version: version, apiVersion: "1.1", permissions: permissions)));
+        var before = new PluginEntry { Id = Id, State = PluginState.Enabled, Version = "1.0.0", Directory = "somewhere", Manifest = (await With("1.0.0", """["requests"]""")).Manifest };
+
+        Assert.Null(new PluginConsentViewModel(await With("1.1.0", "[]"), before).AccessWarning);
+        var same = new PluginConsentViewModel(await With("1.1.0", """["requests"]"""), before);
+        Assert.StartsWith("Can list and send", same.AccessWarning);
+        var gains = new PluginConsentViewModel(await With("1.1.0", """["requests", "variables"]"""), before);
+        Assert.StartsWith("New in this version", gains.AccessWarning);
+        Assert.Contains("secrets included", Assert.Single(gains.NewContributions));
+
+        var dialog = new PluginConsentDialog { DataContext = gains };
+        dialog.Show();
+        await PluginShellKit.Settle(3);
+        Assert.Contains(dialog.GetVisualDescendants().OfType<FAInfoBar>(), b => b.IsEffectivelyVisible && b.Severity == FAInfoBarSeverity.Error && b.Message == gains.AccessWarning);
+        dialog.Close();
+    });
+
     [Fact]
     public async Task A_second_hook_counts_as_new_and_so_does_any_new_contribution()
     {

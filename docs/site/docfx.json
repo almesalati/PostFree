@@ -20,6 +20,9 @@
     ],
     "resource": [
       {
+        "files": [ "images/**", "plugin.schema.json" ]
+      },
+      {
         "src": "../../art",
         "files": [ "postfree.svg", "png/postfree-32.png" ],
         "dest": "images"

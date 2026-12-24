@@ -148,7 +148,11 @@ Filter bar controls:
 
 The Tree view's **Filter by this path** puts the selected node's path in the filter bar and switches to Pretty.
 
+![A JSONPath filter over a JSON response, showing only the matching values](../images/user-guide/response-filter.png)
+
 ## JSON tree
+
+![A JSON response shown as a tree of keys and values](../images/user-guide/response-tree.png)
 
 The Tree view shows the JSON body as rows of `key: value`. Objects show their size as `{3 keys}`, arrays as `[80000 items]`, strings are quoted and shortened to 200 characters. Values are coloured by type.
 

@@ -185,6 +185,9 @@ public static class VariableHighlight
         return true;
     }
 
+    /// <summary>The token the pointer is on (a right-click's), else the one at the caret.</summary>
+    internal static VariableToken? TokenOf(TextBox box) => Boxes.TryGetValue(box, out var marks) ? marks.Current : null;
+
     static void Schedule(Marks m)
     {
         Pending.Add(m);
@@ -232,6 +235,7 @@ public static class VariableHighlight
             box.AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel); // before the TextBox moves the caret
             box.Classes.CollectionChanged += OnClasses;
             box.DataContextChanged += OnDataContextChanged;
+            box.PropertyChanged += OnBoxChanged;
             if (TopLevel.GetTopLevel(box) is not null) OnAttached(null, null);
         }
 
@@ -247,6 +251,7 @@ public static class VariableHighlight
             _box.RemoveHandler(PointerPressedEvent, OnPointerPressed);
             _box.Classes.CollectionChanged -= OnClasses;
             _box.DataContextChanged -= OnDataContextChanged;
+            _box.PropertyChanged -= OnBoxChanged;
             OnDetached(null, null);
             SetTip(null);
             (Parent as Panel)?.Children.Remove(this);
@@ -266,6 +271,31 @@ public static class VariableHighlight
         }
 
         void OnRefresh() => Schedule(this);
+
+        public VariableToken? Current
+        {
+            get
+            {
+                if (Hidden) return null;
+                Update([]); // a menu can open before the pass after typing ran
+                return _tipToken ?? _tokens.Find(t => t.Contains(_box.CaretIndex));
+            }
+        }
+
+        string? Search => SearchMatch.GetText(_box);
+
+        void OnBoxChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == SearchMatch.TextProperty && TopLevel.GetTopLevel(_box) is not null) ShowLayer();
+        }
+
+        /// <summary>Puts the layer under the text once there is something to draw, and redraws it.</summary>
+        void ShowLayer()
+        {
+            if ((_tokens.Count > 0 || !string.IsNullOrEmpty(Search)) && Parent is null && Presenter() is { } p && p.GetVisualParent() is Panel panel)
+                panel.Children.Insert(panel.Children.IndexOf(p), this);
+            InvalidateVisual();
+        }
 
         // A recycled row or reused view with the same text may now resolve against another tab's variables.
         void OnDataContextChanged(object? sender, EventArgs e)
@@ -288,7 +318,7 @@ public static class VariableHighlight
         {
             // Old markers would sit on shifted text (or a recycled row's previous value): drop them now, redraw when typing pauses.
             SetTip(null);
-            if (_tokens.Count > 0)
+            if (_tokens.Count > 0 || !string.IsNullOrEmpty(Search))
             {
                 _tokens.Clear();
                 InvalidateVisual();
@@ -301,9 +331,7 @@ public static class VariableHighlight
             _tokens.Clear();
             var text = _box.Text ?? "";
             if (text.Contains("{{", StringComparison.Ordinal)) ResolverFor(_box, cache)?.Scan(text, 0, _tokens);
-            if (_tokens.Count > 0 && Parent is null && Presenter() is { } p && p.GetVisualParent() is Panel panel)
-                panel.Children.Insert(panel.Children.IndexOf(p), this);
-            InvalidateVisual();
+            ShowLayer();
         }
 
         /// <summary>Masked secret cells and password boxes show neither markers nor values.</summary>
@@ -345,7 +373,7 @@ public static class VariableHighlight
 
         public override void Render(DrawingContext dc)
         {
-            if (_tokens.Count == 0 || Hidden || Presenter() is not { } p || p.TranslatePoint(default, this) is not { } origin
+            if (Hidden || Presenter() is not { } p || p.TranslatePoint(default, this) is not { } origin
                 || Brush("VariableDefinedBackgroundBrush") is not { } defined || Brush("VariableDynamicBackgroundBrush") is not { } dynamic
                 || Brush("VariableUndefinedBrush") is not { } undefined)
                 return;
@@ -362,6 +390,9 @@ public static class VariableHighlight
                     else dc.DrawRectangle(t.State is VariableState.Dynamic or VariableState.Prompt ? dynamic : defined, null, rect, 3, 3);
                 }
             }
+            foreach (var (start, count) in SearchMatch.In(_box.Text, Search))
+                foreach (var r in p.TextLayout.HitTestTextRange(start, count))
+                    dc.DrawRectangle(Brush("SearchMatchBackgroundBrush"), null, new Rect(origin.X + r.X, origin.Y + r.Y, r.Width, r.Height), 2, 2);
         }
 
         IBrush? Brush(string key) => _box.TryFindResource(key, _box.ActualThemeVariant, out var value) ? value as IBrush : null;

@@ -28,7 +28,7 @@ public sealed class ProxmoxTests
     static readonly Guid ConnectionId = Guid.Parse("11111111-2222-3333-4444-555555555555");
 
     /// <summary>A Proxmox cluster in a handler: guests to list and change, every request kept.</summary>
-    sealed class FakePve : HttpMessageHandler
+    internal sealed class FakePve : HttpMessageHandler
     {
         public List<string> Guests { get; } = [];
         public ConcurrentQueue<string> Requests { get; } = new();
@@ -168,7 +168,7 @@ public sealed class ProxmoxTests
         }
     }
 
-    static (string Root, WorkspaceStore Store) Workspace()
+    internal static (string Root, WorkspaceStore Store) Workspace()
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-pve-ui-" + Guid.NewGuid().ToString("N"));
         WorkspaceStore.Create(root, "Proxmox");
@@ -179,7 +179,7 @@ public sealed class ProxmoxTests
         return (root, store);
     }
 
-    static FakePve Cluster()
+    internal static FakePve Cluster()
     {
         var api = new FakePve();
         api.Guests.AddRange([FakePve.Guest(100, "web", tags: "prod"), FakePve.Guest(101, "db", "lxc"), FakePve.Guest(102, "win", status: "stopped"), FakePve.Guest(9000, "debian-tpl", status: "stopped", template: 1)]);

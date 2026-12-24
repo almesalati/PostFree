@@ -2,44 +2,68 @@
 
 A plugin is a .NET 10 class library that PostFree loads in its own `AssemblyLoadContext`. It declares what it adds in a manifest, and the app builds its menus and panes from that manifest without running any plugin code. The code loads the first time something is used.
 
-Start from the [template](#start-from-the-template), check your work with [`postfree-plugin`](#check-and-pack-postfree-plugin), and run it from its build folder with [`--plugin-dev`](#run-it-from-its-build-folder). `samples/PostFree.Plugins.Sample` is a working plugin with one of every contribution kind, to read when you need a kind the template doesn't show. For how plugins look to a user, see [Plugins](../user-guide/plugins.md).
+Start from the [template](#start-from-the-template): `dotnet build` checks the plugin and packs it, and `dotnet run` opens PostFree with it loaded. `samples/PostFree.Plugins.Sample` is a working plugin with one of every contribution kind, to read when you need a kind the template doesn't show. For how plugins look to a user, see [Plugins](../user-guide/plugins.md).
 
 ## Start from the template
 
-**The template, the tool and the contract aren't on NuGet yet.** Pack them from a checkout of this repository, once, and install what that writes to `artifacts/packages`:
+Download `PostFree.Plugin.Templates.<version>.nupkg` from the [latest release](https://github.com/almesalati/PostFree/releases/latest) that has it, and install it once:
 
 ```shell
-dotnet pack templates/PostFree.Plugin.Templates
-dotnet pack src/PostFree.Plugins.Tool
-dotnet new install artifacts/packages/PostFree.Plugin.Templates.1.0.0.nupkg
-dotnet tool install --global PostFree.Plugins.Tool --add-source artifacts/packages
+dotnet new install PostFree.Plugin.Templates.1.1.0.nupkg
 ```
 
-Then, in any folder outside the repository:
+Then, in any folder:
 
 ```shell
 dotnet new postfree-plugin -n Example.Hello --id com.example.hello --display-name Hello
 cd Example.Hello
-dotnet build
+dotnet run
 ```
 
-That writes `bin/package/Example.Hello-1.0.0.pfplugin`, which installs from **Tools > Extensions…** as it is. It adds **Tools > Hello > Say hello** and a pane named Hello.
+PostFree opens with your plugin: try **Tools > Hello > Say hello** and the pane named Hello. Change the code, close PostFree and `dotnet run` again, or keep it open, build, and press **Restart** in its Extensions window.
+
+| Command | What it does |
+| --- | --- |
+| `dotnet build` | Builds, checks the result with the app's own install rules, and writes `bin/package/com.example.hello-1.0.0.pfplugin`, which installs from **Tools > Extensions…**. Something the app would refuse, such as a bad field in `plugin.json`, fails the build; something that would fail later is a warning. |
+| `dotnet run` | Builds, then starts PostFree with [`--plugin-dev`](#run-it-from-its-build-folder), for that run only. It finds PostFree where the installers put it. For a portable build or an AppImage, set the `POSTFREE_APP` environment variable to the executable. |
+
+To debug, attach your debugger to the PostFree process.
 
 | Option | Meaning |
 | --- | --- |
 | `-n` | The project, assembly and namespace name. Keep it your own: see [Assembly names](#packaging). |
-| `--id` | Required. The plugin's id. The template doesn't check it, so a bad one shows up when you run `postfree-plugin validate`. |
+| `--id` | Required. The plugin's id. A bad one fails the first build. |
 | `--display-name` | The name users see. The default is the `-n` name. |
 | `--publisher` | The publisher users see. The default is `Example`, so set it before you hand the plugin to anyone. |
 
-The generated project needs no path back to this repository. The template carries the contract package it was packed with, in `contract-package/`, and the project's `nuget.config` adds that folder as a package source. When the contract reaches NuGet, delete both.
+The template carries the contract package, in `contract-package/`, and the project's `nuget.config` adds that folder as a source. So the project builds anywhere, including on a CI machine, with no account or token. To move to a newer contract, put the newer package in that folder and raise the version in the project.
 
-To replace an installed copy with a newer pack of the same version, run `dotnet new install` with `--force`, and `dotnet tool uninstall --global PostFree.Plugins.Tool` before installing the tool again.
+**`plugin.json` completes as you type.** Its `$schema` line gives editors that read JSON Schema, such as Visual Studio, VS Code and Rider, the fields, their descriptions and most of the rules.
+
+### Get the packages from GitHub Packages
+
+| Package | What it is |
+| --- | --- |
+| `PostFree.Plugin.Templates` | The template, with the contract inside |
+| `PostFree.Plugins.Abstractions` | The contract, with the build support and the checks |
+| `PostFree.Plugins.Tool` | The [`postfree-plugin`](#check-and-pack-postfree-plugin) command |
+
+All three are attached to releases, and are also on GitHub Packages. **GitHub Packages asks for a token even for public packages**: a personal access token (classic) with the `read:packages` scope. Add the source once:
+
+```shell
+dotnet nuget add source https://nuget.pkg.github.com/almesalati/index.json --name postfree --username <your GitHub name> --password <token>
+dotnet new install PostFree.Plugin.Templates
+dotnet tool install --global PostFree.Plugins.Tool
+```
+
+From a checkout of this repository, `dotnet pack templates/PostFree.Plugin.Templates` and `dotnet pack src/PostFree.Plugins.Tool` write all three to `artifacts/packages`.
 
 ## Check and pack: postfree-plugin
 
+A plugin project runs these checks in every build, so you need the tool itself only for a package you didn't just build, or for a project that doesn't use the contract package's build support.
+
 ```shell
-postfree-plugin validate bin/package/Example.Hello-1.0.0.pfplugin
+postfree-plugin validate bin/package/com.example.hello-1.0.0.pfplugin
 postfree-plugin validate bin/Debug/net10.0
 postfree-plugin pack bin/Debug/net10.0 -o dist
 ```
@@ -77,7 +101,7 @@ The tool checks against the contract it was packed with, and its first line says
 
 ## Run it from its build folder
 
-So that you don't reinstall on every change, start the app with `--plugin-dev` and your build folder. Repeat the flag for more plugins:
+`dotnet run` does this for you. To do it yourself, or to load several plugins, start the app with `--plugin-dev` and your build folder, once for each:
 
 ```shell
 PostFree --plugin-dev path/to/Example.Hello/bin/Debug/net10.0
@@ -106,18 +130,12 @@ Plugins run in-process with the user's full permissions, and there is no sandbox
 
 The template sets all of this up. This section is for a project of your own.
 
-The contract is the `PostFree.Plugins.Abstractions` package. **It isn't on NuGet yet.** Pack it from this repository and reference the local file:
-
-```shell
-dotnet pack src/PostFree.Plugins.Abstractions
-```
-
-That writes `artifacts/packages/PostFree.Plugins.Abstractions.1.0.0.nupkg`. Add a `nuget.config` beside your project that lists the folder holding it:
+The contract is the `PostFree.Plugins.Abstractions` package. [Get it](#get-the-packages-from-github-packages) from GitHub Packages, or download it and add a `nuget.config` beside your project that lists its folder:
 
 ```xml
 <configuration>
   <packageSources>
-    <add key="postfree-local" value="path/to/artifacts/packages" />
+    <add key="postfree-local" value="path/to/packages" />
   </packageSources>
 </configuration>
 ```
@@ -131,19 +149,25 @@ Then reference it in your project. Everything the app supplies at run time is re
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Example.Hello</AssemblyName>
-    <EnableDynamicLoading>true</EnableDynamicLoading>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
-    <PackageReference Include="PostFree.Plugins.Abstractions" Version="1.0.0" ExcludeAssets="runtime" />
+    <PackageReference Include="PostFree.Plugins.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
     <PackageReference Include="Avalonia" Version="12.1.4" ExcludeAssets="runtime" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
 ```
 
-The sample's project looks different in two ways only because it lives in this repository: a project reference instead of the package, and no versions, because the repository keeps them in `Directory.Packages.props`. The repository's `Directory.Build.props` also sets the target framework and the two language settings shown above.
+In a project with a `plugin.json` beside it, the package also sets up the build:
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `PluginPackageFolder` | `bin/package` | Where the `.pfplugin` goes |
+| `PackPluginOnBuild` | `true` | `false` skips the check and the package |
+| `PostFreeApp` | The installed app, or `POSTFREE_APP` | What `dotnet run` starts |
+| `EnableDynamicLoading`, `AvaloniaUseCompiledBindingsByDefault` | `true` | Needed to load your private dependencies, and recommended for your views |
+
+The sample's project looks different because it lives in this repository: it references the contract as a project, so it sets these up itself, and it has no versions, because the repository keeps them in `Directory.Packages.props`. The repository's `Directory.Build.props` also sets the target framework and the two language settings shown above.
 
 NuGet caches a package by its version, so after packing changed contract code under the same version, delete `postfree.plugins.abstractions` from your global packages folder.
 
@@ -171,7 +195,7 @@ NuGet caches a package by its version, so after packing changed contract code un
 | `SampleRequestHook.cs` | A hook that adds the header `X-PostFree-Sample`. |
 | `SampleImporter.cs` | An importer for a made-up `.pfsample` format, one `METHOD URL` per line. |
 
-`SamplePlugin.cs` also registers a right-click entry on requests, a response viewer for `text/plain`, and a status bar item that follows the active environment through `SubscribeAppState`.
+`SamplePlugin.cs` also registers a right-click entry that sends the request and reports its tests, an MCP tool that lists requests over plain http, a response viewer for `text/plain`, and a status bar item that follows the active environment through `SubscribeAppState`.
 
 Build and try it:
 
@@ -181,7 +205,7 @@ dotnet build samples/PostFree.Plugins.Sample
 
 Then install `artifacts/plugins/PostFree.Plugins.Sample-1.0.0.pfplugin` from **Tools > Extensions…** and restart. **Tools > Sample plugin > Say hello**, or `Ctrl+Alt+Shift+H`, shows the greeting; change it on the plugin's Preferences page. Send a request from a tab, and the [console](../user-guide/console.md) names the header the hook added.
 
-To start from it rather than the template: copy the folder, change the assembly name and root namespace, change `id`, `name`, `publisher`, `entryAssembly` and `entryType` in `plugin.json`, and point `PluginPackageFolder` somewhere of your own.
+To start from it rather than the template: copy the folder, reference the contract as a package and delete the `PackPlugin` target, change the assembly name and root namespace, change `id`, `name`, `publisher`, `entryAssembly` and `entryType` in `plugin.json`.
 
 ## Manifest
 
@@ -189,14 +213,16 @@ To start from it rather than the template: copy the folder, change the assembly 
 
 ```json
 {
+  "$schema": "https://almesalati.github.io/PostFree/plugin.schema.json",
   "id": "com.example.hello",
   "name": "Hello",
   "version": "1.2.0",
   "publisher": "Example",
   "description": "Says hello.",
-  "apiVersion": "1.0",
+  "apiVersion": "1.1",
   "entryAssembly": "Example.Hello.dll",
   "entryType": "Example.Hello.HelloPlugin",
+  "permissions": ["requests"],
   "contributions": {
     "commands": [{ "id": "say", "title": "Tools/Hello/Say hello", "icon": "Chat", "shortcut": "Ctrl+Alt+Shift+H" }],
     "panes": [{ "id": "pane", "title": "Hello", "icon": "Beaker" }],
@@ -207,7 +233,8 @@ To start from it rather than the template: copy the folder, change the assembly 
     "importers": [{ "id": "hello-import", "title": "Hello files", "fileExtensions": [".hello"] }],
     "statusBarItems": [{ "id": "state", "title": "Hello", "icon": "Beaker", "command": "say" }],
     "requestMenuItems": [{ "id": "inspect", "title": "Inspect with Hello" }],
-    "responseViewers": [{ "id": "foo", "title": "Foo", "contentTypes": ["application/x-foo", "image/*"] }]
+    "responseViewers": [{ "id": "foo", "title": "Foo", "contentTypes": ["application/x-foo", "image/*"] }],
+    "mcpTools": [{ "id": "count", "title": "Count requests", "description": "Counts the workspace's requests." }]
   }
 }
 ```
@@ -221,6 +248,7 @@ To start from it rather than the template: copy the folder, change the assembly 
 | `apiVersion` | Required. The contract version as `major.minor`. See [Versioning](#versioning). |
 | `entryAssembly` | Required. A `.dll` file name at the package root, with no folder. |
 | `entryType` | Required. Full type name; nested types use `+`. It implements `IPlugin` and has a public parameterless constructor. |
+| `permissions` | Optional. `requests`, `variables` or both. See [Using the workspace](#contribution-kinds). Needs `apiVersion` 1.1. |
 | contribution `id` | Letters, digits, `.`, `_`, `-`. Unique within its kind. |
 | contribution `title` | Required. For a command it is a menu path, `Tools/Hello/Say hello`, where the last segment is the label. A title with no `/` goes under **Tools > *plugin name***. |
 | `icon` | Optional. A [FluentIcons](https://github.com/davidxuang/FluentIcons) symbol name. The default is a puzzle piece. |
@@ -228,6 +256,7 @@ To start from it rather than the template: copy the folder, change the assembly 
 | `fileExtensions` | Required on importers. At least one, each starting with a dot. |
 | `command` | Optional, on status bar items. The id of a command in the same manifest, run on click. |
 | `contentTypes` | Required on response viewers. At least one, `type/subtype` or `type/*`. `*/*` is rejected. |
+| `description`, `inputSchema` | On MCP tools, which need `apiVersion` 1.1. The description is required and tells the client when to use the tool. The schema is a JSON Schema with `"type": "object"`; leave it out for a tool with no arguments. |
 
 ## Contribution kinds
 
@@ -244,6 +273,7 @@ Everything declared must be registered in `ActivateAsync`, by id. Registering an
 | Status bar item | `RegisterStatusBarItem` | `SetText` from any thread | | Its command, or the first click if it has none |
 | Response viewer | `RegisterResponseViewer` | Factory on the UI thread | Must be quick | Choosing its tab on a matching response |
 | Request hook | `RegisterRequestHook` | Off the UI thread, possibly concurrently | 2 seconds per call | The first send after the app starts |
+| MCP tool | `RegisterMcpTool` | Off the UI thread, possibly concurrently | None: the user or the client can cancel it | A client calling it |
 | Importer | `RegisterImporter` | Off the UI thread | 5 minutes | Importing a file it claims |
 
 The other threads to know about:
@@ -257,7 +287,32 @@ The other threads to know about:
 
 **Compiled XAML** works as in any Avalonia project, because `.axaml` files compile by default and the `Avalonia` reference keeps its build tasks with `ExcludeAssets="runtime"`. Add `<AvaloniaResource Include="Assets\**" />` for images and other assets. The app's resources, such as `TextFillColorSecondaryBrush`, are available to your views through `DynamicResource`.
 
-**Reading the app's state.** `IPluginHost.GetAppStateAsync` returns a snapshot: the workspace's name, the active environment's name, and the selected request's name, method and URL. `SubscribeAppState` tells you when it changes, off the UI thread, one call at a time; a callback that never returns gets no more calls. The URL is as written, with `{{variables}}` unresolved, a user name and password removed, and query values under secret-looking names masked. A secret under an innocent name, such as `?key=abc`, can't be told apart and still reaches you. Headers, bodies, tokens and resolved values never do. "Selected" means the request in the selected tab, with unsaved edits; a request menu entry gets the saved request.
+**Reading the app's state.** `IPluginHost.GetAppStateAsync` returns a snapshot: the workspace's name, the active environment's name, and the selected request's id, name, method and URL. `SubscribeAppState` tells you when it changes, off the UI thread, one call at a time; a callback that never returns gets no more calls. The URL is as written, with `{{variables}}` unresolved, a user name and password removed, and query values under secret-looking names masked. A secret under an innocent name, such as `?key=abc`, can't be told apart and still reaches you. Headers, bodies, tokens and resolved values never do. "Selected" means the request in the selected tab, with unsaved edits; a request menu entry gets the saved request.
+
+**Using the workspace.** `IPluginHost.Workspace` works with the open workspace through the app. Each member needs a permission in the manifest, which the install prompt shows the user, and throws `InvalidOperationException` without it:
+
+| Permission | Allows |
+| --- | --- |
+| `requests` | `ListRequestsAsync`, `SendSavedAsync` (a saved request by id, with its auth, scripts and tests), `SendAsync` (any request; `{{variables}}` resolve) and `AddCollectionsAsync` (checked like an importer's result) |
+| `variables` | `GetVariableAsync` and `SetVariableAsync`, on the active environment's current values. They can be secrets |
+
+A send opens no tab and runs no request hooks. A failed request isn't an exception: look at `PluginRunResult.Error`. A request menu entry can send the request it was opened on:
+
+```csharp
+context.RegisterRequestMenuItem("check", async (request, ct) =>
+{
+    var run = await context.Host.Workspace.SendSavedAsync(request.Id, ct);
+    context.Host.ShowNotice(run.Error ?? $"{run.Tests.Count(t => !t.Passed)} tests failed");
+});
+```
+
+**Asking the user.** `PromptAsync` asks for a line of text and returns null on cancel, `ConfirmAsync` asks yes or no, and both show your plugin's name. `CopyTextAsync` fills the clipboard. They need no permission.
+
+**MCP tools** are offered to MCP clients while the user has the [MCP server](../user-guide/mcp.md) on. A client sees the last part of your plugin's id and the tool's id, such as `hello_count`. Your handler gets the arguments as a JSON object, unchecked, and returns the text the client reads. Throw to report an error: the message reaches the client, so keep secrets out of it.
+
+```csharp
+context.RegisterMcpTool("count", async (arguments, ct) => $"{(await context.Host.Workspace.ListRequestsAsync(ct)).Count} requests");
+```
 
 **Status bar items** show the manifest's `title` from app start, because showing anything else would mean activating your plugin at startup. `IPluginStatusBarItem.SetText` replaces it once you have activated, and null goes back to the title. An item with no `command` activates your plugin on its first click, so a plugin that only keeps its item up to date has a way to start.
 
@@ -280,7 +335,7 @@ The other threads to know about:
 
 ## Packaging
 
-A `.pfplugin` is a zip with `plugin.json` and your entry assembly at its root, plus everything else your build output holds. The template and the sample do it with one target and no extra package, and `postfree-plugin pack` does the same from outside a build:
+A `.pfplugin` is a zip with `plugin.json` and your entry assembly at its root, plus everything else your build output holds. The contract package does it in every build, and `postfree-plugin pack` does the same from outside one. A project that references the contract some other way, as the sample does, can use a target of its own:
 
 ```xml
 <Target Name="PackPlugin" AfterTargets="Build">
@@ -300,7 +355,7 @@ Plugins are unsigned, so every package gets the unverified publisher warning.
 ## Versioning
 
 - **Your plugin's `version`** names its folder. Installing another version replaces the old one at the next start and keeps its enabled state and data. Installing the version already installed is refused, so bump it on every package you hand out.
-- **`apiVersion`** is the contract version you built against, which is `PluginApi.Version`, currently `1.0`. A plugin runs when the major matches and its minor isn't above the app's. Additive changes bump the minor; breaking changes bump the major. The package's version starts with the same two numbers.
+- **`apiVersion`** is the contract version you built against, which is `PluginApi.Version`, currently `1.1`. A plugin runs when the major matches and its minor isn't above the app's. A plugin that uses nothing from 1.1 can keep saying `1.0`, if it is also built against that contract, and run on older apps. Additive changes bump the minor; breaking changes bump the major. The package's version starts with the same two numbers.
 
 ## Budgets
 
@@ -316,7 +371,7 @@ The token you are handed is cancelled when the budget ends or the user cancels. 
 ## Limits
 
 - Enable, disable, install, update and uninstall take effect after a restart. There is no live load or unload, for a development plugin either.
-- The contract has no access to the workspace's files, to secrets as such, or to the app's view-models. `GetAppStateAsync` gives names and a masked URL. A hook sees resolved values only because they are part of the request.
+- The contract has no access to the workspace's files or the app's view-models. Without permissions, a plugin gets names and a masked URL from `GetAppStateAsync`, and a hook sees resolved values only because they are part of the request.
 - A plugin's log lines go to the open workspace's console and the `--perf` log. With no workspace open, only the `--perf` log gets them.
 - Uninstall keeps the plugin's `DataFolder` unless the user asks to delete it, so a reinstall finds its settings.
 - If the app stops during your activation, your plugin is disabled at the next start. The guard covers activation only: a crash later on isn't attributed to any plugin.

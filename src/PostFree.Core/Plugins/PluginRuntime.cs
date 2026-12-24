@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json;
 using PostFree.Plugins;
 
 namespace PostFree.Core.Plugins;
@@ -18,6 +19,11 @@ public interface IPluginHostBridge
     IDisposable WatchAppState(Action changed);
     /// <summary>The runtime has checked that the plugin registered <paramref name="itemId"/>.</summary>
     void SetStatusBarText(PluginIdentity plugin, string itemId, string? text);
+    /// <summary>The open workspace, unguarded: the runtime has checked the plugin's permissions before each call.</summary>
+    IPluginWorkspace Workspace { get; }
+    Task<string?> PromptAsync(PluginIdentity plugin, string title, string message, string? initialValue, CancellationToken ct);
+    Task<bool> ConfirmAsync(PluginIdentity plugin, string title, string message, CancellationToken ct);
+    Task CopyTextAsync(string text, CancellationToken ct);
 }
 
 /// <summary>A plugin after activation: its handlers by contribution id, or why there are none. Handlers are plugin code: call them through
@@ -39,6 +45,7 @@ public sealed class PluginActivation
     public IReadOnlyDictionary<string, IImporter> Importers { get; init; } = new Dictionary<string, IImporter>();
     public IReadOnlyDictionary<string, Func<PluginRequestInfo, CancellationToken, Task>> RequestMenuItems { get; init; } = new Dictionary<string, Func<PluginRequestInfo, CancellationToken, Task>>();
     public IReadOnlyDictionary<string, Func<PluginResponse, object>> ResponseViewers { get; init; } = new Dictionary<string, Func<PluginResponse, object>>();
+    public IReadOnlyDictionary<string, Func<JsonElement, CancellationToken, Task<string>>> McpTools { get; init; } = new Dictionary<string, Func<JsonElement, CancellationToken, Task<string>>>();
 }
 
 public enum PluginCallStatus { Succeeded, Failed, TimedOut, Canceled }
@@ -219,6 +226,7 @@ public sealed class PluginRuntime(PluginCatalog catalog, PluginStartupReport sta
         PluginContributionKind.StatusBarItem => "Status bar item",
         PluginContributionKind.RequestMenuItem => "Request menu entry",
         PluginContributionKind.ResponseViewer => "Response viewer",
+        PluginContributionKind.McpTool => "MCP tool",
         _ => "Importer",
     };
 }
@@ -239,6 +247,7 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
     readonly Dictionary<string, IPluginStatusBarItem> _statusBarItems = new(StringComparer.Ordinal);
     readonly Dictionary<string, Func<PluginRequestInfo, CancellationToken, Task>> _requestMenuItems = new(StringComparer.Ordinal);
     readonly Dictionary<string, Func<PluginResponse, object>> _responseViewers = new(StringComparer.Ordinal);
+    readonly Dictionary<string, Func<JsonElement, CancellationToken, Task<string>>> _mcpTools = new(StringComparer.Ordinal);
     bool _ended;
 
     public PluginIdentity Plugin => identity;
@@ -255,6 +264,7 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
     public void RegisterImporter(string id, IImporter importer) => Register(PluginContributionKind.Importer, id, importer, _importers);
     public void RegisterRequestMenuItem(string id, Func<PluginRequestInfo, CancellationToken, Task> handler) => Register(PluginContributionKind.RequestMenuItem, id, handler, _requestMenuItems);
     public void RegisterResponseViewer(string id, Func<PluginResponse, object> createView) => Register(PluginContributionKind.ResponseViewer, id, createView, _responseViewers);
+    public void RegisterMcpTool(string id, Func<JsonElement, CancellationToken, Task<string>> handler) => Register(PluginContributionKind.McpTool, id, handler, _mcpTools);
 
     public IPluginStatusBarItem RegisterStatusBarItem(string id)
     {
@@ -297,6 +307,26 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
         return runtime.AppState.Subscribe(identity.Id, onChanged);
     }
 
+    public IPluginWorkspace Workspace { get; } = new GuardedWorkspace(manifest, host);
+
+    public Task<string?> PromptAsync(string title, string message, string? initialValue, CancellationToken cancellationToken) => host.PromptAsync(identity, title, message, initialValue, cancellationToken);
+    public Task<bool> ConfirmAsync(string title, string message, CancellationToken cancellationToken) => host.ConfirmAsync(identity, title, message, cancellationToken);
+    public Task CopyTextAsync(string text, CancellationToken cancellationToken) => host.CopyTextAsync(text, cancellationToken);
+
+    /// <summary>The one place permissions are enforced.</summary>
+    sealed class GuardedWorkspace(PluginManifest manifest, IPluginHostBridge host) : IPluginWorkspace
+    {
+        IPluginWorkspace With(string permission) => manifest.Permissions.Contains(permission) ? host.Workspace
+            : throw new InvalidOperationException($"This needs \"{permission}\" in \"permissions\" in {PluginManifest.FileName}.");
+
+        public Task<IReadOnlyList<PluginSavedRequest>> ListRequestsAsync(CancellationToken cancellationToken) => With(PluginPermissions.Requests).ListRequestsAsync(cancellationToken);
+        public Task<PluginRunResult> SendSavedAsync(Guid requestId, CancellationToken cancellationToken) => With(PluginPermissions.Requests).SendSavedAsync(requestId, cancellationToken);
+        public Task<PluginRunResult> SendAsync(PluginImportRequest request, CancellationToken cancellationToken) => With(PluginPermissions.Requests).SendAsync(request, cancellationToken);
+        public Task AddCollectionsAsync(PluginImportResult collections, CancellationToken cancellationToken) => With(PluginPermissions.Requests).AddCollectionsAsync(collections, cancellationToken);
+        public Task<string?> GetVariableAsync(string name, CancellationToken cancellationToken) => With(PluginPermissions.Variables).GetVariableAsync(name, cancellationToken);
+        public Task SetVariableAsync(string name, string value, CancellationToken cancellationToken) => With(PluginPermissions.Variables).SetVariableAsync(name, value, cancellationToken);
+    }
+
     public void Log(PluginLogLevel level, string message, Exception? exception = null) => host.Log(identity, level, message, exception);
 
     internal void EndActivation()
@@ -322,5 +352,6 @@ internal sealed class PluginContext(PluginManifest manifest, PluginIdentity iden
         Importers = _importers,
         RequestMenuItems = _requestMenuItems,
         ResponseViewers = _responseViewers,
+        McpTools = _mcpTools,
     };
 }

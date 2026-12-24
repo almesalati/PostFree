@@ -20,10 +20,10 @@ public sealed class PluginRuntimeTests : IDisposable
     PluginCatalog Catalog() => new(_folder.Root);
 
     /// <summary>Installs the manifest as a package and starts up, so the plugin is enabled.</summary>
-    async Task<(PluginRuntime Runtime, PluginCatalog Catalog, PluginStartupReport Report)> Start(string entryType, string contributions = "{}", TimeSpan? budget = null, Func<string, bool>? includeFile = null, Action<string>? changeInstalled = null)
+    async Task<(PluginRuntime Runtime, PluginCatalog Catalog, PluginStartupReport Report)> Start(string entryType, string contributions = "{}", TimeSpan? budget = null, Func<string, bool>? includeFile = null, Action<string>? changeInstalled = null, string permissions = "[]")
     {
         var catalog = Catalog();
-        var package = PluginTestKit.RealPackage(_folder.Path, PluginTestKit.Manifest(id: _id, entryType: entryType, contributions: contributions), includeFile);
+        var package = PluginTestKit.RealPackage(_folder.Path, PluginTestKit.Manifest(id: _id, entryType: entryType, contributions: contributions, permissions: permissions), includeFile);
         var result = await catalog.InstallAsync(package, _ct);
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
         changeInstalled?.Invoke(Path.Combine(_folder.Root, _id, "1.0.0"));
@@ -51,6 +51,23 @@ public sealed class PluginRuntimeTests : IDisposable
     }
 
     PluginEntry Entry(PluginRuntime runtime) => runtime.Plugins.Single(p => p.Id == _id);
+
+    [Theory]
+    [InlineData("[]", false)]
+    [InlineData("""["variables"]""", false)]
+    [InlineData("""["requests"]""", true)]
+    public async Task The_workspace_answers_only_with_the_declared_permission(string permissions, bool allowed)
+    {
+        var (runtime, _, _) = await Start("FullPlugin", PluginTestKit.AllContributions, permissions: permissions);
+        var activation = await runtime.ActivateAsync(_id, _ct);
+        using var arguments = System.Text.Json.JsonDocument.Parse("""{"a":1}""");
+
+        var call = await runtime.InvokeAsync(_id, "tool", Timeout.InfiniteTimeSpan, ct => activation.McpTools["tool"](arguments.RootElement, ct), _ct);
+
+        Assert.Equal(allowed, call.Succeeded);
+        if (allowed) Assert.Equal("""{"a":1} 0""", call.Value);
+        else Assert.Contains("\"requests\"", call.Error, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task A_real_plugin_activates_and_serves_every_contribution_kind()

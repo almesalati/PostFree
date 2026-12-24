@@ -40,6 +40,8 @@ public sealed partial class WorkspaceViewModel
                 case VariableScope.Collection:
                     if (item?.Collection is not { } col) return;
                     Upsert(col.Variables, name, value);
+                    State.Remove(col.Id, name); // a value a script set would hide the new one
+                    SaveState();
                     Store.Save(col);
                     var tab = Tabs.OfType<FolderTabViewModel>().FirstOrDefault(t => t.Item == col);
                     if (tab is { IsDirty: true }) UpsertRow(tab.Variables, name, value);
@@ -48,6 +50,8 @@ public sealed partial class WorkspaceViewModel
                     break;
                 case VariableScope.Globals:
                     Upsert(Workspace.Info.Globals, name, value);
+                    State.Remove(LocalState.GlobalsScope, name);
+                    SaveState();
                     Store.SaveInfo(Workspace.Info);
                     if (envTab is { IsDirty: true }) UpsertRow(envTab.Globals, name, value);
                     Publish(Workspace.Info, ChangeKind.Updated, remote: false, origin: envTab is { IsDirty: true } ? envTab : null);

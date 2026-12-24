@@ -156,6 +156,23 @@ public sealed partial class WorkspaceViewModel
         Publish(env, ChangeKind.Updated, remote: false);
     }
 
+    /// <summary>What <c>{{key}}</c> resolves to in <paramref name="env"/> alone: the current value, else the initial (or its folder's).</summary>
+    public string? EffectiveValue(string key, EnvironmentModel? env) => State.CurrentValue(env?.Id ?? LocalState.NoEnvironmentScope, key) ?? InitialValue(key, env);
+
+    static string? InitialValue(string key, EnvironmentModel? env) =>
+        (env?.Variables.LastOrDefault(v => v.Enabled && v.Key == key) ?? env?.Inherited.LastOrDefault(v => v.Enabled && v.Key == key))?.Value;
+
+    /// <summary>Sets a current value by hand (this computer only); empty, or the same as the initial value, clears it. No environment: the values scripts keep without one.</summary>
+    public void SetCurrentValue(string key, string value, EnvironmentModel? env)
+    {
+        var scope = env?.Id ?? LocalState.NoEnvironmentScope;
+        var secret = env?.Variables.Any(v => v.Key == key && v.Secret) == true;
+        if (value.Length == 0 || !secret && value == InitialValue(key, env)) State.Remove(scope, key);
+        else State.Set(scope, key, value, secret);
+        SaveState();
+        Publish(env, ChangeKind.Updated, remote: false);
+    }
+
     /// <summary>Workspace is being replaced or the app exits: persist the session, commit pending changes, end live sessions.</summary>
     public void Close() => _ = CloseAsync();
 
@@ -220,6 +237,24 @@ public sealed partial class WorkspaceViewModel
         }
     }
 
+    /// <summary>Adds what an import wrote to the live model.</summary>
+    void Adopt(ImportResult result, IReadOnlyList<TreeNodeViewModel> nodes, string name)
+    {
+        var t = Perf.Now;
+        foreach (var node in nodes) AdoptCollection(node, $"Import {name}");
+        Perf.Log("import adopt (UI thread)", t);
+        foreach (var env in result.Environments)
+        {
+            Workspace.Environments.Add(env);
+            foreach (var (key, value) in result.Secrets.GetValueOrDefault(env.Id) ?? []) State.Set(env.Id, key, value, secret: true);
+            Publish(env, ChangeKind.Created, remote: false);
+        }
+        if (result.Secrets.Count > 0) SaveState();
+        if (result.Environments.Count == 0) return;
+        RefreshEnvironments();
+        Changed($"Import {name}");
+    }
+
     /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
     internal async Task ImportFilesAsync(IEnumerable<string> files)
     {
@@ -267,25 +302,8 @@ public sealed partial class WorkspaceViewModel
                 });
                 if (importer is not null) await Ui.OfferCancelAsync("Import", $"\"{importer.PluginName}\" is reading {fileName}.", work, cancel!.Cancel);
                 var (result, nodes) = await work;
-                var t = Perf.Now;
-                foreach (var node in nodes)
-                {
-                    AdoptCollection(node, $"Import {fileName}");
-                    reveal ??= node.Item;
-                }
-                Perf.Log("import adopt (UI thread)", t);
-                foreach (var env in result.Environments)
-                {
-                    Workspace.Environments.Add(env);
-                    foreach (var (key, value) in result.Secrets.GetValueOrDefault(env.Id) ?? []) State.Set(env.Id, key, value, secret: true);
-                    Publish(env, ChangeKind.Created, remote: false);
-                }
-                if (result.Secrets.Count > 0) SaveState();
-                if (result.Environments.Count > 0)
-                {
-                    RefreshEnvironments();
-                    Changed($"Import {fileName}");
-                }
+                Adopt(result, nodes, fileName);
+                reveal ??= nodes.FirstOrDefault()?.Item;
                 (collections, requests, environments) = (collections + result.Collections.Count, requests + result.RequestCount, environments + result.Environments.Count);
                 problems.AddRange(result.Warnings.Select(w => $"{fileName}: {w}"));
             }

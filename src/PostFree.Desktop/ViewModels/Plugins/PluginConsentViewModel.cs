@@ -6,7 +6,16 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>What a plugin's manifest declares, in plain words, for the consent dialog and the Extensions window.</summary>
 public static class PluginContributionText
 {
-    public static IReadOnlyList<string> Describe(PluginContributions c) =>
+    public static IReadOnlyList<string> Describe(PluginManifest m) => [.. m.Permissions.Select(DescribePermission), .. Describe(m.Contributions)];
+
+    internal static string DescribePermission(string permission) => permission switch
+    {
+        PluginPermissions.Requests => "Can list and send the open workspace's requests, with your variables and secrets, read the responses, and add collections",
+        PluginPermissions.Variables => "Can read and set the open workspace's variables, secrets included",
+        _ => $"Asks for the permission \"{permission}\"",
+    };
+
+    static IReadOnlyList<string> Describe(PluginContributions c) =>
     [
         .. c.Commands.Select(x => x.Shortcut is { } keys ? $"Adds the command \"{x.Title}\" with the shortcut {keys}" : $"Adds the command \"{x.Title}\""),
         .. c.Panes.Select(x => $"Adds the sidebar pane \"{x.Title}\""),
@@ -18,6 +27,7 @@ public static class PluginContributionText
         .. c.StatusBarItems.Select(x => $"Adds the status bar item \"{x.Title}\""),
         .. c.RequestMenuItems.Select(x => $"Adds \"{x.Title}\" to a request's right-click menu, which gets the request's name, method and URL but not its headers, body or secrets"),
         .. c.ResponseViewers.Select(x => $"Adds the response view \"{x.Title}\" for {string.Join(", ", x.ContentTypes)}, which reads the headers and body of a response when you open it there"),
+        .. c.McpTools.Select(x => $"Adds the MCP tool \"{x.Title}\", which MCP clients can call while the MCP server is on"),
     ];
 }
 
@@ -67,10 +77,10 @@ public sealed class PluginConsentViewModel(PluginInspection inspection, PluginEn
         : From is not null && Order == 0 ? $"{m.Name} {From} is already installed. To reinstall it, uninstall it and restart first, or use a package with a new version number."
         : null;
 
-    public IReadOnlyList<string> Contributions { get; } = inspection.Manifest is { } manifest ? PluginContributionText.Describe(manifest.Contributions) : [];
+    public IReadOnlyList<string> Contributions { get; } = inspection.Manifest is { } manifest ? PluginContributionText.Describe(manifest) : [];
     public bool HasNoContributions => Manifest is not null && Contributions.Count == 0;
 
-    IReadOnlyList<string> Before => field ??= installed?.Manifest is { } before ? PluginContributionText.Describe(before.Contributions) : [];
+    IReadOnlyList<string> Before => field ??= installed?.Manifest is { } before ? PluginContributionText.Describe(before) : [];
 
     /// <summary>What this version does that the one in place doesn't, in the same words as <see cref="Contributions"/>. Compared as text, so a new shortcut or file type counts, and so does every kind of contribution.</summary>
     public IReadOnlyList<string> NewContributions => field ??= ChangesVersion ? [.. Contributions.Except(Before)] : [];
@@ -88,6 +98,19 @@ public sealed class PluginConsentViewModel(PluginInspection inspection, PluginEn
 
     /// <summary>The same warning a fresh install gets; for an update that gains hooks, it starts by saying they are new.</summary>
     public string HooksMessage => GainsRequestHooks ? $"New in this version: {From} has no such access. {HooksWarning}" : HooksWarning;
+
+    public const string AccessTitle = "It can use your workspace";
+
+    /// <summary>What its permissions reach, as prominent as the hooks' warning. For an update that gains one, it starts by saying so.</summary>
+    public string? AccessWarning
+    {
+        get
+        {
+            if (Manifest is not { Permissions.Count: > 0 } m || Refusal is not null) return null;
+            var gains = ChangesVersion && m.Permissions.Except(installed?.Manifest?.Permissions ?? []).Any();
+            return (gains ? $"New in this version: {From} has less access. " : "") + string.Join(". ", m.Permissions.Distinct().Select(PluginContributionText.DescribePermission)) + ".";
+        }
+    }
 
     public bool HasManifest => Manifest is not null;
     public bool DeclaresRequestHooks => Manifest?.Contributions.RequestHooks.Count > 0;

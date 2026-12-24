@@ -162,7 +162,7 @@
         </Style>
         <!-- Environment peek flyout -->
         <Style Selector="DockPanel.peekPanel">
-            <Setter Property="Width" Value="340" />
+            <Setter Property="Width" Value="420" />
             <Setter Property="MaxHeight" Value="420" />
         </Style>
         <Style Selector="Grid.peekRow">
@@ -190,23 +190,27 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <Button x:Name="PeekButton" Theme="{StaticResource SubtleButtonTheme}" Classes="tool" ToolTip.Tip="Peek at the environment's variables" Click="Peek_Click">
+                <Button x:Name="PeekButton" Theme="{StaticResource SubtleButtonTheme}" Classes="tool" ToolTip.Tip="Look up or change the environment's values" Click="Peek_Click">
                     <ic:SymbolIcon Symbol="Eye" Theme="{StaticResource InlineIconTheme}" />
                     <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
+                        <Flyout Placement="BottomEdgeAlignedRight" Closed="Peek_Closed">
                             <DockPanel Classes="peekPanel">
                                 <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="{StaticResource Gap8B}">
                                     <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" VerticalAlignment="Center" />
                                     <HyperlinkButton Grid.Column="1" Content="Edit" Click="PeekEdit_Click" />
                                 </Grid>
+                                <TextBox x:Name="PeekSearch" DockPanel.Dock="Top" Theme="{StaticResource SearchBoxTheme}" PlaceholderText="Search variables" Margin="{StaticResource Gap8B}"
+                                         AutomationProperties.Name="Search variables" TextChanged="PeekSearch_TextChanged" />
+                                <TextBlock DockPanel.Dock="Bottom" Theme="{StaticResource HintTextTheme}" Text="Edits are current values: used on this computer only." />
                                 <TextBlock x:Name="PeekEmpty" DockPanel.Dock="Top" Theme="{StaticResource HintTextTheme}" Text="No variables. Pick an environment, or Edit to add some." />
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="PeekRows">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:EnvPeekRow">
                                                 <Grid ColumnDefinitions="2*,3*" Classes="peekRow">
-                                                    <TextBlock Theme="{StaticResource MonoCaptionTextTheme}" Classes="peekKey" Text="{Binding Key}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}" />
-                                                    <TextBlock Grid.Column="1" Theme="{StaticResource MonoCaptionTextTheme}" Text="{Binding Value}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Value}" />
+                                                    <views:HighlightText Theme="{StaticResource MonoCaptionTextTheme}" Classes="peekKey" Value="{Binding Key}" Pattern="{Binding Pattern}" VerticalAlignment="Center" ToolTip.Tip="{Binding Key}" />
+                                                    <TextBox Grid.Column="1" Theme="{StaticResource KeyValueCellTheme}" Classes.password="{Binding Secret}" Text="{Binding Value}"
+                                                             AutomationProperties.Name="{Binding Key}" LostFocus="PeekValue_LostFocus" KeyDown="PeekValue_KeyDown" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

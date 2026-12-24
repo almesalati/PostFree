@@ -23,9 +23,9 @@ public sealed class McpServerTests : IDisposable
         _server = new McpServer(port, Token,
         [
             new("echo", "Echoes text", new JsonObject { ["type"] = "object" },
-                (a, _) => Task.FromResult("echo: " + a.GetProperty("text").GetString())),
+                (a, _) => Task.FromResult("echo: " + a.GetProperty("text").GetString())) { ReadOnly = true },
             new("fail", "Always fails", new JsonObject { ["type"] = "object" }, (_, _) => throw new McpToolException("nothing open")),
-        ]);
+        ], instructions: "Echo first.");
     }
 
     public void Dispose()
@@ -58,6 +58,7 @@ public sealed class McpServerTests : IDisposable
         Assert.Equal("2025-06-18", (string?)result["protocolVersion"]);
         Assert.NotNull(result["capabilities"]!["tools"]);
         Assert.Equal("PostFree", (string?)result["serverInfo"]!["name"]);
+        Assert.Equal("Echo first.", (string?)result["instructions"]);
 
         var unknown = (await CallAsync("initialize", """{"protocolVersion":"1999-01-01"}"""))["result"]!;
         Assert.Equal("2025-11-25", (string?)unknown["protocolVersion"]);
@@ -68,6 +69,7 @@ public sealed class McpServerTests : IDisposable
     {
         var tools = (await CallAsync("tools/list"))["result"]!["tools"]!.AsArray();
         Assert.Equal(["echo", "fail"], tools.Select(t => (string?)t!["name"]));
+        Assert.Equal([true, false], tools.Select(t => (bool)t!["annotations"]!["readOnlyHint"]!));
 
         var echo = (await CallAsync("tools/call", """{"name":"echo","arguments":{"text":"hi"}}"""))["result"]!;
         Assert.Equal("echo: hi", (string?)echo["content"]![0]!["text"]);

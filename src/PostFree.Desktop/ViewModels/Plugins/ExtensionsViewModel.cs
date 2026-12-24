@@ -218,7 +218,7 @@ public sealed partial class PluginRowViewModel(ExtensionsViewModel owner, Plugin
     /// <summary>A newer or older version waits for the restart; <see cref="Version"/> is the one in place now.</summary>
     bool IsChangingVersion => entry.PendingVersion is { } pending && pending != entry.Version;
     public string? Description => entry.Manifest?.Description;
-    public IReadOnlyList<string> Contributions { get; } = entry.Manifest is { } m ? PluginContributionText.Describe(m.Contributions) : [];
+    public IReadOnlyList<string> Contributions { get; } = entry.Manifest is { } m ? PluginContributionText.Describe(m) : [];
     public bool HasContributions => Contributions.Count > 0;
 
     /// <summary>Where this plugin's request hooks run; null when it declares none.</summary>

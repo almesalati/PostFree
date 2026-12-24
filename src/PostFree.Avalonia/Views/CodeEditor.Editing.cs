@@ -49,6 +49,8 @@ public sealed partial class CodeEditor
         return true;
     }
 
+    readonly VariableColorizer _variables;
+
     bool AutoPairs => !IsReadOnly && Syntax is "Json" or "JavaScript";
     bool LooksLikeJson => Syntax == "Json" || Document.TextLength > 0 && Document.GetCharAt(0) is '{' or '[';
 
@@ -100,6 +102,7 @@ public sealed partial class CodeEditor
             if (start + length <= Document.TextLength) Document.Replace(start, length, v);
         } : null);
         if (editable || extract is not null) menu.Items.Add(new Separator());
+        if (VariableMenu.SetValue(this, _variables.Current) is { } set) menu.Items.Add(set);
         if (extract is not null) menu.Items.Add(extract);
         if (editable) menu.Items.Add(VariableMenu.Build(this, Insert));
     }

@@ -7,6 +7,9 @@
     <Product>PostFree</Product>
     <Authors>Almesalati</Authors>
     <Copyright>Copyright (c) 2026 Almesalati</Copyright>
+    <!-- The version of the three packages for plugin authors: contract, tool and template. Its first two parts follow PluginApi.Version.
+         Raise it with any change to them or to src/PostFree.Core/Plugins (the tool compiles it in): a published version is never replaced. -->
+    <PluginSdkVersion>1.1.0</PluginSdkVersion>
     <!-- The plugin contract's XML docs are for plugin authors; a publish ships one executable, not them. -->
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>

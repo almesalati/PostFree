@@ -1067,7 +1067,7 @@
             <!-- MinHeight, not Height: room for a two-line description in either density, and a longer one grows the card instead of clipping. -->
             <ControlTheme x:Key="ActionCardTheme" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                 <Setter Property="Width" Value="196" />
-                <Setter Property="MinHeight" Value="116" />
+                <Setter Property="Height" Value="132" />
                 <Setter Property="Margin" Value="0,0,12,12" />
                 <Setter Property="Padding" Value="16,12" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />

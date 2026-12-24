@@ -107,6 +107,37 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
         return true;
     }
 
+    /// <summary>
+    /// Set a variable from where it's used: asks for the value. An environment's becomes its current value (this computer only); a
+    /// collection's or global one is saved; an undefined one is added to the environment this tab resolves with, else to the globals.
+    /// </summary>
+    public async Task SetVariableValueAsync(string name, string? scope)
+    {
+        var item = Item as TreeItem;
+        var env = item is not null ? Owner.EnvironmentFor(item) : Owner.ActiveEnvironment;
+        var target = scope switch
+        {
+            "Collection" => VariableScope.Collection,
+            "Globals" => VariableScope.Globals,
+            null when env is null => VariableScope.Globals,
+            _ => VariableScope.Environment,
+        };
+        var secret = target == VariableScope.Environment && env?.Variables.Any(v => v.Key == name && v.Secret) == true;
+        var (title, message) = scope is null
+            ? ($"Add {name}", env is null ? "Saved in the globals, shared with the workspace." : $"Saved in environment {env.Name}, shared with the workspace.")
+            : ($"Set {name}", target switch
+            {
+                VariableScope.Collection => $"Saved in collection {item?.Collection.Name}, shared with the workspace.",
+                VariableScope.Globals => "Saved in the globals, shared with the workspace.",
+                _ => $"The current value in {(env is null ? "no environment" : "environment " + env.Name)}: used on this computer only. Empty goes back to the initial value.",
+            });
+        var before = scope is null ? "" : (item is not null ? Owner.CreateVariableContext(item).Get(name)
+            : target == VariableScope.Environment ? Owner.EffectiveValue(name, env) : Owner.Workspace.Info.Globals.FirstOrDefault(g => g.Enabled && g.Key == name)?.Value) ?? "";
+        if (await Ui.InputAsync(title, message, "Value", before, "Save", secret) is not { } value || value == before && scope is not null) return;
+        if (target == VariableScope.Environment && scope is not null) Owner.SetCurrentValue(name, value, env);
+        else Owner.SetVariable(target, item, name, value, false, env);
+    }
+
     /// <summary>Rename everywhere (a variable row's menu): asks for the new name, then <see cref="WorkspaceViewModel.RenameVariableAsync"/>.</summary>
     public async Task RenameVariableEverywhereAsync(string from)
     {

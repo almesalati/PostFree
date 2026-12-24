@@ -17,6 +17,8 @@ Diagrams appear in the explorer under their group, with the connection's name be
 
 ## Reading a diagram
 
+![A diagram of a shop database: seven tables joined by crow's foot relationships, with the minimap in the corner](../images/user-guide/erd.png)
+
 - Each table shows its columns: a key icon for primary key columns, a link icon for foreign key columns, the type on the right. A `?` after the type means the column accepts NULL; `U` means unique. Views are drawn in italics.
 - A relationship runs from the referencing column to the referenced one. At the referencing end, a crow's foot means many rows; a bar means one-to-one (the column is unique or is the key). At the referenced end, two bars mean exactly one; a circle and a bar mean zero or one (the foreign key column accepts NULL). Self-references loop back into the same table; composite foreign keys draw one line.
 - Lines are orthogonal and are routed through the gaps between tables, around the boxes in the way.

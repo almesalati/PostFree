@@ -59,6 +59,8 @@ Turning the setting back on commits whatever is pending.
 
 Line counts are computed for up to 500 changed files; above that the rows show no counts.
 
+![The Source Control pane with two changed requests checked and a commit message typed](../images/user-guide/source-control.png)
+
 ### Selective commit, amend and undo
 
 - **Commit** takes the checked files only; the others stay uncommitted for a later commit.
@@ -220,6 +222,8 @@ The changes browser lists changed files on the left (icon by kind: added, modifi
 > [!NOTE]
 > In the working tree a file that was moved but not committed yet shows as deleted plus added. Committed moves are shown as renames.
 
+![The changes browser: changed requests on the left, the URL, param and header changes of one on the right, and the commit message below](../images/user-guide/git-changes.png)
+
 ## History graph
 
 Workspace > History… (the toolbar's History button, or History in the Source Control pane) opens the history graph:
@@ -242,6 +246,8 @@ Workspace > History… (the toolbar's History button, or History in the Source C
 | Reset the current branch here > Discard the changes… | Context menu | Moves the current branch back and makes the files that commit (later commits and uncommitted changes are lost). |
 
 Cherry-pick and revert first commit pending edits (with auto-commit off they ask, as a merge does). On conflicts they stop with the conflict window open, as a merge does: **Complete merge** commits, **Abort merge** returns to the last commit. Resetting a branch whose commits are already on the server doesn't remove them there: the next Sync brings them back, so use Revert for those.
+
+![The history graph with two branches, and the changes of the selected commit](../images/user-guide/git-history.png)
 
 ## File history
 

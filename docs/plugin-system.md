@@ -11,11 +11,12 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 | Single-file publish | Verified on win-x64 by a real publish, including a plugin's compiled XAML in the real app; Linux and macOS not yet run |
 | Shell: startup, registries, Extensions window, consent dialog, `--no-plugins` flag | Done, with tests |
 | Request hooks in the send path, importers in the import flow | Done, with tests |
-| Sample plugin (`samples/PostFree.Plugins.Sample`), packable contract | Done. The contract is not on NuGet yet |
+| Sample plugin (`samples/PostFree.Plugins.Sample`), packable contract | Done. See Author tools for how it is distributed |
 | End-to-end on a real win-x64 published build | Run with the real app driven through Windows UI Automation and real key input; see End-to-end run |
 | User guide, developer guide (`docs/site/user-guide/plugins.md`, `docs/site/developer/writing-plugins.md`) | Done |
 | App state, status bar items, request menu entries, response viewers | Done, with tests |
-| Author tools: `dotnet new` template, `postfree-plugin` tool, `--plugin-dev` | Done, with tests. See Author tools. Nothing is published |
+| Contract 1.1: workspace access behind permissions, prompts, MCP tools | Done, with tests |
+| Author tools: `dotnet new` template, `postfree-plugin` tool, `--plugin-dev` | Done, with tests. See Author tools. Published to GitHub Packages by `.github/workflows/packages.yml` with the next release |
 
 ## The contract
 
@@ -23,17 +24,27 @@ In-process .NET plugins, each in its own `AssemblyLoadContext`, Visual Studio st
 
 - `PluginApi.Version` is major.minor. A plugin is compatible when the major matches and its minor is not above the host's. Additive changes bump the minor, breaking changes the major. Keep `<AssemblyVersion>` in the csproj in step; a test pins this too.
 - `IPlugin.ActivateAsync(IPluginContext, CancellationToken)` is the entry point.
-- `IPluginContext` gives the plugin's identity, a logger, its private data folder, the narrow `IPluginHost` services (show a notice, open a declared document, read the app state, subscribe to its changes) and one `Register*` method per contribution kind.
+- `IPluginContext` gives the plugin's identity, a logger, its private data folder, the narrow `IPluginHost` services (show a notice, open a declared document, read the app state, subscribe to its changes, ask the user for text or a yes, fill the clipboard, use the open workspace) and one `Register*` method per contribution kind.
 - `IRequestHook` and `IImporter` take contract DTOs and a cancellation token, so the host can run them under a time budget.
 - View factories return `object`. It must be an Avalonia `Control`, and the host verifies that. Authors reference Avalonia themselves and get the host's copy at run time.
 
 What stays additive:
 
-- Members may be added to `IPluginContext`, `IPluginHost`, `IPluginLogger` and `IPluginStatusBarItem`, because only the host implements them.
+- Members may be added to `IPluginContext`, `IPluginHost`, `IPluginLogger`, `IPluginWorkspace` and `IPluginStatusBarItem`, because only the host implements them.
 - `IPlugin`, `IRequestHook` and `IImporter` are implemented by plugins, so a new member needs a default implementation.
 - DTOs use `init` properties, not positional records, so adding a property is not a binary break.
 
-Secrets, the workspace store and view-models are deliberately not exposed. A hook does see resolved values, secrets included; see the trust model.
+### Workspace access and MCP tools (1.1)
+
+- `IPluginHost.Workspace` lists, sends and adds requests (`requests`) and reads and sets variables (`variables`). `permissions` in the manifest names what a plugin uses. `PluginContext` enforces it in one place, before the bridge is called, and the consent dialog shows it with the severity of request hooks.
+- Permissions are consent and stability, not security: the trust model below doesn't change.
+- `requests` includes secrets in effect, because a plugin can send `{{secret}}` anywhere. The consent text says so.
+- A plugin's sends run no request hooks. A hook that sends would otherwise call itself.
+- `mcpTools` are listed from the manifest, so listing them activates nothing. The first call does.
+- An app with contract 1.0 ignores both properties, so using them requires `apiVersion` 1.1 and that app refuses the plugin instead of running half of it.
+- The MCP server and `PluginHostBridge` share `WorkspaceViewModel.Automation.cs`.
+
+The workspace store and view-models are deliberately not exposed, and secrets only through the `variables` permission. A hook does see resolved values, secrets included; see the trust model.
 
 ## Manifest
 
@@ -46,7 +57,7 @@ Secrets, the workspace store and view-models are deliberately not exposed. A hoo
   "version": "1.2.0",
   "publisher": "Example",
   "description": "Says hello.",
-  "apiVersion": "1.0",
+  "apiVersion": "1.1",
   "entryAssembly": "Example.Hello.dll",
   "entryType": "Example.Hello.HelloPlugin",
   "contributions": {
@@ -167,6 +178,7 @@ dotnet test --project tests/PostFree.Core.Tests -- --explicit only --filter-clas
 - **The consent prompt warns; it is not a sandbox.** Say so plainly in the dialog. `PluginInspection.Warnings` carries the unsigned warning for every package.
 - **The publisher is a claim.** There is no signing, so `publisher` is just text in the manifest.
 - **Request hooks can read secrets.** They see the resolved request, including `Authorization` headers and other resolved values. The dialog should call out plugins that declare `requestHooks`.
+- **Workspace access is declared.** See Workspace access and MCP tools. A plugin that reaches into host memory can go around it.
 - **A plugin can take the app down.** An unhandled exception on its own thread, a stack overflow or a native crash ends the process. Time budgets stop the host waiting; they do not stop the code.
 - **Plugin data is local.** `DataFolder` is user-scope and never part of a workspace. Nothing about plugins is sent to the server.
 
@@ -229,7 +241,7 @@ Uninstall's confirmation has a checkbox to delete the plugin's data too, off by 
 | The installed version, or the update already waiting | `Nothing to install`, and why | Install, disabled |
 | Any version, with an uninstall pending | `Nothing to install`: restart first | Install, disabled |
 
-The owner's rule: **an update must not quietly gain access to requests and secrets.** An update or downgrade that declares a request hook the version in place lacks gets the same error bar as a fresh install of a hook plugin, with the same warning, opening with `New in this version`. Anything else it didn't have goes in a `New in this version` warning bar above the trust warning. Contributions are compared by their plain-words text, so a new shortcut or file type counts, and new contribution kinds need no change here. With an update already waiting, the comparison is still with the version in place, so what the next start would newly run is never left out. An unreadable installed manifest counts as declaring nothing, so everything shows as new. What it drops is listed under `No longer in this version`.
+The owner's rule: **an update must not quietly gain access to requests and secrets.** An update or downgrade that declares a request hook or a permission the version in place lacks gets the same error bar as a fresh install of a hook plugin, with the same warning, opening with `New in this version`. Anything else it didn't have goes in a `New in this version` warning bar above the trust warning. Contributions are compared by their plain-words text, so a new shortcut or file type counts, and new contribution kinds need no change here. With an update already waiting, the comparison is still with the version in place, so what the next start would newly run is never left out. An unreadable installed manifest counts as declaring nothing, so everything shows as new. What it drops is listed under `No longer in this version`.
 
 ### Plugin XAML
 
@@ -310,7 +322,13 @@ Show the title, not nothing: an item that shows nothing until its plugin activat
 
 `docs/site/developer/writing-plugins.md` has the commands. This is how they fit together.
 
-**Template.** `templates/PostFree.Plugin.Templates`, the sample's shape cut to one command and one pane, with the same packaging target. `dotnet pack` on it also packs the contract, and puts that `.nupkg` in the template, so a generated project restores from its own `contract-package/` through its own `nuget.config` and needs no path back to the repo. That goes when the contract is on NuGet. `PluginTemplateTests` pins the versions the generated project asks for, and an explicit test there runs the newcomer's commands.
+**Template.** `templates/PostFree.Plugin.Templates`, the sample's shape cut to one command and one pane. `dotnet pack` on it also packs the contract, and puts that `.nupkg` in the template, so a generated project restores from its own `contract-package/` through its own `nuget.config` and needs no path back to the repo. GitHub Packages wants a token even to read public packages, so this stays unless the contract is on nuget.org. `PluginTemplateTests` pins the versions the generated project asks for, and an explicit test there runs the newcomer's commands.
+
+**Build support.** The contract package has `build/*.props` and `*.targets`, active only beside a `plugin.json`, and the tool in `tools/`. A plugin's build runs `postfree-plugin pack` on its output, so the install rules are build errors and there is nothing else to install. `dotnet run` starts the app with `--plugin-dev`. Neither adds a rule of its own.
+
+**Versions.** The contract, tool and template share `PluginSdkVersion` in `Directory.Build.props`. GitHub Packages keeps a published version as it is and the workflow skips it, so a change to any of them, or to `src/PostFree.Core/Plugins`, needs a new number to reach anyone.
+
+**Schema.** `docs/site/plugin.schema.json` is published with the docs and gives editors completion for `plugin.json`. A test compares its properties with the manifest's. The validator has the final word.
 
 **Tool.** `src/PostFree.Plugins.Tool`, a `dotnet tool` with the command `postfree-plugin`, because authors already have the SDK that installs it, a CI job gets it in one line, and it stays out of the app's packages and out of Core. It compiles `src/PostFree.Core/Plugins/*.cs` in, rather than referencing Core. So the rules are one set of source files, and a new contribution kind or manifest field needs no change here, because everything goes through `PluginManifest.Parse` and `PluginContributions.Declared()`. Referencing Core would bring git, database and SSH libraries into a 150 KB tool that reads zips. So code in `Core/Plugins` can't use the rest of Core, and the tool's build fails if it does.
 
@@ -336,7 +354,7 @@ Whether a contribution is registered can't be known without running plugin code.
 
 Each is marked with a `// NOTE:` in the code, with its upgrade path.
 
-- The template carries the contract package because it isn't on NuGet. Publishing it would remove `contract-package/`, `nuget.config` and the target that bundles it.
+- The template carries the contract package because GitHub Packages needs a token to read. Publishing it on nuget.org would remove `contract-package/`, `nuget.config` and the target that bundles it.
 - The host's assembly list is a file a test keeps honest, not something the tool can read from the app. An app package adding an assembly fails that test until the name is added.
 - The tool's registration check is a text match against the code's string literals, so it can warn falsely and can miss. Following the IL to the `Register*` calls would narrow that, but only an activation proves it.
 - A development plugin hides the row of an installed plugin of that id, so an update installed for it during that run doesn't show until a start without the flag. A second row would show it.

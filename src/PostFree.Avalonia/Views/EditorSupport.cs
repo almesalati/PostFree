@@ -248,6 +248,18 @@ public static class VariableMenu
         return item;
     }
 
+    /// <summary>"Set token…" for the <c>{{token}}</c> under the pointer or caret: <see cref="TabViewModel.SetVariableValueAsync"/>. Null when there
+    /// is nothing to set (no token, a dynamic one, a value of this send only) and in the environments tab, where the value is right there.</summary>
+    public static MenuItem? SetValue(Control owner, VariableToken? token)
+    {
+        if (token is not { State: VariableState.Defined or VariableState.Secret or VariableState.Undefined } || token.Info?.Scope is "Local" or "Data"
+            || token.Name.StartsWith('$') || token.Name.Any(char.IsWhiteSpace) || FindTab(owner) is not { } tab || tab is EnvironmentsTabViewModel) return null;
+        var item = new MenuItem { Header = new TextBlock { Text = $"{(token.Info is null ? "Add" : "Set")} {Truncate(token.Name, 40)}…" } }; // a TextBlock: no access keys from _
+        ToolTip.SetTip(item, "Change the variable's value without leaving this tab");
+        item.Click += (_, _) => Dispatcher.UIThread.Post(() => _ = tab.SetVariableValueAsync(token.Name, token.Info?.Scope)); // after the menu closed
+        return item;
+    }
+
     /// <summary>Replaces <paramref name="box"/>'s current selection, captured now, later (after a dialog took the focus).</summary>
     public static Action<string> ReplaceLater(TextBox box)
     {
@@ -274,6 +286,7 @@ public static class VariableMenu
         menu.Items.Add(Item("Copy", box.Copy, Key.C, box.CanCopy));
         menu.Items.Add(Item("Paste", box.Paste, Key.V, box.CanPaste));
         menu.Items.Add(new Separator());
+        if (SetValue(box, VariableHighlight.TokenOf(box)) is { } set) menu.Items.Add(set);
         if (!box.IsReadOnly && Extract(box, box.SelectedText, ReplaceLater(box)) is { } extract) menu.Items.Add(extract);
         if (!box.IsReadOnly) menu.Items.Add(Build(box, v => InsertInto(box, v)));
     }

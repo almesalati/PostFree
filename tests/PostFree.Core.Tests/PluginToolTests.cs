@@ -178,7 +178,7 @@ public sealed class PluginToolTests : IDisposable
         foreach (var kind in kinds)
         {
             // A contribution with a bad id is refused in the installer's words.
-            var bad = PluginTestKit.StubPackage(_folder.Path, PluginTestKit.Manifest(contributions: $$"""{ "{{kind}}": [{ "id": "bad id", "title": "x", "fileExtensions": [".x"], "contentTypes": ["text/plain"] }] }"""));
+            var bad = PluginTestKit.StubPackage(_folder.Path, PluginTestKit.Manifest(contributions: $$"""{ "{{kind}}": [{ "id": "bad id", "title": "x", "fileExtensions": [".x"], "contentTypes": ["text/plain"], "description": "x" }] }"""));
             var installed = await new PluginCatalog(_folder.Root).InstallAsync(bad, _ct);
             Assert.Contains(installed.Errors, e => e.Field == $"contributions.{kind}[0].id");
             var (exit, output) = Tool("validate", bad);
@@ -186,7 +186,7 @@ public sealed class PluginToolTests : IDisposable
             Assert.All(installed.Errors, error => Assert.Contains("error: " + error, output, StringComparison.Ordinal));
 
             // A good one that the code never mentions is reported.
-            var absent = Good(contributions: $$"""{ "{{kind}}": [{ "id": "never-in-the-code", "title": "Tools/x", "fileExtensions": [".x"], "contentTypes": ["text/plain"] }] }""");
+            var absent = Good(contributions: $$"""{ "{{kind}}": [{ "id": "never-in-the-code", "title": "Tools/x", "fileExtensions": [".x"], "contentTypes": ["text/plain"], "description": "x" }] }""");
             var warned = Tool("validate", absent).Output;
             Assert.DoesNotContain("error:", warned, StringComparison.Ordinal);
             Assert.Contains("'never-in-the-code' is declared", warned, StringComparison.Ordinal);

@@ -51,16 +51,17 @@
         <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0" IsVisible="{Binding !Workspace.AutoCommit}">
             <TextBox x:Name="Message" Text="{Binding CommitMessage}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" MaxHeight="140"
                      PlaceholderText="Commit message" AutomationProperties.Name="Commit message" />
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Theme="{StaticResource SubtleButtonTheme}" Command="{Binding UndoCommand}"
+            <!-- Wraps in a narrow pane. -->
+            <WrapPanel>
+                <CheckBox Content="Amend last commit" IsChecked="{Binding Amend}" ToolTip.Tip="Replace the last commit (its changes plus the checked files, with this message)" />
+                <Button Theme="{StaticResource SubtleButtonTheme}" Command="{Binding UndoCommand}"
                         ToolTip.Tip="Undo the last commit: its changes come back as uncommitted (not once it is synced)">
                     <StackPanel Theme="{StaticResource IconLabelTheme}">
                         <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
                         <TextBlock Text="Undo last" />
                     </StackPanel>
                 </Button>
-                <CheckBox Content="Amend last commit" IsChecked="{Binding Amend}" ToolTip.Tip="Replace the last commit (its changes plus the checked files, with this message)" />
-            </DockPanel>
+            </WrapPanel>
             <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CommitCommand}"
                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.CommitChanges}, Label='Commit the checked files'}">
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
@@ -126,7 +127,7 @@
                     <ItemsControl ItemsSource="{Binding Recent}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="git:GitCommitInfo">
-                                <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip.Tip="{Binding Message}"
+                                <Button Theme="{StaticResource SubtleButtonTheme}" Height="NaN" Padding="8,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTip.Tip="{Binding Message}"
                                         Command="{Binding $parent[ItemsControl].((vm:SourceControlViewModel)DataContext).ShowCommitCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" MaxLines="1" />

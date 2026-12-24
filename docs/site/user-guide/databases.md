@@ -97,6 +97,8 @@ A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the 
 
 **Saved queries:** **Save** (`Ctrl+S`) stores the query as a workspace file under `databases/`, so it syncs with git and teammates get it too. Saving again overwrites the file; **Save as new query…** makes a copy. To open a saved query, click **Open** in any query tab's toolbar and pick it (queries in a group show as `Group / Name`), or double-click it in the **Databases** sidebar, where it sits under its group next to the connections. The sidebar also lists the [script library](script-library.md#sql-scripts)'s SQL scripts under **SQL scripts**, in their folders (folders holding only JavaScript modules are left out; an empty one shows, to file scripts in); double-click one to open it. Right-click there for **New SQL script…** and **New script folder…** (in the folder you clicked), **Move to**, **Rename…** and **Delete…**, or drag a script or script folder onto another script folder. **New SQL script…** is on the menu of every other row too. It opens in its own tab on the connection and database it was saved with; a query that is already open is brought to the front.
 
+![A query tab: the explorer on the left, a SQL join in the editor and its rows in the results grid](../images/user-guide/databases-query.png)
+
 ### Values asked when a query runs
 
 Put `{{$prompt "Label"}}` in a query for a value you type each time it runs, such as a customer id or a date range. **Prompt** in the toolbar inserts one of each type at the caret, its label selected to type over.
@@ -154,6 +156,8 @@ The viewer copies the value as text, hex or Base64, and saves it to a file.
 ## Table data editor
 
 **View data** opens a table a page at a time: 100, 200, 500 or 1,000 rows. Type a `WHERE` condition and press Enter to filter; click a header to sort on the server.
+
+![The data editor on an orders table, with the WHERE box above the rows and paging below](../images/user-guide/databases-table.png)
 
 When the table has a primary key, you can change it:
 

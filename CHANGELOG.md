@@ -6,6 +6,33 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+- MCP server: new tools to describe the workspace, read folders and collections, read earlier responses, send one-off requests, run a collection or folder with its tests, generate code and create folders. `send_request` takes a JSONPath `filter`, so a client can read only the part of a large response it needs.
+- MCP server: **Full access** (Preferences > General > MCP server, off by default) adds tools that edit and delete requests, folders and collections, set variables, import collections and run read-only database queries. An item with unsaved edits in the app is never overwritten.
+- Plugins can use the open workspace: list and send requests, add collections, and read and set variables. A plugin has to declare this, and the install prompt says so in red, also when an update asks for more.
+- Plugins can add tools to the MCP server, ask the user for text or a confirmation, and fill the clipboard. The plugin contract is now 1.1; plugins made for 1.0 keep working.
+- Plugin authors: `dotnet build` checks a plugin with the app's own install rules and writes its `.pfplugin`, and `dotnet run` starts PostFree with the plugin loaded. The project file needs only the contract package, which brings all of it.
+- Plugin authors: `plugin.json` has a JSON schema, so editors complete and check it.
+- The plugin contract, the `postfree-plugin` tool and the `dotnet new` template are published to GitHub Packages and attached to releases.
+- A Getting started walkthrough and screenshots in the user guide.
+- An About page in Preferences (also **Help > About PostFree**) with the version, links to the documentation, the source code and the issue tracker, and the licenses.
+- Set a variable where you use it: right-click a `{{variable}}` for **Set…** (or **Add…** when nothing defines it), or edit the values in the environment peek (the eye in the toolbar), which can now be searched too.
+- Search matches are highlighted in the variable, header and param grids, the environment peek and the sidebar.
+- Scripts: `await` at the top level, `setTimeout` / `setInterval`, `pf.sleep`, `pf.cookies` and `pf.environment.name`.
+- Scripts: `pf.execution.runRequest("Log in")` runs a saved request of the collection with its auth and scripts.
+- Scripts: `closeTo`, `satisfy`, `throw`, `startWith`, `endWith`, `nested.property`, `NaN` and `finite` assertions, and `pf.test.skip`.
+- `{{$guid as orderId}}` uses one generated value all over a request, and keeps it as the variable `orderId`.
+- Dynamic variables `$base64`, `$urlEncode`, `$jsonEscape` and `$hmac`.
+
+### Changed
+- The README is a short overview. The details are in the [documentation](https://almesalati.github.io/PostFree/).
+
+### Fixed
+- An async test (`pf.test("…", async () => …)`) always passed; it now passes or fails when it finishes.
+- The counts in the response's tabs (Headers, Cookies, Tests, Console) stayed at the first response's.
+- Source control: recent commits were cut off, and so was **Amend last commit** in a narrow pane.
+- The start page's cards have the same height.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

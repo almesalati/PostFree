@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
@@ -33,8 +34,31 @@ public partial class PreferencesWindow : ToolWindow
             foreach (var page in Pages.Children) page.IsVisible = Equals(page.Tag, tag);
         };
         // The view-model outlives the window (one per app): subscribe while open only.
-        Opened += (_, _) => { if (DataContext is PreferencesViewModel vm) vm.Imported += OnImported; };
-        Closed += (_, _) => { if (DataContext is PreferencesViewModel vm) vm.Imported -= OnImported; };
+        Opened += (_, _) =>
+        {
+            if (DataContext is not PreferencesViewModel vm) return;
+            vm.Imported += OnImported;
+            vm.PropertyChanged += OnChanged;
+            ShowRequestedPage(vm);
+        };
+        Closed += (_, _) =>
+        {
+            if (DataContext is not PreferencesViewModel vm) return;
+            vm.Imported -= OnImported;
+            vm.PropertyChanged -= OnChanged;
+        };
+    }
+
+    void OnChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PreferencesViewModel.Page)) ShowRequestedPage((PreferencesViewModel)sender!);
+    }
+
+    void ShowRequestedPage(PreferencesViewModel vm)
+    {
+        if (vm.Page is not { } page) return;
+        vm.Page = null;
+        if (Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<FANavigationViewItem>().FirstOrDefault(i => Equals(i.Tag, page)) is { } item) Nav.SelectedItem = item;
     }
 
     // ---- Plugins: one entry per plugin, from its manifest; its pages are built the first time the entry is selected ----

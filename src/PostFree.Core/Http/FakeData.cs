@@ -60,11 +60,22 @@ public static partial class FakeData
     {
         if (ByName.TryGetValue(expression, out var fast)) return Run(fast, []); // no arguments: no split
         var inner = Inner(expression);
+        if (NameOf(inner) is not null) inner = inner[..NamePattern().Match(inner).Index];
         var parts = Split(inner);
         if (parts.Count == 0 || !ByName.TryGetValue(parts[0], out var g)) return null;
-        // $hash hashes its text verbatim (whitespace and inner quotes kept), so it gets the raw remainder as one argument.
-        return Run(g, g.Name == "$hash" ? [inner[parts[0].Length..].Trim()] : [.. parts.Skip(1)]);
+        // Text functions take their text verbatim (whitespace and inner quotes kept), so they get the raw remainder as one argument.
+        return Run(g, TakesText(g) ? [inner[parts[0].Length..].Trim()] : [.. parts.Skip(1)]);
     }
+
+    static bool TakesText(FakeGenerator g) => g.Name is "$hash" or "$hmac" or "$base64" or "$urlEncode" or "$jsonEscape";
+
+    /// <summary>The name in <c>$guid as orderId</c> (braces optional), or null. Text functions and prompts have none: "as x" is part of their text.</summary>
+    public static string? NameOf(string expression) =>
+        expression.Contains(" as ", StringComparison.Ordinal) && NamePattern().Match(Inner(expression)) is { Success: true } m
+        && Find(expression) is { } g && !TakesText(g) && g.Name != Prompts.Name ? m.Groups[1].Value : null;
+
+    [GeneratedRegex(@"\s+as\s+([\w.-]+)$")]
+    private static partial Regex NamePattern();
 
     /// <summary>
     /// Hover text for a <c>{{$…}}</c> token (braces optional): usage, category, description and a fresh sample generated with the
@@ -216,8 +227,7 @@ public static partial class FakeData
         var space = text.AsSpan().IndexOfAny(" \t\r\n");
         if (space > 0 && text[..space].ToLowerInvariant() is ("md5" or "sha1" or "sha256" or "sha384" or "sha512") and var named)
             (algo, text) = (named, text[space..].TrimStart());
-        if (text.Length >= 2 && text[0] is '"' or '\'' && text[^1] == text[0]) text = text[1..^1];
-        var bytes = Encoding.UTF8.GetBytes(text);
+        var bytes = Encoding.UTF8.GetBytes(Unquote(text));
         return Convert.ToHexStringLower(algo switch
         {
 #pragma warning disable CA5350, CA5351 // checksums users ask for by name, not security
@@ -229,6 +239,31 @@ public static partial class FakeData
             _ => SHA512.HashData(bytes),
         });
     }
+
+    static string Unquote(string text) => text.Length >= 2 && text[0] is '"' or '\'' && text[^1] == text[0] ? text[1..^1] : text;
+
+    /// <summary>The text of a one-text function: the raw remainder, unquoted when wholly in quotes.</summary>
+    static string Text(string[] a) => a.Length > 0 ? Unquote(a[0]) : "";
+
+    /// <summary><c>[algorithm] key text</c>: a key with spaces goes in quotes; the rest is the text, verbatim.</summary>
+    static string Hmac(string[] a)
+    {
+        var m = HmacPattern().Match(a.Length > 0 ? a[0] : "");
+        if (!m.Success) throw new ArgumentException("key and text expected", nameof(a));
+        var (key, text) = (Encoding.UTF8.GetBytes(Unquote(m.Groups[2].Value)), Encoding.UTF8.GetBytes(Unquote(m.Groups[3].Value)));
+        return Convert.ToHexStringLower(m.Groups[1].Value.ToLowerInvariant() switch
+        {
+#pragma warning disable CA5350 // asked for by name: older webhook signatures
+            "sha1" => HMACSHA1.HashData(key, text),
+#pragma warning restore CA5350
+            "sha384" => HMACSHA384.HashData(key, text),
+            "sha512" => HMACSHA512.HashData(key, text),
+            _ => HMACSHA256.HashData(key, text),
+        });
+    }
+
+    [GeneratedRegex("""^(?:(sha1|sha256|sha384|sha512)\s+)?("[^"]*"|'[^']*'|\S+)\s+(.+)$""", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex HmacPattern();
 
     static string Pick(string[] a) => a.Length == 0 ? throw new ArgumentException("no values", nameof(a)) : a[Random.Shared.Next(a.Length)];
 
@@ -418,6 +453,10 @@ public static partial class FakeData
         Cat("Other");
         AddArgs("$randomBase64", "[bytes]", "16", "Base64 of random bytes (default 16).", a => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Len(a, 0, 16))));
         AddArgs("$hash", "[md5|sha1|sha256|sha384|sha512] text", "sha256 \"text\"", "Hex hash of the text (default sha256).", Hash);
+        AddArgs("$hmac", "[sha1|sha256|sha384|sha512] key text", "sha256 \"key\" \"text\"", "Hex HMAC of the text with the key (default sha256).", Hmac);
+        AddArgs("$base64", "text", "\"user:password\"", "The text as Base64 (UTF-8).", a => Convert.ToBase64String(Encoding.UTF8.GetBytes(Text(a))));
+        AddArgs("$urlEncode", "text", "\"a b&c\"", "The text percent-encoded for a URL or form value.", a => Uri.EscapeDataString(Text(a)));
+        AddArgs("$jsonEscape", "text", "\"text\"", "The text escaped for use inside a JSON string.", a => System.Text.Json.JsonEncodedText.Encode(Text(a), System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString());
         AddArgs("$totp", "secret|otpauth-uri", "JBSWY3DPEHPK3PXP", "Current TOTP code for a base32 secret or an otpauth:// URI.", a => Tools.Otp.Current(Arg(a, 0, "")));
         AddArgs("$randomEnum", "value…", "\"a\" \"b\" \"c\"", "One of the given values.", Pick);
         return list;

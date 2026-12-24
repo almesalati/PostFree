@@ -13,9 +13,13 @@ This page lists everything a PostFree script can use. Only the members below exi
 | `atob(base64)` | Decodes Base64 to a Latin-1 string. |
 | `CryptoJS` | A crypto-js subset: hashes, HMAC, PBKDF2, AES and encoders. See [Libraries](scripts.md#libraries). |
 | `_` | A lodash subset. See [Libraries](scripts.md#libraries). |
+| `setTimeout(fn, ms, …args)`, `setInterval(fn, ms, …args)` | Call `fn` later, once or repeatedly. They run after the script's own code, and the script ends when none is left. |
+| `clearTimeout(id)`, `clearInterval(id)` | Cancel them. |
 | `require(name)` | Loads a bundled library: `crypto-js`, `lodash`, `moment`, `uuid`, `atob` or `btoa`. See [Libraries](scripts.md#libraries). |
 
 Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and string methods, classes, arrow functions) are available. Scripts have no access to npm packages, .NET or the file system.
+
+`await` works at the top level of a script: `const res = await pf.sendRequest(url);`. Waiting counts toward the [script timeout](scripts.md#sandbox-and-limits).
 
 ## pf
 
@@ -31,8 +35,11 @@ Standard JavaScript built-ins (`JSON`, `Math`, `Date`, `RegExp`, array and strin
 | `pf.test(name, fn)` | both | Records a named test. |
 | `pf.expect(value)` | both | Starts an assertion chain. |
 | `pf.sendRequest(request, callback?)` | both | Sends another HTTP request. Without a callback, returns a promise. |
+| `pf.cookies` | both | The cookies sent to the request's URL. |
+| `pf.sleep(ms)` | both | PostFree only: waits. |
 | `pf.sql.query(connection, sql, params?)` | both | Runs one read-only SQL statement on a workspace database connection; returns the rows. |
 | `pf.visualizer` | post-response | Renders an HTML view of the response from a template. |
+| `pf.execution.runRequest(nameOrId, callback?)` | both | Runs a saved request of the same collection, with its auth and scripts. |
 | `pf.execution.setNextRequest(name)` | both | Picks the next request of a collection run. |
 | `pf.execution.skipRequest()` | pre-request | Doesn't send the request. |
 | `pf.info` | both | The request's name and id, the event and the collection run's iteration. |
@@ -53,6 +60,8 @@ Completion in the editor offers `pf.response`, `pf.test`, `pf.expect` and `pf.vi
 | `clear()` | | Removes every variable in this scope. |
 | `toObject()` | object | All variables of the scope as a `name → value` object. |
 | `replaceIn(text)` | string | Resolves `{{variables}}` and dynamic variables in `text`. |
+
+`pf.environment.name` is the active environment's name, `undefined` without one.
 
 Scope details:
 
@@ -246,6 +255,8 @@ pf.response.headers.remove("Set-Cookie");
 
 `pf.test(name, fn)` runs `fn` at once. The test passes if `fn` returns without throwing and fails with the thrown error's message otherwise. Results appear in the response's Tests tab and in the collection runner. A failed test doesn't stop the script.
 
+An `async` function (or one returning a promise) is recorded when it finishes, and so is one taking a `done` callback (`done()` passes, `done(error)` fails). A test that never finishes fails. `pf.test.skip(name, fn)` doesn't run the test and notes it in the console.
+
 ## pf.expect
 
 `pf.expect(value)` starts a Chai-style chain. A failed assertion throws an `AssertionError` with a message like `expected 404 to equal 200`, which fails the surrounding `pf.test`.
@@ -280,13 +291,19 @@ These words return the same assertion and only make the chain readable:
 | `include(v)` | `includes`, `contain`, `contains` | String: contains the substring. Array: has an element deeply equal to `v`. Object: has every key of `v` with a deeply equal value. |
 | `property(name)` | | `name in value` |
 | `property(name, v)` | | `value[name]` is deeply equal to `v`. |
-| `lengthOf(n)` | | `value.length` (or `value.size`) equals `n`. |
+| `nested.property(path)`, `nested.property(path, v)` | | As `property`, with a path such as `data.items[0].id`. |
+| `lengthOf(n)` | `length` | `value.length` (or `value.size`) equals `n`. |
 | `match(re)` | `matches` | `re.test(String(value))` |
+| `closeTo(n, delta)` | `approximately` | `value` is within `delta` of `n`. |
+| `startWith(text)`, `endWith(text)` | | The string starts or ends with `text`. |
+| `satisfy(fn)` | | `fn(value)` is truthy. |
+| `throw()`, `throw(v)` | `throws`, `Throw` | `value` is a function that throws: anything, an error class, or a message containing `v` (text or a pattern). |
+| `NaN`, `finite` | | `value` is `NaN`; `value` is a finite number. |
 | `a(type)` | `an` | The type name matches, case-insensitive: `string`, `number`, `boolean`, `object`, `array`, `null`, `regexp`, `undefined`, `function`. |
 
 `true`, `false`, `null`, `undefined`, `ok`, `exist` and `empty` are properties, not calls. `property` continues the chain on the property's value (unless negated), so `pf.expect(body).to.have.property("user").that.has.property("id")` works.
 
-A failed assertion's message shows the value (cut to 120 characters) and what was expected. Other Chai assertions (such as `closeTo`, `satisfy`, `ownProperty` or `nested.property`) are not available.
+A failed assertion's message shows the value (cut to 120 characters) and what was expected. Chai assertions not listed here are not available.
 
 ### JSON Schema
 
@@ -396,6 +413,47 @@ Differences from Postman:
 - Time spent waiting counts toward the script timeout.
 - File paths follow the [file rules](#files-from-scripts). A refused file throws (it doesn't reach the callback), and nothing is sent.
 - It can be turned off in Preferences > Scripting (**Allow pf.sendRequest**); calls then throw "pf.sendRequest is disabled in Preferences → Scripting."
+
+## pf.execution.runRequest
+
+```javascript
+const res = await pf.execution.runRequest("Log in");
+pf.environment.set("token", res.json().access_token);
+```
+
+Runs a saved HTTP or GraphQL request of the same collection, by its name or id (`pf.info.requestId`), as if you had sent it: with its auth, its pre-request and post-response scripts and those of its folders. It shares the variables of the calling script, so what it sets is there afterwards.
+
+- It returns a promise of the response (the members of `pf.response`), or calls `callback(err, res)`. The response is `null` when the request skipped itself. A failed send or a script error rejects the promise.
+- Two requests of the same name: use the id.
+- Its console lines appear in this request's console, prefixed with its name. Its tests run but aren't added to this request's results.
+- Requests can call each other five levels deep. A request that asks for input (`{{$prompt}}`) can't be run this way.
+- The time counts toward the calling script's timeout, and **Allow pf.sendRequest** turns it off too.
+
+## pf.cookies
+
+The cookies PostFree sends to the request's URL (after a redirect, in a post-response script: the final URL).
+
+| Member | Description |
+| --- | --- |
+| `get(name)` | The value, or `undefined`. |
+| `has(name)` | Whether the cookie is set. |
+| `toObject()` | All of them as a `name → value` object. |
+| `set(name, value)` | Sets a cookie for the URL's host. Set in a pre-request script, it is sent. |
+| `unset(name)` | Removes the cookie. |
+
+Cookies of other hosts can't be read, so Postman's `pm.cookies.jar()` doesn't exist.
+
+## pf.sleep
+
+`pf.sleep(ms)` waits, for polling and rate limits:
+
+```javascript
+for (let i = 0; i < 5; i++) {
+    const res = await pf.sendRequest(pf.variables.replaceIn("{{baseUrl}}/jobs/1"));
+    if (res.json().state === "done") break;
+    pf.sleep(1000);
+}
+```
 
 ## pf.sql.query
 

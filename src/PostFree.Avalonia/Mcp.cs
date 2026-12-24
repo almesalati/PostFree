@@ -1,31 +1,44 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PostFree.Core.CodeGen;
+using PostFree.Core.Import;
 using PostFree.Core.Mcp;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
+using PostFree.Core.Sql;
 using PostFree.Core.Storage;
+using PostFree.Core.Text;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop;
 
 /// <summary>
-/// The app's MCP server (Preferences → General → MCP server): MCP clients list the open workspace's requests and environments,
-/// read and create requests, and send them as the Send button does (the tab opens; history, cookies and script variable changes
-/// are kept). Every tool touches the view-models in one short UI-thread step; sends are awaited off it.
+/// The app's MCP server (Preferences → General → MCP server): MCP clients work with the open workspace through the same funnel as the app:
+/// they read requests, environments and responses, create requests, send them and run collections. With full access they also edit and
+/// delete, set variables, import and query databases. Plugins can add tools. Every tool touches the view-models in short UI-thread
+/// steps; the work is awaited off it.
 /// </summary>
-// NOTE: HTTP/GraphQL requests only, no edits of existing items, no collection runs. Each is one more tool over the same funnel
-// (WorkspaceViewModel), e.g. update_request through a tab's editor so dirty tabs keep working.
+// NOTE: only HTTP and GraphQL requests can be sent, and a run reports when it ends. Sessions (WebSocket, gRPC) and progress need the server's SSE mode.
 static class Mcp
 {
-    const int MaxBodyChars = 100_000;
+    const int MaxBodyChars = 100_000, MaxIterations = 1000;
+    static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
+
+    const string Instructions =
+        "PostFree is an API client; these tools work on the workspace open in it. Start with get_workspace, then list_requests for ids. " +
+        "Prefer sending a saved request over http_request, so its auth, variables and tests apply. URLs, headers and bodies can hold {{variables}}: " +
+        "keep secrets in them rather than writing values into requests, because workspace files are shared through git. " +
+        "For a large JSON response pass a JSONPath filter, or read it again with get_response instead of sending it again.";
+
     /// <summary>The workspace file format, minus its <c>0022</c>-style escapes.</summary>
     static readonly JsonSerializerOptions RequestJson = new(WorkspaceStore.Json) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     static McpServer? _server;
-    static (int Port, string Token) _running;
+    static (int Port, string Token, bool Full, PluginService? Plugins) _running;
 
     /// <summary>Starts, restarts or stops the server to match the settings (generating the token on first use).
     /// Returns what to show in Preferences: the endpoint, an error, or "Off".</summary>
@@ -37,14 +50,14 @@ static class Mcp
             p.McpToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
             settings.Save();
         }
-        if (_server is not null && p.McpEnabled && _running == (p.McpPort, p.McpToken)) return $"Listening on {_server.Url}";
+        if (_server is not null && p.McpEnabled && _running == (p.McpPort, p.McpToken, p.McpFullAccess, PluginService.Current)) return $"Listening on {_server.Url}";
         _server?.Dispose();
         _server = null;
         if (!p.McpEnabled) return "Off";
         try
         {
-            _server = new McpServer(p.McpPort, p.McpToken, Tools(main));
-            _running = (p.McpPort, p.McpToken);
+            _server = new McpServer(p.McpPort, p.McpToken, Tools(main, p.McpFullAccess), instructions: Instructions);
+            _running = (p.McpPort, p.McpToken, p.McpFullAccess, PluginService.Current);
             return $"Listening on {_server.Url}";
         }
         catch (HttpListenerException ex)
@@ -73,37 +86,120 @@ static class Mcp
         },
     }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    static IReadOnlyList<McpTool> Tools(MainViewModel main) =>
+    internal static IReadOnlyList<McpTool> Tools(MainViewModel main, bool fullAccess)
+    {
+        List<McpTool> tools = [.. BaseTools(main, fullAccess)];
+        if (fullAccess) tools.AddRange(FullAccessTools(main));
+        if (PluginService.Current is { } plugins)
+            foreach (var tool in plugins.McpTools)
+            {
+                var name = tool.Name;
+                while (tools.Any(t => t.Name == name)) name += "_"; // two plugins, or a plugin and the app, can arrive at one name
+                var schema = tool.InputSchema is { } s ? JsonObject.Create(s)! : Schema();
+                tools.Add(new(name, tool.Description, schema, (a, ct) => plugins.CallMcpToolAsync(tool, a, ct)));
+            }
+        return tools;
+    }
+
+    static readonly (string, string, string, bool) Filter = ("filter", "string", "JSONPath into a JSON body, e.g. $.items[0:5].id; only what matches is returned", false);
+    static readonly (string, string, string, bool) Environment = ("environment", "string", "Environment name or id; default the active one", false);
+
+    static McpTool[] BaseTools(MainViewModel main, bool fullAccess) =>
     [
+        new("get_workspace",
+            "Describes the workspace open in PostFree: its name, collections, active environment, the request the user is looking at, database connections, and whether edits are allowed.",
+            Schema(), (_, _) => OnUi(() => Describe(Workspace(main), fullAccess))) { ReadOnly = true },
         new("list_requests",
             "Lists the open PostFree workspace's collections, folders and requests, one per line: id, method (or kind), path, URL. " +
             "Folder ids are the parents for create_request.",
             Schema(("query", "string", "Only lines containing this text (case-insensitive)", false)),
-            (a, _) => OnUi(() => ListRequests(Workspace(main), Str(a, "query")))),
+            (a, _) => OnUi(() => ListRequests(Workspace(main), Str(a, "query")))) { ReadOnly = true },
         new("get_request",
-            "Returns a saved request as JSON: method, URL, params, headers, body, auth, scripts, settings.",
-            Schema(("id", "string", "Request id from list_requests", true)),
-            (a, _) => OnUi(() => JsonSerializer.Serialize(FindRequest(Workspace(main), a), RequestJson))),
+            "Returns a saved request, folder or collection as JSON. Requests: method, URL, params, headers, body, auth, scripts, settings. Folders and collections: auth, scripts, variables.",
+            Schema(("id", "string", "Id from list_requests", true)),
+            (a, _) => OnUi(() => ToJson(FindItem(Workspace(main), a, "id")))) { ReadOnly = true },
         new("list_environments",
             "Lists the workspace's environments and their variables (current values; secret values are hidden). The active one is marked.",
             Schema(),
-            (_, _) => OnUi(() => ListEnvironments(Workspace(main)))),
+            (_, _) => OnUi(() => ListEnvironments(Workspace(main)))) { ReadOnly = true },
+        new("get_response",
+            "Returns an earlier response of a request from PostFree's local history, without sending anything: status, headers and body, and a list of the others kept.",
+            Schema(("id", "string", "Request id from list_requests", true),
+                ("index", "integer", "0 is the newest (default), 1 the one before it, …", false), Filter),
+            (a, _) => GetResponseAsync(main, a)) { ReadOnly = true },
+        new("generate_code",
+            "Generates client code for a saved request. {{variables}} stay as they are.",
+            Schema(("id", "string", "Request id from list_requests", true),
+                ("language", "string", "One of: " + string.Join(", ", Enum.GetNames<CodeTarget>()), true)),
+            (a, _) => OnUi(() => Enum.TryParse<CodeTarget>(Str(a, "language"), ignoreCase: true, out var target) && Enum.IsDefined(target)
+                ? CodeGenerator.Generate(FindRequest(Workspace(main), a), null, target)
+                : throw new McpToolException("language must be one of: " + string.Join(", ", Enum.GetNames<CodeTarget>())))) { ReadOnly = true },
         new("send_request",
             "Sends an HTTP or GraphQL request as the Send button does (pre-request and test scripts run, variables resolve) and " +
             "returns status, time, headers, test results, console output and the body. Opens the request in PostFree. " +
             "Sends the tab's unsaved edits if it has any.",
-            Schema(("id", "string", "Request id from list_requests", true),
-                ("environment", "string", "Environment name or id to send with; default the active one", false)),
+            Schema(("id", "string", "Request id from list_requests", true), Environment, Filter),
             (a, _) => SendAsync(main, a)),
+        new("http_request",
+            "Sends a one-off HTTP request without saving it, with the app's proxy, certificates and cookies. {{variables}} resolve from the environment and globals.",
+            Schema([.. RequestFields, Environment, Filter]),
+            (a, ct) => SendOnceAsync(main, a, ct)),
+        new("run_collection",
+            "Runs every HTTP and GraphQL request of a collection or folder in order, with their scripts, and returns each result with its failed tests. Answers when the run ends.",
+            Schema(("id", "string", "Collection or folder id from list_requests", true), Environment,
+                ("iterations", "integer", $"How many times, at most {MaxIterations}; default one per data row, or 1", false),
+                ("data", "array", "One object per iteration: its values are the iteration's {{variables}}", false),
+                ("stopOnError", "boolean", "Stop at the first request that fails to send or whose script fails", false)),
+            (a, ct) => RunCollectionAsync(main, a, ct)),
         new("create_request",
             "Creates an HTTP request in a collection or folder, saves it and opens it in PostFree. Returns its id.",
-            Schema(("parentId", "string", "Collection or folder id from list_requests", true),
-                ("name", "string", "Request name", true),
-                ("method", "string", "HTTP method; default GET", false),
-                ("url", "string", "URL; {{variables}} allowed", true),
-                ("headers", "object", "Header name → value", false),
-                ("body", "string", "Raw body; JSON text is sent as application/json", false)),
+            Schema([("parentId", "string", "Collection or folder id from list_requests", true), ("name", "string", "Request name", true), .. RequestFields]),
             (a, _) => CreateAsync(main, a)),
+        new("create_folder",
+            "Creates a folder, or a collection when parentId is left out. Returns its id.",
+            Schema(("name", "string", "Its name", true), ("parentId", "string", "Collection or folder id from list_requests", false)),
+            (a, _) => CreateFolderAsync(main, a)),
+    ];
+
+    static McpTool[] FullAccessTools(MainViewModel main) =>
+    [
+        new("update_item",
+            "Edits a saved request, folder or collection with a JSON Merge Patch over what get_request returns: only what you name changes, null clears a field, and a list is replaced whole. " +
+            """Examples: {"name":"Get user"}, {"url":"{{baseUrl}}/users/1"}, {"headers":[{"key":"Accept","value":"application/json"}]}, """ +
+            """{"body":{"mode":"Json","raw":"{\"a\":1}"}}, {"auth":{"type":"Bearer","values":{"token":"{{token}}"}}}, """ +
+            """{"scripts":{"test":"pf.test('ok', () => pf.response.to.have.status(200));"}}. """ +
+            "Refused while the item has unsaved edits in PostFree.",
+            Schema(("id", "string", "Id from list_requests", true), ("patch", "object", "The merge patch", true)),
+            (a, _) => UpdateAsync(main, a)) { Destructive = true },
+        new("delete_item",
+            "Deletes a request, folder or collection and everything in it.",
+            Schema(("id", "string", "Id from list_requests", true)),
+            (a, _) => DeleteAsync(main, a)) { Destructive = true },
+        new("set_variable",
+            "Sets a variable, adding it if needed. The value is written to the workspace's shared files unless it is secret; a secret stays on this computer and can only be in an environment.",
+            Schema(("name", "string", "Variable name, without braces", true), ("value", "string", "Its value", true),
+                ("scope", "string", "environment (default), collection or globals", false),
+                ("id", "string", "For the collection scope: the collection's id, or that of anything in it", false),
+                Environment, ("secret", "boolean", "Keep the value out of the shared files", false)),
+            (a, _) => OnUi(() => SetVariable(Workspace(main), a))) { Destructive = true },
+        new("import_collection",
+            "Imports the text of a Postman or Insomnia export, an OpenAPI or Swagger document (JSON or YAML), or a cURL command as new collections and environments.",
+            Schema(("content", "string", "The text", true), ("name", "string", "Collection name for formats without one", false)),
+            (a, _) => ImportAsync(main, a)),
+        new("query_database",
+            $"Runs one read-only SQL statement on a database connection of the workspace and returns rows as JSON objects, at most {SqlScript.MaxRows}. " +
+            "Use information_schema (PostgreSQL) or sqlite_schema (SQLite) to discover tables.",
+            Schema(("connection", "string", "Connection name from get_workspace", true), ("sql", "string", "One statement; $1, $2… for parameters", true),
+                ("parameters", "array", "Parameter values in order", false)),
+            (a, ct) => QueryAsync(main, a, ct)) { ReadOnly = true },
+    ];
+
+    static readonly (string, string, string, bool)[] RequestFields =
+    [
+        ("method", "string", "HTTP method; default GET", false),
+        ("url", "string", "URL; {{variables}} allowed", true),
+        ("headers", "object", "Header name → value", false),
+        ("body", "string", "Raw body; JSON text is sent as application/json", false),
     ];
 
     // ---- Tools ----
@@ -149,53 +245,219 @@ static class Mcp
             var request = FindRequest(ws, a);
             if (request.Kind is not (RequestKind.Http or RequestKind.GraphQL))
                 throw new McpToolException("Only HTTP and GraphQL requests can be sent here; WebSocket and gRPC sessions run in the app.");
-            var env = Str(a, "environment") is { Length: > 0 } name
-                ? ws.Workspace.Environments.FirstOrDefault(e => e.Id.ToString() == name || string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
-                    ?? throw new McpToolException($"No environment \"{name}\". Use list_environments.")
-                : null;
+            var env = FindEnvironment(ws, a, request.Collection);
             ws.Open(request);
             return ((RequestTabViewModel)ws.SelectedTab!).SendCoreAsync(env == ws.ActiveEnvironment ? null : env);
         }).ConfigureAwait(false);
-        return Format(await run.ConfigureAwait(false) ?? throw new McpToolException("This request is already being sent."));
+        return Format(await run.ConfigureAwait(false) ?? throw new McpToolException("This request is already being sent."), Str(a, "filter"));
+    }
+
+    static async Task<string> SendOnceAsync(MainViewModel main, JsonElement a, CancellationToken ct)
+    {
+        var request = new RequestItem { Name = "MCP request" };
+        FillRequest(request, a);
+        var result = await Start(() =>
+        {
+            var ws = Workspace(main);
+            return ws.SendDetachedAsync(request, FindEnvironment(ws, a, null), ct);
+        }).ConfigureAwait(false);
+        return Format(result, Str(a, "filter"));
+    }
+
+    static async Task<string> RunCollectionAsync(MainViewModel main, JsonElement a, CancellationToken ct)
+    {
+        List<Dictionary<string, string>>? data = null;
+        if (Prop(a, "data", JsonValueKind.Array) is { } rows)
+        {
+            if (rows.EnumerateArray().Any(row => row.ValueKind != JsonValueKind.Object)) throw new McpToolException("data must be a list of objects.");
+            data = CollectionRunner.ParseJsonData(rows.GetRawText());
+        }
+        var iterations = Int(a, "iterations") ?? 0;
+        if (iterations is < 0 or > MaxIterations || data?.Count > MaxIterations) throw new McpToolException($"At most {MaxIterations} iterations.");
+        var options = new CollectionRunOptions(iterations, data, StopOnError: Prop(a, "stopOnError", JsonValueKind.True) is not null);
+        var run = await Start(() =>
+        {
+            var ws = Workspace(main);
+            var folder = FindItem(ws, a, "id") as Folder ?? throw new McpToolException("That is a request; use send_request.");
+            return ws.RunFolderAsync(folder, FindEnvironment(ws, a, folder.Collection), options, ct);
+        }).ConfigureAwait(false);
+
+        var sb = new StringBuilder();
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{run.Results.Count} requests in {(int)run.Duration.TotalMilliseconds} ms. Tests: {run.PassedTests}/{run.TotalTests} passed. Errors: {run.Errors}.");
+        foreach (var r in run.Results)
+        {
+            if (sb.Length > MaxBodyChars)
+            {
+                sb.AppendLine("… (truncated)");
+                break;
+            }
+            sb.Append(r.Iteration + 1).Append(". ").Append(r.Request.Id).Append("  ").Append(r.Request.Method).Append(' ').Append(r.Request.Name).Append("  ")
+                .AppendLine(r.Response is { } res ? $"{res.StatusCode} {res.ReasonPhrase}  {(int)res.Elapsed.TotalMilliseconds} ms" : "no response");
+            foreach (var t in r.Tests.Where(t => !t.Passed)) sb.Append("    FAIL ").Append(t.Name).Append(": ").AppendLine(t.Error);
+            if (r.Error is { } error) sb.Append("    ").AppendLine(error);
+        }
+        return sb.ToString();
+    }
+
+    static async Task<string> GetResponseAsync(MainViewModel main, JsonElement a)
+    {
+        var (root, id) = await OnUi(() =>
+        {
+            var ws = Workspace(main);
+            return (ws.Workspace.Root, FindRequest(ws, a).Id);
+        }).ConfigureAwait(false);
+        return await Task.Run(() =>
+        {
+            var history = new ResponseHistory(root);
+            var entries = history.List(id);
+            if (entries.Count == 0) throw new McpToolException("No responses are kept for this request. Send it first.");
+            var index = Int(a, "index") ?? 0;
+            if (index < 0 || index >= entries.Count) throw new McpToolException($"index must be from 0 to {entries.Count - 1}.");
+            var entry = history.Load(id, entries[index]) ?? throw new McpToolException("That response is no longer there.");
+            var sb = new StringBuilder("Kept responses:\n");
+            for (var i = 0; i < entries.Count; i++)
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{(i == index ? "> " : "  ")}{i}  {entries[i].At:u}  {entries[i].Method} {entries[i].Url}  {entries[i].Status} {entries[i].Reason}  {entries[i].Size} bytes");
+            sb.AppendLine();
+            AppendResponse(sb, entry.ToResponse(), Str(a, "filter"));
+            if (entry.BodyTruncated) sb.Append("\n(The history keeps only the first ").Append(ResponseHistory.MaxBodyBytes / 1024).Append(" KB of a body.)");
+            return sb.ToString();
+        }).ConfigureAwait(false);
+    }
+
+    static async Task<string> CreateFolderAsync(MainViewModel main, JsonElement a)
+    {
+        var name = Required(a, "name");
+        var folder = await Start(() =>
+        {
+            var ws = Workspace(main);
+            var parent = Str(a, "parentId") is { Length: > 0 } ? FindFolder(ws, a) : null;
+            return ws.CreateAsync(parent, parent is null ? "Add collection" : $"Add folder to {parent.Name}",
+                (w, p) => p is null ? ws.Store.CreateCollection(w, name) : ws.Store.CreateFolder(p, name), rename: false);
+        }).ConfigureAwait(false) ?? throw new McpToolException("The folder could not be written (see PostFree).");
+        return $"Created {folder.Id}  {folder.Name}";
+    }
+
+    static async Task<string> UpdateAsync(MainViewModel main, JsonElement a)
+    {
+        var patch = Prop(a, "patch", JsonValueKind.Object) is { } p ? JsonObject.Create(p)! : throw new McpToolException("patch must be an object.");
+        return await Start(async () =>
+        {
+            var ws = Workspace(main);
+            var item = FindItem(ws, a, "id");
+            await ws.PatchAsync(item, patch);
+            return "Saved. It is now:\n" + ToJson(item);
+        }).ConfigureAwait(false);
+    }
+
+    static Task<string> DeleteAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    {
+        var ws = Workspace(main);
+        var item = FindItem(ws, a, "id");
+        await ws.DeleteCoreAsync(item);
+        return ws.FindItem(item.Id) is null ? $"Deleted {item.Name}" : throw new McpToolException("It could not be deleted (see PostFree).");
+    });
+
+    static string SetVariable(WorkspaceViewModel ws, JsonElement a)
+    {
+        var (name, value) = (Required(a, "name"), Str(a, "value") ?? throw new McpToolException("value is required, as a string."));
+        var scope = (Str(a, "scope") ?? "environment").ToLowerInvariant() switch
+        {
+            "environment" => VariableScope.Environment,
+            "collection" => VariableScope.Collection,
+            "globals" => VariableScope.Globals,
+            _ => throw new McpToolException("scope must be environment, collection or globals."),
+        };
+        var secret = Prop(a, "secret", JsonValueKind.True) is not null;
+        if (secret && scope != VariableScope.Environment) throw new McpToolException("Only an environment can hold a secret.");
+        var item = scope == VariableScope.Collection ? FindItem(ws, a, "id") : null;
+        var where = ws.SetVariable(scope, item, name, value, secret, scope == VariableScope.Environment ? FindEnvironment(ws, a, null) : null);
+        return where is null ? throw new McpToolException("No environment is active. Name one, or use another scope.") : $"Set {name} in {where}";
+    }
+
+    static async Task<string> ImportAsync(MainViewModel main, JsonElement a)
+    {
+        var (content, name) = (Required(a, "content"), Str(a, "name") is { Length: > 0 } n ? n : "Imported");
+        var result = await Start(() => Workspace(main).AddImportedAsync(name, (store, scratch) => ImportDetector.Import(store, scratch, content, name + ".txt"))).ConfigureAwait(false);
+        var sb = new StringBuilder();
+        foreach (var c in result.Collections) sb.Append("Collection ").Append(c.Id).Append("  ").AppendLine(c.Name);
+        foreach (var e in result.Environments) sb.Append("Environment ").Append(e.Id).Append("  ").AppendLine(e.Name);
+        sb.Append(result.RequestCount).AppendLine(" requests");
+        foreach (var w in result.Warnings.Take(50)) sb.Append("Warning: ").AppendLine(w);
+        return sb.ToString();
+    }
+
+    static async Task<string> QueryAsync(MainViewModel main, JsonElement a, CancellationToken ct)
+    {
+        var (name, sql) = (Required(a, "connection"), Required(a, "sql"));
+        var target = await OnUi(() =>
+        {
+            var databases = Workspace(main).Databases;
+            return databases.ResolveForScript(name, databases.Variables().Resolve) ?? throw new McpToolException($"No database connection \"{name}\". Use get_workspace.");
+        }).ConfigureAwait(false);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(QueryTimeout);
+        try
+        {
+            var json = await Task.Run(() => SqlScript.QueryAsync(target, sql, SqlScript.Args(Prop(a, "parameters", JsonValueKind.Array)?.GetRawText()), SqlScript.MaxRows, limit.Token), limit.Token).ConfigureAwait(false);
+            return Cut(json);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new McpToolException($"The query took longer than {QueryTimeout.TotalSeconds} s and was cancelled."); }
+    }
+
+    static string Describe(WorkspaceViewModel ws, bool fullAccess)
+    {
+        var sb = new StringBuilder();
+        sb.Append("Workspace: ").AppendLine(ws.Name);
+        sb.Append("Active environment: ").AppendLine(ws.ActiveEnvironment?.Name ?? "none");
+        if (ws.SelectedTab is RequestTabViewModel tab)
+            sb.Append("The user has open: ").Append(tab.ItemModel.Id).Append("  ").Append(tab.Method).Append("  ").Append(tab.Title).AppendLine(tab.IsDirty ? "  (unsaved edits)" : "");
+        sb.AppendLine("Collections:");
+        foreach (var c in ws.Workspace.Collections) sb.Append("  ").Append(c.Id).Append("  ").AppendLine(c.Name);
+        if (fullAccess)
+        {
+            sb.AppendLine("Database connections:");
+            foreach (var d in ws.Databases.Connections) sb.Append("  ").Append(d.Name).Append("  (").Append(d.Engine).AppendLine(")");
+        }
+        sb.Append(fullAccess ? "Access: full." : "Access: read, create, send and run. Editing, deleting, importing, setting variables and database queries need Preferences > General > MCP server > Full access.");
+        return sb.ToString();
     }
 
     static async Task<string> CreateAsync(MainViewModel main, JsonElement a)
     {
-        var name = Str(a, "name") is { Length: > 0 } n ? n : throw new McpToolException("name is required.");
-        var url = Str(a, "url") ?? throw new McpToolException("url is required.");
-        var method = (Str(a, "method") is { Length: > 0 } m ? m : "GET").ToUpperInvariant();
-        var body = Str(a, "body");
-        List<KeyValue> headers = a.TryGetProperty("headers", out var h) && h.ValueKind == JsonValueKind.Object
-            ? [.. h.EnumerateObject().Select(p => new KeyValue { Key = p.Name, Value = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText() })]
-            : [];
+        var name = Required(a, "name");
+        var fields = new RequestItem();
+        FillRequest(fields, a);
         var created = await OnUi(() =>
         {
             var ws = Workspace(main);
-            var parent = Guid.TryParse(Str(a, "parentId"), out var id) && ws.FindItem(id) is Folder f
-                ? f : throw new McpToolException("No collection or folder with that parentId. Use list_requests.");
+            var parent = FindFolder(ws, a);
             return ws.CreateAsync(parent, $"Add request to {parent.Name}", (_, p) =>
             {
                 var r = ws.Store.CreateRequest(p!, name, RequestKind.Http);
-                (r.Method, r.Url, r.Headers) = (method, url, headers);
-                if (!string.IsNullOrEmpty(body)) r.Body = new RequestBody { Mode = IsJson(body) ? BodyMode.Json : BodyMode.Raw, Raw = body };
+                (r.Method, r.Url, r.Headers, r.Body) = (fields.Method, fields.Url, fields.Headers, fields.Body);
                 ws.Store.Save(r);
                 return r;
             }, rename: false);
         }).ConfigureAwait(false);
         var request = await created.ConfigureAwait(false) ?? throw new McpToolException("The request could not be written (see PostFree).");
         await Ui.InvokeAsync(() => main.Workspace?.Open(request)).ConfigureAwait(false);
-        return $"Created {request.Id}  {method}  {request.Name}";
+        return $"Created {request.Id}  {request.Method}  {request.Name}";
     }
 
-    static string Format(RunResult r)
+    static void FillRequest(RequestItem r, JsonElement a)
+    {
+        r.Url = Required(a, "url");
+        r.Method = (Str(a, "method") is { Length: > 0 } m ? m : "GET").ToUpperInvariant();
+        if (Prop(a, "headers", JsonValueKind.Object) is { } h)
+            r.Headers = [.. h.EnumerateObject().Select(p => new KeyValue { Key = p.Name, Value = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText() })];
+        if (Str(a, "body") is { Length: > 0 } body) r.Body = new RequestBody { Mode = IsJson(body) ? BodyMode.Json : BodyMode.Raw, Raw = body };
+    }
+
+    static string Format(RunResult r, string? filter)
     {
         if (r.Response is not { } res) throw new McpToolException(r.Error ?? "No response.");
         var sb = new StringBuilder();
-        sb.Append(res.StatusCode).Append(' ').Append(res.ReasonPhrase).Append("  ").Append((int)res.Elapsed.TotalMilliseconds)
-            .Append(" ms  ").Append(res.Body.Length).AppendLine(" bytes");
         if (res.RequestUrl is { } u) sb.Append(r.Request.Method).Append(' ').AppendLine(u);
-        sb.AppendLine().AppendLine("Headers:");
-        foreach (var (k, v) in res.Headers) sb.Append("  ").Append(k).Append(": ").AppendLine(v);
         if (r.Tests.Count > 0)
         {
             sb.AppendLine().Append("Tests: ").Append(r.Tests.Count(t => t.Passed)).Append('/').Append(r.Tests.Count).AppendLine(" passed");
@@ -207,15 +469,31 @@ static class Mcp
             foreach (var c in r.Console) sb.Append("  ").AppendLine(c);
         }
         if (r.Error is { } e) sb.AppendLine().Append("Script error: ").AppendLine(e);
-        sb.AppendLine().AppendLine("Body:");
-        if (IsBinary(res.ContentType, res.Body)) sb.Append('(').Append(res.Body.Length).Append(" bytes of ").Append(res.ContentType).Append(')');
-        else
-        {
-            var text = res.BodyText;
-            sb.Append(text.Length > MaxBodyChars ? $"{text.AsSpan(0, MaxBodyChars)}\n… (truncated, {text.Length:N0} characters in all)" : text);
-        }
+        if (sb.Length > 0) sb.AppendLine();
+        AppendResponse(sb, res, filter);
         return sb.ToString();
     }
+
+    static void AppendResponse(StringBuilder sb, Core.Http.ResponseData res, string? filter)
+    {
+        sb.Append(res.StatusCode).Append(' ').Append(res.ReasonPhrase).Append("  ").Append((int)res.Elapsed.TotalMilliseconds)
+            .Append(" ms  ").Append(res.Body.Length).AppendLine(" bytes");
+        sb.AppendLine().AppendLine("Headers:");
+        foreach (var (k, v) in res.Headers) sb.Append("  ").Append(k).Append(": ").AppendLine(v);
+        sb.AppendLine().AppendLine(string.IsNullOrEmpty(filter) ? "Body:" : $"Body, {filter}:");
+        if (IsBinary(res.ContentType, res.Body)) sb.Append('(').Append(res.Body.Length).Append(" bytes of ").Append(res.ContentType).Append(')');
+        else if (string.IsNullOrEmpty(filter)) sb.Append(Cut(res.BodyText));
+        else
+        {
+            // The send has happened, so a bad filter must not hide the response behind an error.
+            string shown;
+            try { shown = JsonFilter.Apply(res.BodyText, filter); }
+            catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException) { shown = $"(filter not applied: {ex.Message})\n{res.BodyText}"; }
+            sb.Append(Cut(shown));
+        }
+    }
+
+    static string Cut(string text) => text.Length > MaxBodyChars ? $"{text.AsSpan(0, MaxBodyChars)}\n… (truncated, {text.Length:N0} characters in all)" : text;
 
     // ---- Helpers ----
 
@@ -227,12 +505,38 @@ static class Mcp
         return result;
     }
 
+    /// <summary>Starts <paramref name="f"/> on the UI thread and awaits it off it.</summary>
+    static async Task<T> Start<T>(Func<Task<T>> f) => await (await OnUi(f).ConfigureAwait(false)).ConfigureAwait(false);
+
     static WorkspaceViewModel Workspace(MainViewModel main) =>
         main.Workspace ?? throw new McpToolException("No workspace is open in PostFree.");
 
     static RequestItem FindRequest(WorkspaceViewModel ws, JsonElement a) =>
         Guid.TryParse(Str(a, "id"), out var id) && ws.FindItem(id) is RequestItem r
             ? r : throw new McpToolException("No request with that id. Use list_requests.");
+
+    static TreeItem FindItem(WorkspaceViewModel ws, JsonElement a, string name) =>
+        Guid.TryParse(Str(a, name), out var id) && ws.FindItem(id) is { } item ? item : throw new McpToolException($"Nothing has that {name}. Use list_requests.");
+
+    static Folder FindFolder(WorkspaceViewModel ws, JsonElement a) =>
+        Guid.TryParse(Str(a, "parentId"), out var id) && ws.FindItem(id) is Folder f ? f : throw new McpToolException("No collection or folder with that parentId. Use list_requests.");
+
+    /// <summary>The environment a call names, or null for the active one. One locked to another collection than <paramref name="collection"/> is refused, not silently ignored.</summary>
+    static EnvironmentModel? FindEnvironment(WorkspaceViewModel ws, JsonElement a, Folder? collection)
+    {
+        if (Str(a, "environment") is not { Length: > 0 } name) return null;
+        var env = ws.Workspace.Environments.FirstOrDefault(e => e.Id.ToString() == name || string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new McpToolException($"No environment \"{name}\". Use list_environments.");
+        return collection is null || env.AppliesTo(collection) ? env : throw new McpToolException($"The environment \"{env.Name}\" is locked to another collection.");
+    }
+
+    static string ToJson(TreeItem item) => JsonSerializer.Serialize(item, item.GetType(), RequestJson);
+
+    static string Required(JsonElement a, string name) => Str(a, name) is { Length: > 0 } text ? text : throw new McpToolException($"{name} is required.");
+
+    static JsonElement? Prop(JsonElement a, string name, JsonValueKind kind) => a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == kind ? v : null;
+
+    static int? Int(JsonElement a, string name) => Prop(a, name, JsonValueKind.Number) is { } n ? n.TryGetInt32(out var i) ? i : throw new McpToolException($"{name} must be a whole number.") : null;
 
     static string? Str(JsonElement a, string name) =>
         a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -259,7 +563,9 @@ static class Mcp
         foreach (var (name, type, description, _) in props)
         {
             var p = new JsonObject { ["type"] = type, ["description"] = description };
-            if (type == "object") p["additionalProperties"] = new JsonObject { ["type"] = "string" };
+            if (name == "headers") p["additionalProperties"] = new JsonObject { ["type"] = "string" };
+            if (name == "data") p["items"] = new JsonObject { ["type"] = "object" };
+            if (name == "parameters") p["items"] = new JsonObject();
             properties[name] = p;
         }
         return new JsonObject

@@ -292,7 +292,7 @@ public sealed partial class RequestTabViewModel
         }
     }
 
-    static void CopyInto(RequestItem from, RequestItem to)
+    internal static void CopyInto(RequestItem from, RequestItem to)
     {
         to.Method = from.Method;
         to.Url = from.Url;

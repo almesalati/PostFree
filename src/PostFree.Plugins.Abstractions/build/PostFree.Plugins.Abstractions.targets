@@ -1,0 +1,37 @@
+<Project>
+  <PropertyGroup Condition="'$(IsPostFreePlugin)' == 'true'">
+    <PluginPackageFolder Condition="'$(PluginPackageFolder)' == ''">$(MSBuildProjectDirectory)/bin/package</PluginPackageFolder>
+    <PostFreePluginTool>$(MSBuildThisFileDirectory)../tools/net10.0/any/postfree-plugin.dll</PostFreePluginTool>
+    <!-- The app `dotnet run` starts: -p:PostFreeApp=<path>, the POSTFREE_APP environment variable, or where the installer puts it. -->
+    <PostFreeApp Condition="'$(PostFreeApp)' == ''">$(POSTFREE_APP)</PostFreeApp>
+    <PostFreeApp Condition="'$(PostFreeApp)' == '' and Exists('$(LOCALAPPDATA)\Programs\PostFree\PostFree.exe')">$(LOCALAPPDATA)\Programs\PostFree\PostFree.exe</PostFreeApp>
+    <PostFreeApp Condition="'$(PostFreeApp)' == '' and Exists('$(ProgramW6432)\PostFree\PostFree.exe')">$(ProgramW6432)\PostFree\PostFree.exe</PostFreeApp>
+    <PostFreeApp Condition="'$(PostFreeApp)' == '' and Exists('/Applications/PostFree.app/Contents/MacOS/PostFree')">/Applications/PostFree.app/Contents/MacOS/PostFree</PostFreeApp>
+    <!-- Never empty, so `dotnet run` gets as far as the message below. -->
+    <RunCommand>$(PostFreeApp)</RunCommand>
+    <RunCommand Condition="'$(RunCommand)' == ''">PostFree</RunCommand>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPostFreePlugin)' == 'true'">
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Checks the build output with the app's own install rules, then writes <id>-<version>.pfplugin. What the app would refuse fails the build. -->
+  <Target Name="PackPlugin" AfterTargets="Build" Condition="'$(IsPostFreePlugin)' == 'true' and '$(PackPluginOnBuild)' != 'false'">
+    <PropertyGroup>
+      <_PostFreeDotNet>$(DOTNET_HOST_PATH)</_PostFreeDotNet>
+      <_PostFreeDotNet Condition="'$(_PostFreeDotNet)' == ''">dotnet</_PostFreeDotNet>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_PostFreeDotNet)&quot; &quot;$(PostFreePluginTool)&quot; pack &quot;$(TargetDir.TrimEnd('\/'))&quot; -o &quot;$(PluginPackageFolder.TrimEnd('\/'))&quot;"
+          CustomErrorRegularExpression="^(error|Refused): " CustomWarningRegularExpression="^warning: " StandardOutputImportance="low" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $(PluginPackageFolder.TrimEnd('\/'))" />
+  </Target>
+
+  <!-- `dotnet run`: the app, with this build loaded for that run only. -->
+  <Target Name="RunPluginInPostFree" BeforeTargets="ComputeRunArguments" Condition="'$(IsPostFreePlugin)' == 'true'">
+    <Error Condition="'$(PostFreeApp)' == '' or !Exists('$(PostFreeApp)')" Text="PostFree was not found. Set the POSTFREE_APP environment variable to the PostFree executable, or pass -p:PostFreeApp=&lt;path&gt;." />
+    <PropertyGroup>
+      <RunArguments>--plugin-dev &quot;$(TargetDir.TrimEnd('\/'))&quot;</RunArguments>
+    </PropertyGroup>
+  </Target>
+</Project>

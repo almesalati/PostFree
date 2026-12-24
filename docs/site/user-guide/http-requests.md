@@ -24,6 +24,8 @@ Type the URL, using `{{variables}}` anywhere (for example `{{baseUrl}}/users`). 
 
 **Params** (Ctrl+Alt+1) edits the URL's query string as rows. The URL and the rows stay in sync both ways: typing in the URL updates the rows, editing a row rewrites the URL. The tab header shows the number of enabled params.
 
+![A GET request with its query string shown as rows in the Params tab](../images/user-guide/http-request-params.png)
+
 Unchecking a row removes it from the URL but keeps it in the request (saved with its position), so checking it again puts it back where it was. Keys and values are not URL-encoded by the grid, so `{{variables}}` stay exactly as typed.
 
 ### Path variables
@@ -75,6 +77,8 @@ Params, headers, form fields, collection variables, globals and environment vari
 
 **Json**: **Beautify** (Ctrl+Alt+F) indents the body and **Minify** removes whitespace. While you type, the body is checked for JSON errors and an error bar shows the first problem; click it to jump to the position. `{{variables}}` used as values (unquoted) don't count as errors.
 
+![A POST request with a JSON body in the Body tab](../images/user-guide/http-request-body.png)
+
 **FormData** rows have extra controls:
 
 - **File**: the value is a file path, sent as a file part with the file's name.
@@ -90,10 +94,8 @@ Params, headers, form fields, collection variables, globals and environment vari
 |---|---|---|
 | **Auth** | Ctrl+Alt+4 | The request's authentication. A dot shows that the request sets its own. See [Authentication](authentication.md). |
 | **Scripts** | Ctrl+Alt+5 | Pre-request and post-response scripts. See [Scripts](scripts.md). |
-| **Settings** | Ctrl+Alt+6 | The request's description. |
+| **Settings** | Ctrl+Alt+6 | The request's description and its own timeout, redirect, certificate and HTTP version settings. A dot shows that it overrides a default. See [Request options](#request-options). |
 | **Examples** | Ctrl+Alt+7 | Saved example responses. See [Examples](#examples). |
-
-Request behaviour such as timeouts, redirects, certificate validation, HTTP version and proxy is set for the whole app, not per request. See [Request options](#request-options).
 
 ## Sending
 
@@ -163,7 +165,9 @@ Schemas are saved with the request (see [Request files](../workspace-format/file
 
 ## Request options
 
-These settings apply to every request in the app and are set in **Preferences > General** (under **Request / Response**) and **Preferences > Proxy**. See [Preferences](preferences.md).
+These are the defaults for every request in the app, set in **Preferences > General** (under **Request / Response**) and **Preferences > Proxy**. See [Preferences](preferences.md).
+
+A request can override some of them under **Request settings** in its **Settings** tab: **Request timeout (ms)**, **Follow redirects**, **Maximum redirects**, **Verify SSL certificates** and **HTTP version**. Overrides are saved with the request, and the collection runner and monitors use them too. **Reset to defaults** removes them. The proxy can only be set for the whole app.
 
 | Setting | Default | Effect |
 |---|---|---|

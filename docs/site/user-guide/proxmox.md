@@ -140,6 +140,8 @@ The Datacenter tab:
 | SDN | Software-defined networking: **Zones** (simple, VLAN, QinQ, VXLAN, EVPN), **VNets** (in a zone, with a tag, VLAN aware, isolated ports) and the selected VNet's subnets (gateway, SNAT, DHCP range), and **Controllers** (EVPN, BGP, IS-IS). Changes are marked as new, changed or removed until **Apply…** writes them on every node; **Revert…** drops them. Guests attach to a VNet as to a bridge. |
 | Tasks | Every node's recent tasks and their logs. |
 
+![A virtual machine's Summary: status, node, addresses, CPU, memory and disk](../images/user-guide/proxmox-guest.png)
+
 ### The firewall panel
 
 The same panel serves the datacenter, a node and a guest. Its header shows whether that firewall is on; **Options…** edits it.
@@ -214,6 +216,8 @@ A guest's rules apply to its network devices that have **Firewall** ticked (Hard
 | Act | Select an item for its details (what it is connected to) and its actions beside the map, or right-click it (`Shift+F10`): a guest's power, consoles, firewall and details, **Edit network device…** and **Add network device…**; a node's **Add bridge… / bond… / VLAN…** and **Apply** or **Revert network changes…**; an interface's **Edit…** and **Remove…**; a VNet's **Edit…**, **Remove…** and **Apply SDN…**. The forms are the node's, guest's and Datacenter tab's; the map reads again after each. |
 | Keyboard | Arrows move the selection (up and down in a column, left and right along links), `Enter` opens it (a guest's or node's details, an interface's or VNet's form), `Delete` removes an interface or VNet, `Escape` clears the selection. |
 | Keep it | **Save image** writes the map as a PNG. |
+
+![The network map of a one-node cluster: bridges linked to guests, with the selected node's actions on the right](../images/user-guide/proxmox-network.png)
 
 ## Backup Server
 

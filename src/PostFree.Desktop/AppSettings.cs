@@ -221,6 +221,8 @@ public sealed class Preferences
     // General → MCP server (Mcp.cs): off by default; the token is generated when it is first turned on.
     public bool McpEnabled { get; set; }
     public int McpPort { get; set; } = 47615;
+    /// <summary>Also edit, delete and import, set variables and query databases.</summary>
+    public bool McpFullAccess { get; set; }
     public string McpToken { get; set; } = "";
 
     // Keyboard: Shortcut.Action → key gesture (e.g. "Ctrl+Shift+K"); absent = default keys.

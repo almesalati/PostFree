@@ -563,31 +563,12 @@ public sealed partial class MainViewModel
     [RelayCommand] void OpenPreferences() => Ui.Show(Preferences);
     [RelayCommand] void ShowCheatSheet() => ViewAction?.Invoke(ShellViewAction.ShowCheatSheet, null);
 
+    /// <summary>Help > About: the Preferences window on its About page.</summary>
     [RelayCommand]
-    async Task About()
+    void About()
     {
-        var version = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
-        if (!await Ui.ConfirmAsync("About PostFree",
-                $"PostFree {version}\nOffline-first API client: collections in git, optional collaboration server.\n\n" +
-                "Copyright (c) 2026 Almesalati. Free and open source under the MIT License.",
-                primary: "Licenses", close: "Close"))
-            return;
-        // The license and third-party notices are embedded (the portable exe ships alone): written out and opened in the
-        // system's text viewer.
-        var path = await Task.Run(() =>
-        {
-            var file = Path.Combine(Ui.AppDataPath, "PostFree licenses.txt");
-            Directory.CreateDirectory(Ui.AppDataPath);
-            using var output = File.Create(file);
-            foreach (var name in (string[])["LICENSE", "THIRD-PARTY-NOTICES.txt"])
-            {
-                using var resource = typeof(MainViewModel).Assembly.GetManifestResourceStream(name)!;
-                resource.CopyTo(output);
-                output.WriteByte((byte)'\n');
-            }
-            return file;
-        });
-        await Ui.OpenFileAsync(path);
+        Preferences.Page = "About";
+        OpenPreferences();
     }
 
     // ---- Theme, density, zoom ----

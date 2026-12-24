@@ -184,6 +184,47 @@ public sealed class PluginManifestTests
     public void Api_compatibility_follows_major_and_minor(string plugin, string host, bool expected) =>
         Assert.Equal(expected, PluginApiCompatibility.IsCompatible(plugin, host));
 
+    [Theory]
+    [InlineData("1.1", """["requests", "variables"]""", "{}", null)]
+    [InlineData("1.1", """["everything"]""", "{}", "permissions[0]")]
+    [InlineData("1.1", "null", "{}", "permissions")]
+    [InlineData("1.0", """["requests"]""", "{}", "apiVersion")]
+    [InlineData("1.0", "[]", """{ "mcpTools": [{ "id": "t", "title": "T", "description": "d" }] }""", "apiVersion")]
+    [InlineData("1.0", "[]", "{}", null)]
+    [InlineData("1.9", """["from-the-future"]""", "{}", null)] // the version check refuses it, in better words
+    [InlineData("1.1", "[]", """{ "mcpTools": [{ "id": "t", "title": "T" }] }""", "contributions.mcpTools[0].description")]
+    [InlineData("1.1", "[]", """{ "mcpTools": [{ "id": "t", "title": "T", "description": "d", "inputSchema": { "type": "string" } }] }""", "contributions.mcpTools[0].inputSchema")]
+    [InlineData("1.1", "[]", """{ "mcpTools": [{ "id": "t", "title": "T", "description": "d", "inputSchema": { "type": "object" } }] }""", null)]
+    public void Permissions_and_mcp_tools_are_checked(string apiVersion, string permissions, string contributions, string? field)
+    {
+        var errors = Parse(PluginTestKit.Manifest(apiVersion: apiVersion, permissions: permissions, contributions: contributions)).Errors;
+        if (field is null) Assert.Empty(errors);
+        else Assert.Equal(field, Assert.Single(errors).Field);
+    }
+
+    /// <summary>Editors complete plugin.json from the published schema, so it has to know every property the app reads.</summary>
+    [Fact]
+    public void The_schema_for_editors_has_every_property()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory!.FullName, "PostFree.slnx"))) directory = directory.Parent;
+        using var schema = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(directory.FullName, "docs", "site", "plugin.schema.json")));
+        var root = schema.RootElement;
+        Same(typeof(PluginManifest), root, "$schema");
+        var contributions = root.GetProperty("properties").GetProperty("contributions");
+        Same(typeof(PluginContributions), contributions);
+        foreach (var kind in typeof(PluginContributions).GetProperties())
+        {
+            var items = contributions.GetProperty("properties").GetProperty(Camel(kind.Name)).GetProperty("items");
+            Same(kind.PropertyType.GetGenericArguments()[0], items.TryGetProperty("$ref", out _) ? root.GetProperty("$defs").GetProperty("contribution") : items);
+        }
+
+        static string Camel(string name) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(name);
+        static void Same(Type type, System.Text.Json.JsonElement node, params string[] extra) => Assert.Equal(
+            type.GetProperties().Where(p => !p.IsDefined(typeof(System.Text.Json.Serialization.JsonIgnoreAttribute), false)).Select(p => Camel(p.Name)).Concat(extra).Order(StringComparer.Ordinal),
+            node.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void The_contract_assembly_version_matches_the_api_version()
     {

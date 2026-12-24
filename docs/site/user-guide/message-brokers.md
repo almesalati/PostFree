@@ -56,6 +56,8 @@ The tab's toolbar has the **virtual host** the lists show (or all of them), the 
 
 ### Overview
 
+![The Overview page of a broker: totals, health and the queued messages chart](../images/user-guide/message-brokers-overview.png)
+
 - **Totals**: connections, channels, exchanges, queues, consumers, and messages (total, ready, unacknowledged).
 - **Health**: what needs attention, worst first, or **Healthy**. Each line says what is wrong, why it matters and what to do; **Show queues**, **Show connections** and **Show exchanges** open the list it is about, sorted to put it first. It is read every 15 seconds while the overview shows:
 
@@ -97,6 +99,8 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 - **Move messages…** to another queue of the virtual host, with a one-off shovel that removes itself (shown when the shovel plugin is on).
 - **Live tail** for streams (see below).
 
+![The Queues page: each queue with its type, state, message counts and trend](../images/user-guide/message-brokers-queues.png)
+
 ### Right-click, keys and bulk actions
 
 - Right-click a row (or `Shift+F10`) for its actions: a queue's **Open**, **Publish…**, **Bind to an exchange…**, **Move messages…**, **Purge…** and **Delete…**; an exchange's **Publish…**, **Bind a queue or exchange to it…** and **Delete…**; a connection's **Close…** and **Close every connection of this user…**; a user's **Set permissions…** and **Close their connections…**; a virtual host's **Show its queues**, **Show its topology**, **Restart on a node…** (a virtual host that stopped there) and **Close its connections…**. Every list also has **Copy name** and the grid's copy commands.
@@ -114,6 +118,8 @@ The lists show user, state, TLS, protocol, client, data rates, prefetch, unackno
 - Hold the pointer over a node to light its bindings and dim the rest; its tooltip has the full name and every binding. Double-click a node to open its page, right-click it for its actions (publish, bind, purge, delete, copy name).
 - Drag a node to move it (it snaps to an 8-pixel grid); its bindings follow, whichever side of its source it ends up on. Moved nodes keep their place across refreshes and restarts, per broker and virtual host, on this computer (in `.postfree/`, not in the workspace files). **Reset layout** puts them back in the automatic layout.
 - Exchanges no binding touches (most built-in `amq.*` ones) are hidden; **Unbound exchanges** shows them. The map draws at most 400 nodes and says how many it left out.
+
+![The Topology page: exchanges linked to the queues they feed, with routing keys on the lines](../images/user-guide/message-brokers-topology.png)
 
 ### Publishing
 

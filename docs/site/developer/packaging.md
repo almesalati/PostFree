@@ -143,6 +143,8 @@ Releases are built by `.github/workflows/release.yml`:
 
 A manual run of the workflow (with a version) builds the same files and attaches them to the run, without a release. `.github/workflows/build.yml` builds only the projects a push or pull request affects (`dotnet affected`) and doesn't run tests.
 
+`.github/workflows/packages.yml` packs the NuGet packages for plugin authors when a release is published, or on a manual run: the contract, the `postfree-plugin` tool and the template. It tries the commands an author types, pushes the packages to GitHub Packages and attaches them to the release. Their version is `PluginSdkVersion` in `Directory.Build.props`, not the app's. A version already published is skipped, so raise it with any change to them or to `src/PostFree.Core/Plugins`.
+
 ## Icons
 
 `art/render.ps1` renders the logo (`src/PostFree.Desktop/Assets/Logo.xaml`) into every raster the build uses:

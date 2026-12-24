@@ -43,6 +43,9 @@
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ShowsHooksWarning}"
                               Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{Binding HooksMessage}"
                               AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.HooksTitle}" AutomationProperties.HelpText="{Binding HooksMessage}" />
+                <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding AccessWarning, Converter={StaticResource NullToBool}}"
+                              Title="{x:Static vm:PluginConsentViewModel.AccessTitle}" Message="{Binding AccessWarning}"
+                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.AccessTitle}" AutomationProperties.HelpText="{Binding AccessWarning}" />
                 <ui:FAInfoBar Severity="Warning" IsClosable="False" IsOpen="True" IsVisible="{Binding NewWarning, Converter={StaticResource NullToBool}}"
                               Title="{x:Static vm:PluginConsentViewModel.NewTitle}" Message="{Binding NewWarning}"
                               AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.NewTitle}" AutomationProperties.HelpText="{Binding NewWarning}" />

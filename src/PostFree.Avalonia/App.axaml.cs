@@ -92,6 +92,8 @@ public partial class App : Application
         window.Opened += (_, _) => Perf.OnWindowShown();
         desktop.MainWindow = window;
         window.Show();
-        if (settings.Preferences.McpEnabled) Mcp.Apply(main, settings);
+        if (!settings.Preferences.McpEnabled) return;
+        await PluginService.Ready; // plugins can add tools
+        Mcp.Apply(main, settings);
     }
 }

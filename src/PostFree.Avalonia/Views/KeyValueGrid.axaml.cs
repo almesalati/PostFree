@@ -139,7 +139,11 @@ public partial class KeyValueGrid : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == FilterProperty) ApplyFilter();
+        if (change.Property == FilterProperty)
+        {
+            SearchMatch.SetText(this, Filter);
+            ApplyFilter();
+        }
         else if (change.Property == RevealKeyProperty && change.NewValue is string { Length: > 0 })
             Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Loaded); // after the tab showing the grid is laid out
     }
@@ -604,6 +608,7 @@ public partial class KeyValueGrid : UserControl
         if (box is not null)
         {
             menu.Items.Add(new Separator());
+            if (VariableMenu.SetValue(box, VariableHighlight.TokenOf(box)) is { } set) menu.Items.Add(set);
             if (VariableMenu.Extract(box, box.SelectedText, VariableMenu.ReplaceLater(box)) is { } extract) menu.Items.Add(extract);
             menu.Items.Add(VariableMenu.Build(box, v => VariableMenu.InsertInto(box, v)));
         }

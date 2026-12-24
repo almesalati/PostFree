@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace PostFree.Plugins;
 
 /// <summary>A plugin's entry point. The type named by <c>entryType</c> in <c>plugin.json</c> implements this and has a public
@@ -103,6 +105,15 @@ public interface IPluginContext
     /// <exception cref="ArgumentException">The manifest does not declare this id, or it is already registered.</exception>
     /// <exception cref="InvalidOperationException">Activation has ended.</exception>
     void RegisterResponseViewer(string id, Func<PluginResponse, object> createView);
+
+    /// <summary>Registers the handler of a declared MCP tool, which MCP clients on this computer can call while the app's MCP server is on. It runs off the UI thread, possibly concurrently.
+    /// Since contract 1.1.</summary>
+    /// <param name="id">The contribution id from <c>contributions.mcpTools</c>.</param>
+    /// <param name="handler">Gets the call's arguments, a JSON object the client filled in from the manifest's <c>inputSchema</c>. Check it: the app doesn't. Returns the text the client reads;
+    /// an exception's message reaches the client as the tool's error.</param>
+    /// <exception cref="ArgumentException">The manifest does not declare this id, or it is already registered.</exception>
+    /// <exception cref="InvalidOperationException">Activation has ended.</exception>
+    void RegisterMcpTool(string id, Func<JsonElement, CancellationToken, Task<string>> handler);
 }
 
 /// <summary>A status bar item this plugin registered. Callable from any thread. Implemented by the host only.</summary>
@@ -138,6 +149,71 @@ public interface IPluginHost
     /// <param name="onChanged">Called with the new state.</param>
     /// <returns>Dispose it to stop. Otherwise the subscription lasts for the life of the app.</returns>
     IDisposable SubscribeAppState(Func<PluginAppState, CancellationToken, Task> onChanged);
+
+    /// <summary>The open workspace's requests and variables. Each member needs a permission declared in the manifest's <c>permissions</c>. Since contract 1.1.</summary>
+    IPluginWorkspace Workspace { get; }
+
+    /// <summary>Asks the user for one line of text. Since contract 1.1.</summary>
+    /// <param name="title">The dialog's title. The plugin's name is shown with it.</param>
+    /// <param name="message">What to type.</param>
+    /// <param name="initialValue">The text to start with.</param>
+    /// <param name="cancellationToken">Ends the wait; the dialog stays until the user closes it.</param>
+    /// <returns>The text, possibly empty; null when the user cancelled.</returns>
+    Task<string?> PromptAsync(string title, string message, string? initialValue, CancellationToken cancellationToken);
+
+    /// <summary>Asks the user to confirm something. Since contract 1.1.</summary>
+    /// <param name="title">The dialog's title. The plugin's name is shown with it.</param>
+    /// <param name="message">What will happen.</param>
+    /// <param name="cancellationToken">Ends the wait; the dialog stays until the user closes it.</param>
+    /// <returns>True when the user agreed.</returns>
+    Task<bool> ConfirmAsync(string title, string message, CancellationToken cancellationToken);
+
+    /// <summary>Puts text on the clipboard. Since contract 1.1.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    Task CopyTextAsync(string text, CancellationToken cancellationToken);
+}
+
+/// <summary>What a plugin can do with the open workspace. Callable from any thread. Every member throws <see cref="InvalidOperationException"/> when the manifest lacks the
+/// permission it names or no workspace is open. Implemented by the host only. Since contract 1.1.</summary>
+public interface IPluginWorkspace
+{
+    /// <summary>Lists the saved requests, in sidebar order. Needs the <c>requests</c> permission.</summary>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    Task<IReadOnlyList<PluginSavedRequest>> ListRequestsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Sends a saved HTTP or GraphQL request with the active environment, its scripts and auth included, without opening a tab. Unsaved edits aren't sent and request hooks don't run.
+    /// Variables its scripts set are kept, as for the Send button. Needs the <c>requests</c> permission.</summary>
+    /// <param name="requestId">From <see cref="PluginSavedRequest.Request"/> or <see cref="PluginRequestInfo.Id"/>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="ArgumentException">There is no such request, or it is of another kind.</exception>
+    Task<PluginRunResult> SendSavedAsync(Guid requestId, CancellationToken cancellationToken);
+
+    /// <summary>Sends a request that isn't saved, through the app: its proxy, certificates and cookies apply, and <c>{{variables}}</c> resolve from the active environment and the globals.
+    /// Needs the <c>requests</c> permission.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <exception cref="System.IO.InvalidDataException">The request isn't usable, such as an invalid method.</exception>
+    Task<PluginRunResult> SendAsync(PluginImportRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Adds collections to the workspace, as an importer does and under the same checks. Needs the <c>requests</c> permission.</summary>
+    /// <param name="collections">What to add. Its warnings are ignored: show a notice instead.</param>
+    /// <param name="cancellationToken">Cancels the wait before anything is written.</param>
+    /// <exception cref="System.IO.InvalidDataException">Something in it isn't acceptable, or it couldn't be written. Nothing was added.</exception>
+    Task AddCollectionsAsync(PluginImportResult collections, CancellationToken cancellationToken);
+
+    /// <summary>Reads a variable as a request would resolve it: the active environment, then the globals. It can be a secret. Needs the <c>variables</c> permission.</summary>
+    /// <param name="name">The variable's name, without braces.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The value; null when there is no such variable.</returns>
+    Task<string?> GetVariableAsync(string name, CancellationToken cancellationToken);
+
+    /// <summary>Sets a variable's current value in the active environment, as a script does: on this computer only, never in the workspace's files. Needs the <c>variables</c> permission.</summary>
+    /// <param name="name">The variable's name, without braces.</param>
+    /// <param name="value">The value. It is protected like a secret when the environment marks the variable as one.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <exception cref="InvalidOperationException">No environment is active.</exception>
+    Task SetVariableAsync(string name, string value, CancellationToken cancellationToken);
 }
 
 /// <summary>The host's log, as seen by one plugin. Implemented by the host only.</summary>

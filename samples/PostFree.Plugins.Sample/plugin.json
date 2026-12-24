@@ -1,12 +1,14 @@
 {
+  "$schema": "https://almesalati.github.io/PostFree/plugin.schema.json",
   "id": "com.example.sample",
   "name": "Sample plugin",
   "version": "1.0.0",
   "publisher": "PostFree samples",
   "description": "Shows every kind of contribution a plugin can make. Copy it to start your own.",
-  "apiVersion": "1.0",
+  "apiVersion": "1.1",
   "entryAssembly": "PostFree.Plugins.Sample.dll",
   "entryType": "PostFree.Plugins.Sample.SamplePlugin",
+  "permissions": ["requests"],
   "contributions": {
     "commands": [{ "id": "say-hello", "title": "Tools/Sample plugin/Say hello", "icon": "Chat", "shortcut": "Ctrl+Alt+Shift+H" }],
     "panes": [{ "id": "pane", "title": "Sample", "icon": "Beaker" }],
@@ -16,7 +18,13 @@
     "requestHooks": [{ "id": "add-header", "title": "Add X-PostFree-Sample" }],
     "importers": [{ "id": "request-list", "title": "Sample request list", "fileExtensions": [".pfsample"] }],
     "statusBarItems": [{ "id": "environment", "title": "Sample", "icon": "Beaker", "command": "say-hello" }],
-    "requestMenuItems": [{ "id": "show-request", "title": "Show this request" }],
-    "responseViewers": [{ "id": "size", "title": "Sample size", "contentTypes": ["text/plain"] }]
+    "requestMenuItems": [{ "id": "show-request", "title": "Send and check" }],
+    "responseViewers": [{ "id": "size", "title": "Sample size", "contentTypes": ["text/plain"] }],
+    "mcpTools": [{
+      "id": "find-insecure",
+      "title": "Find insecure requests",
+      "description": "Lists the workspace's requests whose URL is plain http, optionally only in one collection.",
+      "inputSchema": { "type": "object", "properties": { "collection": { "type": "string", "description": "Collection name" } } }
+    }]
   }
 }

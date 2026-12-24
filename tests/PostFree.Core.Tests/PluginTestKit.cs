@@ -52,13 +52,14 @@ internal static class PluginTestKit
           "importers": [{ "id": "importer", "title": "Test importer", "fileExtensions": [".lines"] }],
           "statusBarItems": [{ "id": "status", "title": "Test status", "icon": "Box", "command": "say" }],
           "requestMenuItems": [{ "id": "menu", "title": "Test entry", "icon": "Box" }],
-          "responseViewers": [{ "id": "viewer", "title": "Test viewer", "contentTypes": ["application/x-foo", "image/*"] }]
+          "responseViewers": [{ "id": "viewer", "title": "Test viewer", "contentTypes": ["application/x-foo", "image/*"] }],
+          "mcpTools": [{ "id": "tool", "title": "Test tool", "description": "Counts." }]
         }
         """;
     public const string OneCommand = """{ "commands": [{ "id": "say", "title": "Tools/Say" }] }""";
 
     public static string Manifest(string id = "com.example.test", string version = "1.0.0", string entryType = "FullPlugin", string entryAssembly = "PostFree.Plugins.TestPlugin.dll",
-        string? apiVersion = null, string contributions = "{}") => $$"""
+        string? apiVersion = null, string contributions = "{}", string permissions = "[]") => $$"""
         {
           "id": "{{id}}",
           "name": "Test plugin",
@@ -68,6 +69,7 @@ internal static class PluginTestKit
           "apiVersion": "{{apiVersion ?? PluginApi.Version}}",
           "entryAssembly": "{{entryAssembly}}",
           "entryType": "{{(entryType.Contains('.') ? entryType : TestPluginNamespace + "." + entryType)}}",
+          "permissions": {{permissions}},
           "contributions": {{contributions}}
         }
         """;
@@ -164,6 +166,22 @@ internal sealed class RecordingBridge : IPluginHostBridge
     public void SetStatusBarText(PluginIdentity plugin, string itemId, string? text)
     {
         lock (_gate) StatusTexts.Add($"{itemId}: {text}");
+    }
+
+    /// <summary>Only listing works: what the app does is tested on the real bridge.</summary>
+    public IPluginWorkspace Workspace { get; } = new EmptyWorkspace();
+    public Task<string?> PromptAsync(PluginIdentity plugin, string title, string message, string? initialValue, CancellationToken ct) => Task.FromResult(initialValue);
+    public Task<bool> ConfirmAsync(PluginIdentity plugin, string title, string message, CancellationToken ct) => Task.FromResult(true);
+    public Task CopyTextAsync(string text, CancellationToken ct) => Task.CompletedTask;
+
+    sealed class EmptyWorkspace : IPluginWorkspace
+    {
+        public Task<IReadOnlyList<PluginSavedRequest>> ListRequestsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<PluginSavedRequest>>([]);
+        public Task<PluginRunResult> SendSavedAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<PluginRunResult> SendAsync(PluginImportRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AddCollectionsAsync(PluginImportResult collections, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string?> GetVariableAsync(string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task SetVariableAsync(string name, string value, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     sealed class Watch(RecordingBridge bridge) : IDisposable

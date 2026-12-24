@@ -91,6 +91,11 @@
                 <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Keyboard" /></ui:FANavigationViewItem.IconSource>
             </ui:FANavigationViewItem>
         </ui:FANavigationView.MenuItems>
+        <ui:FANavigationView.FooterMenuItems>
+            <ui:FANavigationViewItem x:Name="AboutItem" Content="About" Tag="About">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Help" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+        </ui:FANavigationView.FooterMenuItems>
 
         <Panel x:Name="Pages">
             <!-- ===== SQL: the SQL client's preferences in a property grid ===== -->
@@ -185,9 +190,17 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Allow MCP clients" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="MCP clients on this computer can list the open workspace's requests and environments, create requests and send them. Localhost only, with a token." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="MCP clients on this computer can read the open workspace's requests, environments and responses, create requests, send them and run collections. Localhost only, with a token." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpEnabled}" AutomationProperties.Name="Allow MCP clients" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Full access" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="They can also edit and delete requests, folders and their scripts, set variables, import collections and run read-only queries on the workspace's databases." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpFullAccess}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Full access for MCP clients" />
                             </Grid>
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
@@ -574,6 +587,48 @@
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding ScriptStrictMode}" AutomationProperties.Name="Strict mode" />
                             </Grid>
                         </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== About ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="About" IsVisible="False">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap8B}">
+                        <Image Source="{StaticResource LogoImage}" Width="40" Height="40" Margin="{StaticResource Gap8R}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Theme="{StaticResource SubtitleTextTheme}" Text="{Binding Version, StringFormat='PostFree {0}'}" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="Offline-first API client: collections in git, optional collaboration server." />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Links" />
+                    <Border Theme="{StaticResource SettingsCardTheme}">
+                        <StackPanel>
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Documentation" VerticalAlignment="Center" />
+                                <HyperlinkButton Grid.Column="1" NavigateUri="https://almesalati.github.io/PostFree/" Content="almesalati.github.io/PostFree" AutomationProperties.Name="Documentation" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Source code" VerticalAlignment="Center" />
+                                <HyperlinkButton Grid.Column="1" NavigateUri="https://github.com/almesalati/PostFree" Content="github.com/almesalati/PostFree" AutomationProperties.Name="Source code" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Report a problem" VerticalAlignment="Center" />
+                                <HyperlinkButton Grid.Column="1" NavigateUri="https://github.com/almesalati/PostFree/issues" Content="github.com/almesalati/PostFree/issues" AutomationProperties.Name="Report a problem" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="License" />
+                    <Border Theme="{StaticResource SettingsCardTheme}">
+                        <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Free and open source under the MIT License" />
+                                <TextBlock Theme="{StaticResource HintTextTheme}" Text="Copyright (c) 2026 Almesalati" />
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Center" Content="View licenses" Command="{Binding OpenLicensesCommand}" />
+                        </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>

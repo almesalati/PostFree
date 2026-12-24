@@ -48,6 +48,10 @@ sealed class VariableColorizer : DocumentColorizingTransformer
         };
     }
 
+    /// <summary>The token the pointer is on (a right-click's), else the one at the caret.</summary>
+    public VariableToken? Current => !Active || _editor.Document is not { } doc ? null
+        : _tipToken ?? (Scan(doc, doc.GetLineByOffset(_editor.CaretOffset)) ? _tokens.Find(t => t.Contains(_editor.CaretOffset)) : null);
+
     bool Active => !_editor.IsReadOnly && VariableHighlight.GetIsEnabled(_editor);
 
     public void Reset()

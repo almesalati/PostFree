@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Http;
@@ -17,6 +18,9 @@ public interface IKeepsPluginView
 
 /// <summary>A declared entry in a request's right-click menu.</summary>
 public sealed record PluginRequestMenuItem(string PluginId, string PluginName, string Id, string Title, string? Icon);
+
+/// <summary>A declared MCP tool. <see cref="Name"/> is what clients call: the plugin id's last part, then the tool's id.</summary>
+public sealed record PluginMcpTool(string PluginId, string Id, string Name, string Title, string Description, JsonElement? InputSchema);
 
 /// <summary>A status bar item from a manifest. It shows the manifest's title from app start and goes through the plugin only once the plugin runs: showing it activates nothing.</summary>
 public sealed partial class PluginStatusItem : ObservableObject
@@ -92,6 +96,38 @@ public sealed partial class PluginService
         .. Active.OrderBy(e => e.Id, StringComparer.Ordinal).SelectMany(e => e.Manifest!.Contributions.RequestMenuItems.Select(i => new PluginRequestMenuItem(e.Id, e.Manifest.Name, i.Id, i.Title, i.Icon))),
     ];
 
+    public IReadOnlyList<PluginMcpTool> McpTools => field ??=
+    [
+        .. Active.OrderBy(e => e.Id, StringComparer.Ordinal).SelectMany(e => e.Manifest!.Contributions.McpTools.Select(t =>
+            new PluginMcpTool(e.Id, t.Id, McpName(e.Id, t.Id), t.Title, $"{t.Description} (From the plugin {e.Manifest.Name}.)", t.InputSchema))),
+    ];
+
+    /// <summary>Many clients take only letters, digits, '_' and '-', at most 64.</summary>
+    static string McpName(string pluginId, string toolId)
+    {
+        var name = $"{pluginId[(pluginId.LastIndexOf('.') + 1)..]}_{toolId}".Replace('.', '_');
+        return name.Length <= 60 ? name : name[..60];
+    }
+
+    /// <summary>Activates on first use and runs the tool. It shows in the status bar with Cancel, like a command.</summary>
+    /// <exception cref="InvalidOperationException">Why there is no result, for the client.</exception>
+    public async Task<string> CallMcpToolAsync(PluginMcpTool tool, JsonElement arguments, CancellationToken ct)
+    {
+        var run = Runs.Begin(NameOf(tool.PluginId), tool.Title);
+        try
+        {
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, run.Token);
+            var activation = await Runtime.ActivateAsync(tool.PluginId, either.Token).ConfigureAwait(false);
+            if (!activation.Succeeded) throw new InvalidOperationException(activation.Fault);
+            if (!activation.McpTools.TryGetValue(tool.Id, out var handler)) throw new InvalidOperationException($"The plugin did not register the tool '{tool.Id}'.");
+            var input = arguments.Clone(); // the plugin may keep it past this call
+            var result = await Runtime.InvokeAsync(tool.PluginId, $"MCP tool '{tool.Id}'", HandlerBudget, token => handler(input, token), either.Token).ConfigureAwait(false);
+            return result.Succeeded ? result.Value ?? "" : throw new InvalidOperationException(result.Error ?? "Cancelled in PostFree.");
+        }
+        catch (OperationCanceledException) when (run.Token.IsCancellationRequested) { throw new InvalidOperationException("Cancelled in PostFree."); }
+        finally { Runs.End(run); }
+    }
+
     /// <summary>The viewers on offer for a response, from manifests. With none declared it allocates nothing; a response with no body has nothing to view.</summary>
     public IReadOnlyList<PluginViewerChoice> ViewersFor(ResponseData? response)
     {
@@ -144,6 +180,7 @@ internal static class PluginAppStateReader
 
     static PluginRequestInfo Info(RequestItem request, string method, string url) => new()
     {
+        Id = request.Id,
         Name = request.Name,
         Method = request.Kind is RequestKind.Http or RequestKind.GraphQL or RequestKind.Sse ? method : TreeNodeViewModel.BadgeFor(request),
         Url = SafeUrl(url),

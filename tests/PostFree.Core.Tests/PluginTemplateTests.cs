@@ -18,6 +18,8 @@ public sealed class PluginTemplateTests
 
     static string Content(string file) => File.ReadAllText(Path.Combine(RepoRoot(), "templates", "PostFree.Plugin.Templates", "content", "postfree-plugin", file));
 
+    static string SdkVersion() => Regex.Match(File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Build.props")), "<PluginSdkVersion>([^<]+)<").Groups[1].Value;
+
     static string ReferencedVersion(string project, string package) =>
         Regex.Match(project, $"""PackageReference Include="{Regex.Escape(package)}" Version="([^"]+)" """.TrimEnd()).Groups[1].Value;
 
@@ -26,8 +28,8 @@ public sealed class PluginTemplateTests
     public void The_project_asks_for_the_versions_this_repository_has()
     {
         var project = Content("PostFreePluginTemplate.csproj");
-        var contract = File.ReadAllText(Path.Combine(RepoRoot(), "src", "PostFree.Plugins.Abstractions", "PostFree.Plugins.Abstractions.csproj"));
-        Assert.Equal(Regex.Match(contract, "<Version>([^<]+)</Version>").Groups[1].Value, ReferencedVersion(project, "PostFree.Plugins.Abstractions"));
+        Assert.StartsWith(PostFree.Plugins.PluginApi.Version + ".", SdkVersion(), StringComparison.Ordinal);
+        Assert.Equal(SdkVersion(), ReferencedVersion(project, "PostFree.Plugins.Abstractions"));
 
         var packages = File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Packages.props"));
         Assert.Equal(Regex.Match(packages, """PackageVersion Include="Avalonia" Version="([^"]+)" """.TrimEnd()).Groups[1].Value, ReferencedVersion(project, "Avalonia"));
@@ -84,13 +86,30 @@ public sealed class PluginTemplateTests
 
         Step(repo, "dotnet", "pack", "templates/PostFree.Plugin.Templates");
         Step(repo, "dotnet", "pack", "src/PostFree.Plugins.Tool");
-        Step(work, "dotnet", "new", "install", Path.Combine(packages, "PostFree.Plugin.Templates.1.0.0.nupkg"), "--debug:custom-hive", hive);
+        Step(work, "dotnet", "new", "install", Path.Combine(packages, $"PostFree.Plugin.Templates.{SdkVersion()}.nupkg"), "--debug:custom-hive", hive);
         Step(work, "dotnet", "tool", "install", "PostFree.Plugins.Tool", "--add-source", packages, "--tool-path", Path.Combine(check, "tools"));
         Step(work, "dotnet", "new", "postfree-plugin", "-n", "Example.Hello", "--id", "com.example.hello", "--display-name", "Hello", "--debug:custom-hive", hive);
         var project = Path.Combine(work, "Example.Hello");
         Step(project, "dotnet", "build");
 
-        var package = Path.Combine(project, "bin", "package", "Example.Hello-1.0.0.pfplugin");
+        var package = Path.Combine(project, "bin", "package", "com.example.hello-1.0.0.pfplugin");
+
+        // dotnet run hands the build folder to the app. The .NET host stands in for it: what matters is the command line it gets.
+        var (_, ran) = Run(project, new(environment) { ["POSTFREE_APP"] = Environment.ProcessPath! }, "dotnet", "msbuild", "-t:ComputeRunArguments", "-getProperty:RunCommand", "-getProperty:RunArguments");
+        Assert.Contains("--plugin-dev", ran, StringComparison.Ordinal);
+        var (missing, message) = Run(project, new(environment) { ["POSTFREE_APP"] = "nowhere" }, "dotnet", "run");
+        Assert.NotEqual(0, missing);
+        Assert.Contains("PostFree was not found", message, StringComparison.Ordinal);
+
+        // A manifest the app would refuse fails the build, with its words.
+        var manifest = Path.Combine(project, "plugin.json");
+        var good = await File.ReadAllTextAsync(manifest, ct);
+        await File.WriteAllTextAsync(manifest, good.Replace("\"com.example.hello\"", "\"Bad Id\"", StringComparison.Ordinal), ct);
+        var (bad, errors) = Run(project, environment, "dotnet", "build");
+        Assert.NotEqual(0, bad);
+        Assert.Contains("error : error: id:", errors, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(manifest, good, ct);
+        Step(project, "dotnet", "build");
         Step(project, Path.Combine(check, "tools", "postfree-plugin"), "validate", package, "--strict");
         var inspection = await PluginPackage.InspectAsync(package, ct: ct);
         Assert.True(inspection.IsValid, string.Join("; ", inspection.Errors));

@@ -196,6 +196,6 @@ public sealed class PluginAppStateFeedTests : IDisposable
         static string[] Names(Type t) => [.. t.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.Name != "EqualityContract").Select(p => p.Name).Order(StringComparer.Ordinal)];
 
         Assert.Equal(["EnvironmentName", "SelectedRequest", "WorkspaceName"], Names(typeof(PluginAppState)));
-        Assert.Equal(["Method", "Name", "Url"], Names(typeof(PluginRequestInfo)));
+        Assert.Equal(["Id", "Method", "Name", "Url"], Names(typeof(PluginRequestInfo)));
     }
 }

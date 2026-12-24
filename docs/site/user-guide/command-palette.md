@@ -41,6 +41,8 @@ With an empty query the list shows your open tabs first, most recently used firs
 
 Type `>` at the start of the query to switch to commands; the rest of the query searches commands.
 
+![Quick open listing requests that match the typed text, with method, folder and URL](../images/user-guide/quick-open.png)
+
 ## Ranking
 
 Matching is case-insensitive and fuzzy: the query's characters must appear in order, not necessarily next to each other.
@@ -54,6 +56,8 @@ Matching is case-insensitive and fuzzy: the query's characters must appear in or
 The palette lists the same commands as the menus, with their menu path (for example `Workspace › Branches`) and current shortcut. Commands that only make sense inside a text editor (Undo, Redo, Cut, Copy, Paste, Select all) and tab-stepping (Next tab, Previous tab, Go to tab 1…9) are left out. Server administration… appears only for server administrators. The entries of File > Open recent appear as individual commands.
 
 Recently run commands are remembered (up to 8): with an empty query they come first, labelled `Recent ·`, then the rest in menu order. With a query, recency only breaks ties between equally good matches. Commands run from menus and shortcuts count as well as those run from the palette. The list is saved in `settings.json` (`recentCommands`).
+
+![The command palette listing the commands that match the typed text, with their menu path](../images/user-guide/command-palette.png)
 
 ### Commands
 

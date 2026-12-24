@@ -62,6 +62,8 @@ Environments can be grouped in folders (`staging`, `regions/eu`), which the side
 | Compare two | **Compare with…** in an environment's context menu: every variable of the two side by side, as requests resolve it (folder variables, its own, your current values), secrets masked. **Differences only** (on at first) hides the ones that match; pick other environments at the top. |
 | Share variables in a folder | **Shared variables…** on a folder: one `key: value` per line (`//` in front turns one off). Every environment in the folder, and in its subfolders, has them unless it sets its own; an inner folder's value wins over an outer one's. They are plain shared values in the workspace (`environments/<folder>/folder.vars.json`): keep secrets in an environment. **Ungroup** copies a shared value into each environment that used it, so nothing resolves differently, and an exported environment includes the values it inherits. |
 
+![The environments tab: the list of environments and the variables of the selected one, with initial and current values](../images/user-guide/variables-environment.png)
+
 ### Check variables
 
 **Workspace > Check variables…** lists, with the environment you pick (the active one at first):
@@ -95,7 +97,7 @@ Creating and deleting environments take effect at once. Names, collection locks,
 
 The environment, globals and collection variable editors share these tools:
 
-- **Search** (Ctrl+F, Esc clears): shows the rows whose name or value contains the text, in any case; in an environment the current value counts too. A secret matches only by its name. The count of matching rows shows beside it.
+- **Search** (Ctrl+F, Esc clears): shows the rows whose name or value contains the text, in any case; in an environment the current value counts too. A secret matches only by its name. The matches are highlighted, and the count of matching rows shows beside it.
 - **Replace** (Ctrl+H, or the button beside the search): type the replacement and press Enter or **Replace all**. It replaces the search text, in any case, in the values of the rows shown (initial and current values), and in names too with **Names too**. Secret values are left alone. Nothing is saved until Ctrl+S.
 - **Up / Down** in a cell move to the same cell of the row above or below.
 - Right-click a row for **Copy as {{name}}**, **Duplicate row**, **Sort by name** and the other row actions. In an environment, **Current values** > **Persist** copies a current value into the initial value (secrets excepted) and **Reset** clears it, for one row or all.
@@ -122,7 +124,10 @@ Save or discard the tabs with unsaved edits first; the rename is refused while t
 
 Each collection keeps its own active environment: the one you pick while working in a collection's requests comes back when you open one of its requests again, so picking an environment for one collection doesn't change another's. A collection's default environment, when set, wins over the last pick. These choices are remembered per workspace on this machine (in `.postfree/state.json`), so teammates can use different environments without affecting each other.
 
-The **peek** button (the eye next to the toolbar's environment picker) lists the active environment's enabled variables with their effective values (the current value when set, else the initial value), secrets masked, and has an **Edit** link that opens that environment in the environments tab.
+### Setting a value where you use it
+
+- **The peek** button (the eye next to the toolbar's environment picker) lists the active environment's enabled variables with their effective values (the current value when set, else the initial value), secrets masked. Search them by name or value, and change a value right there: Enter, leaving the box or closing the list keeps it, Esc drops it. An edit is a *current value*: it is used on this computer only, and emptying it goes back to the initial value. **Edit** opens the environment in the environments tab.
+- **Right-click a `{{variable}}`** in the URL, a header, the body or any other field and choose **Set name…**. In an environment this too sets the current value; a collection variable or a global is saved for everyone. For a name nothing defines, **Add name…** adds it to the active environment, or to the globals without one.
 
 **Send with environment** in the menu next to **Send** sends a request once with another environment. See [HTTP requests](http-requests.md#sending).
 

@@ -88,6 +88,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
         clone.Path = request.Path;
         var ctx = new ScriptContext(vars, clone);
         var chain = request.Chain();
+        vars.TakeNamed(); // {{$guid as orderId}}: one value per send
 
         // Scripts can block up to the timeout; keep them off the caller's (UI) thread.
         var error = await Task.Run(() => RunStage(chain, ScriptStage.PreRequest, ctx, ct), ct).ConfigureAwait(false);

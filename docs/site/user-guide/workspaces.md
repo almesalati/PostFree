@@ -33,6 +33,8 @@ A workspace is opened by one window at a time. Opening a workspace that another 
 
 A workspace that opens with no tabs to restore shows its **Home** page: every collection with its description and request and folder counts, the one the sidebar shows marked **In sidebar**, and **New collection**. Click a collection to show it in the sidebar (the page stays open); double-click it, or press Enter, to also open its settings. Arrow keys move through the list and Space shows the highlighted one in the sidebar. Right-click a collection (or press the context-menu key or Shift+F10) to show it in the sidebar and open its menu, the same as the sidebar's: open settings, new requests and folders, run, monitor, mock server, export, copy, **Rename** (in the sidebar's collection picker), **Duplicate**, **Delete**, history and blame. Open the page any time with **Workspace > Home**, Alt+Home, the command palette, or the home button next to the collection picker; there is one per workspace.
 
+![A workspace's Home page: its collections with their descriptions and counts, one marked In sidebar](../images/user-guide/workspace-home.png)
+
 Switching to another workspace closes the current one. Its unsaved tabs are kept as drafts and come back when you reopen it (see [Drafts and unsaved changes](#drafts-and-unsaved-changes)), and its pending changes are committed.
 
 ## The workspaces home
@@ -42,6 +44,8 @@ Switching to another workspace closes the current one. Its unsaved tabs are kept
 - the workspace's name and folder;
 - its collection, request and environment counts, and when it last changed;
 - **Open** for the open workspace and **Shared** for one synced with a server.
+
+![The workspaces home: the start cards above a card for each opened workspace, with its folder and counts](../images/user-guide/workspaces-all.png)
 
 A folder that no longer exists is dimmed. Type in the search box to filter by name or folder.
 

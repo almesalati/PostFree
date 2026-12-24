@@ -111,6 +111,10 @@ sealed class ConsoleBridge : IPluginHostBridge
     public Task<PluginAppState> GetAppStateAsync(CancellationToken ct) => Task.FromResult(new PluginAppState());
     public IDisposable WatchAppState(Action changed) => new MemoryStream();
     public void SetStatusBarText(PluginIdentity plugin, string itemId, string? text) { }
+    public IPluginWorkspace Workspace => throw new NotSupportedException();
+    public Task<string?> PromptAsync(PluginIdentity plugin, string title, string message, string? initialValue, CancellationToken ct) => Task.FromResult<string?>(null);
+    public Task<bool> ConfirmAsync(PluginIdentity plugin, string title, string message, CancellationToken ct) => Task.FromResult(false);
+    public Task CopyTextAsync(string text, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>Names this assembly in the top-level program.</summary>

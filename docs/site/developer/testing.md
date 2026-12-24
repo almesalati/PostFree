@@ -79,7 +79,13 @@ dotnet test --project tests/PostFree.Avalonia.Tests -c Release -- --explicit onl
 | `PostFree.Core.Tests` | `PerfTests` |
 | `PostFree.Avalonia.Tests` | `UiPerfTests`, `ControlCostTests`, `DiffPerfTests`, `WorkloadPerfTests` |
 
-What each measures and how to read the output is in [Performance](performance.md#benchmarks).
+The screenshots in the README and the docs are explicit tests too. They render the real window headlessly over a demo workspace:
+
+```shell
+dotnet test --project tests/PostFree.Avalonia.Tests -- --explicit only --filter-class "*ReadmeScreenshots" --filter-class "*DocsScreenshots"
+```
+
+What each benchmark measures and how to read the output is in [Performance](performance.md#benchmarks).
 
 ## Conventions
 

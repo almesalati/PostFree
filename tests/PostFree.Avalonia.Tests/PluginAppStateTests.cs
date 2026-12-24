@@ -31,7 +31,7 @@ public sealed class PluginAppStateTests : IDisposable
         var state = JsonSerializer.Deserialize<PluginAppState>(json["state ".Length..])!;
         Assert.Equal(workspace.Name, state.WorkspaceName);
         Assert.Equal("Staging", state.EnvironmentName);
-        Assert.Equal(new PluginRequestInfo { Name = "Saved request", Method = "POST", Url = "{{base}}/items?key={{token}}" }, state.SelectedRequest);
+        Assert.Equal(new PluginRequestInfo { Id = tab.ItemModel.Id, Name = "Saved request", Method = "POST", Url = "{{base}}/items?key={{token}}" }, state.SelectedRequest);
 
         Assert.DoesNotContain(PluginShellKit.SecretValue, json);
         Assert.DoesNotContain("Bearer", json);

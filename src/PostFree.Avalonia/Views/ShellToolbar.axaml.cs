@@ -1,8 +1,11 @@
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using PostFree.Desktop.ViewModels;
 
@@ -161,12 +164,43 @@ public partial class ShellToolbar : UserControl
         ShellMenu.Show((Control)sender!, items);
     }
 
-    /// <summary>Fills the peek flyout as it opens (secrets masked by the view-model).</summary>
+    IReadOnlyList<EnvPeekRow> _peek = [];
+
+    /// <summary>Fills the peek flyout as it opens.</summary>
     void Peek_Click(object? sender, RoutedEventArgs e)
     {
-        var rows = _main?.PeekEnvironment() ?? [];
-        PeekRows.ItemsSource = rows;
-        PeekEmpty.IsVisible = rows.Count == 0;
+        _peek = _main?.PeekEnvironment() ?? [];
+        PeekSearch.Text = "";
+        PeekEmpty.IsVisible = _peek.Count == 0;
+        FilterPeek();
+        Dispatcher.UIThread.Post(() => PeekSearch.Focus());
+    }
+
+    void PeekSearch_TextChanged(object? sender, TextChangedEventArgs e) => FilterPeek();
+
+    void FilterPeek()
+    {
+        var search = PeekSearch.Text?.Trim() ?? "";
+        var pattern = search.Length == 0 ? null : new Regex(Regex.Escape(search), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+        foreach (var row in _peek) row.Pattern = pattern;
+        PeekRows.ItemsSource = search.Length == 0 ? _peek : [.. _peek.Where(r => r.Matches(search))];
+    }
+
+    void PeekValue_LostFocus(object? sender, RoutedEventArgs e) => ((sender as Control)?.DataContext as EnvPeekRow)?.Commit();
+
+    void PeekValue_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not EnvPeekRow row || e.Key is not (Key.Enter or Key.Escape)) return;
+        if (e.Key == Key.Enter) row.Commit();
+        else row.Revert(); // the key still closes the flyout
+        e.Handled = e.Key == Key.Enter;
+    }
+
+    /// <summary>Closed with a value still being edited: it is kept; secrets don't stay in the closed flyout.</summary>
+    void Peek_Closed(object? sender, EventArgs e)
+    {
+        foreach (var row in _peek) row.Commit();
+        PeekRows.ItemsSource = _peek = [];
     }
 
     void PeekEdit_Click(object? sender, RoutedEventArgs e)

@@ -12,6 +12,8 @@ The collection runner sends every HTTP and GraphQL request of a collection or fo
 
 The runner window is modeless: you can keep working while it runs. Closing the window cancels a run in progress; Esc doesn't close it, and Enter starts a run.
 
+![The collection runner after a run: its options, and every request with status, time and test results](../images/user-guide/collection-runner.png)
+
 ## Options
 
 | Option | Description |

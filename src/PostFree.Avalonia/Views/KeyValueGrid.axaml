@@ -138,7 +138,7 @@
                             <TextBlock x:Name="Grip" Theme="{StaticResource GripTheme}" ToolTip.Tip="Drag to reorder" PointerPressed="Grip_PointerPressed" PointerReleased="Grip_PointerReleased"
                                        PointerCaptureLost="Grip_CaptureLost" />
                             <CheckBox Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
-                            <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" Text="{Binding Key}" AutomationProperties.Name="Variable" />
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Variable" />
                             <Panel Grid.Column="3">
                                 <TextBox x:Name="ValueBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
                                          AutomationProperties.Name="Initial value" />

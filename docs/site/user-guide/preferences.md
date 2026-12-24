@@ -1,10 +1,12 @@
 # Preferences
 
-Open the Preferences window with File > Preferences… (`Ctrl+,`; on macOS `Cmd+,` and the application menu), the settings button on the toolbar, or the command palette. It is one window with six pages: General, Proxy, Data, Themes, Scripting and Keyboard.
+Open the Preferences window with File > Preferences… (`Ctrl+,`; on macOS `Cmd+,` and the application menu), the settings button on the toolbar, or the command palette. It is one window with eight pages: General, Proxy, Data, Themes, Scripting, SQL, Keyboard and About.
 
 Every change applies immediately (to the open workspace, every window and every editor) and is saved about half a second after your last edit. There is no OK or Apply button.
 
 ## General
+
+![The General page of Preferences, with the Application and Git settings](../images/user-guide/preferences-general.png)
 
 ### Application
 
@@ -28,7 +30,8 @@ Every change applies immediately (to the open workspace, every window and every 
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lists, creates and sends the open workspace's requests. See [MCP server](mcp.md). | Off |
+| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, send them and run collections. See [MCP server](mcp.md). | Off |
+| Full access | Adds the tools that edit, delete and import, set variables and query databases. | Off |
 | Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
 | Client configuration | **Copy** puts the client config entry (URL and token) on the clipboard. | |
 
@@ -115,6 +118,10 @@ These limits apply to pre-request and post-response scripts. See [Scripts](scrip
 
 Number fields are clamped to their range: a value outside it is stored as the nearest limit.
 
+## SQL
+
+The SQL client's settings, such as the text shown for NULL, the date format and autocomplete. See [Databases](databases.md#preferences).
+
 ## Keyboard
 
 The Keyboard page lists every shortcut by area (the same list as the [Keyboard shortcuts](keyboard-shortcuts.md) cheat sheet) with its current keys.
@@ -141,6 +148,10 @@ Two shortcuts conflict when they share a key combination and can fire together: 
 - Saved clashes appear in a **Conflicting shortcuts** banner at the top (`Only one of each pair fires. Record other keys or reset one of them.`) and on each affected row.
 
 Changes apply at once to menus, tooltips, key bindings and the cheat sheet. Overrides are stored in `settings.json` under `preferences.keyOverrides`, keyed by the action name (for example `"Sync workspace": "Ctrl+Alt+Y"`).
+
+## About
+
+The version, links to this documentation, the source code and the issue tracker, and the licenses. **Help > About PostFree** opens it too.
 
 ## Where settings are stored
 

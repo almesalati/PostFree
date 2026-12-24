@@ -40,6 +40,8 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 
 **Test connection** connects once and shows the server's version, or why it failed (for a host with remote desktop only, whether its RDP port answers). It stays at the bottom of the dialog with its result and any error, whichever sections are open. **Duplicate** (`Ctrl+D`) opens a copy in the dialog, secrets included.
 
+![The host dialog with name, address, sign-in, labels, environment and a saved tunnel](../images/user-guide/remote-hosts-new.png)
+
 ## The pane
 
 - **Favourites** and **Recent** (the last five hosts you connected to, tunnelled through or opened) come first, then your folders. Both are kept on this computer only, and so is which folders are collapsed. The toolbar's last button collapses or expands them all.
@@ -62,6 +64,8 @@ For managing many hosts, the **hosts table** shows them all in a tab, one tab pe
 - **Select** with `Ctrl+click`, `Shift+click`, `Shift` and the arrow keys, and `Ctrl+A`. The buttons above the table act on the rows selected here, whatever is selected in the pane: **Terminals**, **Run…**, **Run playbook…**, **Organize** (labels, environment, **Move to**, sign-in and jump host) and **Delete…**. A row a filter hides stops being selected.
 - **Double-click**, `Enter`, `F2`, `Delete`, `Ctrl+D` and the right-click menu do what they do in the pane.
 - The table stays live: reachability results, edits, pulls and teammates' changes show up in it, and the selection stays. While a check runs the rows don't reorder under you; click the Status header again to sort on the new results.
+
+![The Remote hosts pane beside the hosts table, with environment and label chips and a status dot per host](../images/user-guide/remote-hosts.png)
 
 ## Folder defaults
 

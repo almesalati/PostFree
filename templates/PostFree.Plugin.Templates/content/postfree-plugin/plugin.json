@@ -1,9 +1,10 @@
 {
+  "$schema": "https://almesalati.github.io/PostFree/plugin.schema.json",
   "id": "plugin-id-value",
   "name": "plugin-name-value",
   "version": "1.0.0",
   "publisher": "plugin-publisher-value",
-  "apiVersion": "1.0",
+  "apiVersion": "1.1",
   "entryAssembly": "plugin-assembly-value.dll",
   "entryType": "PostFreePluginTemplate.MainPlugin",
   "contributions": {

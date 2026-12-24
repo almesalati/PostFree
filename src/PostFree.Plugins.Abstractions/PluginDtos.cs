@@ -70,6 +70,8 @@ public sealed record PluginRequest
 /// <summary>A request as the user wrote it: never resolved, with no headers, body or auth.</summary>
 public sealed record PluginRequestInfo
 {
+    /// <summary>The saved request's id, for <see cref="IPluginWorkspace.SendSavedAsync"/>. Since contract 1.1.</summary>
+    public Guid Id { get; init; }
     /// <summary>The request's name.</summary>
     public required string Name { get; init; }
     /// <summary>The HTTP method, or the protocol for a request that has none, such as <c>WS</c> or <c>gRPC</c>.</summary>
@@ -77,6 +79,37 @@ public sealed record PluginRequestInfo
     /// <summary>The URL with its <c>{{variables}}</c> unresolved. A user name and password written into it are removed, and a query value under a name that looks secret, such as
     /// <c>token</c> or <c>api_key</c>, is masked. The rest is the user's own text.</summary>
     public required string Url { get; init; }
+}
+
+/// <summary>A request in the workspace. Since contract 1.1.</summary>
+public sealed record PluginSavedRequest
+{
+    /// <summary>The request, with its URL unresolved and masked as described there.</summary>
+    public required PluginRequestInfo Request { get; init; }
+    /// <summary>The names of the collection and folders it is in, outermost first.</summary>
+    public IReadOnlyList<string> Folders { get; init; } = [];
+}
+
+/// <summary>How a send went. Since contract 1.1.</summary>
+public sealed record PluginRunResult
+{
+    /// <summary>The response; null when none arrived.</summary>
+    public PluginResponse? Response { get; init; }
+    /// <summary>Why there is no response, or a script's error; null when all went well.</summary>
+    public string? Error { get; init; }
+    /// <summary>The results of the request's tests.</summary>
+    public IReadOnlyList<PluginTestResult> Tests { get; init; } = [];
+}
+
+/// <summary>One test's result. Since contract 1.1.</summary>
+public sealed record PluginTestResult
+{
+    /// <summary>The test's name.</summary>
+    public required string Name { get; init; }
+    /// <summary>Whether it passed.</summary>
+    public required bool Passed { get; init; }
+    /// <summary>Why it failed; null when it passed.</summary>
+    public string? Error { get; init; }
 }
 
 /// <summary>A snapshot of the app's current state. It holds no secrets, resolved variable values, headers, bodies or file paths.</summary>

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -57,15 +59,44 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
     /// <summary>Parsed on first run, not at type load (keeps app startup free of Jint parsing).</summary>
     static readonly Lazy<Prepared<Script>> Prelude = new(() => Engine.PrepareScript(PreludeJs, "prelude"));
     /// <summary>Parsed user scripts by strictness and source text. Prepared scripts are immutable and shareable across engines.</summary>
-    static readonly ConcurrentDictionary<(bool Strict, string Script), Prepared<Script>> Parsed = new();
+    static readonly ConcurrentDictionary<(bool Strict, string Script), (Prepared<Script> Code, bool Async)> Parsed = new();
 
-    static Prepared<Script> Prepare(string script, bool strict)
+    static (Prepared<Script> Code, bool Async) Prepare(string script, bool strict)
     {
         if (Parsed.TryGetValue((strict, script), out var prepared)) return prepared;
         // NOTE: crude bound: clears the whole cache when full instead of evicting LRU. Fine below ~500 distinct scripts.
         if (Parsed.Count >= MaxCachedScripts) Parsed.Clear();
-        return Parsed[(strict, script)] = Engine.PrepareScript(script, "script", strict);
+        return Parsed[(strict, script)] = Parse(script, strict);
     }
+
+    /// <summary>What a script using top-level <c>await</c> runs in: on the first line, so line numbers stay the user's.</summary>
+    const string AsyncHead = "(async () => {";
+
+    /// <summary>The script as written, or, when only a top-level <c>await</c> keeps it from parsing, inside an async function.</summary>
+    static (Prepared<Script> Code, bool Async) Parse(string script, bool strict)
+    {
+        try { return (Engine.PrepareScript(script, "script", strict), false); }
+        catch (Exception e) when ((e.InnerException as ParseErrorException ?? e as ParseErrorException) is not null && AwaitWord().IsMatch(script))
+        {
+            try { return (Engine.PrepareScript(AsyncHead + script + "\n})()", "script", strict), true); }
+            catch (Exception inner) when ((inner.InnerException as ParseErrorException ?? inner as ParseErrorException) is { } p)
+            {
+                // A real mistake: reported where the user made it (one past the end, such as a missing brace, on the last line).
+                var lines = script.Split('\n');
+                if (p.LineNumber > lines.Length) throw;
+                throw new AwaitScriptException(p.LineNumber, (p.LineNumber == 1 ? Math.Max(0, p.Column - AsyncHead.Length) : p.Column) + 1, p.Description);
+            }
+        }
+    }
+
+    sealed class AwaitScriptException(int line, int column, string message) : Exception(message)
+    {
+        public int Line => line;
+        public int Column => column;
+    }
+
+    [GeneratedRegex(@"\bawait\b")]
+    private static partial Regex AwaitWord();
 
     /// <returns>Null on success, else the error message. Tests/console/request changes up to the error are kept in <paramref name="ctx"/>.</returns>
     public string? Run(string? script, ScriptContext ctx, CancellationToken ct = default)
@@ -82,6 +113,8 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
             if (so.RecursionLimit > 0) o.LimitRecursion(so.RecursionLimit);
         });
         var vars = ctx.Vars;
+        var clock = Stopwatch.StartNew();
+        var cut = false; // a sleep ran into the script timeout
 
         engine.SetValue("__pf_get", new Func<string, string, string?>((scope, key) =>
             scope == "variables" ? vars.Get(key) : Scope(vars, scope).GetValueOrDefault(key)));
@@ -119,9 +152,30 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
             requestName = ctx.Request.Name,
             requestId = ctx.Request.Id.ToString(),
         })));
+        engine.SetValue("__pf_envname", vars.EnvironmentName);
         engine.SetValue("__pf_send", so.AllowSendRequest
             ? new Func<string, string>(json => Send(json, ctx, ct))
             : new Func<string, string>(_ => throw new InvalidOperationException("pf.sendRequest is disabled in Preferences → Scripting.")));
+        engine.SetValue("__pf_run", so.AllowSendRequest
+            ? new Func<string, string>(target => RunSaved(target, ctx, ct))
+            : new Func<string, string>(_ => throw new InvalidOperationException("pf.execution.runRequest is disabled in Preferences → Scripting.")));
+        engine.SetValue("__pf_sleep", new Action<double>(ms =>
+        {
+            if (!(ms > 0)) return;
+            var left = limit > TimeSpan.Zero ? (limit - clock.Elapsed).TotalMilliseconds : int.MaxValue;
+            cut |= ms >= left;
+            ct.WaitHandle.WaitOne((int)Math.Clamp(ms, 0, Math.Clamp(left, 0, int.MaxValue)));
+            ct.ThrowIfCancellationRequested();
+        }));
+        engine.SetValue("__pf_cookies", new Func<string>(() => JsonSerializer.Serialize(
+            CookieUri(ctx) is { } uri ? http.Cookies.GetCookies(uri).Select(c => new KeyValue { Key = c.Name, Value = c.Value }) : [], WorkspaceStore.Json)));
+        engine.SetValue("__pf_cookie_set", new Action<string, string?>((name, value) =>
+        {
+            var uri = CookieUri(ctx) ?? throw new InvalidOperationException("pf.cookies: the request has no valid URL yet.");
+            if (value is not null) http.Cookies.Add(uri, new Cookie(name, value, "/"));
+            else
+                foreach (var c in http.Cookies.GetCookies(uri).Where(c => c.Name == name)) c.Expired = true;
+        }));
         engine.SetValue("__pf_sql", new Func<string, string, string?, string>((name, sql, args) => Sql(name, sql, args, vars, limit, ct)));
         engine.SetValue("btoa", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
         engine.SetValue("atob", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
@@ -133,11 +187,21 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
         engine.SetValue("__pf_auth", new Func<string>(() => JsonSerializer.Serialize(ToDto(ctx.Request.EffectiveAuth()), WorkspaceStore.Json)));
         engine.SetValue("__pf_response", new Func<string>(() => ctx.Response is null ? "null" : JsonSerializer.Serialize(ToDto(ctx.Response), WorkspaceStore.Json)));
 
+        var wrapped = false;
         try
         {
             engine.Execute(Prelude.Value);
             if (ScriptLibraries.Mentioned(script)) ScriptLibraries.Install(engine, http.WorkspaceRoot);
-            engine.Execute(Prepare(script, so.StrictMode));
+            (var code, wrapped) = Prepare(script, so.StrictMode);
+            var result = engine.Evaluate(code);
+            // setTimeout callbacks, each followed by what awaited it. Every Invoke restarts the engine's own timeout, hence the clock.
+            while (!cut && engine.Invoke("__pf_tick").AsBoolean())
+            {
+                engine.Advanced.ProcessTasks();
+                cut |= limit > TimeSpan.Zero && clock.Elapsed > limit;
+            }
+            if (cut) throw new TimeoutException();
+            if (wrapped) result.UnwrapIfPromise(TimeSpan.FromMilliseconds(1)); // nothing is left to run: settled, or it never will be
             // Null unless the script touched pf.request or changed pf.response: no cost otherwise.
             if (engine.Invoke("__pf_export") is var exported && exported.IsString()) Apply(ctx, exported.AsString(), Files(vars, "pf.request.body"));
             return null;
@@ -150,7 +214,8 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
         {
             // Any failure of user code (JS throw, parse error, limits, cancellation) is a script error, not a crash.
             (ctx.ErrorLine, ctx.ErrorColumn) = Where(ex);
-            return ctx.ErrorLine > 0 ? $"Line {ctx.ErrorLine}: {Message(ex)}" : ex.Message;
+            if (wrapped && ctx.ErrorLine == 1) ctx.ErrorColumn = Math.Max(1, ctx.ErrorColumn - AsyncHead.Length);
+            return ctx.ErrorLine > 0 ? $"Line {ctx.ErrorLine}: {Message(ex)}" : Message(ex);
         }
     }
 
@@ -160,6 +225,10 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
     {
         switch (ex.InnerException as ParseErrorException ?? ex) // PrepareScript wraps the parser's error
         {
+            case AwaitScriptException a:
+                return (a.Line, a.Column);
+            case PromiseRejectedException p when p.RejectedValue.IsObject() && ScriptFrame().Match(p.RejectedValue.AsObject().Get("stack").ToString()) is { Success: true } at:
+                return (int.Parse(at.Groups[1].ValueSpan, CultureInfo.InvariantCulture), int.Parse(at.Groups[2].ValueSpan, CultureInfo.InvariantCulture));
             case ParseErrorException p:
                 return (p.LineNumber, p.Column + 1);
             case JavaScriptException js:
@@ -173,7 +242,10 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
     }
 
     /// <summary>A syntax error's description without the position Acornima appends (the line is reported separately).</summary>
-    static string Message(Exception ex) => (ex.InnerException as ParseErrorException ?? ex as ParseErrorException) is { } p ? p.Description : ex.Message;
+    static string Message(Exception ex) => ex is PromiseRejectedException r
+        ? r.RejectedValue.IsObject() ? r.RejectedValue.AsObject().Get("message").ToString()
+            : r.RejectedValue.ToString() is var text && text.StartsWith("Timeout of ", StringComparison.Ordinal) ? "The script awaits something that never finishes." : text
+        : (ex.InnerException as ParseErrorException ?? ex as ParseErrorException) is { } p ? p.Description : ex.Message;
 
     [GeneratedRegex(@"\bscript:(\d+):(\d+)")]
     private static partial Regex ScriptFrame();
@@ -186,9 +258,10 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
     {
         try
         {
-            Engine.PrepareScript(script, "script", strict); // the parser and options a run uses
+            Parse(script, strict); // the parser and options a run uses
             return null;
         }
+        catch (AwaitScriptException e) { return (e.Line, e.Column, e.Message); }
         catch (Exception e) when ((e.InnerException as ParseErrorException ?? e as ParseErrorException) is { } p)
         {
             return (p.LineNumber, p.Column + 1, p.Description);
@@ -260,6 +333,52 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
         {
             ctx.Exchanges.Add(new(ctx.Console.Count, req.Method, vars.Resolve(req.Url), null, error, DateTimeOffset.Now));
             return JsonSerializer.Serialize(new { error });
+        }
+    }
+
+    /// <summary>The URL whose cookies <c>pf.cookies</c> reads and changes: the one sent, or before the send the request's as saved.</summary>
+    // NOTE: a script's own change to pf.request.url counts from the next script on (it is applied when the script ends).
+    static Uri? CookieUri(ScriptContext ctx)
+    {
+        var url = ctx.Response?.RequestUrl ?? ctx.Vars.Resolve(ctx.Request.UrlWithPathVariables()).Trim();
+        return Uri.TryCreate(url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null;
+    }
+
+    /// <summary>How deep <c>pf.execution.runRequest</c> calls nest (a request whose script runs itself would never end).</summary>
+    const int MaxNestedRuns = 5;
+    static readonly AsyncLocal<int> Nested = new();
+
+    /// <summary>
+    /// <c>pf.execution.runRequest</c>: a saved request of the same collection, by id or name, with its auth and all its scripts, on the
+    /// same variables. Its console lines and exchanges join this run's; its tests don't. <c>{ response: null }</c> when it skipped itself.
+    /// </summary>
+    string RunSaved(string target, ScriptContext ctx, CancellationToken ct)
+    {
+        var found = (ctx.Request.Parent is { } parent ? CollectionRunner.Order(parent.Collection) : []).Where(r => r.Id.ToString().Equals(target, StringComparison.OrdinalIgnoreCase) || r.Name == target).ToList();
+        if (found.Count == 0) throw new InvalidOperationException($"pf.execution.runRequest: no request \"{target}\" in this collection.");
+        if (found.Count > 1) throw new InvalidOperationException($"pf.execution.runRequest: {found.Count} requests are named \"{target}\"; use the request's id.");
+        if (Nested.Value >= MaxNestedRuns) throw new InvalidOperationException($"pf.execution.runRequest: more than {MaxNestedRuns} requests deep; does a request run itself?");
+        var request = found[0];
+        var named = ctx.Vars.TakeNamed(); // the run starts its own {{$… as name}} values
+        Nested.Value++;
+        try
+        {
+            // NOTE: sync over async, as Send; the whole run counts toward this script's timeout.
+            var run = Task.Run(() => new RequestRunner(http, this).RunAsync(request, ctx.Vars, ct), ct).GetAwaiter().GetResult();
+            var at = ctx.Console.Count;
+            ctx.Exchanges.AddRange(run.Exchanges.Select(x => x with { ConsoleIndex = at + x.ConsoleIndex }));
+            if (run.Response is { } sent)
+                ctx.Exchanges.Insert(ctx.Exchanges.Count - run.Exchanges.Count(x => x.ConsoleIndex > run.PreRequestConsoleCount),
+                    new(at + run.PreRequestConsoleCount, sent.SentMethod ?? request.Method, sent.RequestUrl ?? ctx.Vars.Resolve(request.Url), sent, null, DateTimeOffset.Now));
+            ctx.Console.AddRange(run.Console.Select(l => $"[{request.Name}] {l}"));
+            return run.Error is { } error && !run.Skipped
+                ? JsonSerializer.Serialize(new { error = $"{request.Name}: {error}" })
+                : JsonSerializer.Serialize(new { response = run.Response is { } res ? ToDto(res) : null }, WorkspaceStore.Json);
+        }
+        finally
+        {
+            Nested.Value--;
+            ctx.Vars.TakeNamed(named);
         }
     }
 
@@ -422,6 +541,16 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
             return ka.length === kb.length && ka.every(k => Object.prototype.hasOwnProperty.call(b, k) && deepEq(a[k], b[k]));
           };
 
+          // A property path such as data.items[0].id (a leading $. is allowed).
+          const at = (o, p) => {
+            for (const part of String(p).replace(/^\$\.?/, '').match(/[^.[\]]+|\[\d+\]/g) || []) {
+              const k = part[0] === '[' ? Number(part.slice(1, -1)) : part;
+              if (o === null || typeof o !== 'object' || !(k in o)) return { found: false };
+              o = o[k];
+            }
+            return { found: true, v: o };
+          };
+
           class AssertionError extends Error { constructor(m) { super(m); this.name = 'AssertionError'; } }
 
           // Built on first pf.expect: ~40% of the prelude's cost, and most pre-request scripts never assert.
@@ -490,10 +619,27 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
             }
             property(name, ...val) {
               const o = this._obj;
-              const has = o !== null && o !== undefined && name in Object(o);
-              if (val.length) this._assert(has && deepEq(o[name], val[0]), 'have property ' + fmt(name) + ' of ' + fmt(val[0]));
+              const hit = this._nested ? at(o, name) : { found: o !== null && o !== undefined && name in Object(o) };
+              const has = hit.found, v = this._nested ? hit.v : has ? o[name] : undefined;
+              if (val.length) this._assert(has && deepEq(v, val[0]), 'have property ' + fmt(name) + ' of ' + fmt(val[0]));
               else this._assert(has, 'have property ' + fmt(name));
-              return this._not ? this : new Assertion(o[name]);
+              return this._not ? this : new Assertion(v);
+            }
+            // As in Chai: .nested.property('a.b[0].c').
+            get nested() { this._nested = true; return this; }
+            closeTo(n, delta) { return this._assert(Math.abs(this._obj - n) <= delta, 'be within ' + delta + ' of ' + n); }
+            satisfy(fn) { return this._assert(fn(this._obj), 'satisfy ' + fn); }
+            startWith(s) { return this._assert(typeof this._obj === 'string' && this._obj.startsWith(s), 'start with ' + fmt(s)); }
+            endWith(s) { return this._assert(typeof this._obj === 'string' && this._obj.endsWith(s), 'end with ' + fmt(s)); }
+            get NaN() { return this._assert(Number.isNaN(this._obj), 'be NaN'); }
+            get finite() { return this._assert(Number.isFinite(this._obj), 'be a finite number'); }
+            // expect(fn).to.throw(): anything, an error class, or a message (text it contains, or a pattern).
+            throw(want) {
+              let threw = false, err;
+              try { this._obj(); } catch (e) { threw = true; err = e; }
+              const text = String(err && err.message !== undefined ? err.message : err);
+              const ok = threw && (want === undefined || (typeof want === 'function' ? err instanceof want : want instanceof RegExp ? want.test(text) : text.includes(want)));
+              return this._assert(ok, 'throw' + (want === undefined ? '' : ' ' + (typeof want === 'function' ? want.name : fmt(want))) + (threw ? ' (threw ' + fmt(text) + ')' : ''));
             }
             lengthOf(n) {
               const o = this._obj, l = o == null ? undefined : o.length !== undefined ? o.length : o.size;
@@ -505,7 +651,8 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
           const P = Assertion.prototype;
           for (const [alias, target] of [['equals', 'equal'], ['eq', 'equal'], ['eqls', 'eql'], ['gt', 'above'],
             ['greaterThan', 'above'], ['lt', 'below'], ['lessThan', 'below'], ['gte', 'least'], ['lte', 'most'], ['matches', 'match'],
-            ['key', 'keys'], ['instanceof', 'instanceOf']])
+            ['key', 'keys'], ['instanceof', 'instanceOf'], ['approximately', 'closeTo'], ['throws', 'throw'], ['Throw', 'throw'], ['length', 'lengthOf'],
+            ['string', '_include'], ['ownProperty', 'property']])
             P[alias] = P[target];
           for (const w of ['to', 'be', 'been', 'is', 'that', 'which', 'and', 'has', 'have', 'with', 'at', 'of', 'same', 'does'])
             Object.defineProperty(P, w, { get() { return this; } });
@@ -655,15 +802,6 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
           const responseTo = (r, headers, neg) => {
             const check = (ok, msg) => { if (!!ok === neg) throw new AssertionError('expected response to ' + (neg ? 'not ' : '') + msg); };
             const json = () => { try { return { ok: true, v: JSON.parse(r.body) }; } catch (e) { return { ok: false }; } };
-            // A property path such as data.items[0].id (a leading $. is allowed).
-            const at = (o, p) => {
-              for (const part of String(p).replace(/^\$\.?/, '').match(/[^.[\]]+|\[\d+\]/g) || []) {
-                const k = part[0] === '[' ? Number(part.slice(1, -1)) : part;
-                if (o === null || typeof o !== 'object' || !(k in o)) return { found: false };
-                o = o[k];
-              }
-              return { found: true, v: o };
-            };
             const have = {
               status(n) { check(typeof n === 'number' ? r.code === n : r.status === n, 'have status ' + n + ' but got ' + r.code); },
               header(k, ...v) {
@@ -897,6 +1035,8 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
 
           class Scope {
             constructor(name) { this._s = name; }
+            // The active environment's name (undefined without one, and for the other scopes).
+            get name() { return this._s === 'environment' && __pf_envname !== null ? __pf_envname : undefined; }
             get(k) { const v = __pf_get(this._s, String(k)); return v === null ? undefined : v; }
             has(k) { return __pf_get(this._s, String(k)) !== null; }
             set(k, v) { __pf_set(this._s, String(k), str(v)); }
@@ -908,10 +1048,43 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
 
           // pf.request / pf.response are parsed on first use; __pf_export returns null when neither was touched (no cost then).
           let request, rs, response, responseChanged = false, info;
-          globalThis.__pf_export = () => request === undefined && !responseChanged ? null : JSON.stringify({
+          globalThis.__pf_export = () => (pending.forEach(n => __pf_test(n, false, 'the test never finished')), request === undefined && !responseChanged ? null : JSON.stringify({
             request: request && request._export(),
             response: responseChanged ? { code: rs.code, status: rs.status, headers: response.headers._h, body: rs.bodySet ? rs.body : null } : null,
-          });
+          }));
+
+          // Timers run once the script's own code is done, in due order; the host calls __pf_tick until none is left.
+          const timers = [];
+          let timerId = 0;
+          const addTimer = (repeat, fn, ms, args) => {
+            if (typeof fn !== 'function') throw new TypeError('setTimeout / setInterval need a function');
+            ms = Math.max(0, Number(ms) || 0);
+            timers.push({ id: ++timerId, at: Date.now() + ms, every: repeat ? Math.max(1, ms) : 0, fn, args });
+            return timerId;
+          };
+          globalThis.setTimeout = (fn, ms, ...args) => addTimer(false, fn, ms, args);
+          globalThis.setInterval = (fn, ms, ...args) => addTimer(true, fn, ms, args);
+          globalThis.clearTimeout = globalThis.clearInterval = id => {
+            const i = timers.findIndex(t => t.id === id);
+            if (i >= 0) timers.splice(i, 1);
+          };
+          globalThis.__pf_tick = () => {
+            if (timers.length === 0) return false;
+            const t = timers.reduce((a, b) => b.at < a.at ? b : a);
+            __pf_sleep(t.at - Date.now());
+            if (t.every) t.at = Date.now() + t.every; else clearTimeout(t.id);
+            t.fn(...t.args);
+            return true;
+          };
+
+          const pending = new Set();
+          // A settled promise of what the host call returned (it blocks): .then callbacks run before the script ends.
+          const answer = (json, cb) => {
+            const r = JSON.parse(json);
+            const err = r.error === undefined ? null : new Error(r.error), res = err || r.response === null ? null : makeResponse(r.response);
+            if (typeof cb === 'function') { cb(err, res); return; }
+            return err ? Promise.reject(err) : Promise.resolve(res);
+          };
 
           const sendBody = b => {
             if (b == null) return null;
@@ -953,20 +1126,33 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
               return response;
             },
             test(name, fn) {
-              try { fn(); __pf_test(String(name), true, null); }
-              catch (e) { __pf_test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
+              name = String(name);
+              const pass = () => { pending.delete(name); __pf_test(name, true, null); };
+              const fail = e => { pending.delete(name); __pf_test(name, false, e && e.message !== undefined ? String(e.message) : String(e)); };
+              try {
+                // An async test, or one taking a done callback, is recorded when it finishes.
+                const r = fn.length > 0 ? new Promise((ok, no) => fn(e => e ? no(e) : ok())) : fn();
+                if (r === null || typeof r !== 'object' || typeof r.then !== 'function') return pass();
+                pending.add(name);
+                return r.then(pass, fail);
+              } catch (e) { fail(e); }
             },
             expect: v => new (assertionClass ??= defineAssertion())(v),
             sendRequest(req, cb) {
               const spec = typeof req === 'string' ? { url: req } : req, a = spec.auth;
-              const r = JSON.parse(__pf_send(JSON.stringify({
+              return answer(__pf_send(JSON.stringify({
                 url: String(spec.url), method: spec.method || 'GET', headers: toPairs(spec.header || spec.headers), body: sendBody(spec.body),
                 auth: a == null ? null : { type: String(a.type), values: toPairs(a[a.type]) }, timeout: spec.timeout,
-              })));
-              const err = r.error === undefined ? null : new Error(r.error), res = err ? null : makeResponse(r.response);
-              if (typeof cb === 'function') { cb(err, res); return; }
-              // Settled already (the send is synchronous); .then callbacks run before the script ends.
-              return err ? Promise.reject(err) : Promise.resolve(res);
+              })), cb);
+            },
+            sleep(ms) { __pf_sleep(Number(ms)); },
+            // The cookies sent to the request's URL.
+            cookies: {
+              toObject() { const o = {}; JSON.parse(__pf_cookies()).forEach(c => { o[c.key] = c.value; }); return o; },
+              get(name) { const o = this.toObject(); return own(o, name) ? o[name] : undefined; },
+              has(name) { return own(this.toObject(), name); },
+              set(name, value) { __pf_cookie_set(String(name), str(value)); },
+              unset(name) { __pf_cookie_set(String(name), null); },
             },
             sql: {
               query(connection, sql, params) {
@@ -977,10 +1163,11 @@ public sealed partial class ScriptEngine(HttpEngine http, TimeSpan? timeout = nu
               set(template, data) { __pf_vis((render ??= defineTemplates())(str(template), data === undefined ? {} : data)); },
               clear() { __pf_vis(null); },
             },
-            execution: { setNextRequest, skipRequest() { __pf_skip(); } },
+            execution: { setNextRequest, skipRequest() { __pf_skip(); }, runRequest(target, cb) { return answer(__pf_run(String(target)), cb); } },
             // eventName ('prerequest' or 'test'), iteration, iterationCount, requestName, requestId.
             get info() { return info ??= JSON.parse(__pf_info()); },
           };
+          pf.test.skip = name => __pf_log('info', 'Skipped test: ' + name);
           // Imported Postman scripts and workspaces written before the rename still call pm.* and postman.*.
           globalThis.pm = globalThis.pf;
           globalThis.postman = { setNextRequest };

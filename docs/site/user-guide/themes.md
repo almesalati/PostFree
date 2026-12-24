@@ -17,9 +17,13 @@ Change it from:
 - Preferences > Themes, which shows a small preview of each,
 - the command palette (type `theme`).
 
+![The Themes page of Preferences, with previews of the System, Light and Dark themes and the density setting](../images/user-guide/preferences-themes.png)
+
 The switch is immediate in every open window. The choice is saved in `settings.json` (`theme`).
 
 Text colours in both palettes are chosen for at least 4.5:1 contrast (WCAG AA) on the window and card backgrounds, including the HTTP method badges.
+
+![The PostFree main window in the dark theme](../images/user-guide/theme-dark.png)
 
 ### Accent colour
 

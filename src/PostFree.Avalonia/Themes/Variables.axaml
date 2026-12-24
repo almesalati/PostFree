@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!--
         {{variable}} highlights (Views/VariableHighlight.cs, Views/VariableColorizer.cs). Defined: accent blue, dynamic {{$...}}:
-        purple, undefined: red (text colour in code editors, underline in text boxes). Backgrounds are ~12-16% tints.
+        purple, undefined: red (text colour in code editors, underline in text boxes). Backgrounds are ~12-16% tints. SearchMatch: text a search found.
         Contrast: each text colour is at least 4.5:1 (WCAG AA) on the window and card surfaces, and on its own tint.
     -->
     <ResourceDictionary.ThemeDictionaries>
@@ -12,6 +12,7 @@
             <SolidColorBrush x:Key="VariableUndefinedBrush" Color="#C42B1C" />
             <SolidColorBrush x:Key="VariableDynamicBrush" Color="#7B32B4" />
             <SolidColorBrush x:Key="VariableDynamicBackgroundBrush" Color="#247B32B4" />
+            <SolidColorBrush x:Key="SearchMatchBackgroundBrush" Color="#66FFB900" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="VariableDefinedBrush" Color="#6CC4FF" />
@@ -19,6 +20,7 @@
             <SolidColorBrush x:Key="VariableUndefinedBrush" Color="#FF99A4" />
             <SolidColorBrush x:Key="VariableDynamicBrush" Color="#D4A6FF" />
             <SolidColorBrush x:Key="VariableDynamicBackgroundBrush" Color="#30D4A6FF" />
+            <SolidColorBrush x:Key="SearchMatchBackgroundBrush" Color="#59FFC83D" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

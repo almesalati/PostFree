@@ -155,6 +155,14 @@ public static class ScriptSnippets
             """, "Gets an access token before the send when the environment has none.", PreBoost: true),
 
         // ---- Flow ----
+        new(Flow, "wait", """pf.sleep(1000);$0""", "Waits a second (counts toward the script timeout)."),
+        new(Flow, "poll until ready", """
+            for (let i = 0; i < 5; i++) {
+                const res = await pf.sendRequest(pf.variables.replaceIn("{{baseUrl}}/$0"));
+                if (res.code === 200) break;
+                pf.sleep(1000);
+            }
+            """, "Asks another endpoint until it answers 200, five times at most."),
         new(Flow, "skip request when not configured", """
             if (!pf.environment.get("$0")) {
                 console.warn("Skipped: the variable isn't set.");
@@ -190,6 +198,11 @@ public static class ScriptSnippets
                 .then(res => console.log(res.code, res.text()))
                 .catch(err => console.error(err.message));
             """, "Posts JSON to another endpoint and reads the reply through the returned promise."),
+        new(Other, "await a request", """
+            const res = await pf.sendRequest(pf.variables.replaceIn("{{baseUrl}}/$0"));
+            console.log(res.code, res.text());
+            """, "Sends another request and waits for its response."),
+        new(Other, "log the cookies", """console.log(pf.cookies.toObject());$0""", "Writes the cookies of the request's URL to the Console tab."),
         new(Other, "log the response", """console.log(pf.response.code, pf.response.json());$0""", "Writes the status and JSON body to the Console tab.", PostOnly: true),
         new(Other, "visualize as a table", """
             const rows = pf.response.json()$0;

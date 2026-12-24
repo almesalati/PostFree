@@ -17,6 +17,21 @@ public sealed partial class VariableContext
     /// <summary>The collection run's iteration (0-based) and how many there are; 0 of 1 outside a run (<c>pf.info</c>).</summary>
     public int Iteration { get; set; }
     public int IterationCount { get; set; } = 1;
+    /// <summary>The environment's name (<c>pf.environment.name</c>); null without one.</summary>
+    public string? EnvironmentName { get; private set; }
+
+    HashSet<string>? _named;
+
+    /// <summary>
+    /// Ends the life of the <c>{{$guid as orderId}}</c> values made so far: the next such token generates again. The values stay in
+    /// <see cref="Local"/>, so a later request of a run can still read <c>{{orderId}}</c>. Returns what a nested run puts back after.
+    /// </summary>
+    internal HashSet<string>? TakeNamed(HashSet<string>? restore = null)
+    {
+        var was = _named;
+        _named = restore;
+        return was;
+    }
     /// <summary>Answers to <c>{{$prompt "Label"}}</c> by label, filled before a send (<see cref="Prompts"/>). An unanswered prompt stays literal.</summary>
     public Dictionary<string, string> Prompts { get; } = [];
     /// <summary>OAuth2 tokens fetched into local state (<see cref="LocalState.GetToken"/>), by the Id of the item that owns the auth.
@@ -58,6 +73,7 @@ public sealed partial class VariableContext
     {
         if (env is not null)
         {
+            EnvironmentName = env.Name;
             foreach (var v in env.Inherited.Where(v => v.Enabled)) Environment[v.Key] = v.Value;
             foreach (var v in env.Variables.Where(v => v.Enabled)) Environment[v.Key] = v.Value;
         }
@@ -123,12 +139,22 @@ public sealed partial class VariableContext
             var name = text.AsSpan(m.Index + 2, m.Length - 4).Trim().ToString();
             var value = name[0] != '$' ? Get(name)
                 : Http.Prompts.Parse(name) is { } prompt ? Prompts.GetValueOrDefault(prompt.Label) // answered, or left literal
-                : FakeData.Generate(name) ?? Get(name);
+                : Generated(name) ?? Get(name);
             if (value is null) continue;
             (sb ??= new StringBuilder(text.Length + 32)).Append(text, copied, m.Index - copied).Append(value);
             copied = m.Index + m.Length;
         }
         return sb is null ? text : sb.Append(text, copied, text.Length - copied).ToString();
+    }
+
+    /// <summary>A dynamic variable's value; <c>$guid as orderId</c> generates once per send and is the local variable orderId from then on.</summary>
+    string? Generated(string expression)
+    {
+        if (FakeData.NameOf(expression) is not { } name) return FakeData.Generate(expression);
+        if (_named?.Contains(name) == true && Local.TryGetValue(name, out var known)) return known;
+        if (FakeData.Generate(expression) is not { } value) return null;
+        (_named ??= new(StringComparer.Ordinal)).Add(name);
+        return Local[name] = value;
     }
 
     /// <summary>The dynamic variables <see cref="Resolve"/> understands (<see cref="FakeData"/>).</summary>

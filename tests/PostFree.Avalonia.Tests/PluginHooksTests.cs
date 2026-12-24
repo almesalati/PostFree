@@ -414,7 +414,7 @@ public sealed class PluginHooksTests : IDisposable
     });
 
     /// <summary>Records every request, whole.</summary>
-    sealed class Recorder : IDisposable
+    internal sealed class Recorder : IDisposable
     {
         readonly HttpListener _listener = new();
         readonly List<Received> _requests = [];
@@ -447,7 +447,7 @@ public sealed class PluginHooksTests : IDisposable
                     using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
                     var received = new Received(context.Request.HttpMethod, context.Request.RawUrl!, context.Request.Headers, await reader.ReadToEndAsync());
                     lock (_requests) _requests.Add(received);
-                    await context.Response.OutputStream.WriteAsync("ok"u8.ToArray());
+                    await context.Response.OutputStream.WriteAsync(received.Path.StartsWith("/echo", StringComparison.Ordinal) ? Encoding.UTF8.GetBytes(received.Body) : "ok"u8.ToArray());
                     context.Response.Close();
                 }
             }
@@ -457,5 +457,5 @@ public sealed class PluginHooksTests : IDisposable
         public void Dispose() => _listener.Close();
     }
 
-    sealed record Received(string Method, string Path, System.Collections.Specialized.NameValueCollection Headers, string Body);
+    internal sealed record Received(string Method, string Path, System.Collections.Specialized.NameValueCollection Headers, string Body);
 }

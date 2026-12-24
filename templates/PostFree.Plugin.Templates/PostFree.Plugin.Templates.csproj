@@ -3,7 +3,7 @@
   <PropertyGroup>
     <PackageType>Template</PackageType>
     <PackageId>PostFree.Plugin.Templates</PackageId>
-    <Version>1.0.0</Version>
+    <Version>$(PluginSdkVersion)</Version>
     <Description>The dotnet new template for PostFree plugins: a plugin with one command and one pane that builds to a .pfplugin.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>postfree;plugin;template;dotnet-new</PackageTags>
@@ -18,19 +18,18 @@
     <NoWarn>$(NoWarn);NU5128</NoWarn>
     <BeforePack>$(BeforePack);BundleContractPackage</BeforePack>
     <ContractProject>$(MSBuildThisFileDirectory)..\..\src\PostFree.Plugins.Abstractions\PostFree.Plugins.Abstractions.csproj</ContractProject>
-    <ContractVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ContractProject)')), '&lt;Version&gt;([^&lt;]+)&lt;/Version&gt;').Groups[1].Value)</ContractVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <None Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**" Pack="true" PackagePath="content\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- NOTE: the contract is not on NuGet yet, so the template carries the package and a generated project restores it from its own folder.
-       Once it is published, drop this target, contract-package and the generated nuget.config. A test pins the version the template's project asks for. -->
+  <!-- NOTE: the packages are on GitHub Packages, which asks everyone for a token, so the template carries the contract and a generated project restores it
+       from its own folder. If it is ever on nuget.org, drop this target, contract-package and the generated nuget.config. A test pins the version the template's project asks for. -->
   <Target Name="BundleContractPackage">
     <MSBuild Projects="$(ContractProject)" Targets="Pack" Properties="Configuration=$(Configuration)" />
     <ItemGroup>
-      <None Include="$(PackageOutputPath)PostFree.Plugins.Abstractions.$(ContractVersion).nupkg" Pack="true" PackagePath="content\postfree-plugin\contract-package\PostFree.Plugins.Abstractions.$(ContractVersion).nupkg" />
+      <None Include="$(PackageOutputPath)PostFree.Plugins.Abstractions.$(PluginSdkVersion).nupkg" Pack="true" PackagePath="content\postfree-plugin\contract-package\PostFree.Plugins.Abstractions.$(PluginSdkVersion).nupkg" />
     </ItemGroup>
   </Target>
 </Project>

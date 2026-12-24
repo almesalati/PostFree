@@ -4,6 +4,8 @@
 
 ## Using a tool
 
+![The Home page of Developer tools: the list of tools on the left and a card for each category](../images/user-guide/developer-tools.png)
+
 - The tab opens on **Home**: your pinned and recent tools, and a card per category with how many tools it has and the first ones; a card opens that category. The last tool you used waits on the **Tool** tab.
 - The list on the left has every tool. Type in the search box to filter by name, category or keyword (`jwt`, `base64`, `cert`, `yaml`…). Pinned tools (the star) come first.
 - Each tool shows an **input**, its **options** and the **output**. Input and output are code editors: JSON and XML are highlighted (picked from the text), with line numbers and find (Ctrl+F). Most tools run as you type. Slow or networked ones (TLS inspector, key generation, password hashing, PBKDF2) have a **Run** button instead.
@@ -12,6 +14,8 @@
 - **Recent inputs** (the history button) lists what you last left in a tool. Inputs of Crypto and Security tools are never kept, because they are keys, passwords and tokens.
 
 Every tool is also in the command palette (Ctrl+Shift+P, type `Developer tools`).
+
+![The JWT decode / verify tool: a pasted token, its algorithm and dates, and the decoded JSON](../images/user-guide/developer-tools-jwt.png)
 
 ## The Tools pane
 

@@ -26,6 +26,8 @@ Within an item, steps run top to bottom and disabled steps are skipped. Inherite
 
 The Scripts tab shows this pipeline on the left: inherited steps (with a lock icon and a link to the folder or collection that owns them), the item's own pre-request steps, a **Send** marker, then inherited and own post-response steps. Inherited steps are read-only here; click the owner link to open the folder or collection and edit them.
 
+![A request's Scripts tab with a post-response step, and the test results in the response's Tests tab](../images/user-guide/scripts-tests.png)
+
 ### Errors
 
 - A failing pre-request step stops the run: later steps don't run and the request is not sent.

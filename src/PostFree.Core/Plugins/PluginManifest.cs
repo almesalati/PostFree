@@ -25,6 +25,8 @@ public sealed record PluginManifest
     /// <summary>The full name of the type that implements <c>IPlugin</c>.</summary>
     public string EntryType { get; set; } = "";
     public PluginContributions Contributions { get; set; } = new();
+    /// <summary>What it may do with the open workspace: <see cref="PluginPermissions"/>.</summary>
+    public IReadOnlyList<string> Permissions { get; set; } = [];
 
     /// <summary>Parses and validates UTF-8 JSON. Never throws for bad input. Unknown properties are ignored, so a newer manifest still parses.</summary>
     public static PluginManifestResult Parse(ReadOnlySpan<byte> utf8Json)
@@ -37,6 +39,15 @@ public sealed record PluginManifest
         var errors = PluginManifestValidator.Validate(manifest);
         return errors.Count == 0 ? new(manifest, []) : new(null, errors);
     }
+}
+
+/// <summary>The names <c>permissions</c> takes. They gate the contract and tell the user what to expect; they are not a sandbox.</summary>
+public static class PluginPermissions
+{
+    /// <summary>List, send and add requests.</summary>
+    public const string Requests = "requests";
+    /// <summary>Read and set variables, secrets included.</summary>
+    public const string Variables = "variables";
 }
 
 public sealed record PluginContributions
@@ -52,6 +63,8 @@ public sealed record PluginContributions
     public IReadOnlyList<PluginContribution> RequestMenuItems { get; set; } = [];
     public IReadOnlyList<PluginResponseViewerContribution> ResponseViewers { get; set; } = [];
 
+    public IReadOnlyList<PluginMcpToolContribution> McpTools { get; set; } = [];
+
     /// <summary>Everything declared, for the declared-versus-registered checks.</summary>
     internal IEnumerable<(PluginContributionKind Kind, string Id)> Declared() =>
     [
@@ -65,10 +78,11 @@ public sealed record PluginContributions
         .. StatusBarItems.Select(x => (PluginContributionKind.StatusBarItem, x.Id)),
         .. RequestMenuItems.Select(x => (PluginContributionKind.RequestMenuItem, x.Id)),
         .. ResponseViewers.Select(x => (PluginContributionKind.ResponseViewer, x.Id)),
+        .. McpTools.Select(x => (PluginContributionKind.McpTool, x.Id)),
     ];
 }
 
-internal enum PluginContributionKind { Command, Pane, Document, OptionsPage, HostAction, RequestHook, Importer, StatusBarItem, RequestMenuItem, ResponseViewer }
+internal enum PluginContributionKind { Command, Pane, Document, OptionsPage, HostAction, RequestHook, Importer, StatusBarItem, RequestMenuItem, ResponseViewer, McpTool }
 
 /// <summary>One declared contribution. Its id is unique within its kind and is what the plugin registers a handler under.</summary>
 public record PluginContribution
@@ -120,6 +134,14 @@ public sealed record PluginResponseViewerContribution : PluginContribution
         }
         return false;
     }
+}
+
+public sealed record PluginMcpToolContribution : PluginContribution
+{
+    /// <summary>What the tool does and when to use it, for the client choosing among tools.</summary>
+    public string Description { get; set; } = "";
+    /// <summary>The JSON Schema of its arguments, an object; absent for a tool without any.</summary>
+    public JsonElement? InputSchema { get; set; }
 }
 
 /// <summary>A problem with one manifest or package field.</summary>
@@ -257,6 +279,24 @@ internal static partial class PluginManifestValidator
                 if (item.ContentTypes[i] is null || !ContentTypePattern().IsMatch(item.ContentTypes[i]))
                     Add($"{field}.contentTypes[{i}]", $"'{item.ContentTypes[i]}' is not a media type: use type/subtype or type/*, such as application/x-foo or image/*.");
         });
+        Contributions("mcpTools", c.McpTools, errors, (item, field) =>
+        {
+            DisplayText(field + ".description", item.Description, MaxLongText, required: true, errors);
+            if (item.InputSchema is { } schema && !(schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String && type.ValueEquals("object")))
+                Add(field + ".inputSchema", "Must be a JSON Schema object with \"type\": \"object\", or left out.");
+        });
+        if (m.Permissions is null) Add("permissions", "Must be an array.");
+        else if (PluginApiCompatibility.TryParse(m.ApiVersion, out var api))
+        {
+            // A plugin for a newer contract may name a permission this app doesn't know; the version check says so better.
+            if (PluginApiCompatibility.IsCompatible(m.ApiVersion, PostFree.Plugins.PluginApi.Version))
+                for (var i = 0; i < m.Permissions.Count; i++)
+                    if (m.Permissions[i] is not (PluginPermissions.Requests or PluginPermissions.Variables))
+                        Add($"permissions[{i}]", $"'{m.Permissions[i]}' is not a permission: use {PluginPermissions.Requests} or {PluginPermissions.Variables}.");
+            // An app with contract 1.0 would ignore both and run the plugin without them.
+            if (api is { Major: 1, Minor: < 1 } && (m.Permissions.Count > 0 || c.McpTools is { Count: > 0 }))
+                Add("apiVersion", "permissions and mcpTools need contract version 1.1.");
+        }
         return errors;
     }
 

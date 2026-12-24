@@ -36,10 +36,13 @@ public static class VariableUsage
 
         // Missing: per item, with what resolves for it (its collection's variables, the environment, globals and the inventory).
         Dictionary<Guid, VariableContext> contexts = [];
+        // {{$guid as orderId}} defines orderId for the send, and for later requests of a run.
+        var made = items.SelectMany(i => VariableContext.VarPattern().Matches(i.Text)).Select(m => FakeData.NameOf(m.Groups[1].Value)).OfType<string>().ToHashSet(StringComparer.Ordinal);
         Dictionary<string, List<TreeItem>> missing = new(StringComparer.Ordinal);
         foreach (var (item, text) in items)
             foreach (var name in Names(text))
             {
+                if (made.Contains(name)) continue;
                 if (!contexts.TryGetValue(item.Collection.Id, out var ctx)) contexts[item.Collection.Id] = ctx = VariableContext.For(ws, item, env, envValues);
                 if (ctx.Get(name) is null) (missing.TryGetValue(name, out var list) ? list : missing[name] = []).Add(item);
             }

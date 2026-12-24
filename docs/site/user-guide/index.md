@@ -2,9 +2,13 @@
 
 PostFree is an offline-first API client. Everything you build lives in a **workspace**: a folder that is also a git repository, holding collections, folders, requests, environments and monitors as JSON files. The desktop app runs on Windows, macOS and Linux. A collaboration server is optional; without one, PostFree works entirely on your machine.
 
+New here? [Getting started](getting-started.md) goes from the first launch to a tested collection.
+
 This page is a tour of the main window. The other pages in this guide cover each feature in detail.
 
 ## The main window
+
+![The PostFree main window: toolbar, collections sidebar, a request tab with its response, and the status bar](../images/user-guide/http-request-params.png)
 
 From top to bottom the window has a title bar with the menu, the toolbar, the docking area (sidebar, tabs and console) and the status bar.
 
@@ -34,6 +38,7 @@ Left to right:
 - **New**: a new HTTP request (Ctrl+N). The arrow next to it lists every kind of new item (GraphQL request, WebSocket, gRPC request, collection, folder, environment) and Import.
 - **Go to…**: opens quick open (Ctrl+P) on requests, hosts and database connections.
 - **Run**, **Monitors**, **Mocks**, **Pull requests**: the collection runner, monitors (with a badge counting failing monitors), the local mock server (with a dot and the port while it runs) and pull requests.
+- **Tools**: developer tools, network tools and the assistant.
 - **Sync** and **History**: sync with the workspace's remote, and the workspace's git history. The Sync icon shows the sync state (idle, syncing, local only, synced, error, conflict).
 - On the right: the **active environment** picker, a **peek** button that lists the active environment's variables (secrets masked) with an **Edit** link, **Cookies**, the account button and **Settings** (Preferences, theme, density, panels, keyboard shortcuts, reset layout).
 
@@ -72,7 +77,7 @@ With no workspace open, the window shows the welcome view:
 | **Import** | Create a workspace, then import Postman, Insomnia, OpenAPI or cURL files into it. |
 | **Sign in** | Open **Server workspaces** to sign in to a PostFree server and open a shared workspace. |
 
-Below the cards, **Recent** lists the workspaces you opened before.
+Below the cards, **Workspaces** shows a card for each workspace you opened before, with a search box. See [the workspaces home](workspaces.md#the-workspaces-home).
 
 ### Other windows
 
@@ -84,6 +89,7 @@ When something non-fatal goes wrong, such as an unreadable local file being set 
 
 ## Where to go next
 
+- [Getting started](getting-started.md): your first request, variable, test and run.
 - [Install](install.md): installers, app data, command-line options.
 - [Workspaces](workspaces.md): creating and opening workspaces, the sidebar, tabs and drafts.
 - [HTTP requests](http-requests.md), [GraphQL](graphql.md), [WebSocket](websocket.md), [gRPC](grpc.md): the request editors.

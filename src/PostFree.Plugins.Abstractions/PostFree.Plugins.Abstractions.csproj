@@ -2,18 +2,36 @@
   <PropertyGroup>
     <RootNamespace>PostFree.Plugins</RootNamespace>
     <!-- Keep in step with PluginApi.Version: major.minor.0.0. A test pins this. -->
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
     <!-- Plugin authors read these docs in their editor; every public member needs one. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Symbols inside the DLL: no extra file beside the app's single executable. -->
     <DebugType>embedded</DebugType>
-    <!-- dotnet pack src/PostFree.Plugins.Abstractions: the contract for plugin authors. The first two parts of Version follow PluginApi.Version. -->
-    <Version>1.0.0</Version>
+    <!-- dotnet pack src/PostFree.Plugins.Abstractions: the contract for plugin authors, with the build support in build/ and the postfree-plugin tool it runs. -->
+    <Version>$(PluginSdkVersion)</Version>
     <Description>The contract for writing PostFree plugins: the entry point, contribution registration, request hooks, importers and their data types.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>postfree;plugin;api-client</PackageTags>
     <RepositoryUrl>https://github.com/almesalati/PostFree</RepositoryUrl>
     <PackageProjectUrl>https://github.com/almesalati/PostFree</PackageProjectUrl>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\packages\</PackageOutputPath>
+    <BeforePack>$(BeforePack);BundlePluginTool</BeforePack>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="build\*" Pack="true" PackagePath="build\" />
+  </ItemGroup>
+  <!-- So a plugin's own build applies the app's install rules, with nothing else to install. -->
+  <Target Name="BundlePluginTool">
+    <PropertyGroup>
+      <_ToolProject>$(MSBuildThisFileDirectory)..\PostFree.Plugins.Tool\PostFree.Plugins.Tool.csproj</_ToolProject>
+    </PropertyGroup>
+    <MSBuild Projects="$(_ToolProject)" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(_ToolProject)" Targets="Build" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" PropertyName="_ToolAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <_ToolFile Include="$([System.IO.Path]::GetDirectoryName('$(_ToolAssembly)'))\*.dll;$([System.IO.Path]::GetDirectoryName('$(_ToolAssembly)'))\postfree-plugin.*.json" />
+      <None Include="@(_ToolFile)" Pack="true" PackagePath="tools\net10.0\any\%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
 </Project>

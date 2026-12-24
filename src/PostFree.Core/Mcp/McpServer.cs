@@ -9,7 +9,13 @@ namespace PostFree.Core.Mcp;
 
 /// <summary>A tool the server offers. <see cref="Call"/> gets the call's <c>arguments</c> object and returns the result text;
 /// a <see cref="McpToolException"/> (or any other exception) becomes an error result the client sees.</summary>
-public sealed record McpTool(string Name, string Description, JsonObject InputSchema, Func<JsonElement, CancellationToken, Task<string>> Call);
+public sealed record McpTool(string Name, string Description, JsonObject InputSchema, Func<JsonElement, CancellationToken, Task<string>> Call)
+{
+    /// <summary>It changes nothing, in the workspace or outside. Clients use these two hints to decide what to ask the user about.</summary>
+    public bool ReadOnly { get; init; }
+    /// <summary>It can overwrite or delete something.</summary>
+    public bool Destructive { get; init; }
+}
 
 /// <summary>A tool failure the client should read (bad id, nothing open); its message is the result text.</summary>
 public sealed class McpToolException(string message) : Exception(message);
@@ -34,18 +40,21 @@ public sealed class McpServer : IDisposable
     readonly Dictionary<string, McpTool> _tools;
     readonly JsonArray _toolList;
     readonly string _name, _version;
+    readonly string? _instructions;
     readonly CancellationTokenSource _stop = new();
 
+    /// <param name="instructions">How to use the tools together; clients show it to their model.</param>
     /// <summary>Starts listening. Throws <see cref="HttpListenerException"/> when the port is taken.</summary>
-    public McpServer(int port, string token, IReadOnlyList<McpTool> tools, string name = "PostFree", string version = "1.0")
+    public McpServer(int port, string token, IReadOnlyList<McpTool> tools, string name = "PostFree", string version = "1.0", string? instructions = null)
     {
-        (_token, _name, _version) = (Encoding.UTF8.GetBytes(token), name, version);
+        (_token, _name, _version, _instructions) = (Encoding.UTF8.GetBytes(token), name, version, instructions);
         _tools = tools.ToDictionary(t => t.Name);
         _toolList = [.. tools.Select(t => new JsonObject
         {
             ["name"] = t.Name,
             ["description"] = t.Description,
             ["inputSchema"] = t.InputSchema.DeepClone(),
+            ["annotations"] = new JsonObject { ["readOnlyHint"] = t.ReadOnly, ["destructiveHint"] = t.Destructive },
         })];
         Url = Endpoint(port);
         _listener.Prefixes.Add(Url); // "localhost" (not 127.0.0.1 or +) needs no URL reservation on Windows
@@ -120,7 +129,7 @@ public sealed class McpServer : IDisposable
         var p = request["params"] as JsonObject;
         return method switch
         {
-            "initialize" => Result(id, new JsonObject
+            "initialize" => Result(id, new JsonObject(_instructions is null ? [] : [new("instructions", _instructions)])
             {
                 ["protocolVersion"] = Versions.Contains(Text(p?["protocolVersion"])) ? Text(p!["protocolVersion"]) : Versions[0],
                 ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },

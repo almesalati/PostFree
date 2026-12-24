@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferences pages, status bar items, right-click entries on requests, response viewers, Remote hosts actions, importers for other file formats, and hooks that see and change the requests you send. A plugin comes as one `.pfplugin` file. You install it from a file on your computer; PostFree has no plugin gallery and never downloads one.
+A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferences pages, status bar items, right-click entries on requests, response viewers, Remote hosts actions, importers for other file formats, tools for the [MCP server](mcp.md), and hooks that see and change the requests you send. A plugin comes as one `.pfplugin` file. You install it from a file on your computer; PostFree has no plugin gallery and never downloads one.
 
 ## Trust: there is no sandbox
 
@@ -8,6 +8,7 @@ A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferen
 
 - **Plugins aren't signed.** The publisher shown for a plugin is only what its package says, so it is marked as unverified.
 - **A plugin with request hooks can read and change your requests**, including `Authorization` headers, tokens and other secrets.
+- **A plugin can ask for access to your workspace.** The install prompt says so in red: *requests* means it can list them, send them with your variables and secrets, read the responses and add collections; *variables* means it can read and set them, secrets included. The app refuses these to a plugin that didn't ask, but that is a promise about the plugin contract, not a sandbox.
 - **Any plugin can ask what you are working on**: the workspace's and environment's names, and the selected request's name, method and URL. The app removes passwords from that URL and masks query values with secret-looking names, but a secret under an ordinary name, such as `?key=abc`, still reaches the plugin. It doesn't say so at install, because no plugin has to declare this.
 - **A plugin can crash the app.** See [After a crash](#after-a-crash).
 - **Plugins never come from a workspace.** They are installed per user on this computer, so cloning a workspace can't run a teammate's code. Nothing about your plugins is sent to the server.
@@ -19,13 +20,15 @@ A plugin adds to PostFree: commands and shortcuts, sidebar panes, tabs, Preferen
 3. Read the consent prompt, then choose **Install**. **Cancel** is the safe choice and nothing is written.
 4. Choose **Restart now** in the banner at the top of the Extensions window, or restart whenever you like.
 
-The prompt shows what the package claims to be and everything it declares, in plain words. It always warns that this isn't a sandbox, and it warns again if the plugin declares request hooks. Install is unavailable when the package is damaged or was made for another contract version.
+The prompt shows what the package claims to be and everything it declares, in plain words. It always warns that this isn't a sandbox, and it warns again if the plugin declares request hooks or asks for access to your workspace. Install is unavailable when the package is damaged or was made for another contract version.
 
 No code of the plugin runs during the install, and none runs until you first use something it added.
 
-**Updating:** install a newer version's file. The prompt reads *Update Hello from 1.0.0 to 1.1.0* and lists what is new and what is gone. **If the new version adds request hooks, you get the same warning as a new install**, so an update can't quietly gain access to your requests. Installing an older version is allowed, with a warning, as the way back from a bad update. The running version stays until the restart, and the plugin stays enabled or disabled as it was. To install the same version again, uninstall it and restart first.
+**Updating:** install a newer version's file. The prompt reads *Update Hello from 1.0.0 to 1.1.0* and lists what is new and what is gone. **If the new version adds request hooks or asks for more access, you get the same warning as a new install**, so an update can't quietly gain access to your requests. Installing an older version is allowed, with a warning, as the way back from a bad update. The running version stays until the restart, and the plugin stays enabled or disabled as it was. To install the same version again, uninstall it and restart first.
 
 ## Enable, disable, uninstall
+
+![The Extensions window with a plugin selected](../images/user-guide/extensions.png)
 
 Search the list by name or publisher, or filter it by state (Enabled, Disabled, Problems). Select a plugin in the Extensions window to see its version, publisher, what it adds and any problems. Each of these takes effect after a restart:
 
@@ -56,6 +59,7 @@ Everything is read from the plugin's manifest. A plugin's code loads the first t
 | Status bar items | The status bar, on the right. They show the plugin's chosen title until it first runs |
 | Request entries | Right-click a request in the sidebar, under the plugin's name |
 | Response viewers | An extra choice beside **Tree** on responses of the types they handle. Bodies over 2 MB ask first |
+| MCP tools | In [MCP clients](mcp.md), while the MCP server is on |
 | Request hooks | Nothing to click: see below |
 
 A plugin's shortcut is not bound if a built-in shortcut or an earlier plugin has the keys, or if it has no `Ctrl`, `Alt` or function key, because it would take keys from typing. The Extensions window lists this under the plugin's problems.

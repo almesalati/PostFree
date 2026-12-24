@@ -220,10 +220,26 @@ Arguments in `[brackets]` are optional.
 | Variable | Arguments | Produces |
 |---|---|---|
 | `$randomBase64` | `[bytes]` | Base64 of random bytes, 16 bytes by default. |
+| `$hmac` | `[sha1\|sha256\|sha384\|sha512] key text` | Lower-case hex HMAC of the text, SHA-256 by default. A key with spaces goes in quotes. |
+| `$base64` | `text` | The text as Base64 (UTF-8). |
+| `$urlEncode` | `text` | The text percent-encoded, for a URL or form value. |
+| `$jsonEscape` | `text` | The text escaped for use inside a JSON string (quotes, line breaks). |
 | `$hash` | `[md5\|sha1\|sha256\|sha384\|sha512] text` | Lower-case hex hash of the text, SHA-256 by default. See below. |
 | `$randomEnum` | `value…` | One of the given values, picked at random: `{{$randomEnum "red" "green" "blue"}}`. Without values the token is left as written. |
 
 `$hash` takes the rest of the token as its text, exactly as written (spaces kept). The first word is taken as the algorithm only when it names one and text follows it. Text wholly wrapped in matching quotes is unquoted: `{{$hash md5 "hello world"}}` hashes `hello world`. Text is hashed as UTF-8.
+
+`$hmac`, `$base64`, `$urlEncode` and `$jsonEscape` read their text the same way. The text can hold variables: `{{$base64 {{user}}:{{password}}}}`, `{"note": "{{$jsonEscape {{note}}}}"}`. A value that itself contains `{` or `}` can't be passed this way; use a script for it.
+
+## Using one value in several places
+
+Each token generates its own value. To use the same one more than once, give it a name with `as`:
+
+```json
+{ "id": "{{$guid as orderId}}", "callback": "https://example.com/orders/{{$guid as orderId}}" }
+```
+
+Every `{{$guid as orderId}}` in the request is the same value, and the next send makes a new one. The value is also the local variable `orderId`: tests read it with `pf.variables.get("orderId")`, and in a collection run later requests can use `{{orderId}}`. Within the request itself, repeat the whole token, since `{{orderId}}` is only known once the token has been filled in. Names take letters, digits, `_`, `-` and `.`. The text functions above and `$prompt` can't be named.
 
 ## Time formats and offsets
 

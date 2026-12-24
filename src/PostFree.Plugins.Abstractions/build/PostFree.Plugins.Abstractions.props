@@ -1,0 +1,11 @@
+<Project>
+  <!-- Defaults for a plugin project: one with a plugin.json beside it. Set any of these in your project to change it. -->
+  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/plugin.json')">
+    <IsPostFreePlugin>true</IsPostFreePlugin>
+    <!-- Writes the deps file that lets the app find the plugin's private dependencies. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- It holds paths of this machine, and the app does not read it. -->
+    <GenerateRuntimeConfigDevFile>false</GenerateRuntimeConfigDevFile>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+</Project>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia.Controls;
 using PostFree.Plugins;
 
@@ -32,11 +33,23 @@ public sealed class SamplePlugin : IPlugin
         context.RegisterRequestHook("add-header", new SampleRequestHook());
         context.RegisterImporter("request-list", new SampleImporter());
 
-        // The right-click entry gets the request's name, method and URL, never its headers, body or secrets.
-        context.RegisterRequestMenuItem("show-request", (request, _) =>
+        // The right-click entry gets the request's id, name, method and URL, never its headers, body or secrets.
+        // Sending it goes through the app and needs "requests" in the manifest's permissions.
+        context.RegisterRequestMenuItem("show-request", async (request, ct) =>
         {
-            context.Host.ShowNotice($"{request.Name}: {request.Method} {request.Url}");
-            return Task.CompletedTask;
+            var run = await context.Host.Workspace.SendSavedAsync(request.Id, ct).ConfigureAwait(false);
+            var failed = run.Tests.Count(t => !t.Passed);
+            context.Host.ShowNotice(run.Error ?? $"{request.Name}: {run.Response!.StatusCode}, {failed} of {run.Tests.Count} tests failed",
+                run.Error is null && failed == 0 ? PluginNoticeKind.Success : PluginNoticeKind.Warning);
+        });
+
+        // MCP clients call this while the app's MCP server is on. What it returns is what the client reads.
+        context.RegisterMcpTool("find-insecure", async (arguments, ct) =>
+        {
+            var collection = arguments.TryGetProperty("collection", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            var requests = await context.Host.Workspace.ListRequestsAsync(ct).ConfigureAwait(false);
+            var insecure = requests.Where(r => r.Request.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && (collection is null || r.Folders[0] == collection));
+            return string.Join('\n', insecure.Select(r => $"{r.Request.Id}  {string.Join('/', r.Folders)}/{r.Request.Name}  {r.Request.Url}"));
         });
 
         // Only shown for matching responses, and created only when the user picks it.

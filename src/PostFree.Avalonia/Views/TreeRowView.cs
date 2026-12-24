@@ -46,6 +46,7 @@ public sealed class TreeRowView : Decorator
     static TreeRowView()
     {
         AffectsMeasure<TreeRowView>(FontSizeProperty, FontFamilyProperty, ForegroundProperty);
+        AffectsRender<TreeRowView>(SearchMatch.TextProperty);
     }
 
     public TreeRowView()
@@ -272,7 +273,12 @@ public sealed class TreeRowView : Decorator
                 using (context.PushOpacity(0.14)) context.DrawRectangle(tint, null, pill, 4, 4);
             context.DrawText(badge, new Point(pill.X + (pill.Width - badge.WidthIncludingTrailingWhitespace) / 2, pill.Y + BadgePadY));
         }
-        if (_name is not null) context.DrawText(_name, _nameRect.TopLeft);
+        if (_name is not null)
+        {
+            foreach (var (start, length) in SearchMatch.In(node.Name, SearchMatch.GetText(this)))
+                if (_name.BuildHighlightGeometry(_nameRect.TopLeft, start, length) is { } found) context.DrawGeometry(Brush("SearchMatchBackgroundBrush"), null, found);
+            context.DrawText(_name, _nameRect.TopLeft);
+        }
         if (_hint is not null && _hintRect.Width > 0) context.DrawText(_hint, _hintRect.TopLeft);
         if (_mark is not null) context.DrawText(_mark, _markRect.TopLeft);
         if (_dotRect.Width > 0 && Brush("AccentFillColorDefaultBrush") is { } accent) context.DrawEllipse(accent, null, _dotRect);

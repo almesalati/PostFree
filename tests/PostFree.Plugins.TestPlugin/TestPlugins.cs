@@ -32,6 +32,7 @@ public sealed class FullPlugin : IPlugin
         context.RegisterStatusBarItem("status").SetText("registered");
         context.RegisterRequestMenuItem("menu", (_, _) => Task.CompletedTask);
         context.RegisterResponseViewer("viewer", response => response);
+        context.RegisterMcpTool("tool", async (arguments, ct) => $"{arguments.GetRawText()} {(await context.Host.Workspace.ListRequestsAsync(ct).ConfigureAwait(false)).Count}");
         return Task.CompletedTask;
     }
 }
