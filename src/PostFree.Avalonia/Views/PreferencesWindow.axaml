@@ -190,7 +190,7 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Allow MCP clients" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="MCP clients on this computer can read the open workspace's requests, environments and responses, create requests, send them and run collections. Localhost only, with a token." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="MCP clients on this computer can read the open workspace's requests, environments and responses, create requests, collections and environments, send requests and run collections. Localhost only, with a token." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpEnabled}" AutomationProperties.Name="Allow MCP clients" />
                             </Grid>
@@ -198,9 +198,17 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Full access" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="They can also edit and delete requests, folders and their scripts, set variables, import collections and run read-only queries on the workspace's databases." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="They can also edit, move and delete requests, folders, environments and scripts, set variables, import collections and run read-only queries on the workspace's databases." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpFullAccess}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Full access for MCP clients" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Ask before sending" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="PostFree asks you before a client sends a request or runs a collection, and shows what would be sent." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpAskBeforeSend}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Ask before MCP clients send" />
                             </Grid>
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">

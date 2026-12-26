@@ -27,11 +27,7 @@ public sealed partial class WorkspaceViewModel
             {
                 case VariableScope.Environment:
                     if ((environment ?? (item is null ? ActiveEnvironment : EnvironmentFor(item))) is not { } env) return;
-                    if (env.Variables.FirstOrDefault(v => v.Key == name) is not { } v) env.Variables.Add(v = new EnvVariable { Key = name });
-                    (v.Enabled, v.Secret) = (true, v.Secret || secret);
-                    v.Value = v.Secret ? "" : value;
-                    if (v.Secret) State.Set(env.Id, name, value, secret: true);
-                    else State.Remove(env.Id, name);
+                    PutVariable(env, name, value, secret);
                     SaveState();
                     Store.Save(env);
                     Publish(env, ChangeKind.Updated, remote: false); // a dirty environments tab merges it (EnvironmentEditor.Merge)
@@ -73,6 +69,16 @@ public sealed partial class WorkspaceViewModel
             if (rows.FirstOrDefault(r => r.Key == key) is { } row) (row.Value, row.Enabled) = (value, true);
             else rows.Add(new KeyValueViewModel { Key = key, Value = value });
         }
+    }
+
+    /// <summary>Sets a variable in the model and the local state; the caller saves both. A secret stays one, and only its local value is set.</summary>
+    void PutVariable(EnvironmentModel env, string name, string value, bool secret)
+    {
+        if (env.Variables.FirstOrDefault(v => v.Key == name) is not { } v) env.Variables.Add(v = new EnvVariable { Key = name });
+        (v.Enabled, v.Secret) = (true, v.Secret || secret);
+        v.Value = v.Secret ? "" : value;
+        if (v.Secret) State.Set(env.Id, name, value, secret: true);
+        else State.Remove(env.Id, name);
     }
 
     /// <summary>

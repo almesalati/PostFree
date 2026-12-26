@@ -59,14 +59,7 @@ public sealed partial class WorkspaceViewModel
             throw new InvalidOperationException($"\"{item.Name}\" has unsaved edits in PostFree. Save or discard them there first.");
         foreach (var name in (string[])["id", "seq", "kind"])
             if (patch.ContainsKey(name)) throw new InvalidOperationException($"\"{name}\" can't be changed.");
-        TreeItem patched;
-        try
-        {
-            var json = JsonSerializer.SerializeToNode(item, item.GetType(), WorkspaceStore.Json)!.AsObject();
-            Merge(json, patch);
-            patched = (TreeItem)json.Deserialize(item.GetType(), PatchJson)!;
-        }
-        catch (JsonException ex) { throw new InvalidOperationException("The patch doesn't fit the item's format: " + ex.Message, ex); }
+        var patched = Patched(item, patch);
         if (string.IsNullOrWhiteSpace(patched.Name)) throw new InvalidOperationException("The name can't be empty.");
 
         if (item is RequestItem request) RequestTabViewModel.CopyInto((RequestItem)patched, request);
@@ -75,6 +68,77 @@ public sealed partial class WorkspaceViewModel
         ItemSaved(item, item.Name, this);
         if (patched.Name != item.Name) await RenameAsync(item, patched.Name);
     }
+
+    /// <summary>A copy of <paramref name="item"/>'s own fields with a JSON Merge Patch applied; the item itself is not touched.</summary>
+    internal static T Patched<T>(T item, JsonObject patch) where T : TreeItem
+    {
+        try
+        {
+            var json = JsonSerializer.SerializeToNode(item, item.GetType(), WorkspaceStore.Json)!.AsObject();
+            Merge(json, patch);
+            return (T)json.Deserialize(item.GetType(), PatchJson)!;
+        }
+        catch (JsonException ex) { throw new InvalidOperationException("The patch doesn't fit the item's format: " + ex.Message, ex); }
+    }
+
+    /// <summary>A new environment with its variables. A secret's value goes to this computer's store, never to the file.</summary>
+    internal EnvironmentModel AddEnvironment(string name, string folder, Folder? collection, IReadOnlyList<EnvVariable> variables)
+    {
+        if (WorkspaceStore.CleanFolder(folder) is not { } clean) throw new InvalidOperationException($"'{folder}' isn't a folder name.");
+        if (Workspace.Environments.Any(e => SameName(e.Name, name) && SameName(e.Folder, clean))) throw new InvalidOperationException($"There already is an environment \"{name}\" there.");
+        var env = Store.CreateEnvironment(Workspace, name, clean);
+        env.CollectionId = collection?.Id;
+        foreach (var v in variables) PutVariable(env, v.Key, v.Value, v.Secret);
+        SaveState();
+        Store.Save(env);
+        EnvironmentAdded(env, $"Add environment {name}");
+        return env;
+    }
+
+    /// <summary>Changes an environment in one commit; what is null stays. Refused while the environments tab has unsaved edits.</summary>
+    /// <param name="collection">Null: keep the lock. Item null: unlock.</param>
+    internal EnvironmentModel UpdateEnvironment(EnvironmentModel env, string? name, string? folder, (Folder? Item, bool Set) collection, IReadOnlyList<EnvVariable> set, IReadOnlyList<string> remove)
+    {
+        RefuseUnsavedEnvironments();
+        var clean = folder is null ? env.Folder : WorkspaceStore.CleanFolder(folder) ?? throw new InvalidOperationException($"'{folder}' isn't a folder name.");
+        if (Workspace.Environments.Any(e => e != env && SameName(e.Name, name ?? env.Name) && SameName(e.Folder, clean)))
+            throw new InvalidOperationException($"There already is an environment \"{name ?? env.Name}\" there.");
+        if (collection.Set) env.CollectionId = collection.Item?.Id;
+        foreach (var v in set) PutVariable(env, v.Key, v.Value, v.Secret);
+        foreach (var key in remove)
+        {
+            env.Variables.RemoveAll(v => v.Key == key);
+            State.Remove(env.Id, key);
+        }
+        SaveState();
+        Store.Save(env);
+        if (!SameName(clean, env.Folder))
+        {
+            Store.MoveEnvironment(env, clean);
+            WorkspaceStore.ApplyFolderVariables(Workspace);
+        }
+        RefreshEnvironments();
+        Publish(env, ChangeKind.Updated, remote: false);
+        Changed($"Update environment {env.Name}");
+        if (name is null || name == env.Name) return env;
+        RenameEnvironment(env, name);
+        return Workspace.Environments.First(e => e.Id == env.Id);
+    }
+
+    internal void DeleteEnvironment(EnvironmentModel env)
+    {
+        RefuseUnsavedEnvironments();
+        DeleteEnvironmentCore(env);
+    }
+
+    /// <summary>Saving that tab would write its older copy back over the change.</summary>
+    void RefuseUnsavedEnvironments()
+    {
+        if (Tabs.Any(t => t is EnvironmentsTabViewModel { IsDirty: true }))
+            throw new InvalidOperationException("The environments tab has unsaved edits in PostFree. Save or discard them there first.");
+    }
+
+    static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     static void Merge(JsonObject target, JsonObject patch)
     {

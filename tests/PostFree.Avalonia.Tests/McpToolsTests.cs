@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Avalonia.Controls;
+using FluentAvalonia.UI.Controls;
 using PostFree.Core.Mcp;
 using PostFree.Core.Model;
 using PostFree.Core.Storage;
@@ -44,7 +46,7 @@ public sealed class McpToolsTests
     [Fact]
     public Task Only_full_access_offers_the_tools_that_edit_and_query() => Run((main, _, _, call) =>
     {
-        string[] gated = ["update_item", "delete_item", "set_variable", "import_collection", "query_database"];
+        string[] gated = ["update_item", "delete_item", "set_variable", "import_collection", "query_database", "move_item", "update_environment", "delete_environment"];
         var normal = Mcp.Tools(main, fullAccess: false);
         Assert.DoesNotContain(normal, t => gated.Contains(t.Name));
         Assert.Contains(normal, t => t.Name == "run_collection");
@@ -129,6 +131,147 @@ public sealed class McpToolsTests
         Assert.Contains("3", await call("query_database", """{"connection":"shop","sql":"select $1 + 1 as n","parameters":[2]}"""));
         await Assert.ThrowsAnyAsync<Exception>(() => call("query_database", """{"connection":"shop","sql":"create table hacked(a)"}"""));
         Assert.DoesNotContain("hacked", await call("query_database", """{"connection":"shop","sql":"select name from sqlite_schema"}"""));
+    });
+
+    [Fact]
+    public Task A_collection_is_built_with_every_part_of_a_request() => Run(async (main, ws, server, call) =>
+    {
+        await call("create_collection", """{"name":"Shop","description":"d","auth":{"type":"Bearer","values":{"token":"{{token}}"}},"variables":{"v":2}}""");
+        var shop = ws.Workspace.Collections.Single(c => c.Name == "Shop");
+        Assert.Equal((AuthType.Bearer, "2"), (shop.Auth.Type, Assert.Single(shop.Variables).Value));
+        var tabs = ws.Tabs.Count;
+        await call("create_request", $$$"""
+            {"parentId":"{{{shop.Id}}}","name":"Login","method":"put","url":"{{{server.Url}}}/u/:id?a=1","open":false,"params":{"q":"x & y","t":"{{v}}"},"pathVariables":{"id":7},
+             "headers":{"X-A":"1"},"body":{"mode":"FormUrlEncoded","form":[{"key":"f","value":"g h"}]},"settings":{"timeoutMs":5000},"scripts":{"test":"pf.test('t', () => {});"}}
+            """);
+        Assert.Equal(tabs, ws.Tabs.Count);
+        var saved = new WorkspaceStore(ws.Workspace.Root).Load().AllItems().OfType<RequestItem>().Single(r => r.Name == "Login");
+        Assert.Equal((5000, BodyMode.FormUrlEncoded, "PUT"), (saved.Settings!.TimeoutMs, saved.Body.Mode, saved.Method));
+
+        await call("create_environment", """{"name":"Dev","variables":{"region":"eu"},"secrets":{"token":"s3cret-value"}}""");
+        Assert.Contains("PASS t", await call("send_request", $$"""{"id":"{{saved.Id}}","environment":"Dev"}"""));
+        Assert.Equal("f=g+h", server.Requests[^1].Body);
+        Assert.Equal("Bearer s3cret-value", server.Requests[^1].Headers["Authorization"]);
+
+        await call("create_request", $$"""{"parentId":"{{shop.Id}}","name":"Q","kind":"GraphQL","url":"{{server.Url}}","body":"{ me }"}""");
+        var graphQL = shop.Requests.Single(r => r.Name == "Q");
+        Assert.Equal((RequestKind.GraphQL, "POST", BodyMode.GraphQL), (graphQL.Kind, graphQL.Method, graphQL.Body.Mode));
+        foreach (var kind in (string[])["Grpc", "WebSocket", "Mqtt", "SocketIo", "Sse"])
+            await call("create_request", $$"""{"parentId":"{{shop.Id}}","name":"{{kind}}","kind":"{{kind}}","url":"localhost:1"}""");
+        Assert.NotNull(shop.Requests.Single(r => r.Name == "Grpc").Grpc);
+
+        await call("create_folder", $$"""{"name":"In","parentId":"{{shop.Id}}"}""");
+        var inner = Assert.Single(shop.Folders);
+        await call("move_item", $$"""{"id":"{{graphQL.Id}}","parentId":"{{inner.Id}}"}""");
+        Assert.Same(inner, graphQL.Parent);
+        await Assert.ThrowsAsync<McpToolException>(() => call("move_item", $$"""{"id":"{{shop.Id}}","parentId":"{{inner.Id}}"}"""));
+        await call("duplicate_item", $$"""{"id":"{{graphQL.Id}}"}""");
+        Assert.Equal(2, inner.Requests.Count);
+
+        // Without full access a client can't get at files or scripts through a new request.
+        var limited = Mcp.Tools(main, fullAccess: false).ToDictionary(t => t.Name);
+        foreach (var part in (string[])["""
+            "scripts":{"test":"1"}
+            """, """
+            "body":{"mode":"Binary","filePath":"C:/x"}
+            """, """
+            "body":{"mode":"FormData","form":[{"key":"f","value":"C:/x","isFile":true}]}
+            """])
+        {
+            using var arguments = JsonDocument.Parse($$"""{"url":"{{server.Url}}",{{part}}}""");
+            Assert.Contains("full access", (await Assert.ThrowsAsync<McpToolException>(() => limited["http_request"].Call(arguments.RootElement, CancellationToken.None))).Message);
+        }
+    });
+
+    [Fact]
+    public Task Secrets_stay_local_and_hidden_and_only_the_user_lets_one_be_replaced() => Run(async (_, ws, server, call) =>
+    {
+        const string Secret = "s3cr+t/value";
+        Assert.Contains("token", await call("create_environment", $$"""{"name":"Dev","variables":{"token":"{{Secret}}","region":"eu"} }""")); // its name makes it a secret
+        var env = ws.Workspace.Environments.Single(e => e.Name == "Dev");
+        Assert.DoesNotContain(Secret, File.ReadAllText(env.Path));
+        Assert.Equal(Secret, ws.State.CurrentValue(env.Id, "token"));
+        Assert.DoesNotContain(Secret, await call("list_environments", "{}"));
+
+        // Sent in full, but not shown when the server echoes it.
+        var echoed = await call("http_request", $$$"""{"url":"{{{server.Url}}}/e","method":"POST","body":"{\"a\":\"{{token}}\"}","environment":"Dev"}""");
+        Assert.Contains(Secret, server.Requests[^1].Body);
+        Assert.DoesNotContain(Secret, echoed);
+
+        // Never into a shared file.
+        var id = Echo(ws).Id;
+        await Assert.ThrowsAsync<McpToolException>(() => call("update_item", $$"""{"id":"{{id}}","patch":{"auth":{"type":"Bearer","values":{"token":"abc"} } } }"""));
+        await Assert.ThrowsAsync<McpToolException>(() => call("update_item", $$"""{"id":"{{id}}","patch":{"headers":[{"key":"Authorization","value":"Bearer abc"}]} }"""));
+        await Assert.ThrowsAsync<McpToolException>(() => call("set_variable", $$"""{"scope":"collection","id":"{{id}}","name":"apiKey","value":"abc"}"""));
+
+        await Assert.ThrowsAsync<McpToolException>(() => call("add_secret", """{"environment":"Dev","name":"token","value":"other"}"""));
+        var (asked, answer) = (0, FAContentDialogResult.None);
+        Ui.ContentDialogOverride = dialog =>
+        {
+            asked++;
+            if (dialog.Content is StackPanel panel) panel.Children.OfType<TextBox>().Single().Text = "typed-by-user";
+            return Task.FromResult(answer);
+        };
+        try
+        {
+            foreach (var (tool, arguments) in ((string, string)[])[
+                ("set_variable", """{"environment":"Dev","name":"token","value":"other"}"""),
+                ("update_environment", """{"environment":"Dev","remove":["token"]}"""),
+                ("delete_environment", """{"environment":"Dev"}""")])
+                Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => call(tool, arguments))).Message);
+            Assert.Equal((3, Secret), (asked, ws.State.CurrentValue(env.Id, "token")));
+
+            answer = FAContentDialogResult.Primary;
+            Assert.DoesNotContain("typed-by-user", await call("add_secret", """{"environment":"Dev","name":"pin"}"""));
+            Assert.Equal("typed-by-user", ws.State.CurrentValue(env.Id, "pin"));
+            await call("update_environment", """{"environment":"Dev","name":"Dev 2","folder":"staging","variables":{"region":"us","token":"new-value"},"active":true}""");
+            env = ws.Workspace.Environments.Single(e => e.Name == "Dev 2");
+            Assert.Equal(("staging", env.Id, "new-value"), (env.Folder, ws.ActiveEnvironment?.Id, ws.State.CurrentValue(env.Id, "token")));
+            Assert.DoesNotContain("new-value", File.ReadAllText(env.Path));
+            await call("delete_environment", """{"environment":"Dev 2"}""");
+            Assert.DoesNotContain(ws.Workspace.Environments, e => e.Name == "Dev 2");
+        }
+        finally { Ui.ContentDialogOverride = null; }
+    });
+
+    [Fact]
+    public Task Nothing_is_sent_until_the_user_allows_what_they_were_shown() => Run(async (main, ws, server, _) =>
+    {
+        var tools = Mcp.Tools(main, fullAccess: true, askFirst: true).ToDictionary(t => t.Name);
+        async Task<string> Call(string name, string json)
+        {
+            using var arguments = JsonDocument.Parse(json);
+            return await tools[name].Call(arguments.RootElement, CancellationToken.None);
+        }
+        var request = Echo(ws);
+        (string, string)[] sends = [("send_request", $$"""{"id":"{{request.Id}}"}"""), ("http_request", $$$"""{"url":"{{{server.Url}}}/once?x={{$guid}}"}"""),
+            ("run_collection", $$"""{"id":"{{request.Parent!.Id}}"}""")];
+        List<string> shown = [];
+        var answer = FAContentDialogResult.None;
+        Action? meanwhile = null;
+        Ui.ContentDialogOverride = dialog =>
+        {
+            shown.Add((string)dialog.Content!);
+            meanwhile?.Invoke();
+            return Task.FromResult(answer);
+        };
+        try
+        {
+            foreach (var (tool, arguments) in sends) await Assert.ThrowsAsync<McpToolException>(() => Call(tool, arguments));
+            Assert.Empty(server.Requests);
+            Assert.Contains($"POST {server.Url}/echo", shown[0]);
+            Assert.Contains($"POST {server.Url}/echo", shown[2]);
+
+            answer = FAContentDialogResult.Primary;
+            meanwhile = () => request.Body.Raw += " ";
+            Assert.Contains("changed", (await Assert.ThrowsAsync<McpToolException>(() => Call("run_collection", sends[2].Item2))).Message);
+            Assert.Empty(server.Requests);
+
+            meanwhile = null;
+            foreach (var (tool, arguments) in sends) await Call(tool, arguments);
+            Assert.Equal(3, server.Requests.Count);
+        }
+        finally { Ui.ContentDialogOverride = null; }
     });
 
     [Fact]

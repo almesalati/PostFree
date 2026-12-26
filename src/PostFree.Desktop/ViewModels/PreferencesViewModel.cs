@@ -119,6 +119,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
 
     public bool McpEnabled { get => P.McpEnabled; set => Set(value, McpEnabled, v => P.McpEnabled = v); }
     public bool McpFullAccess { get => P.McpFullAccess; set => Set(value, McpFullAccess, v => P.McpFullAccess = v); }
+    public bool McpAskBeforeSend { get => P.McpAskBeforeSend; set => Set(value, McpAskBeforeSend, v => P.McpAskBeforeSend = v); }
     public int McpPort { get => P.McpPort; set => Set(Math.Clamp(value, 1024, 65535), McpPort, v => P.McpPort = v); }
     /// <summary>"Listening on …", "Off" or why it could not start.</summary>
     [ObservableProperty] public partial string McpStatus { get; private set; } = "";

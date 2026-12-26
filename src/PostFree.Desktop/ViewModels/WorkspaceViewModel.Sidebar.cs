@@ -288,14 +288,16 @@ public sealed partial class WorkspaceViewModel
     public async Task DeleteEnvironmentAsync(EnvironmentModel env)
     {
         if (!await Ui.ConfirmAsync("Delete environment", $"Delete \"{env.Name}\"?", "Delete", danger: true)) return;
-        Try(() =>
-        {
-            Store.Delete(Workspace, env);
-            foreach (var key in State.CurrentValues(env.Id).Keys.ToList()) State.Remove(env.Id, key);
-            SaveState();
-            RefreshEnvironments();
-            Publish(env, ChangeKind.Deleted, remote: false);
-            Changed($"Delete environment {env.Name}");
-        });
+        Try(() => DeleteEnvironmentCore(env));
+    }
+
+    void DeleteEnvironmentCore(EnvironmentModel env)
+    {
+        Store.Delete(Workspace, env);
+        foreach (var key in State.CurrentValues(env.Id).Keys.ToList()) State.Remove(env.Id, key);
+        SaveState();
+        RefreshEnvironments();
+        Publish(env, ChangeKind.Deleted, remote: false);
+        Changed($"Delete environment {env.Name}");
     }
 }

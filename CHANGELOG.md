@@ -6,6 +6,15 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+- MCP server: clients can build a whole workspace. New tools create collections and environments, add secrets and copy items; with full access they also move items and edit, activate or delete environments.
+- MCP server: `create_request` and `http_request` take every part of a request: query and path parameters, form, GraphQL and file bodies, auth, settings and scripts. `create_request` also makes GraphQL, gRPC, WebSocket and the other kinds. Files and scripts need full access.
+- MCP server: **Ask before sending** (Preferences > General > MCP server, on by default): PostFree shows what a client wants to send or run, and nothing is sent until you allow it.
+- MCP server: secrets are guarded. Clients can add them, or have you type them, but not read them back: secret values are masked in every result, a password or token can't be written into a shared file, and replacing or deleting a secret asks you first.
+
+### Changed
+- MCP server: the instructions clients give their model are more complete: how to build and edit, when to ask you, and how to handle secrets.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

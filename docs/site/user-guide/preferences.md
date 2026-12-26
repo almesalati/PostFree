@@ -30,8 +30,9 @@ Every change applies immediately (to the open workspace, every window and every 
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, send them and run collections. See [MCP server](mcp.md). | Off |
-| Full access | Adds the tools that edit, delete and import, set variables and query databases. | Off |
+| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, collections and environments, send requests and run collections. See [MCP server](mcp.md). | Off |
+| Full access | Adds the tools that edit, move, delete and import, set variables and query databases. | Off |
+| Ask before sending | Every send or run a client starts waits until you allow it. See [Ask before sending](mcp.md#ask-before-sending). | On |
 | Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
 | Client configuration | **Copy** puts the client config entry (URL and token) on the clipboard. | |
 

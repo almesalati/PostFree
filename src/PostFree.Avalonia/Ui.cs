@@ -90,9 +90,10 @@ internal static class Ui
     public static async Task<string?> GetClipboardTextAsync() =>
         Owner.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
 
-    /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.</summary>
-    public static Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false) =>
-        ConfirmContentAsync(title, message, primary, close, danger);
+    /// <summary>True when the user picked <paramref name="primary"/>. <paramref name="danger"/>: a destructive action.
+    /// Cancelling <paramref name="ct"/> closes the dialog, as if the user had.</summary>
+    public static Task<bool> ConfirmAsync(string title, string message, string primary = "OK", string close = "Cancel", bool danger = false, CancellationToken ct = default) =>
+        ConfirmContentAsync(title, message, primary, close, danger, ct);
 
     /// <summary><see cref="ConfirmAsync"/> with a checkbox, off to begin with. Null when the user did not pick <paramref name="primary"/>, else whether the box was ticked.</summary>
     public static async Task<bool?> ConfirmWithOptionAsync(string title, string message, string option, string primary, bool danger = false)
@@ -103,7 +104,7 @@ internal static class Ui
         return await ConfirmContentAsync(title, content, primary, "Cancel", danger) ? box.IsChecked == true : null;
     }
 
-    static async Task<bool> ConfirmContentAsync(string title, object content, string primary, string close, bool danger)
+    static async Task<bool> ConfirmContentAsync(string title, object content, string primary, string close, bool danger, CancellationToken ct = default)
     {
         var dialog = new FAContentDialog
         {
@@ -119,6 +120,7 @@ internal static class Ui
             dialog.Styles.Add(ToolWindow.CreateStyles());
             dialog.TemplateApplied += (_, e) => e.NameScope.Find<Button>("PrimaryButton")?.SetValue(StyledElement.ThemeProperty, AppThemes.Get("DangerButtonTheme"));
         }
+        using var closing = ct.Register(() => Post(() => dialog.Hide()));
         return await ShowAsync(dialog) == FAContentDialogResult.Primary;
     }
 

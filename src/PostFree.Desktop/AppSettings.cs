@@ -223,6 +223,8 @@ public sealed class Preferences
     public int McpPort { get; set; } = 47615;
     /// <summary>Also edit, delete and import, set variables and query databases.</summary>
     public bool McpFullAccess { get; set; }
+    /// <summary>Every send or run a client starts waits for the user's OK in the app.</summary>
+    public bool McpAskBeforeSend { get; set; } = true;
     public string McpToken { get; set; } = "";
 
     // Keyboard: Shortcut.Action → key gesture (e.g. "Ctrl+Shift+K"); absent = default keys.
