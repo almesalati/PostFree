@@ -6,6 +6,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 ### Added
 - MCP server: clients can build a whole workspace. New tools create collections and environments, add secrets and copy items; with full access they also move items and edit, activate or delete environments.
 - MCP server: `create_request` and `http_request` take every part of a request: query and path parameters, form, GraphQL and file bodies, auth, settings and scripts. `create_request` also makes GraphQL, gRPC, WebSocket and the other kinds. Files and scripts need full access.
@@ -458,7 +460,8 @@ The first release: a fast, offline-first API client for Windows, macOS and Linux
 - **MCP server (off by default):** local MCP clients can list, create and send the open workspace's requests.
 - Self-contained packages for Windows (installer and portable exe), macOS (Apple Silicon `.dmg` / `.zip`) and Linux (AppImage and tarball).
 
-[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/almesalati/PostFree/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/almesalati/PostFree/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/almesalati/PostFree/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/almesalati/PostFree/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/almesalati/PostFree/compare/v0.3.0...v0.5.0
