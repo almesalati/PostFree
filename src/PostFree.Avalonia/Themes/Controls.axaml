@@ -95,7 +95,7 @@
                      TextBlock: SettingsSectionTheme, Border: SettingsCardTheme > StackPanel > Grid: SettingRowTheme (StackPanel
                      label + hint, control with Grid.Column="1"; PreferencesWindow scopes the row's children), Border:
                      SettingDividerTheme between rows                    Preferences window
-                     Button: CrumbLinkTheme (breadcrumb segments), Ellipse: SetDotTheme (sub-tab header dot)   request editor
+                     Button: CrumbLinkTheme (breadcrumb segments), TextBlock: CrumbTextTheme / CrumbSeparatorTheme, TextBox: DescriptionBoxTheme, Ellipse: SetDotTheme (sub-tab header dot)   request editor
         Shell chrome (title bar, toolbar, status bar, tab headers) is in Themes/Shell.axaml; the code-completion popup in
         Themes/Completion.axaml.
         Global behaviour: keyboard focus ring (focus-visible only) on every focusable control, tooltips after Avalonia's 400 ms everywhere (FluentAvalonia's style), controls
@@ -819,6 +819,13 @@
                     <Setter Property="BorderThickness" Value="1" />
                 </Style>
             </ControlTheme>
+            <!-- A description shown as plain text by a TextBlock over it until it is edited (RequestBreadcrumb). -->
+            <ControlTheme x:Key="DescriptionBoxTheme" TargetType="TextBox" BasedOn="{StaticResource CellBoxTheme}">
+                <Setter Property="Foreground" Value="Transparent" />
+                <Style Selector="^:focus">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                </Style>
+            </ControlTheme>
             <!-- KeyValueGrid cells: keys and values are code ({{variables}}, header names), in the editor font. -->
             <ControlTheme x:Key="KeyValueCellTheme" TargetType="TextBox" BasedOn="{StaticResource CellBoxTheme}">
                 <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
@@ -857,6 +864,15 @@
 
             <!-- ===== Request editor ===== -->
             <!-- Link-like button (breadcrumb segments). -->
+            <ControlTheme x:Key="CrumbTextTheme" TargetType="TextBlock">
+                <Setter Property="MaxWidth" Value="{StaticResource CrumbMaxWidth}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </ControlTheme>
+            <ControlTheme x:Key="CrumbSeparatorTheme" TargetType="TextBlock">
+                <Setter Property="Margin" Value="2,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            </ControlTheme>
             <ControlTheme x:Key="CrumbLinkTheme" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                 <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                 <Setter Property="Cursor" Value="Hand" />

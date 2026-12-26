@@ -10,13 +10,15 @@ namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
 /// One run result, replaced wholesale on each send. Built off the UI thread: pretty-printing and the editor documents are made
-/// there and handed to <c>owner</c> (the UI thread). Bodies over <see cref="LargeBody"/> are shown raw, unhighlighted, until "Format anyway".
+/// there and handed to <c>owner</c> (the UI thread). Bodies over <see cref="FormatLimit"/> are shown raw, unhighlighted, until "Format anyway".
 /// The instance on the tab is the latest response; a past one picked from the history is shown through <see cref="Shown"/>
 /// (ResponseViewModel.History.cs). JSON filter: ResponseViewModel.Filter.cs; tree and preview: ResponseViewModel.Tree.cs.
 /// </summary>
 public sealed partial class ResponseViewModel : ObservableObject
 {
+    /// <summary>The default of <see cref="Preferences.FormatLimitMb"/>, and the size a plugin's viewer asks first from.</summary>
     public const int LargeBody = 2 * 1024 * 1024;
+    static int FormatLimit => (AppSettings.Current?.Preferences.FormatLimitMb * 1024 * 1024) ?? LargeBody;
 
     /// <summary>Response sections (outer tabs) and body views (inner tabs), as tab indexes.</summary>
     public const int BodySection = 0, HeadersSection = 1, CookiesSection = 2, TestsSection = 3, ConsoleSection = 4, RequestSection = 5, HistorySection = 6;
@@ -78,7 +80,7 @@ public sealed partial class ResponseViewModel : ObservableObject
             $"{data.SentMethod} {data.RequestUrl}".Trim(), data.SentHeaders ?? []);
         _raw = data.BodyText;
         RawDocument = Document(_raw, owner);
-        IsLarge = data.Body.Length > LargeBody;
+        IsLarge = data.Body.Length > FormatLimit;
         var json = IsLarge ? null : RequestTabViewModel.PrettyJson(_raw);
         IsJson = json is not null || IsLarge && _raw.AsSpan().TrimStart() is ['{' or '[', ..];
         IsImage = Kind == BodyKind.Image;
@@ -162,7 +164,7 @@ public sealed partial class ResponseViewModel : ObservableObject
     [ObservableProperty] public partial TextDocument? PrettyDocument { get; private set; }
     /// <summary>AvalonEdit highlighting name for <see cref="PrettyDocument"/>.</summary>
     [ObservableProperty] public partial string Language { get; private set; } = "";
-    /// <summary>Over <see cref="LargeBody"/>: shown raw until <see cref="FormatAnywayCommand"/>.</summary>
+    /// <summary>Over <see cref="FormatLimit"/>: shown raw until <see cref="FormatAnywayCommand"/>.</summary>
     [ObservableProperty] public partial bool IsLarge { get; private set; }
     public bool IsJson { get; }
     public bool IsImage { get; }

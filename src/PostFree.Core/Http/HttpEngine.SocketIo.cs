@@ -32,7 +32,7 @@ public sealed partial class HttpEngine
                 ? vars.AccessToken(request) is { Length: > 0 } t ? t : (await GetOAuth2TokenAsync(auth, vars, options, timeout, cached: true, ct).ConfigureAwait(false)).Token
                 : null;
             if (AuthHeader(auth, vars, token) is var (name, val) && !set.Contains(name)) ws.Options.SetRequestHeader(name, val);
-            if (!set.Contains("User-Agent")) ws.Options.SetRequestHeader("User-Agent", DefaultUserAgent);
+            if (!set.Contains("User-Agent")) ws.Options.SetRequestHeader("User-Agent", options.UserAgentOrDefault);
             if (options.TimeoutMs > 0) timeout.CancelAfter(options.TimeoutMs);
             await ws.ConnectAsync(uri, Client(options), timeout.Token).ConfigureAwait(false);
             return ws;

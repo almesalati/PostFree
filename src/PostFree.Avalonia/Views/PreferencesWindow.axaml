@@ -4,6 +4,7 @@
                   xmlns:views="using:PostFree.Desktop.Views"
                   xmlns:vm="using:PostFree.Desktop.ViewModels"
                   xmlns:sys="using:System"
+                  xmlns:http="using:PostFree.Core.Http"
                   xmlns:pgc="using:Avalonia.PropertyGrid.Controls"
                   x:Class="PostFree.Desktop.Views.PreferencesWindow"
                   x:DataType="vm:PreferencesViewModel"
@@ -68,6 +69,20 @@
 
     <ui:FANavigationView x:Name="Nav" PaneDisplayMode="Left" OpenPaneLength="200"
                          IsSettingsVisible="False" IsBackButtonVisible="False" IsPaneToggleButtonVisible="False">
+        <!-- Finds a setting by its label, description or page; picking one opens its page and scrolls to it (code-behind). -->
+        <ui:FANavigationView.AutoCompleteBox>
+            <AutoCompleteBox x:Name="Search" PlaceholderText="Search settings" MinimumPrefixLength="1" FilterMode="Custom" MaxDropDownHeight="360"
+                             AutomationProperties.Name="Search settings">
+                <AutoCompleteBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:SettingHit">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding PageTitle}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </AutoCompleteBox.ItemTemplate>
+            </AutoCompleteBox>
+        </ui:FANavigationView.AutoCompleteBox>
         <ui:FANavigationView.MenuItems>
             <ui:FANavigationViewItem Content="General" Tag="General">
                 <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Settings" /></ui:FANavigationViewItem.IconSource>
@@ -150,6 +165,22 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
+                                    <TextBlock Text="Reopen the last workspace at startup" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Off: PostFree starts on the list of your workspaces." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReopenLastWorkspace}" AutomationProperties.Name="Reopen the last workspace at startup" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Sidebar history entries" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Sent requests listed in the sidebar's History section (10 to 200)." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Theme="{StaticResource NumberFieldTheme}" Text="{Binding SidebarHistoryLimit, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Sidebar history entries" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
                                     <TextBlock Text="Autocomplete delay (ms)" />
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Wait before code completion opens while typing in scripts and gRPC messages. Ctrl+Space opens it at once." />
                                 </StackPanel>
@@ -167,6 +198,22 @@
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every saved change is committed a moment later. Off: changes stay uncommitted until you commit them from the Source Control pane (Ctrl+Alt+G) or Workspace → Commit…." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCommit}" AutomationProperties.Name="Commit changes automatically" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Commit delay (seconds)" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Quiet time after your last change before it is committed (1 to 600). Changes made meanwhile share one commit." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Theme="{StaticResource NumberFieldTheme}" Text="{Binding CommitDelaySeconds, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding AutoCommit}" AutomationProperties.Name="Commit delay in seconds" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Sync with the server every (seconds)" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="While signed in, for workspaces linked to a server. 0: only when you sync or a teammate pushes; otherwise at least 15." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Theme="{StaticResource NumberFieldTheme}" Text="{Binding AutoSyncSeconds, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Sync interval in seconds" />
                             </Grid>
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,240">
@@ -205,8 +252,8 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
-                                    <TextBlock Text="Ask before sending" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="PostFree asks you before a client sends a request or runs a collection, and shows what would be sent." />
+                                    <TextBlock Text="Ask before sending or deleting" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="You are asked before a client sends, syncs or deletes anything: in the client itself if it can show questions, else here." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpAskBeforeSend}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Ask before MCP clients send" />
                             </Grid>
@@ -282,7 +329,12 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </Grid>
-                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Editor" />
+                    <Border Theme="{StaticResource SettingsCardTheme}">
+                        <StackPanel>
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Indent with tabs" />
@@ -303,6 +355,22 @@
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Long lines wrap in every editor; an editor's own Word wrap toggle still wins." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding WrapLines}" AutomationProperties.Name="Wrap lines" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Line numbers" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Show line numbers in code editors." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowLineNumbers}" AutomationProperties.Name="Line numbers" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Close brackets and quotes" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Typing an opening bracket or a quote in a JSON or JavaScript editor adds the closing one." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCloseBrackets}" AutomationProperties.Name="Close brackets and quotes" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -350,6 +418,30 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="User-Agent" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Sent by requests that don't set their own User-Agent header." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Width="260" Text="{Binding UserAgent, UpdateSourceTrigger=LostFocus}" PlaceholderText="{x:Static http:HttpEngine.DefaultUserAgent}" AutomationProperties.Name="User-Agent" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Send no-cache" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Add Cache-Control: no-cache to HTTP requests that don't set Cache-Control, so caches ask the server again." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding SendNoCache}" AutomationProperties.Name="Send no-cache" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Format responses up to (MB)" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Larger bodies are shown raw until you choose Format anyway (1 to 10). High values can make big responses slower to show." />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" VerticalAlignment="Center" Theme="{StaticResource NumberFieldTheme}" Text="{Binding FormatLimitMb, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Format responses up to, in megabytes" />
                             </Grid>
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
@@ -436,6 +528,14 @@
                                     <Button Content="Export…" Command="{Binding ExportCommand}" />
                                     <Button Content="Import…" Command="{Binding ImportCommand}" />
                                 </StackPanel>
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Reset" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Put every value on these pages back to its default, shortcuts included. Theme, density, layout and commit author stay." />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Reset all…" Command="{Binding ResetAllCommand}" />
                             </Grid>
                         </StackPanel>
                     </Border>

@@ -33,7 +33,6 @@ public sealed partial class CodeEditor : TextEditor
     public CodeEditor()
     {
         WatchTheme(); // one reference check per editor
-        ShowLineNumbers = true;
         Background = Brushes.Transparent;
         Padding = new Thickness(4);
         Options.EnableHyperlinks = false;
@@ -115,23 +114,25 @@ public sealed partial class CodeEditor : TextEditor
         base.OnDetachedFromVisualTree(e);
     }
 
-    // ---- Preferences → Font: wrap and indentation for every editor ----
+    // ---- Preferences → Editor: wrap, indentation, line numbers and bracket closing for every editor ----
 
-    static (bool Wrap, bool Tabs, int Indent) _preferences = (false, false, 2);
+    static (bool Wrap, bool Tabs, int Indent, bool LineNumbers, bool AutoClose) _preferences = (false, false, 2, true, true);
     static event Action? PreferencesChanged;
 
     /// <summary>Called by <see cref="Ui.ApplyPreferences"/>; open editors follow at once.</summary>
-    internal static void ApplyPreferences(bool wrap, bool tabs, int indent)
+    internal static void ApplyPreferences(Preferences p)
     {
-        if (_preferences == (wrap, tabs, indent)) return;
-        _preferences = (wrap, tabs, indent);
+        var next = (p.WrapLines, p.IndentWithTabs, p.IndentSize, p.ShowLineNumbers, p.AutoCloseBrackets);
+        if (_preferences == next) return;
+        _preferences = next;
         PreferencesChanged?.Invoke();
     }
 
     void ApplyEditorPreferences()
     {
-        // Style priority: an editor that sets WordWrap itself (XAML, its context menu) keeps its own value.
+        // Style priority: an editor that sets WordWrap or ShowLineNumbers itself (XAML, its context menu) keeps its own value.
         SetValue(WordWrapProperty, _preferences.Wrap, BindingPriority.Style);
+        SetValue(ShowLineNumbersProperty, _preferences.LineNumbers, BindingPriority.Style);
         if (Options.ConvertTabsToSpaces == _preferences.Tabs) Options.ConvertTabsToSpaces = !_preferences.Tabs;
         if (Options.IndentationSize != _preferences.Indent) Options.IndentationSize = _preferences.Indent;
     }

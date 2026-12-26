@@ -54,11 +54,11 @@ public sealed partial class MainViewModel(AppSettings settings, ServerSession se
     }
     [ObservableProperty] public partial string? SelectedRecent { get; set; }
 
-    /// <summary>Reopens the most recent workspace that still exists.</summary>
+    /// <summary>At startup: the workspace given on the command line, else the most recent one that still exists (<see cref="Preferences.ReopenLastWorkspace"/>).</summary>
     public void OpenLastWorkspace()
     {
         var last = PluginService.PositionalArguments(Environment.GetCommandLineArgs()[1..])
-            .Concat(settings.RecentWorkspaces).FirstOrDefault(r => File.Exists(Path.Combine(r, WorkspaceStore.WorkspaceFile)));
+            .Concat(settings.Preferences.ReopenLastWorkspace ? settings.RecentWorkspaces : []).FirstOrDefault(r => File.Exists(Path.Combine(r, WorkspaceStore.WorkspaceFile)));
         if (last is not null) _ = LoadAsync(last);
     }
 

@@ -14,14 +14,14 @@ If git can't be used (for example the folder is not writable), the status shows 
 
 ## Auto-commit
 
-By default you never commit by hand. Every change PostFree writes to the workspace (saving a request, renaming, moving, deleting, editing environments or monitors, importing, restoring an old version, a change applied from a teammate) is recorded, and about 2 seconds after the last change in a burst everything is committed as one commit:
+By default you never commit by hand. Every change PostFree writes to the workspace (saving a request, renaming, moving, deleting, editing environments or monitors, importing, restoring an old version, a change applied from a teammate) is recorded, and about 2 seconds (Preferences > General > Commit delay) after the last change in a burst everything is committed as one commit:
 
 - One change: the commit message is that change, for example `Save 1 item` or `Delete environment Staging`.
 - Several changes: the message is `<first change> and N more`, followed by a bulleted list of every change.
 
 The commit stages everything in the working tree (except `.postfree/`). Auto-commit is skipped while a merge is in progress, so conflict markers are never committed.
 
-When you close the window or switch workspaces, pending changes are committed right away so nothing in the 2-second window is lost.
+When you close the window or switch workspaces, pending changes are committed right away so nothing in that window is lost.
 
 ### Committing yourself
 
@@ -119,7 +119,7 @@ A branch other than `main` that has never been pushed is not synced: the status 
 | --- | --- |
 | Workspace > Sync, the toolbar's Sync button, the status bar sync item | Default shortcut `Ctrl+Shift+S`. Conflicts open the conflict window. |
 | Opening a workspace | If it has a remote and you are signed in. |
-| Every 60 seconds | Auto-sync, while signed in and the server is reachable. |
+| Every 60 seconds | Auto-sync, while signed in and the server is reachable. Preferences > General > Git changes the interval or turns it off. |
 | Signing in | Syncs the open workspace if it has a remote. |
 | A teammate pushes to your current branch | The server notifies the app, which syncs. |
 | A pull request is merged on the server into your current branch | The app pulls the result. |

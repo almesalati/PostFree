@@ -52,6 +52,8 @@ The **Collections** tool window on the left has a collection picker, a filter bo
 
 Requests, collection and folder settings, and the environments editor open as tabs in the centre. Each request has at most one tab. Tab headers show the request's method badge, a dot when the tab has unsaved changes and a pin when pinned. Right-click a tab for **Close**, **Close others**, **Close to the right**, **Close all**, **Close saved**, **Pin tab**, **Duplicate**, **Reveal in sidebar**, **Copy URL**, git history commands, and the layout commands **Split right**, **Split down** and **Float**. Middle-click closes a tab.
 
+Two open tabs of the same name show the folder that tells them apart. When the tabs don't fit, the strip scrolls (mouse wheel or the arrows) and slides to the tab you select. At its right end, **+** creates a request and the arrow lists every open tab.
+
 The sidebar and console are dockable tool windows: drag them to another edge, auto-hide them or float them. The layout is saved when the app closes and restored on the next start; **View > Reset layout** goes back to the built-in one (sidebar on the left, tabs in the middle, console auto-hidden at the bottom).
 
 With no tab open, the tab area lists a few starter shortcuts.

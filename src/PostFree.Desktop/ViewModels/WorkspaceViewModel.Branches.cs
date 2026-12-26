@@ -193,7 +193,7 @@ public sealed partial class WorkspaceViewModel
             : RunGitAsync(g => g.Log(null, branch, 1) is [var c, ..] ? c.Message.Split('\n')[0].Trim() : null);
 
     /// <summary>Sync of a branch that was never pushed: nothing to pull, and the push has to be an explicit Publish.</summary>
-    async Task<bool> IsUnpublishedBranchAsync() =>
+    internal async Task<bool> IsUnpublishedBranchAsync() =>
         !IsOnDefaultBranch && await RunGitAsync(g => g.Branches().FirstOrDefault(b => b.IsCurrent) is { Upstream: null });
 
     /// <summary>The refusal text when the server rejects a push on this branch (the pull already went through).</summary>

@@ -2,7 +2,9 @@
 
 Open the Preferences window with File > Preferences… (`Ctrl+,`; on macOS `Cmd+,` and the application menu), the settings button on the toolbar, or the command palette. It is one window with eight pages: General, Proxy, Data, Themes, Scripting, SQL, Keyboard and About.
 
-Every change applies immediately (to the open workspace, every window and every editor) and is saved about half a second after your last edit. There is no OK or Apply button.
+Every change applies immediately (to the open workspace, every window and every editor) and is saved about half a second after your last edit. There is no OK or Apply button. Some number and text fields apply when you leave the field, so a value isn't cut off while you type it.
+
+**Search settings** at the top of the page list finds a setting by its name, description or page. Pick a result with the arrow keys and `Enter`, or click it, to open its page with the setting in view and focused. The SQL options, the keyboard shortcuts and plugin pages are found by page name only.
 
 ## General
 
@@ -16,13 +18,17 @@ Every change applies immediately (to the open workspace, every window and every 
 | Reveal passwords | Shows auth passwords, client secrets and secret variable values in clear. | Off |
 | Response beside the request | Request tabs show the response on the right instead of below. Same as View > Request beside response (`Ctrl+Alt+L`). | Off |
 | Sidebar follows the active tab | Switching to a tab from another collection switches the sidebar to that collection. Same as Workspace > Sidebar follows the active tab. | On |
+| Reopen the last workspace at startup | Off: PostFree starts on the workspaces home, the list of your workspaces. A workspace folder given on the command line opens either way. | On |
+| Sidebar history entries | Sent requests listed in the sidebar's [History section](workspaces.md#environments-history-and-monitors-sections). Range 10 to 200. A lower value drops the oldest entries at once; a higher one fills up with your next sends. | 50 |
 | Autocomplete delay (ms) | How long to wait before code completion opens while typing in scripts and gRPC messages. `Ctrl+Space` opens it at once. Range 0 to 5000. | 300 |
 
 ### Git
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| Commit changes automatically | Every saved change is committed about 2 seconds later. Off: changes stay uncommitted in the workspace folder until you commit them from Workspace > Commit…, and switching branches, merging or syncing asks first. Applies to the open workspace at once; turning it on commits what is pending. See [Git](git.md#auto-commit). | On |
+| Commit changes automatically | Every saved change is committed after the commit delay. Off: changes stay uncommitted in the workspace folder until you commit them from Workspace > Commit…, and switching branches, merging or syncing asks first. Applies to the open workspace at once; turning it on commits what is pending. See [Git](git.md#auto-commit). | On |
+| Commit delay (seconds) | Quiet time after your last change before it is committed. Changes made meanwhile share one commit. Range 1 to 600; applies from the next change. Closing the workspace always commits right away. | 2 |
+| Sync with the server every (seconds) | How often a workspace linked to a server syncs while you are signed in. `0` turns the timer off: it still syncs when you press Sync, open the workspace, sign in, or a teammate pushes. Otherwise 15 to 86400. See [When sync runs](git.md#when-sync-runs). | 60 |
 | Commit author name | The name on commits made while signed out. Signed in to a server, your account's display name is used. | `user.name` from your git config, else your OS user name |
 | Commit author email | The email on commits made while signed out. Signed in, your account's email is used. | `user.email` from your git config, else `<user name>@localhost` |
 
@@ -32,7 +38,7 @@ Every change applies immediately (to the open workspace, every window and every 
 | --- | --- | --- |
 | Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, collections and environments, send requests and run collections. See [MCP server](mcp.md). | Off |
 | Full access | Adds the tools that edit, move, delete and import, set variables and query databases. | Off |
-| Ask before sending | Every send or run a client starts waits until you allow it. See [Ask before sending](mcp.md#ask-before-sending). | On |
+| Ask before sending or deleting | You are asked before a client sends, syncs or deletes anything: in the client if it can show questions, else in PostFree. See [Ask before sending or deleting](mcp.md#ask-before-sending-or-deleting). | On |
 | Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
 | Client configuration | **Copy** puts the client config entry (URL and token) on the clipboard. | |
 
@@ -45,11 +51,18 @@ Every change applies immediately (to the open workspace, every window and every 
 | Editor font | Font for code: bodies, scripts, responses, the URL and key-value cells. The picker offers monospace fonts only. | Default (JetBrains Mono, bundled) |
 | Ligatures | JetBrains Mono joins sequences such as `=>`, `!=` and `<=` into one glyph. Off, every character shows as typed. | Off |
 | Editor font size | 10 to 24 px. | 13 px |
+
+See [Themes and density](themes.md#fonts) for how the font picker and fallback work.
+
+### Editor
+
+| Setting | What it does | Default |
+| --- | --- | --- |
 | Indent with tabs | Tab inserts a tab character; off, it inserts spaces. | Off |
 | Indent size | 1, 2, 3, 4 or 8. | 2 |
 | Wrap lines | Long lines wrap in every editor; an editor's own Word wrap toggle still wins. | Off |
-
-See [Themes and density](themes.md#fonts) for how the font picker and fallback work.
+| Line numbers | Code editors show line numbers. A few small editors never do. | On |
+| Close brackets and quotes | Typing `{`, `[`, `(` or `"` in a JSON or JavaScript editor adds the closing one. | On |
 
 ### Request / Response
 
@@ -60,6 +73,9 @@ See [Themes and density](themes.md#fonts) for how the font picker and fallback w
 | Maximum redirects | Redirects followed before giving up (1 to 100). Disabled when Follow redirects is off. | 10 |
 | Request timeout (ms) | `0` means no timeout. A gRPC request with its own deadline uses that. | 0 |
 | Preferred HTTP version | `Default`, `HTTP/1.1`, `HTTP/2` or `HTTP/3`. HTTP/2 and HTTP/3 fall back to an older version when the server doesn't offer them. | Default |
+| User-Agent | The `User-Agent` of HTTP, SSE and Socket.IO requests that don't set that header. Empty: `PostFree/1.0`. Only printable ASCII characters are kept. | Empty |
+| Send no-cache | Adds `Cache-Control: no-cache` to HTTP requests that don't set `Cache-Control`, so caches on the way ask the server again. | Off |
+| Format responses up to (MB) | Larger bodies are shown raw until you choose **Format anyway**. Range 1 to 10; applies to the next response. High values can make big responses slower to show. | 2 |
 | Response history limit | Saved responses kept per request (on this machine, in `.postfree/`). Range 1 to 1000. See [Response history](response-history.md). | 25 |
 
 ## Proxy
@@ -81,8 +97,9 @@ The three address fields are enabled only in `Manual` mode. A proxy address is `
 | --- | --- |
 | Settings folder | Shows the folder path; **Open folder** opens it in the file manager. |
 | Export / import | **Export…** saves every value on these pages (Keyboard included) as one JSON file (`postfree-preferences.json` by default). **Import…** loads such a file and replaces them all; sections missing from the file get their defaults. |
+| Reset | **Reset all…** puts every value an export holds back to its default, keyboard shortcuts and the MCP server included, after a confirmation. Turning the MCP server on again makes a new token. |
 
-Export and import cover the Preferences pages only. Theme, density, request layout, recent workspaces and window layout are not included.
+Export, import and reset cover the Preferences pages only. Theme, density, request layout, sidebar-follows-tab, the commit author, recent workspaces and window layout are not included.
 
 ### Open workspace
 

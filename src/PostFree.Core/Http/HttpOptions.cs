@@ -19,6 +19,13 @@ public sealed record HttpOptions
     /// <summary>"Default", "1.1", "2" or "3".</summary>
     public string HttpVersion { get; set; } = "Default";
     public ProxyOptions Proxy { get; set; } = new();
+    /// <summary>The User-Agent of requests that don't set one; empty = <see cref="HttpEngine.DefaultUserAgent"/>. Characters a header
+    /// can't carry are dropped.</summary>
+    public string UserAgent { get => _userAgent; set => _userAgent = string.Concat((value ?? "").Where(c => c is >= ' ' and <= '~')).Trim(); }
+    string _userAgent = "";
+    internal string UserAgentOrDefault => UserAgent.Length > 0 ? UserAgent : HttpEngine.DefaultUserAgent;
+    /// <summary>Adds <c>Cache-Control: no-cache</c> to HTTP requests that don't set that header.</summary>
+    public bool SendNoCache { get; set; }
 
     /// <summary>These defaults with the request's own settings applied; this instance when it sets none.</summary>
     public HttpOptions With(Model.RequestSettings? s) => s is null || s.IsEmpty ? this : this with

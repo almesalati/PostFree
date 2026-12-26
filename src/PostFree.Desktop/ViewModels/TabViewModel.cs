@@ -30,6 +30,8 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
     public WorkspaceViewModel Owner { get; }
 
     [ObservableProperty] public partial string Title { get; set; } = "";
+    /// <summary>The folder that tells this tab from another open one of the same name; empty when none has it.</summary>
+    [ObservableProperty] public partial string TitleHint { get; set; } = "";
     [ObservableProperty] public partial bool IsDirty { get; set; }
 
     /// <summary>Pinned tabs stay at the left of their pane and survive "close others / to the right / all".</summary>

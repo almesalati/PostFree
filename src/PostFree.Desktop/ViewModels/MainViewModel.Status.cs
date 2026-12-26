@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
     public string MocksTip => MocksRunning ? $"Mocks: serving \"{_mocks!.Collection?.Name}\" on {_mocks.Url}" : "Mocks: local mock server (stopped)";
     public string MocksPort => MocksRunning ? $":{_mocks!.Port}" : "";
 
-    void HookMocks(MockServerViewModel? mocks)
+    internal void HookMocks(MockServerViewModel? mocks)
     {
         if (_mocks == mocks) return;
         if (_mocks is not null) _mocks.PropertyChanged -= OnMocksChanged;

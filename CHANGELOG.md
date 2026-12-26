@@ -9,11 +9,27 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 ### Added
 - MCP server: clients can build a whole workspace. New tools create collections and environments, add secrets and copy items; with full access they also move items and edit, activate or delete environments.
 - MCP server: `create_request` and `http_request` take every part of a request: query and path parameters, form, GraphQL and file bodies, auth, settings and scripts. `create_request` also makes GraphQL, gRPC, WebSocket and the other kinds. Files and scripts need full access.
-- MCP server: **Ask before sending** (Preferences > General > MCP server, on by default): PostFree shows what a client wants to send or run, and nothing is sent until you allow it.
+- MCP server: **Ask before sending or deleting** (Preferences > General > MCP server, on by default): you see what a client wants to send, sync or delete, and nothing happens until you allow it. The question appears in the client itself when it supports MCP elicitation, else in PostFree. A send can be allowed once, or for its host until PostFree closes.
+- MCP server: clients can drive the app: select the active environment, open and close tabs, list and switch workspaces, start the mock server, manage and run monitors, and list or clear cookies.
+- MCP server: clients can organize a workspace: move or delete many items at once, sort folders, find and replace text with a preview, rename a variable everywhere, find missing and unused variables, and save a response as an example.
+- MCP server: clients can use the workspace's git history: status, history, field-by-field diffs, commits, branches, sync, restore, revert and discard. Changes need full access.
 - MCP server: secrets are guarded. Clients can add them, or have you type them, but not read them back: secret values are masked in every result, a password or token can't be written into a shared file, and replacing or deleting a secret asks you first.
+- Preferences: search the settings by name, description or page, and **Reset all…** (Data page) to go back to the defaults.
+- Preferences: start on the list of workspaces instead of reopening the last one, and choose how many requests the sidebar's History keeps.
+- Preferences: the auto-commit delay, and how often a workspace syncs with the server (or never on a timer).
+- Preferences: turn off line numbers and automatic closing of brackets and quotes in the editors.
+- Preferences: a default `User-Agent`, sending `Cache-Control: no-cache`, and the size up to which responses are formatted.
+- Tabs: two open tabs of the same name show the folder that tells them apart, and the end of the tab strip has a **New request** button and a list of the open tabs.
 
 ### Changed
 - MCP server: the instructions clients give their model are more complete: how to build and edit, when to ask you, and how to handle secrets.
+- Tabs are taller, with a line between them and a hover colour, and the strip slides to the selected tab.
+- The path above a request folds its middle folders into a **…** menu when there is little room, and the description shows as one plain line, without its Markdown marks, until you edit it.
+
+### Fixed
+- The request's name was drawn over its folders in a narrow window.
+- The selected tab could be cut off after the window got narrower.
+- Preferences: changes on the SQL page made after importing preferences are saved.
 
 ## [0.7.0] - 2026-12-24
 

@@ -100,4 +100,4 @@ Environment variables:
 | `POSTFREE_APPDATA` | Use this folder instead of the default settings folder (for side-by-side runs or tests). |
 | `POSTFREE_PERF_LOG` | Write the `--perf` log to this file instead. |
 
-At startup PostFree reopens the most recent workspace that still exists, unless a workspace folder was given on the command line.
+At startup PostFree reopens the most recent workspace that still exists, unless a workspace folder was given on the command line or Preferences > General > Reopen the last workspace at startup is off.

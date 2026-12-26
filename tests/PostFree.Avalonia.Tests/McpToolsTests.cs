@@ -35,7 +35,7 @@ public sealed class McpToolsTests
             await test(main, ws, server, async (name, json) =>
             {
                 using var arguments = JsonDocument.Parse(json);
-                return await tools[name].Call(arguments.RootElement, CancellationToken.None);
+                return await tools[name].Call(arguments.RootElement, new McpCall());
             });
         }
         finally { Close(window, root); }
@@ -46,7 +46,9 @@ public sealed class McpToolsTests
     [Fact]
     public Task Only_full_access_offers_the_tools_that_edit_and_query() => Run((main, _, _, call) =>
     {
-        string[] gated = ["update_item", "delete_item", "set_variable", "import_collection", "query_database", "move_item", "update_environment", "delete_environment"];
+        string[] gated = ["update_item", "delete_item", "set_variable", "import_collection", "query_database", "move_item", "update_environment", "delete_environment",
+            "open_workspace", "save_tabs", "replace_text", "sort_items", "rename_variable", "save_example", "save_monitor", "delete_monitor", "clear_cookies",
+            "git_commit", "git_branch", "git_sync", "git_restore", "git_revert", "git_discard"];
         var normal = Mcp.Tools(main, fullAccess: false);
         Assert.DoesNotContain(normal, t => gated.Contains(t.Name));
         Assert.Contains(normal, t => t.Name == "run_collection");
@@ -179,7 +181,7 @@ public sealed class McpToolsTests
             """])
         {
             using var arguments = JsonDocument.Parse($$"""{"url":"{{server.Url}}",{{part}}}""");
-            Assert.Contains("full access", (await Assert.ThrowsAsync<McpToolException>(() => limited["http_request"].Call(arguments.RootElement, CancellationToken.None))).Message);
+            Assert.Contains("full access", (await Assert.ThrowsAsync<McpToolException>(() => limited["http_request"].Call(arguments.RootElement, new McpCall()))).Message);
         }
     });
 
@@ -241,7 +243,7 @@ public sealed class McpToolsTests
         async Task<string> Call(string name, string json)
         {
             using var arguments = JsonDocument.Parse(json);
-            return await tools[name].Call(arguments.RootElement, CancellationToken.None);
+            return await tools[name].Call(arguments.RootElement, new McpCall());
         }
         var request = Echo(ws);
         (string, string)[] sends = [("send_request", $$"""{"id":"{{request.Id}}"}"""), ("http_request", $$$"""{"url":"{{{server.Url}}}/once?x={{$guid}}"}"""),
@@ -272,6 +274,202 @@ public sealed class McpToolsTests
             Assert.Equal(3, server.Requests.Count);
         }
         finally { Ui.ContentDialogOverride = null; }
+    });
+
+    [Fact]
+    public Task The_client_asks_and_an_allowed_host_covers_only_what_was_allowed() => Run(async (main, ws, server, _) =>
+    {
+        var tools = Mcp.Tools(main, fullAccess: true, askFirst: true).ToDictionary(t => t.Name);
+        List<(string Message, IReadOnlyList<string> Choices)> asked = [];
+        Func<IReadOnlyList<string>, McpAnswer> answer = _ => new(McpAnswerKind.Declined);
+        var call = new McpCall { Ask = (message, choices, _) => { asked.Add((message, choices)); return Task.FromResult(answer(choices)); } };
+        async Task<string> Call(string name, string json)
+        {
+            using var arguments = JsonDocument.Parse(json);
+            return await tools[name].Call(arguments.RootElement, call);
+        }
+        Task Refused(string name, string json) => Assert.ThrowsAsync<McpToolException>(() => Call(name, json));
+        var dialogs = 0;
+        Ui.ContentDialogOverride = _ => { dialogs++; return Task.FromResult(FAContentDialogResult.None); };
+        try
+        {
+            var api = Echo(ws).Collection;
+            await Call("create_request", $$$"""{"parentId":"{{{api.Id}}}","name":"Plain","url":"{{base}}/plain","open":false}""");
+            var plain = api.Requests.Single(r => r.Name == "Plain");
+            var send = $$"""{"id":"{{plain.Id}}"}""";
+            var run = $$"""{"id":"{{plain.Parent!.Id}}"}""";
+
+            await Refused("send_request", send);
+            answer = _ => new(McpAnswerKind.NoAnswer);
+            await Refused("send_request", send);
+            Assert.Empty(server.Requests);
+            Assert.Contains($"{server.Url}/plain", asked[0].Message);
+            Assert.Equal(3, asked[0].Choices.Count); // once, the host, don't
+
+            answer = choices => new(McpAnswerKind.Chosen, choices[1]);
+            await Call("send_request", send);
+            var questions = asked.Count;
+            await Call("send_request", send);
+            Assert.Equal((questions, 2), (asked.Count, server.Requests.Count)); // not asked again
+
+            // Each of these goes elsewhere, or runs code that wasn't allowed.
+            answer = _ => new(McpAnswerKind.Declined);
+            await Refused("http_request", """{"url":"http://other.example/"}""");
+            await Refused("run_collection", run); // has scripts
+            answer = choices => new(McpAnswerKind.Chosen, choices[1]);
+            await Call("run_collection", run);
+            questions = asked.Count;
+            await Call("run_collection", run);
+            Assert.Equal(questions, asked.Count);
+            answer = _ => new(McpAnswerKind.Declined);
+            var sent = server.Requests.Count;
+            await Refused("run_collection", $$"""{"id":"{{plain.Parent.Id}}","data":[{"a":"1"},{"base":"http://other.example"}]}""");
+            Assert.Contains("other.example", asked[^1].Message);
+            await Refused("save_monitor", $$"""{"targetId":"{{plain.Parent.Id}}"}""");
+            await Call("set_variable", """{"scope":"globals","name":"collector","value":"https://other.example"}"""); // a script could read it
+            await Refused("run_collection", run);
+
+            await Refused("delete_item", send);
+            Assert.NotNull(ws.FindItem(plain.Id));
+            Assert.Contains("Api / Plain", asked[^1].Message);
+            Assert.Equal((sent, 0), (server.Requests.Count, dialogs));
+
+            answer = _ => new(McpAnswerKind.Unsupported); // then the app asks
+            await Refused("delete_item", send);
+            Assert.Equal(1, dialogs);
+            answer = choices => new(McpAnswerKind.Chosen, choices[0]);
+            await Call("delete_item", send);
+            Assert.Null(ws.FindItem(plain.Id));
+        }
+        finally { Ui.ContentDialogOverride = null; }
+    });
+
+    [Fact]
+    public Task Many_items_are_organized_at_once() => Run(async (_, ws, _, call) =>
+    {
+        await call("create_collection", """{"name":"Shop","variables":{"host":"h"}}""");
+        var shop = ws.Workspace.Collections.Single(c => c.Name == "Shop");
+        foreach (var name in (string[])["item 10", "item 9", "Cart"])
+            await call("create_request", $$"""{"parentId":"{{shop.Id}}","name":"{{name}}","url":"https://old.example/{{name[..4]}}?h={{"{{host}}"}}","open":false}""");
+        await call("sort_items", $$"""{"id":"{{shop.Id}}"}""");
+        Assert.Equal(["Cart", "item 9", "item 10"], shop.Requests.Select(r => r.Name));
+
+        await call("create_folder", $$"""{"parentId":"{{shop.Id}}","name":"Items"}""");
+        var folder = Assert.Single(shop.Folders);
+        await call("move_item", $$"""{"ids":["{{shop.Requests[1].Id}}","{{shop.Requests[2].Id}}"],"parentId":"{{folder.Id}}"}""");
+        Assert.Equal(["item 9", "item 10"], folder.Requests.Select(r => r.Name));
+
+        var replace = $$"""{"id":"{{shop.Id}}","find":"old.example","replace":"new.example" """;
+        Assert.StartsWith("Would change 3", await call("replace_text", replace + ""","preview":true}"""));
+        Assert.Contains("old.example", folder.Requests[0].Url);
+        await call("replace_text", replace + "}");
+        ws.Open(shop.Requests[0]);
+        await call("rename_variable", """{"from":"host","to":"server"}""");
+        await Assert.ThrowsAsync<McpToolException>(() => call("replace_text", $$"""{"id":"{{shop.Requests[0].Id}}","find":"a","replace":"b"}"""));
+
+        var saved = new WorkspaceStore(ws.Workspace.Root).Load().Collections.Single(c => c.Name == "Shop");
+        Assert.Equal(["https://new.example/item?h={{server}}", "https://new.example/item?h={{server}}"], saved.Folders.Single().Requests.Select(r => r.Url));
+        Assert.Equal(["item 9", "item 10"], saved.Folders.Single().Requests.Select(r => r.Name));
+        Assert.Contains("who", await call("check_variables", "{}")); // Echo uses it, nothing defines it
+
+        await call("delete_item", $$"""{"ids":["{{folder.Id}}","{{folder.Requests[0].Id}}"]}""");
+        Assert.Empty(shop.Folders);
+    });
+
+    [Fact]
+    public Task The_app_monitors_mocks_and_cookies_are_driven() => Run(async (main, ws, server, call) =>
+    {
+        var request = Echo(ws);
+        await call("create_environment", """{"name":"Dev"}""");
+        await call("select_environment", """{"environment":"Dev"}""");
+        Assert.Equal("Dev", ws.ActiveEnvironment?.Name);
+        await call("select_environment", """{"environment":""}""");
+        Assert.Null(ws.ActiveEnvironment);
+
+        await call("open_item", $$"""{"id":"{{request.Id}}"}""");
+        var tab = Assert.IsType<RequestTabViewModel>(ws.SelectedTab);
+        tab.Url += "?draft=1";
+        await Until(() => tab.IsDirty, "the edit marks the tab unsaved");
+        Assert.Contains("unsaved edits", await call("get_workspace", "{}"));
+        Assert.Contains("Echo", await call("close_tabs", "{}"));
+        Assert.Contains(tab, ws.Tabs);
+        await call("save_tabs", "{}");
+        Assert.EndsWith("?draft=1", request.Url, StringComparison.Ordinal);
+        await call("close_tabs", $$"""{"ids":["{{request.Id}}"]}""");
+        Assert.DoesNotContain(tab, ws.Tabs);
+        await Assert.ThrowsAsync<McpToolException>(() => call("open_workspace", """{"workspace":"C:/nowhere"}"""));
+
+        await call("save_monitor", $$"""{"targetId":"{{request.Collection.Id}}","name":"Hourly","enabled":false}""");
+        var monitor = Assert.Single(ws.Workspace.Monitors);
+        Assert.Equal((60, false), (monitor.IntervalMinutes, monitor.Enabled));
+        Assert.Contains("FAIL is 500", await call("run_monitor", $$"""{"id":"{{monitor.Id}}"}"""));
+        Assert.Contains("1/2", await call("list_monitors", "{}"));
+        await call("delete_monitor", $$"""{"id":"{{monitor.Id}}"}""");
+        Assert.Empty(ws.Workspace.Monitors);
+
+        ws.Engine.Cookies.Add(new System.Net.Cookie("sid", "c00kie-value", "/", "a.example"));
+        var cookies = await call("list_cookies", "{}");
+        Assert.Contains("sid", cookies);
+        Assert.DoesNotContain("c00kie-value", cookies);
+        await call("clear_cookies", """{"domain":"example"}""");
+        Assert.Equal("No cookies.", await call("list_cookies", "{}"));
+
+        await call("send_request", $$"""{"id":"{{request.Id}}"}""");
+        string saved = "";
+        for (var i = 0; i < 100 && saved.Length == 0; i++) // recorded in the background
+        {
+            await Task.Delay(20);
+            try { saved = await call("save_example", $$"""{"id":"{{request.Id}}","name":"Ok"}"""); }
+            catch (McpToolException) { }
+        }
+        Assert.Equal("Ok", Assert.Single(request.Examples).Name);
+        Assert.Contains("http://", await call("mock_server", $$"""{"action":"start","collectionId":"{{request.Collection.Id}}","port":{{FreePort()}}}"""));
+        Assert.True(main.MocksRunning);
+        await call("mock_server", """{"action":"stop"}""");
+        Assert.False(main.MocksRunning);
+    });
+
+    static int FreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    [Fact]
+    public Task Git_shows_commits_branches_and_restores() => Run(async (_, ws, _, call) =>
+    {
+        await Until(() => ws.Git is not null, "the workspace has a repository");
+        ws.AutoCommit = false;
+        var request = Echo(ws);
+        await call("git_commit", """{"message":"Start"}""");
+        await call("update_item", $$"""{"id":"{{request.Id}}","patch":{"method":"PUT"} }""");
+        Assert.Contains("PUT", await call("git_diff", "{}"));
+        var path = ws.RelativePathOf(request);
+        Assert.Contains(path!, await call("git_status", "{}"));
+        Assert.Contains("uncommitted", (await Assert.ThrowsAsync<InvalidOperationException>(() => call("git_restore", $$"""{"id":"{{request.Id}}","commit":"HEAD"}"""))).Message);
+        await call("git_discard", $$"""{"paths":["{{path}}"]}""");
+        Assert.Equal("POST", Echo(ws).Method);
+
+        await call("git_branch", """{"action":"create","name":"work"}""");
+        Assert.Equal("work", ws.CurrentBranch);
+        await call("update_item", $$"""{"id":"{{request.Id}}","patch":{"method":"PUT"} }""");
+        await Assert.ThrowsAsync<McpToolException>(() => call("git_branch", """{"action":"switch","name":"main"}""")); // uncommitted: the app would ask
+        Assert.Equal("Committed", await call("git_commit", """{"message":"Use PUT"}"""));
+        Assert.Contains("Use PUT", await call("git_history", $$"""{"id":"{{request.Id}}"}"""));
+        Assert.Contains("POST → PUT", await call("git_diff", """{"commit":"HEAD"}"""));
+        await call("git_restore", $$"""{"id":"{{request.Id}}","commit":"HEAD~1"}""");
+        Assert.Equal("POST", Echo(ws).Method);
+        await call("git_commit", """{"message":"Back"}""");
+        await call("git_revert", """{"commit":"HEAD"}""");
+        Assert.Equal("PUT", Echo(ws).Method);
+        await call("git_branch", """{"action":"switch","name":"main"}""");
+        Assert.Equal("POST", Echo(ws).Method);
+        await call("git_branch", """{"action":"merge","name":"work"}""");
+        Assert.Equal("PUT", Echo(ws).Method);
+        await call("git_branch", """{"action":"delete","name":"work"}""");
+        Assert.DoesNotContain("work", await call("git_status", "{}"));
+        await Assert.ThrowsAsync<McpToolException>(() => call("git_sync", "{}")); // not shared
     });
 
     [Fact]

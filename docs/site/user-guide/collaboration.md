@@ -52,7 +52,7 @@ The app never waits for the server at startup. While signed in it checks the ses
 | `Session expired: sign in again` | The server refused the session even after a refresh. You are signed out. |
 | `Account disabled: ask the server admin` | An admin disabled your account. You are signed out. |
 
-While signed in, a workspace linked to the server syncs automatically every 60 seconds. See [Git](git.md) for syncing and conflicts.
+While signed in, a workspace linked to the server syncs automatically every 60 seconds (Preferences > General > Git changes the interval). See [Git](git.md) for syncing and conflicts.
 
 ## Server workspaces
 

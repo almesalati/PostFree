@@ -37,8 +37,10 @@ public sealed partial class PreferencesViewModel : ObservableObject
         (_httpProxy, _httpsProxy, _noProxy) = (P.Http.Proxy.Http, P.Http.Proxy.Https, P.Http.Proxy.NoProxy);
         McpStatus = Mcp.Apply(main, settings);
         main.PropertyChanged += OnMainChanged;
-        P.Sql.PropertyChanged += (_, _) => Changed();
+        P.Sql.PropertyChanged += OnSqlChanged;
     }
+
+    void OnSqlChanged(object? sender, PropertyChangedEventArgs e) => Changed();
 
     /// <summary>The SQL page's property grid object.</summary>
     public Core.Sql.SqlClientOptions Sql => P.Sql;
@@ -77,7 +79,9 @@ public sealed partial class PreferencesViewModel : ObservableObject
         {
             ApplyTo(ws.Engine, P);
             ws.AutoCommit = P.AutoCommit;
+            ws.Sidebar.TrimHistory();
         }
+        _main.ApplyAutoSync();
         Ui.ApplyPreferences(P);
         McpStatus = Mcp.Apply(_main, _settings); // a no-op unless the MCP values changed
     }
@@ -102,11 +106,16 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public bool BulkHeaderEditor { get => P.BulkHeaderEditor; set => Set(value, BulkHeaderEditor, v => P.BulkHeaderEditor = v); }
     public bool RevealPasswords { get => P.RevealPasswords; set => Set(value, RevealPasswords, v => P.RevealPasswords = v); }
     public int AutocompleteDelayMs { get => P.AutocompleteDelayMs; set => Set(Math.Clamp(value, 0, 5000), AutocompleteDelayMs, v => P.AutocompleteDelayMs = v); }
+    public bool ReopenLastWorkspace { get => P.ReopenLastWorkspace; set => Set(value, ReopenLastWorkspace, v => P.ReopenLastWorkspace = v); }
+    public int SidebarHistoryLimit { get => P.SidebarHistoryLimit; set => Set(value, SidebarHistoryLimit, v => P.SidebarHistoryLimit = v); }
 
     // ---- General → Git ----
 
     /// <summary>Applies to the open workspace at once (<see cref="WorkspaceViewModel.AutoCommit"/>); turning it on commits what is pending.</summary>
     public bool AutoCommit { get => P.AutoCommit; set => Set(value, AutoCommit, v => P.AutoCommit = v); }
+    public int CommitDelaySeconds { get => P.CommitDelaySeconds; set => Set(value, CommitDelaySeconds, v => P.CommitDelaySeconds = v); }
+    /// <summary>0 = off.</summary>
+    public int AutoSyncSeconds { get => P.AutoSyncSeconds; set => Set(value, AutoSyncSeconds, v => P.AutoSyncSeconds = v); }
 
     /// <summary>Commit author while signed out (<see cref="ServerSession.Author"/>).</summary>
     /// <remarks>Empty = the git config's (shown as the placeholder).</remarks>
@@ -158,6 +167,8 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public bool IndentWithTabs { get => P.IndentWithTabs; set => Set(value, IndentWithTabs, v => P.IndentWithTabs = v); }
     public int IndentSize { get => P.IndentSize; set => Set(Math.Clamp(value, 1, 16), IndentSize, v => P.IndentSize = v); }
     public bool WrapLines { get => P.WrapLines; set => Set(value, WrapLines, v => P.WrapLines = v); }
+    public bool ShowLineNumbers { get => P.ShowLineNumbers; set => Set(value, ShowLineNumbers, v => P.ShowLineNumbers = v); }
+    public bool AutoCloseBrackets { get => P.AutoCloseBrackets; set => Set(value, AutoCloseBrackets, v => P.AutoCloseBrackets = v); }
 
     // ---- General → Request / Response ----
 
@@ -170,6 +181,10 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public int TimeoutMs { get => P.Http.TimeoutMs; set => Set(Math.Max(0, value), TimeoutMs, v => Http = P.Http with { TimeoutMs = v }); }
     public string HttpVersion { get => P.Http.HttpVersion; set => Set(HttpVersions.Contains(value) ? value : "Default", HttpVersion, v => Http = P.Http with { HttpVersion = v }); }
     public int ResponseHistoryLimit { get => P.ResponseHistoryLimit; set => Set(Math.Clamp(value, 1, 1000), ResponseHistoryLimit, v => P.ResponseHistoryLimit = v); }
+    public int FormatLimitMb { get => P.FormatLimitMb; set => Set(value, FormatLimitMb, v => P.FormatLimitMb = v); }
+    /// <summary>Empty = <see cref="HttpEngine.DefaultUserAgent"/>.</summary>
+    public string UserAgent { get => P.Http.UserAgent; set => Set(value ?? "", UserAgent, v => Http = P.Http with { UserAgent = v }); }
+    public bool SendNoCache { get => P.Http.SendNoCache; set => Set(value, SendNoCache, v => Http = P.Http with { SendNoCache = v }); }
 
     // ---- Proxy ----
 
@@ -388,13 +403,14 @@ public sealed partial class PreferencesViewModel : ObservableObject
         p.Http ??= new();
         if (p.Http.Proxy is null) p.Http = p.Http with { Proxy = new() };
         p.Scripting ??= new();
+        p.Sql ??= new();
         p.KeyOverrides ??= [];
         p.InterfaceFont ??= "";
         p.EditorFont ??= "";
         return p;
     }
 
-    /// <summary>After <see cref="Import"/> replaced the preferences: views holding their own view-model (Keyboard) rebuild it.</summary>
+    /// <summary>After an import or <see cref="ResetAll"/> replaced the preferences: views holding their own view-model (Keyboard) rebuild it.</summary>
     public event Action? Imported;
 
     /// <summary>
@@ -404,13 +420,31 @@ public sealed partial class PreferencesViewModel : ObservableObject
     internal bool Import(string json)
     {
         if (Deserialize(json) is not { } p) return false;
+        Replace(p);
+        return true;
+    }
+
+    void Replace(Preferences p)
+    {
+        P.Sql.PropertyChanged -= OnSqlChanged;
         _settings.Preferences = p;
+        p.Sql.PropertyChanged += OnSqlChanged;
         (_httpProxy, _httpsProxy, _noProxy) = (p.Http.Proxy.Http, p.Http.Proxy.Https, p.Http.Proxy.NoProxy);
         OnPropertyChanged(string.Empty);
         Changed();
         Shortcuts.AppShortcuts.NotifyKeysChanged();
         Imported?.Invoke();
-        return true;
+    }
+
+    /// <summary>Everything an export holds goes back to its default; theme, density, layout and commit author stay.</summary>
+    [RelayCommand]
+    async Task ResetAll()
+    {
+        if (!await Ui.ConfirmAsync("Reset preferences",
+                "Every value on these pages goes back to its default, keyboard shortcuts and the MCP server included. Theme, density, layout and the commit author stay. To keep a copy, export first.",
+                "Reset", danger: true)) return;
+        Replace(new());
+        DataStatus = "Preferences reset.";
     }
 
     [RelayCommand]

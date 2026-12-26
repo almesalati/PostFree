@@ -59,7 +59,7 @@ public sealed class BrokersRabbit : IAsyncLifetime
     /// <summary>Declares (or deletes) durable classic queues "prefix0000"… over one AMQP channel, without waiting for each.</summary>
     public async Task DeclareQueuesAsync(string prefix, int count, bool delete = false)
     {
-        var factory = new RabbitMQ.Client.ConnectionFactory { Uri = Target.AmqpUrl, UserName = Target.Username!, Password = Target.Password! };
+        var factory = new RabbitMQ.Client.ConnectionFactory { Uri = Target.AmqpUrl, UserName = Target.Username!, Password = Target.Password!, ContinuationTimeout = TimeSpan.FromMinutes(2) }; // the broker can take over the default 20 s for 5,000 deletes
         await using var connection = await factory.CreateConnectionAsync();
         await using var channel = await connection.CreateChannelAsync();
         for (var i = 0; i < count; i++)

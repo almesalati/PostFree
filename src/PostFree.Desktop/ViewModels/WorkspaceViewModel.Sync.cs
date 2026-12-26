@@ -13,7 +13,7 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>Git side of a workspace: debounced auto-commit, sync with the server remote, reload after pulls, history.</summary>
 public sealed partial class WorkspaceViewModel
 {
-    static readonly TimeSpan CommitDelay = TimeSpan.FromSeconds(2);
+    static TimeSpan CommitDelay => TimeSpan.FromSeconds(AppSettings.Current?.Preferences.CommitDelaySeconds ?? 2);
 
     // One git operation at a time per workspace; all of them run off the UI thread.
     readonly SemaphoreSlim _gitLock = new(1, 1);
@@ -76,7 +76,7 @@ public sealed partial class WorkspaceViewModel
     static readonly TimeSpan CountDelay = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// On (the default, <see cref="Preferences.AutoCommit"/>): changes are committed ~2s after the last one. Off: they stay in the working
+    /// On (the default, <see cref="Preferences.AutoCommit"/>): changes are committed <see cref="Preferences.CommitDelaySeconds"/> after the last one. Off: they stay in the working
     /// tree, their commit messages collect as <see cref="SuggestedCommitMessage"/>, and the user commits from Uncommitted changes.
     /// Turning it on commits what is pending.
     /// </summary>
@@ -95,7 +95,7 @@ public sealed partial class WorkspaceViewModel
         _ = value ? FlushCommitAsync() : RefreshUncommittedAsync();
     }
 
-    /// <summary>Records a change on disk; changes within a ~2s burst become one commit (auto-commit off: one count refresh).</summary>
+    /// <summary>Records a change on disk; changes within a burst become one commit (auto-commit off: one count refresh).</summary>
     public void Changed(string message)
     {
         if (!_pendingChanges.Contains(message)) _pendingChanges.Add(message);

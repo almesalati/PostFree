@@ -1,33 +1,21 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:PostFree.Desktop.ViewModels"
-             xmlns:model="using:PostFree.Core.Model"
+             xmlns:views="using:PostFree.Desktop.Views"
              x:Class="PostFree.Desktop.Views.RequestBreadcrumb"
              x:DataType="vm:RequestTabViewModel">
-    <!-- Collection › Folder › [name] [description]: segments reveal in the sidebar; name and description edit inline. -->
-    <DockPanel Margin="0,0,0,4">
-        <ItemsControl ItemsSource="{Binding Crumbs}" DockPanel.Dock="Left" VerticalAlignment="Center" Focusable="False">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="model:TreeItem">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Theme="{StaticResource CrumbLinkTheme}" Content="{Binding Name}" ToolTip.Tip="Reveal in sidebar" CommandParameter="{Binding}"
-                                Command="{Binding $parent[ItemsControl].((vm:RequestTabViewModel)DataContext).RevealCommand}" />
-                        <TextBlock Text="›" Margin="2,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                    </StackPanel>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBox x:Name="NameBox" DockPanel.Dock="Left" Theme="{StaticResource CellBoxTheme}" MinWidth="60" MaxWidth="420" FontWeight="SemiBold"
+    <!-- Collection › Folder › [name] [description]: segments reveal in the sidebar and fold when it is narrow; name and description edit inline. -->
+    <views:BreadcrumbPanel x:Name="Row" Margin="0,2,0,6" Items="{Binding Crumbs}" Command="{Binding RevealCommand}">
+        <TextBox x:Name="NameBox" Theme="{StaticResource CellBoxTheme}" MinWidth="60" MaxWidth="420" FontWeight="SemiBold"
                  FontSize="{DynamicResource ControlContentThemeFontSize}"
                  Text="{Binding Title, Mode=OneWay}" PlaceholderText="Request name" AutomationProperties.Name="Request name" ToolTip.Tip="Rename (Enter to apply, Esc to cancel)"
                  KeyDown="Name_KeyDown" LostFocus="Name_LostFocus" />
-        <TextBox Theme="{StaticResource CellBoxTheme}" Margin="8,2,0,2" MaxHeight="26" HorizontalAlignment="Stretch" PlaceholderText="Add a description" AutomationProperties.Name="Description"
-                 Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Description}"
-                 ToolTip.Tip="Description (full editor under Settings)" />
-    </DockPanel>
+        <Panel Margin="8,0,0,0">
+            <TextBox x:Name="DescriptionBox" Theme="{StaticResource DescriptionBoxTheme}" MaxHeight="26" PlaceholderText="Add a description" AutomationProperties.Name="Description"
+                     Text="{Binding Description}" ToolTip.Tip="{Binding Description, Converter={x:Static views:RequestBreadcrumb.DescriptionTip}}" />
+            <TextBlock IsHitTestVisible="False" Margin="7,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="{DynamicResource ControlContentThemeFontSize}"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding !#DescriptionBox.IsFocused}"
+                       Text="{Binding Description, Converter={x:Static views:RequestBreadcrumb.PlainLine}}" />
+        </Panel>
+    </views:BreadcrumbPanel>
 </UserControl>

@@ -125,21 +125,26 @@ internal static class Ui
     }
 
     /// <summary>Three buttons: true = <paramref name="primary"/>, false = <paramref name="secondary"/>, null = <paramref name="close"/>.</summary>
-    public static async Task<bool?> ChooseAsync(string title, string message, string primary, string secondary, string close = "Cancel") =>
-        await ShowAsync(new FAContentDialog
+    public static async Task<bool?> ChooseAsync(string title, string message, string primary, string secondary, string close = "Cancel",
+        bool closeIsDefault = false, CancellationToken ct = default)
+    {
+        var dialog = new FAContentDialog
         {
             Title = title,
             Content = message,
             PrimaryButtonText = primary,
             SecondaryButtonText = secondary,
             CloseButtonText = close,
-            DefaultButton = FAContentDialogButton.Primary,
-        }) switch
+            DefaultButton = closeIsDefault ? FAContentDialogButton.Close : FAContentDialogButton.Primary,
+        };
+        using var closing = ct.Register(() => Post(() => dialog.Hide()));
+        return await ShowAsync(dialog) switch
         {
             FAContentDialogResult.Primary => true,
             FAContentDialogResult.Secondary => false,
             _ => null,
         };
+    }
 
     /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.
     /// <paramref name="secret"/> masks it as a password box does.</summary>
@@ -251,8 +256,30 @@ internal static class Ui
         await Task.WhenAny(work);
     }
 
+    static readonly AsyncLocal<KeptDialogs?> Kept = new();
+
+    /// <summary>Until disposed, dialogs of the code this async flow runs are not shown: they count as cancelled, and their text is kept.
+    /// For work nobody at the app started (an MCP client's).</summary>
+    internal static KeptDialogs KeepDialogs() => Kept.Value = new();
+
+    internal sealed class KeptDialogs : IDisposable
+    {
+        /// <summary>Tasks the work started inherit the flow and can outlive it: their dialogs show again.</summary>
+        public bool Ended { get; private set; }
+        public List<string> Messages { get; } = [];
+        public void Dispose() => (Ended, Kept.Value) = (true, null);
+    }
+
+    static bool Keep(string message)
+    {
+        if (Kept.Value is not { Ended: false } kept) return false;
+        kept.Messages.Add(message);
+        return true;
+    }
+
     static Task<FAContentDialogResult> ShowAsync(FAContentDialog dialog) =>
-        ContentDialogOverride is { } answer ? answer(dialog) : dialog.ShowAsync(Owner);
+        Keep(dialog.Content is string text ? $"{dialog.Title}: {text}" : $"{dialog.Title}") ? Task.FromResult(FAContentDialogResult.None)
+        : ContentDialogOverride is { } answer ? answer(dialog) : dialog.ShowAsync(Owner);
 
     /// <summary>Tests: answers confirm / choose / alert dialogs (the headless platform has no window to own them).</summary>
     internal static Func<FAContentDialog, Task<FAContentDialogResult>>? ContentDialogOverride { get; set; }
@@ -374,6 +401,7 @@ internal static class Ui
     /// </summary>
     public static async Task<bool?> ShowDialogAsync(object viewModel)
     {
+        if (Keep(viewModel is SyncConflictViewModel ? "The changes conflict. Ask the user to resolve them in PostFree (Source control)." : "This needs the user in PostFree.")) return null;
         if (!Dialogs.TryGetValue(viewModel.GetType(), out var create))
         {
             NotPorted(viewModel);
@@ -639,7 +667,7 @@ internal static class Ui
 
     /// <summary>
     /// The UI side of <see cref="Preferences"/>: interface and code fonts (<see cref="Fonts"/>) as app resources (every window follows), the code
-    /// editors' wrap and indentation (<see cref="CodeEditor.ApplyPreferences"/>), and the <c>revealPasswords</c> class on every
+    /// editors' wrap, indentation, line numbers and bracket closing (<see cref="CodeEditor.ApplyPreferences"/>), and the <c>revealPasswords</c> class on every
     /// window, which unmasks password boxes and secret values (Controls.axaml, KeyValueGrid). Only changed values are set:
     /// a resource change re-styles every window.
     /// </summary>
@@ -655,7 +683,7 @@ internal static class Ui
         fontChanged |= SetResource(resources, "MonoFont", Fonts.Code(p));
         if (fontChanged) RelayoutAll();
         SetResource(resources, "EditorFontSize", p.EditorFontSize > 0 ? p.EditorFontSize : null);
-        CodeEditor.ApplyPreferences(p.WrapLines, p.IndentWithTabs, p.IndentSize);
+        CodeEditor.ApplyPreferences(p);
 
         _revealPasswords = p.RevealPasswords;
         if (!_revealHooked)

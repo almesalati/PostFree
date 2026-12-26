@@ -49,6 +49,9 @@
     <sys:Double x:Key="StatusBarHeight">24</sys:Double>
     <sys:Double x:Key="StatusItemHeight">22</sys:Double>
     <sys:Double x:Key="TabTitleMaxWidth">200</sys:Double>
+    <sys:Double x:Key="CrumbMaxWidth">260</sys:Double>
+    <sys:Double x:Key="TabHintMaxWidth">120</sys:Double>
+    <sys:Double x:Key="TabScrollButtonWidth">22</sys:Double>
 
     <!-- Code (editors, URL, key-value cells, responses; use DynamicResource): the bundled JetBrains Mono NL, no ligatures, so
          operators and markup read literally, and every OS renders the same. Preferences → Editor font and Ligatures replace it

@@ -55,8 +55,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>Applies a JSON Merge Patch (RFC 7396) to a request or folder in its file format, saves it and refreshes its tab. A new name renames the file.</summary>
     internal async Task PatchAsync(TreeItem item, JsonObject patch)
     {
-        if (Tabs.Any(t => t.Item is TreeItem i && i.Id == item.Id && t.IsDirty))
-            throw new InvalidOperationException($"\"{item.Name}\" has unsaved edits in PostFree. Save or discard them there first.");
+        RefuseUnsaved(item);
         foreach (var name in (string[])["id", "seq", "kind"])
             if (patch.ContainsKey(name)) throw new InvalidOperationException($"\"{name}\" can't be changed.");
         var patched = Patched(item, patch);

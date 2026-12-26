@@ -47,6 +47,8 @@ static partial class Mcp
         if (_server is not null && p.McpEnabled && _running == (p.McpPort, p.McpToken, p.McpFullAccess, p.McpAskBeforeSend, PluginService.Current)) return $"Listening on {_server.Url}";
         _server?.Dispose();
         _server = null;
+        AllowedHosts.Clear();
+        AllowedCode.Clear();
         if (!p.McpEnabled) return "Off";
         try
         {
@@ -83,16 +85,16 @@ static partial class Mcp
     internal static IReadOnlyList<McpTool> Tools(MainViewModel main, bool fullAccess, bool askFirst = false)
     {
         List<McpTool> tools = [.. BaseTools(main, fullAccess, askFirst)];
-        if (fullAccess) tools.AddRange(FullAccessTools(main));
+        if (fullAccess) tools.AddRange(FullAccessTools(main, askFirst));
         if (PluginService.Current is { } plugins)
             foreach (var tool in plugins.McpTools)
             {
                 var name = tool.Name;
                 while (tools.Any(t => t.Name == name)) name += "_"; // two plugins, or a plugin and the app, can arrive at one name
                 var schema = tool.InputSchema is { } s ? JsonObject.Create(s)! : Schema();
-                tools.Add(new(name, tool.Description, schema, (a, ct) => plugins.CallMcpToolAsync(tool, a, ct)));
+                tools.Add(new(name, tool.Description, schema, (a, c) => plugins.CallMcpToolAsync(tool, a, c.Token)));
             }
-        return [.. tools.Select(t => t with { Call = (a, ct) => HidingSecretsAsync(main, t.Call, a, ct) })];
+        return [.. tools.Select(t => t with { Call = (a, c) => HidingSecretsAsync(main, t.Call, a, c) })];
     }
 
     static readonly (string, string, string, bool) Filter = ("filter", "string", "JSONPath into a JSON body, e.g. $.items[0:5].id; only what matches is returned", false);
@@ -133,18 +135,18 @@ static partial class Mcp
             "returns status, time, headers, test results, console output and the body. Opens the request in PostFree. " +
             "Sends the tab's unsaved edits if it has any.",
             Schema(("id", "string", "Request id from list_requests", true), Environment, Filter),
-            (a, _) => SendAsync(main, a, askFirst)),
+            (a, c) => SendAsync(main, a, askFirst, c)),
         new("http_request",
             "Sends a one-off HTTP request without saving it, with the app's proxy, certificates and cookies. {{variables}} resolve from the environment and globals.",
             Schema([.. RequestFields, Environment, Filter]),
-            (a, ct) => SendOnceAsync(main, a, fullAccess, askFirst, ct)),
+            (a, c) => SendOnceAsync(main, a, fullAccess, askFirst, c)),
         new("run_collection",
             "Runs every HTTP and GraphQL request of a collection or folder in order, with their scripts, and returns each result with its failed tests. Answers when the run ends.",
             Schema(("id", "string", "Collection or folder id from list_requests", true), Environment,
                 ("iterations", "integer", $"How many times, at most {MaxIterations}; default one per data row, or 1", false),
                 ("data", "array", "One object per iteration: its values are the iteration's {{variables}}", false),
                 ("stopOnError", "boolean", "Stop at the first request that fails to send or whose script fails", false)),
-            (a, ct) => RunCollectionAsync(main, a, askFirst, ct)),
+            (a, c) => RunCollectionAsync(main, a, askFirst, c)),
         new("create_request",
             "Creates a request in a collection or folder, saves it and opens it in PostFree. Returns its id. Auth is inherited from the folder or collection unless set.",
             Schema([("parentId", "string", "Collection or folder id from list_requests", true), ("name", "string", "Request name", true), .. RequestFields,
@@ -164,6 +166,7 @@ static partial class Mcp
             Schema(("id", "string", "Id from list_requests", true)),
             (a, _) => DuplicateAsync(main, a)),
         .. EnvironmentTools(main),
+        .. AppTools(main, askFirst),
     ];
 
     static readonly (string, string, string, bool)[] FolderFields =
@@ -173,7 +176,7 @@ static partial class Mcp
         ("scripts", "object", "Run around every request in it, as in create_request; needs full access", false),
     ];
 
-    static McpTool[] FullAccessTools(MainViewModel main) =>
+    static McpTool[] FullAccessTools(MainViewModel main, bool askFirst) =>
     [
         new("update_item",
             "Edits a saved request, folder or collection with a JSON Merge Patch over what get_request returns: only what you name changes, null clears a field, and a list is replaced whole. " +
@@ -184,15 +187,16 @@ static partial class Mcp
             Schema(("id", "string", "Id from list_requests", true), ("patch", "object", "The merge patch", true)),
             (a, _) => UpdateAsync(main, a)) { Destructive = true },
         new("move_item",
-            "Moves a request or folder into another folder or collection, or in front of a sibling to order it.",
-            Schema(("id", "string", "Id of what to move", true), ("parentId", "string", "The folder or collection to move it into", false),
+            "Moves requests or folders into another folder or collection, or in front of a sibling to order them.",
+            Schema(("id", "string", "Id of what to move", false), ("ids", "array", "Instead of id: several, in the order they should have", false), ("parentId", "string", "The folder or collection to move it into", false),
                 ("beforeId", "string", "Instead of parentId: the item of the same kind to put it in front of", false)),
             (a, _) => MoveAsync(main, a)) { Destructive = true },
-        .. EnvironmentEditTools(main),
+        .. EnvironmentEditTools(main, askFirst),
+        .. AppEditTools(main, askFirst),
         new("delete_item",
-            "Deletes a request, folder or collection and everything in it.",
-            Schema(("id", "string", "Id from list_requests", true)),
-            (a, _) => DeleteAsync(main, a)) { Destructive = true },
+            "Deletes requests, folders or collections and everything in them.",
+            Schema(("id", "string", "Id from list_requests", false), ("ids", "array", "Instead of id: several", false)),
+            (a, c) => DeleteAsync(main, a, askFirst, c)) { Destructive = true },
         new("set_variable",
             "Sets a variable, adding it if needed. The value is written to the workspace's shared files unless it is secret; a secret stays on this computer and can only be in an environment. " +
             "The user is asked before the value of an existing secret is replaced.",
@@ -200,7 +204,7 @@ static partial class Mcp
                 ("scope", "string", "environment (default), collection or globals", false),
                 ("id", "string", "For the collection scope: the collection's id, or that of anything in it", false),
                 Environment, ("secret", "boolean", "Keep the value out of the shared files; default true when the name looks like a secret's", false)),
-            (a, _) => SetVariableAsync(main, a)) { Destructive = true },
+            (a, c) => SetVariableAsync(main, a, c)) { Destructive = true },
         new("import_collection",
             "Imports the text of a Postman or Insomnia export, an OpenAPI or Swagger document (JSON or YAML), or a cURL command as new collections and environments.",
             Schema(("content", "string", "The text", true), ("name", "string", "Collection name for formats without one", false)),
@@ -210,7 +214,7 @@ static partial class Mcp
             "Use information_schema (PostgreSQL) or sqlite_schema (SQLite) to discover tables.",
             Schema(("connection", "string", "Connection name from get_workspace", true), ("sql", "string", "One statement; $1, $2… for parameters", true),
                 ("parameters", "array", "Parameter values in order", false)),
-            (a, ct) => QueryAsync(main, a, ct)) { ReadOnly = true },
+            (a, c) => QueryAsync(main, a, c.Token)) { ReadOnly = true },
     ];
 
     static readonly (string, string, string, bool)[] RequestFields =
@@ -267,10 +271,10 @@ static partial class Mcp
         return sb.Length > 0 ? sb.ToString() : "The workspace has no environments.";
     }
 
-    static async Task<string> SendAsync(MainViewModel main, JsonElement a, bool askFirst)
+    static async Task<string> SendAsync(MainViewModel main, JsonElement a, bool askFirst, McpCall call)
     {
         if (askFirst)
-            await AskToSendAsync("Send this request?", "Send", () =>
+            await AskToSendAsync(call, "Send this request?", () =>
             {
                 var ws = Workspace(main);
                 var saved = FindRequest(ws, a);
@@ -291,12 +295,12 @@ static partial class Mcp
         return Format(await run.ConfigureAwait(false) ?? throw new McpToolException("This request is already being sent."), Str(a, "filter"));
     }
 
-    static async Task<string> SendOnceAsync(MainViewModel main, JsonElement a, bool fullAccess, bool askFirst, CancellationToken ct)
+    static async Task<string> SendOnceAsync(MainViewModel main, JsonElement a, bool fullAccess, bool askFirst, McpCall call)
     {
         var request = ReadRequest(a, fullAccess, saved: false);
         Folder? scope = null; // one for both looks: each has its own id
         if (askFirst)
-            await AskToSendAsync("Send this request?", "Send", () =>
+            await AskToSendAsync(call, "Send this request?", () =>
             {
                 var ws = Workspace(main);
                 var env = FindEnvironment(ws, a, null);
@@ -305,12 +309,12 @@ static partial class Mcp
         var result = await Start(() =>
         {
             var ws = Workspace(main);
-            return ws.SendDetachedAsync(request, FindEnvironment(ws, a, null), ct);
+            return ws.SendDetachedAsync(request, FindEnvironment(ws, a, null), call.Token);
         }).ConfigureAwait(false);
         return Format(result, Str(a, "filter"));
     }
 
-    static async Task<string> RunCollectionAsync(MainViewModel main, JsonElement a, bool askFirst, CancellationToken ct)
+    static async Task<string> RunCollectionAsync(MainViewModel main, JsonElement a, bool askFirst, McpCall call)
     {
         List<Dictionary<string, string>>? data = null;
         if (Prop(a, "data", JsonValueKind.Array) is { } rows)
@@ -322,17 +326,17 @@ static partial class Mcp
         if (iterations is < 0 or > MaxIterations || data?.Count > MaxIterations) throw new McpToolException($"At most {MaxIterations} iterations.");
         var options = new CollectionRunOptions(iterations, data, StopOnError: Prop(a, "stopOnError", JsonValueKind.True) is not null);
         if (askFirst)
-            await AskToSendAsync("Run these requests?", "Run", () =>
+            await AskToSendAsync(call, "Run these requests?", () =>
             {
                 var ws = Workspace(main);
                 var folder = FindItem(ws, a, "id") as Folder ?? throw new McpToolException("That is a request; use send_request.");
-                return ShownRun(ws, folder, FindEnvironment(ws, a, folder.Collection), Math.Max(1, iterations > 0 ? iterations : data?.Count ?? 1));
+                return ShownRun(ws, folder, FindEnvironment(ws, a, folder.Collection), Math.Max(1, iterations > 0 ? iterations : data?.Count ?? 1), data);
             }).ConfigureAwait(false);
         var run = await Start(() =>
         {
             var ws = Workspace(main);
             var folder = FindItem(ws, a, "id") as Folder ?? throw new McpToolException("That is a request; use send_request.");
-            return ws.RunFolderAsync(folder, FindEnvironment(ws, a, folder.Collection), options, ct);
+            return ws.RunFolderAsync(folder, FindEnvironment(ws, a, folder.Collection), options, call.Token);
         }).ConfigureAwait(false);
 
         var sb = new StringBuilder();
@@ -389,7 +393,7 @@ static partial class Mcp
         }
         RefuseLiteralSecrets(patch);
         var fields = WorkspaceViewModel.Patched(new Folder(), patch);
-        var folder = await Start(() =>
+        var folder = await StartQuietly(() =>
         {
             var ws = Workspace(main);
             var parent = !collection && Str(a, "parentId") is { Length: > 0 } ? FindFolder(ws, a) : null;
@@ -407,7 +411,7 @@ static partial class Mcp
     static async Task<string> UpdateAsync(MainViewModel main, JsonElement a)
     {
         var patch = Prop(a, "patch", JsonValueKind.Object) is { } p ? JsonObject.Create(p)! : throw new McpToolException("patch must be an object.");
-        return await Start(async () =>
+        return await StartQuietly(async () =>
         {
             var ws = Workspace(main);
             var item = FindItem(ws, a, "id");
@@ -417,15 +421,31 @@ static partial class Mcp
         }).ConfigureAwait(false);
     }
 
-    static Task<string> DeleteAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static async Task<string> DeleteAsync(MainViewModel main, JsonElement a, bool askFirst, McpCall call)
     {
-        var ws = Workspace(main);
-        var item = FindItem(ws, a, "id");
-        await ws.DeleteCoreAsync(item);
-        return ws.FindItem(item.Id) is null ? $"Deleted {item.Name}" : throw new McpToolException("It could not be deleted (see PostFree).");
-    });
+        string Look() => string.Join('\n', FindItems(Workspace(main), a).Select(i => OneLine(string.Join(" / ", i.Chain().Select(c => c.Name)))
+            + (i is Folder f ? $"  ({new Workspace { Root = "", Info = new(), Collections = { f } }.AllItems().OfType<RequestItem>().Count()} requests)" : "")));
+        if (askFirst)
+        {
+            var before = await OnUi(Look).ConfigureAwait(false);
+            await AskAsync(call, "Delete this?", before, "Delete").ConfigureAwait(false);
+            if (await OnUi(Look).ConfigureAwait(false) != before) throw new McpToolException("It changed while the user was asked. Nothing was deleted.");
+        }
+        return await StartQuietly(async () =>
+        {
+            var ws = Workspace(main);
+            var items = FindItems(ws, a);
+            foreach (var item in items)
+            {
+                if (ws.FindItem(item.Id) is null) continue; // went with its folder
+                await ws.DeleteCoreAsync(item);
+                if (ws.FindItem(item.Id) is not null) throw new McpToolException($"{item.Name} could not be deleted.");
+            }
+            return $"Deleted {string.Join(", ", items.Select(i => i.Name))}";
+        }).ConfigureAwait(false);
+    }
 
-    static Task<string> SetVariableAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static Task<string> SetVariableAsync(MainViewModel main, JsonElement a, McpCall call) => Start(async () =>
     {
         var ws = Workspace(main);
         var (name, value) = (VariableName(Required(a, "name")), Str(a, "value") ?? throw new McpToolException("value is required, as a string."));
@@ -446,7 +466,7 @@ static partial class Mcp
         {
             env = FindEnvironment(ws, a, null) ?? ws.ActiveEnvironment ?? throw new McpToolException("No environment is active. Name one, or use another scope.");
             secret |= !plain && env.Variables.All(v => v.Key != name) && LooksSecret(name, value);
-            await AskToReplaceSecretsAsync(env, [name]);
+            await AskToReplaceSecretsAsync(call, env, [name]);
         }
         var where = ws.SetVariable(scope, item, name, value, secret, env) ?? throw new McpToolException("It could not be set (see PostFree).");
         return $"Set {name} in {where}{(secret ? " as a secret, kept on this computer only" : "")}";
@@ -489,6 +509,8 @@ static partial class Mcp
         sb.Append("Active environment: ").AppendLine(ws.ActiveEnvironment?.Name ?? "none");
         if (ws.SelectedTab is RequestTabViewModel tab)
             sb.Append("The user has open: ").Append(tab.ItemModel.Id).Append("  ").Append(tab.Method).Append("  ").Append(tab.Title).AppendLine(tab.IsDirty ? "  (unsaved edits)" : "");
+        sb.AppendLine("Open tabs:");
+        foreach (var t in ws.Tabs) sb.Append("  ").Append(t.Item is TreeItem open ? $"{open.Id}  " : "").Append(t.Title).AppendLine(t.IsDirty ? "  (unsaved edits)" : "");
         sb.AppendLine("Collections:");
         foreach (var c in ws.Workspace.Collections) sb.Append("  ").Append(c.Id).Append("  ").AppendLine(c.Name);
         if (fullAccess)
@@ -496,7 +518,7 @@ static partial class Mcp
             sb.AppendLine("Database connections:");
             foreach (var d in ws.Databases.Connections) sb.Append("  ").Append(d.Name).Append("  (").Append(d.Engine).AppendLine(")");
         }
-        if (askFirst) sb.AppendLine("The user approves every send in PostFree.");
+        if (askFirst) sb.AppendLine("The user is asked before each send, sync and delete.");
         sb.Append(fullAccess ? "Access: full." : "Access: read, create, send and run. Editing, moving, deleting, scripts, sending files, importing, setting variables and database queries need Preferences > General > MCP server > Full access.");
         return sb.ToString();
     }
@@ -508,7 +530,7 @@ static partial class Mcp
             : Enum.TryParse<RequestKind>(k, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed
             : throw new McpToolException("kind must be one of: " + string.Join(", ", Enum.GetNames<RequestKind>()));
         var fields = ReadRequest(a, fullAccess, saved: true, kind);
-        var request = await Start(() =>
+        var request = await StartQuietly(() =>
         {
             var ws = Workspace(main);
             var parent = FindFolder(ws, a);
@@ -641,6 +663,11 @@ static partial class Mcp
     static TreeItem FindItem(WorkspaceViewModel ws, JsonElement a, string name) =>
         Guid.TryParse(Str(a, name), out var id) && ws.FindItem(id) is { } item ? item : throw new McpToolException($"Nothing has that {name}. Use list_requests.");
 
+    /// <summary>The items of a call's <c>ids</c>, or its one <c>id</c>.</summary>
+    static List<TreeItem> FindItems(WorkspaceViewModel ws, JsonElement a) => Strings(a, "ids") is { Count: > 0 } ids
+        ? [.. ids.Distinct().Select(text => Guid.TryParse(text, out var id) && ws.FindItem(id) is { } item ? item : throw new McpToolException($"Nothing has the id {text}. Use list_requests."))]
+        : [FindItem(ws, a, "id")];
+
     static Folder FindFolder(WorkspaceViewModel ws, JsonElement a) =>
         Guid.TryParse(Str(a, "parentId"), out var id) && ws.FindItem(id) is Folder f ? f : throw new McpToolException("No collection or folder with that parentId. Use list_requests.");
 
@@ -689,6 +716,7 @@ static partial class Mcp
             if (name is "headers" or "params" or "pathVariables") p["additionalProperties"] = new JsonObject { ["type"] = "string" };
             if (name == "data") p["items"] = new JsonObject { ["type"] = "object" };
             if (name == "parameters") p["items"] = new JsonObject();
+            if (name is "ids" or "paths" or "remove") p["items"] = new JsonObject { ["type"] = "string" };
             properties[name] = p;
         }
         return new JsonObject

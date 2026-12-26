@@ -1,6 +1,6 @@
 # MCP server
 
-PostFree can run a [Model Context Protocol](https://modelcontextprotocol.io) server, so MCP clients on your computer (editors and other tools that speak MCP) can work with the workspace open in the app: read its requests, environments and responses, create requests, collections and environments, send requests, run collections, and, if you allow it, edit the workspace.
+PostFree can run a [Model Context Protocol](https://modelcontextprotocol.io) server, so MCP clients on your computer (editors and other tools that speak MCP) can work with the workspace open in the app: read its requests, environments and responses, create requests, collections and environments, send requests, run collections, and, if you allow it, edit and organize the workspace and use its git history.
 
 The server is part of the running app. It works on the open workspace through the app itself: a request it sends opens in a tab, as if you had pressed **Send**, and a request it creates appears in the sidebar and is committed like any other change.
 
@@ -23,7 +23,7 @@ The server is part of the running app. It works on the open workspace through th
 ```
 
 4. To let clients change the workspace too, turn on **Full access**. See [Full access](#full-access).
-5. **Ask before sending** is on: PostFree asks you before a client sends anything. See [Ask before sending](#ask-before-sending).
+5. **Ask before sending or deleting** is on: you are asked before a client sends, syncs or deletes anything. See [Ask before sending or deleting](#ask-before-sending-or-deleting).
 
 ![The MCP server card in Preferences](../images/user-guide/mcp-server.png)
 
@@ -33,7 +33,7 @@ The server starts with the app whenever the setting is on. Clients that take a c
 
 | Tool | What it does |
 | --- | --- |
-| `get_workspace` | The open workspace: collections, active environment, the request you are looking at, and whether edits are allowed. With full access, also its database connections. |
+| `get_workspace` | The open workspace: collections, active environment, open tabs and their unsaved edits, the request you are looking at, and whether edits are allowed. With full access, also its database connections. |
 | `list_requests` | Collections, folders and requests, one per line: id, method (or kind), path and URL. An optional `query` keeps only matching lines. |
 | `get_request` | A saved request, folder or collection as JSON, with auth and scripts. |
 | `list_environments` | Environments and their variables with current values. Secret values are hidden. The active one is marked. |
@@ -47,6 +47,14 @@ The server starts with the app whenever the setting is on. Clients that take a c
 | `create_environment` | Creates an environment with variables and secrets, optionally in a folder or only for one collection. |
 | `add_secret` | Adds a new secret to an environment. Without a value, PostFree asks you to type it, so the client never sees it. |
 | `duplicate_item` | Copies a request, folder or collection. |
+| `select_environment` | Makes an environment the active one, as the picker in the toolbar does, or none. |
+| `open_item`, `close_tabs` | Shows you a request, folder, collection, environment or the home page, and closes tabs. Pinned tabs and unsaved edits stay open. |
+| `list_workspaces` | The workspaces you opened lately. |
+| `check_variables` | Variables that requests use but nothing defines, and variables nothing uses. |
+| `mock_server` | Starts or stops the local [mock server](mocks.md), or tells its status. |
+| `list_monitors`, `run_monitor` | Lists [monitors](monitors.md) with their last run, and runs one now. |
+| `list_cookies` | The cookies PostFree keeps, without their values. |
+| `git_status`, `git_history`, `git_diff` | The branch, uncommitted files, commits, and what changed, field by field. Secret-looking values are hidden. |
 
 `send_request`, `http_request` and `get_response` take a `filter`, a [JSONPath](responses.md) into a JSON body, so a client can read the part it needs. Text is cut off after 100,000 characters, and binary bodies are summarized.
 
@@ -59,23 +67,54 @@ Off by default. With **Full access** on, clients also get:
 | Tool | What it does |
 | --- | --- |
 | `update_item` | Edits a saved request, folder or collection: name, URL, headers, body, auth, scripts and so on. It is refused while the item has unsaved edits in the app, so it can't overwrite your work. |
-| `move_item` | Moves a request or folder, or changes the order of items. |
+| `move_item` | Moves requests and folders, one or many, or changes their order. |
+| `sort_items` | Orders a folder by name, method or URL, optionally with every folder below it. |
+| `replace_text` | Finds and replaces text in URLs, headers, bodies, scripts, auth and descriptions of a folder or the whole workspace, with a preview. It changes nothing if one of the items has unsaved edits. |
+| `rename_variable` | Renames a variable where it is defined and everywhere it is used. |
+| `save_example` | Saves an earlier response as an example of its request. Known secrets and cookies are left out. |
 | `update_environment` | Renames, moves, locks or activates an environment, and sets or removes its variables. |
 | `delete_environment` | Deletes an environment. |
-| `delete_item` | Deletes a request, folder or collection with everything in it. |
+| `delete_item` | Deletes requests, folders or collections with everything in them. |
 | `set_variable` | Sets a variable in an environment, a collection or the globals. |
 | `import_collection` | Imports a Postman, Insomnia, OpenAPI or cURL source from its text. |
+| `open_workspace` | Switches to another workspace you opened before. Unsaved edits stay as drafts in the one it leaves. |
+| `save_tabs` | Saves the unsaved edits of open tabs. |
+| `save_monitor`, `delete_monitor` | Creates, changes or deletes a monitor. |
+| `clear_cookies` | Deletes all cookies, or those of a domain or with a name. |
+| `git_commit`, `git_branch`, `git_sync` | Commits, creates, switches, merges, renames and deletes branches, and syncs with the server. A merge with conflicts is left for you to resolve in the app. |
+| `git_restore`, `git_revert`, `git_discard` | Brings one item back to an earlier version, undoes a commit, or throws away uncommitted changes. |
 | `query_database` | Runs one read-only SQL statement on a [database connection](databases.md) of the workspace: at most 1,000 rows and 30 seconds. |
 
 Full access also allows scripts and files (form files and binary bodies) in `create_request` and `http_request`.
 
 These are one switch because editing scripts already allows the rest: a script can set variables, send requests and query databases. Edits are ordinary changes in the workspace's git history, so with automatic commits on you can look at them and undo them there.
 
-## Ask before sending
+## Ask before sending or deleting
 
-On by default. When a client calls `send_request`, `http_request` or `run_collection`, PostFree shows the method, the URL with its variables filled in, the environment and the body, and waits for you. Nothing is sent unless you choose **Send** or **Run**. A call you don't answer within 45 seconds is refused, and so is one whose request or variables change while you are asked.
+On by default. You are asked before a client:
 
-Turn it off in **Preferences > General > MCP server** to let clients send on their own. Tools of [plugins](plugins.md) are not covered: a plugin that sends requests does so without this question.
+- sends a request, or runs a collection or monitor. You see the method, the URL with its variables filled in, the environment and the body.
+- turns on or changes a monitor that is on, because it sends on its own from then on.
+- deletes an item, environment, monitor, cookies or branch, or discards uncommitted changes.
+- syncs with the server.
+
+Creating, editing and organizing go ahead without a question: they are in the git history, where you can undo them.
+
+**Where you are asked.** In the client itself, if it supports MCP elicitation (questions from a server). You answer where you are working. Other clients can't show a question, so PostFree shows it in its own window. An unanswered question counts as a no, after 10 minutes in the client or 45 seconds in PostFree. A call is also refused if what it would send changes while you are asked.
+
+**Allowing a host.** For a send you can choose **Allow once**, or **Allow** *host* **until PostFree closes**. The second covers later sends to the same host from any client. You are asked again when:
+
+- a request goes to another host, or uses `http` where you allowed `https`.
+- scripts or OAuth 2 settings are involved that you haven't allowed yet, or an address in a variable they can read has changed.
+- PostFree can't tell the host before sending, for example because it is generated.
+
+Turning the MCP server or one of its settings off or on forgets the hosts you allowed.
+
+Turn the question off in **Preferences > General > MCP server** to let clients send and delete on their own. These are not covered by it:
+
+- Tools of [plugins](plugins.md): a plugin that sends requests does so without this question.
+- A monitor that is already on: with full access a client can edit the requests it runs.
+- A client set up to answer questions for you. Then the answer isn't yours.
 
 ## Secrets
 
@@ -85,8 +124,9 @@ Clients can add secrets to an environment and use them as `{{name}}`, with these
 - Clients can't read it back. Secret values are masked in every tool's result, also when a server echoes one or a script logs it.
 - A password or token is refused as a literal value in a saved request's auth or `Authorization` header, and so is a variable with a secret's name in a collection or the globals.
 - Replacing or removing a secret, or deleting an environment that has one, asks you first, whatever the other settings are.
+- A secret left for you to type is always typed in PostFree, never in the client.
 
-Masking finds the value itself and its URL, JSON and HTML forms, not other encodings such as Base64, and not values shorter than 4 characters. A client you let send requests can send a secret to any address, so check the URL when PostFree asks.
+Masking finds the value itself and its URL, JSON and HTML forms, not other encodings such as Base64, and not values shorter than 4 characters. A client you let send requests can send a secret to any address, so check the URL when you are asked.
 
 ## Security
 
@@ -97,7 +137,7 @@ Masking finds the value itself and its URL, JSON and HTML forms, not other encod
 
 ## Limits
 
-- Tools only: the server offers no MCP resources or prompts, and sends no notifications.
+- Tools only: the server offers no MCP resources or prompts, and sends no notifications. Questions to you are the only thing it asks of a client.
 - WebSocket, gRPC and other session requests can be listed and read, but not sent: their sessions run in the app.
 - `run_collection` answers when the run ends, with no progress before that.
 - [Request hooks](plugins.md#request-hooks) of plugins run for `send_request`, but not for `http_request` or `run_collection`.

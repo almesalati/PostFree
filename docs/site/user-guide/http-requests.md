@@ -8,6 +8,8 @@ Create a request with Ctrl+N or any of the **New** commands (see [Workspaces](wo
 
 The top line shows the request's collection and folders, then its name and description. Click a collection or folder to reveal it in the sidebar. Click the name to rename the request (Enter applies, Esc cancels) and the description box to edit a one-line description; the full description editor is under **Settings**.
 
+With little room, the folders in the middle fold into **…**; click it to list them. A description shows its first line as plain text, and its Markdown marks appear when you click it to edit.
+
 ## Method
 
 The method box lists GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS and TRACE, and accepts any custom method you type. Methods are saved in upper case.
@@ -44,7 +46,8 @@ Some headers are added by PostFree when you don't set them:
 |---|---|
 | `Content-Type` | The body has one (see [Body](#body)). A `Content-Type` header you set wins over the body's. |
 | `Authorization` (or the API key header) | The request's auth produces one, and you haven't set that header yourself. See [Authentication](authentication.md). |
-| `User-Agent: PostFree/1.0` | You haven't set a `User-Agent`. |
+| `User-Agent: PostFree/1.0` | You haven't set a `User-Agent`. Preferences > General > User-Agent changes the value. |
+| `Cache-Control: no-cache` | Preferences > General > Send no-cache is on (off by default) and you haven't set a `Cache-Control`. |
 | `Cookie` | The workspace's cookie jar has cookies for the URL. See [Cookies](cookies.md). |
 
 ### Working with key-value grids

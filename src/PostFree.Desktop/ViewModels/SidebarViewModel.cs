@@ -481,11 +481,17 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- History: requests sent from this window, newest first, seeded from the saved response history ----
 
-    const int MaxHistory = 50;
+    static int MaxHistory => AppSettings.Current?.Preferences.SidebarHistoryLimit ?? 50;
 
     void AddHistory(SidebarHistoryEntry entry)
     {
         History.Insert(0, entry);
+        TrimHistory();
+    }
+
+    /// <summary>Drops the oldest entries past <see cref="Preferences.SidebarHistoryLimit"/>.</summary>
+    internal void TrimHistory()
+    {
         while (History.Count > MaxHistory) History.RemoveAt(History.Count - 1);
     }
 

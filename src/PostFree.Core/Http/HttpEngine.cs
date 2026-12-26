@@ -166,7 +166,8 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
             : null;
         if (AuthHeader(auth, vars, token) is var (name, val) && !msg.Headers.Contains(name))
             msg.Headers.TryAddWithoutValidation(name, val);
-        if (!msg.Headers.Contains("User-Agent")) msg.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
+        if (!msg.Headers.Contains("User-Agent")) msg.Headers.TryAddWithoutValidation("User-Agent", options.UserAgentOrDefault);
+        if (options.SendNoCache && !msg.Headers.Contains("Cache-Control")) msg.Headers.TryAddWithoutValidation("Cache-Control", "no-cache");
         if (beforeSend is not null)
         {
             await beforeSend(msg, sentBody, ct).ConfigureAwait(false);

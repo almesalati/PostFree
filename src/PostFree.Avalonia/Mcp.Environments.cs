@@ -9,23 +9,25 @@ using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop;
 
-/// <summary>The instructions clients give their model, the environment tools, and the guards around sends and secrets.</summary>
+/// <summary>The instructions clients give their model, the environment tools, and the guards around secrets.</summary>
 static partial class Mcp
 {
-    /// <summary>Below the 60 s after which many clients give up on a call, so nothing is sent for a client that stopped waiting.</summary>
-    static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(45);
-    const int MaxShownRequests = 12, MinSecretLength = 4;
+    const int MinSecretLength = 4;
 
     static string Instructions(bool fullAccess, bool askFirst) =>
         "PostFree is an API client; these tools work on the workspace open in it, and the user sees what you do there.\n\n" +
         "Finding things: start with get_workspace, then list_requests for ids and list_environments for variables. Look before you create, so nothing is made twice.\n\n" +
+        "Working with the user: when a request can be read in more than one way (which environment, which collection, how to name or group things, keep or replace), ask before you act instead of guessing. " +
+        "select_environment changes what the user's own sends use, so say so. open_item shows them a result.\n\n" +
         "Building: create_collection, then create_folder and create_request with its id. Put the base URL in an environment variable ({{baseUrl}}) and the auth on the collection, " +
         "where every request inherits it. create_request takes params, headers, every body type, auth and settings. Pass open: false when you create several.\n\n" +
-        (fullAccess ? "Editing: read an item with get_request, then change only what is needed with update_item. Delete, move or overwrite only what the user asked for.\n\n"
+        (fullAccess ? "Editing: read an item with get_request, then change only what is needed with update_item. Delete, move or overwrite only what the user asked for.\n\n" +
+              "Organizing: say which structure you plan, then use move_item and delete_item with several ids, sort_items, rename_variable, and replace_text with preview first. check_variables finds what is missing or unused. " +
+              "Every change is in git: git_history and git_diff show it, git_restore and git_revert undo it. For a big change make a branch first.\n\n"
             : "You can read, create and send, but not edit, move or delete. If the task needs that, tell the user to turn on Full access (Preferences > General > MCP server).\n\n") +
         "Sending: prefer send_request over http_request, so the request's auth, variables and tests apply. " +
-        (askFirst ? "The user approves every send in PostFree. Before you call send_request, http_request or run_collection, say what you will send, where and why; the call then waits for their answer. " +
-                    "If they refuse, stop and ask what they want: don't send it again or by another tool. "
+        (askFirst ? "PostFree asks the user before each send, sync and delete: in your client if it can show questions, else in the app. First say in a sentence what you will do and why; the call then waits for their answer. " +
+                    "If they refuse, stop and ask what they want: don't try again or by another tool. "
             : "Ask the user before you send anything that creates, changes or deletes data, unless they asked for exactly that. ") +
         "For a large JSON response pass a JSONPath filter, or read it again with get_response instead of sending it again.\n\n" +
         "Secrets: tokens, passwords and keys go in an environment as secrets (add_secret, or secrets in create_environment), and requests use them as {{name}}. Never write one into a URL, header, body, " +
@@ -47,7 +49,7 @@ static partial class Mcp
             (a, _) => AddSecretAsync(main, a)),
     ];
 
-    static McpTool[] EnvironmentEditTools(MainViewModel main) =>
+    static McpTool[] EnvironmentEditTools(MainViewModel main, bool askFirst) =>
     [
         new("update_environment",
             "Changes an environment; what you leave out stays. The user is asked before the value of an existing secret is replaced or removed.",
@@ -55,11 +57,11 @@ static partial class Mcp
                 ("remove", "array", "Names of variables to remove", false), ("folder", "string", "Folder to move it to; empty for the top", false),
                 ("collectionId", "string", "Only for this collection's requests; empty for every collection", false),
                 ("active", "boolean", "true: make it the active environment; false: use none", false)),
-            (a, _) => UpdateEnvironmentAsync(main, a)) { Destructive = true },
+            (a, c) => UpdateEnvironmentAsync(main, a, c)) { Destructive = true },
         new("delete_environment",
-            "Deletes an environment and its values on this computer. The user is asked first when it holds secrets.",
+            "Deletes an environment and its values on this computer. The user is asked first.",
             Schema(("environment", "string", "Environment name or id", true)),
-            (a, _) => DeleteEnvironmentAsync(main, a)) { Destructive = true },
+            (a, c) => DeleteEnvironmentAsync(main, a, c, askFirst)) { Destructive = true },
     ];
 
     static readonly (string, string, string, bool) Variables = ("variables", "object", "Variable name → value; shared through git. One whose name looks like a secret's is stored as a secret", false);
@@ -93,14 +95,14 @@ static partial class Mcp
         }
     });
 
-    static Task<string> UpdateEnvironmentAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static Task<string> UpdateEnvironmentAsync(MainViewModel main, JsonElement a, McpCall call) => Start(async () =>
     {
         var ws = Workspace(main);
         Required(a, "environment");
         var env = FindEnvironment(ws, a, null)!;
         var values = ReadVariables(a, env);
         List<string> remove = Prop(a, "remove", JsonValueKind.Array) is { } names ? [.. names.EnumerateArray().Select(Text)] : [];
-        await AskToReplaceSecretsAsync(env, [.. values.Select(v => v.Key), .. remove]);
+        await AskToReplaceSecretsAsync(call, env, [.. values.Select(v => v.Key), .. remove]);
         if (!ws.Workspace.Environments.Contains(env)) throw new McpToolException("That environment has changed. Look it up again.");
         env = ws.UpdateEnvironment(env, Str(a, "name")?.Trim() is { Length: > 0 } name ? name : null, Str(a, "folder"), (LockedTo(ws, a), Str(a, "collectionId") is not null), values, remove);
         if (Prop(a, "active", JsonValueKind.True) is not null) ws.SetActiveEnvironment(env);
@@ -108,37 +110,46 @@ static partial class Mcp
         return $"Saved {env.Id}  {env.Display}{SecretNote(values)}";
     });
 
-    static Task<string> DeleteEnvironmentAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static Task<string> DeleteEnvironmentAsync(MainViewModel main, JsonElement a, McpCall call, bool askFirst) => Start(async () =>
     {
         var ws = Workspace(main);
         Required(a, "environment");
         var env = FindEnvironment(ws, a, null)!;
-        await AskToReplaceSecretsAsync(env, [.. env.Variables.Select(v => v.Key)]);
+        var secrets = env.Variables.Count(v => v.Secret);
+        if (askFirst || secrets > 0)
+            await AskAsync(call, "Delete this environment?", $"{OneLine(env.Display)}: {env.Variables.Count} variables{(secrets > 0 ? $", {secrets} of them secrets whose values are only on this computer" : "")}", "Delete");
         if (!ws.Workspace.Environments.Contains(env)) throw new McpToolException("That environment has changed. Look it up again.");
         ws.DeleteEnvironment(env);
         return $"Deleted {env.Display}";
     });
 
-    static Task<string> DuplicateAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static Task<string> DuplicateAsync(MainViewModel main, JsonElement a) => StartQuietly(async () =>
     {
         var ws = Workspace(main);
         var copy = await ws.DuplicateAsync(FindItem(ws, a, "id")) ?? throw new McpToolException("It could not be copied (see PostFree).");
         return $"Created {copy.Id}  {copy.Name}";
     });
 
-    static Task<string> MoveAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static Task<string> MoveAsync(MainViewModel main, JsonElement a) => StartQuietly(async () =>
     {
         var ws = Workspace(main);
-        var item = FindItem(ws, a, "id");
+        var items = FindItems(ws, a);
         var before = Str(a, "beforeId") is { Length: > 0 };
         var target = before ? FindItem(ws, a, "beforeId") : FindFolder(ws, a);
-        if (item == target) throw new McpToolException("An item can't be moved to itself.");
-        if (before && (item.GetType() != target.GetType() || item.Parent is null != target.Parent is null)) throw new McpToolException("beforeId must be an item of the same kind.");
-        if (!before && item.Parent is null) throw new McpToolException("A collection can't be moved into another; order it with beforeId.");
         var parent = before ? target.Parent : (Folder)target;
-        if (item is Folder folder && parent?.Chain().Contains(folder) == true) throw new McpToolException("A folder can't be moved into itself.");
-        await ws.DropAsync(item, target, before);
-        return item.Parent == parent ? $"Moved {item.Name}" : throw new McpToolException("It could not be moved (see PostFree).");
+        foreach (var item in items) // all of them first: a refusal moves nothing
+        {
+            if (item == target) throw new McpToolException("An item can't be moved to itself.");
+            if (before && (item.GetType() != target.GetType() || item.Parent is null != target.Parent is null)) throw new McpToolException("beforeId must be an item of the same kind.");
+            if (!before && item.Parent is null) throw new McpToolException("A collection can't be moved into another; order it with beforeId.");
+            if (item is Folder folder && parent?.Chain().Contains(folder) == true) throw new McpToolException("A folder can't be moved into itself.");
+        }
+        foreach (var item in items)
+        {
+            await ws.DropAsync(item, target, before);
+            if (item.Parent != parent) throw new McpToolException($"{item.Name} could not be moved.");
+        }
+        return $"Moved {string.Join(", ", items.Select(i => i.Name))}";
     });
 
     static Folder? LockedTo(WorkspaceViewModel ws, JsonElement a) => Str(a, "collectionId") is not { Length: > 0 } ? null
@@ -168,12 +179,12 @@ static partial class Mcp
     /// a server can echo a secret, and a script can log one.</summary>
     // NOTE: the value itself and its URL, JSON and HTML escapes are found, not other encodings (Base64, a hash, one split up), nor values
     // under 4 characters. Asking before sends is the guard against a client that sends a secret away on purpose.
-    static async Task<string> HidingSecretsAsync(MainViewModel main, Func<JsonElement, CancellationToken, Task<string>> call, JsonElement a, CancellationToken ct)
+    static async Task<string> HidingSecretsAsync(MainViewModel main, Func<JsonElement, McpCall, Task<string>> run, JsonElement a, McpCall call)
     {
         var before = await OnUi(() => SecretValues(main.Workspace)).ConfigureAwait(false);
         try
         {
-            var text = await call(a, ct).ConfigureAwait(false);
+            var text = await run(a, call).ConfigureAwait(false);
             return await HideAsync(text).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -208,11 +219,11 @@ static partial class Mcp
     }
 
     /// <summary>Asks the user when <paramref name="names"/> has secrets of <paramref name="env"/> with a value: it is nowhere else to get back from.</summary>
-    static async Task AskToReplaceSecretsAsync(EnvironmentModel env, IReadOnlyList<string> names)
+    static async Task AskToReplaceSecretsAsync(McpCall call, EnvironmentModel env, IReadOnlyList<string> names)
     {
         var secrets = env.Variables.Where(v => v.Secret && names.Contains(v.Key)).Select(v => v.Key).ToList();
         if (secrets.Count == 0) return;
-        await AskAsync("Change secrets?", $"An MCP client wants to replace or remove these secrets of the environment {env.Display}. Their current values will be lost.\n\n{string.Join('\n', secrets)}", "Allow");
+        await AskAsync(call, "Change secrets?", $"This replaces or removes these secrets of the environment {OneLine(env.Display)}. Their current values will be lost.\n\n{string.Join('\n', secrets)}", "Allow");
     }
 
     static bool LooksSecret(string name, string value) => value.Length > 0 && !value.Contains("{{", StringComparison.Ordinal) && AssistantPrompts.IsSecretName(name);
@@ -225,14 +236,21 @@ static partial class Mcp
     /// <summary>Refuses a password or token written into a file that git shares, instead of a <c>{{variable}}</c>.</summary>
     static void RefuseLiteralSecrets(JsonObject patch)
     {
+        if (LiteralSecret(patch) is { } refusal) throw new McpToolException(refusal);
+    }
+
+    /// <summary>Says where an item's JSON has such a value; null when it has none.</summary>
+    static string? LiteralSecret(JsonObject patch)
+    {
         const string Advice = " would be shared through git. Store it with add_secret and use {{its name}} here.";
         if (patch["auth"] is JsonObject auth && auth["values"] is JsonObject values)
             foreach (var key in (string[])[AuthKeys.Password, AuthKeys.Token, AuthKeys.Value, AuthKeys.ClientSecret, AuthKeys.AccessToken])
-                if (Literal(values[key])) throw new McpToolException($"The auth value \"{key}\"{Advice}");
+                if (Literal(values[key])) return $"The auth value \"{key}\"{Advice}";
         if (patch["headers"] is JsonArray headers)
             foreach (var h in headers.OfType<JsonObject>())
                 if (h["key"] is JsonValue k && k.TryGetValue<string>(out var name) && name.Trim().ToLowerInvariant() is "authorization" or "proxy-authorization" && Literal(h["value"]))
-                    throw new McpToolException($"The {name} header's value{Advice}");
+                    return $"The {name} header's value{Advice}";
+        return null;
 
         static bool Literal(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) && text.Length > 0 && !text.Contains("{{", StringComparison.Ordinal);
     }
@@ -240,92 +258,4 @@ static partial class Mcp
     /// <summary>A name <c>{{name}}</c> can use.</summary>
     static string VariableName(string name) => name.Length > 0 && name[0] != '$' && !name.Any(c => char.IsWhiteSpace(c) || c is '{' or '}')
         ? name : throw new McpToolException($"\"{name}\" isn't a variable name: no spaces or braces, and not starting with $.");
-
-    // ---- Guards: sends ----
-
-    /// <summary>One dialog at a time, however many clients call.</summary>
-    static readonly SemaphoreSlim Asking = new(1, 1);
-
-    static async Task<T> OneAtATime<T>(Func<Task<T>> ask)
-    {
-        await Asking.WaitAsync();
-        try { return await ask(); }
-        finally { Asking.Release(); }
-    }
-
-    /// <summary>UI thread. Throws unless the user allows it in time. Enter picks the refusal, so typing when the dialog opens allows nothing.</summary>
-    static async Task AskAsync(string title, string message, string allow)
-    {
-        using var timeout = new CancellationTokenSource();
-        var allowed = await OneAtATime(() =>
-        {
-            timeout.CancelAfter(AskTimeout);
-            return Ui.ConfirmAsync(title, message, allow, "Don't allow", danger: true, timeout.Token);
-        });
-        if (allowed) return;
-        throw new McpToolException(timeout.IsCancellationRequested ? "The user didn't answer in PostFree in time. Nothing was done; ask them before you try again."
-            : "The user refused this in PostFree. Nothing was done. Ask them what they want instead of trying again.");
-    }
-
-    /// <summary>Shows what would be sent and waits for the user. <paramref name="describe"/> runs again after the answer: what they allowed must still be what is sent.</summary>
-    static async Task AskToSendAsync(string title, string allow, Func<(string Shown, string Exact)> describe)
-    {
-        var before = await OnUi(describe).ConfigureAwait(false);
-        await Start(async () =>
-        {
-            await AskAsync(title, "An MCP client wants to send:\n\n" + before.Shown, allow);
-            return describe().Exact == before.Exact ? true : throw new McpToolException("It changed while the user was asked. Nothing was sent.");
-        }).ConfigureAwait(false);
-    }
-
-    /// <param name="scope">Whose variables resolve the URL: the saved request, or a stand-in for a one-off one.</param>
-    static (string, string) ShownRequest(WorkspaceViewModel ws, RequestItem request, TreeItem scope, EnvironmentModel? env)
-    {
-        var shown = new StringBuilder();
-        var vars = ws.CreateVariableContext(scope, env);
-        AppendRequest(shown, request, vars);
-        shown.Append("\nEnvironment: ").Append(ws.EnvironmentFor(scope, env)?.Display ?? "none");
-        if (request.Body.Mode != BodyMode.None) shown.Append("\nBody: ").Append(request.Body.Mode).Append(request.Body.Raw is { Length: > 0 } raw ? $"\n{(raw.Length > 400 ? raw[..400] + "…" : raw)}" : "");
-        if (request.Body.Form.Where(f => f.IsFile && f.Enabled).Select(f => f.Value).Append(request.Body.FilePath).Where(f => !string.IsNullOrEmpty(f)).ToList() is { Count: > 0 } files)
-            shown.Append("\nFiles: ").AppendJoin(", ", files);
-        if (scope.Chain().Append(request).Any(i => i.Scripts.Steps(ScriptStage.PreRequest).Count + i.Scripts.Steps(ScriptStage.PostResponse).Count > 0)) shown.Append("\nIts scripts run too.");
-        var text = Hide(ws, shown.ToString(), SecretValues(ws));
-        return (text, Exact(vars, [.. scope.Chain(), request]));
-    }
-
-    static (string, string) ShownRun(WorkspaceViewModel ws, Folder folder, EnvironmentModel? env, int iterations)
-    {
-        var vars = ws.CreateVariableContext(folder, env);
-        List<RequestItem> requests = [];
-        List<Folder> folders = []; // their auth and scripts apply
-        void Walk(Folder f)
-        {
-            folders.Add(f);
-            requests.AddRange(f.Requests.Where(r => r.Kind is RequestKind.Http or RequestKind.GraphQL));
-            foreach (var sub in f.Folders) Walk(sub);
-        }
-        Walk(folder);
-        var shown = new StringBuilder();
-        shown.Append(folder.Name).Append(": ").Append(requests.Count).Append(" requests").Append(iterations > 1 ? $", {iterations} times" : "")
-            .Append("\nEnvironment: ").Append(ws.EnvironmentFor(folder, env)?.Display ?? "none").Append('\n');
-        foreach (var r in requests.Take(MaxShownRequests))
-        {
-            shown.Append('\n');
-            AppendRequest(shown, r, vars);
-        }
-        if (requests.Count > MaxShownRequests) shown.Append("\n… and ").Append(requests.Count - MaxShownRequests).Append(" more");
-        var text = Hide(ws, shown.ToString(), SecretValues(ws));
-        return (text, Exact(vars, [.. folder.Chain(), .. folders, .. requests]));
-    }
-
-    /// <summary>All that decides what is sent: the variables, and the items with their auth and scripts. Dynamic variables stay by name.</summary>
-    static string Exact(VariableContext vars, IEnumerable<TreeItem> items) =>
-        JsonSerializer.Serialize(new[] { vars.Environment, vars.Globals, vars.Collection }) + string.Concat(items.Select(ToJson));
-
-    static void AppendRequest(StringBuilder sb, RequestItem request, VariableContext vars)
-    {
-        var url = request.UrlWithPathVariables();
-        // A dynamic variable has another value each time, so it is shown by name.
-        sb.Append(request.Method).Append(' ').Append(url.Contains("{{$", StringComparison.Ordinal) ? url : vars.Resolve(url));
-    }
 }

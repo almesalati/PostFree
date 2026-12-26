@@ -4,7 +4,7 @@ A workspace is a folder that holds your collections, environments and monitors a
 
 ## First run
 
-With no workspace open, PostFree shows the **workspaces home**: **Create workspace**, **Open folder**, **Import** and **Sign in**, and a card for every workspace you have opened. On later starts PostFree reopens the most recent workspace that still exists.
+With no workspace open, PostFree shows the **workspaces home**: **Create workspace**, **Open folder**, **Import** and **Sign in**, and a card for every workspace you have opened. On later starts PostFree reopens the most recent workspace that still exists, unless you turn that off in Preferences > General.
 
 ## Creating a workspace
 
@@ -162,7 +162,7 @@ The other COLLECTIONS header buttons are **Reveal the active tab**, **Expand all
 ### Environments, History and Monitors sections
 
 - **ENVIRONMENTS** lists the workspace's environments. The circle before a name makes it active; clicking the check mark of the active one deactivates it. Click a name to edit it. Its context menu has **Set active**, **Edit**, **Duplicate**, **Rename** and **Delete**. The **+** button creates an environment and the gear opens the environments tab. See [Variables and environments](variables.md).
-- **HISTORY** lists requests sent from this window, newest first, with their status and time (up to 50). On opening a workspace it is seeded from the saved response history. Click an entry to open the request; the delete button clears the list (not the saved history). See [History and compare](response-history.md).
+- **HISTORY** lists requests sent from this window, newest first, with their status and time (up to 50; Preferences > General > Sidebar history entries changes it). On opening a workspace it is seeded from the saved response history. Click an entry to open the request; the delete button clears the list (not the saved history). See [History and compare](response-history.md).
 - **MONITORS** lists monitors with a passed / failed / off dot. Click one, or the open button, to open the monitors window. See [Monitors](monitors.md).
 
 ## Collection and folder settings

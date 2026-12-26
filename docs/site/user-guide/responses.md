@@ -111,7 +111,7 @@ The Pretty view and the filter result can fold blocks. For JSON, every `{ }` or 
 ### Long lines and large bodies
 
 - Lines longer than 1,024 characters are broken for display, so a minified multi-megabyte body on one line stays responsive. Only the display is affected: copying, saving, scripts and **Save as example** use the original body.
-- Bodies over 2 MB are shown raw and unhighlighted, with the note "Large response (size): shown raw." and a **Format anyway** button that pretty-prints and highlights them in the background. The Tree view and the JSONPath filter work on large bodies without this step.
+- Bodies over 2 MB (Preferences > General > Format responses up to) are shown raw and unhighlighted, with the note "Large response (size): shown raw." and a **Format anyway** button that pretty-prints and highlights them in the background. The Tree view and the JSONPath filter work on large bodies without this step.
 
 ### Find
 

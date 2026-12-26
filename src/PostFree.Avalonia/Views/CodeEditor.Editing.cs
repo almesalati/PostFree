@@ -51,7 +51,7 @@ public sealed partial class CodeEditor
 
     readonly VariableColorizer _variables;
 
-    bool AutoPairs => !IsReadOnly && Syntax is "Json" or "JavaScript";
+    bool AutoPairs => _preferences.AutoClose && !IsReadOnly && Syntax is "Json" or "JavaScript";
     bool LooksLikeJson => Syntax == "Json" || Document.TextLength > 0 && Document.GetCharAt(0) is '{' or '[';
 
     // ---- Menu ----

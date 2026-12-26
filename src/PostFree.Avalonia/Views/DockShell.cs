@@ -178,6 +178,7 @@ public sealed partial class DockShell : UserControl
             foreach (var tab in _workspace?.Tabs ?? []) AddDocument(tab, -1);
         }
         finally { _syncing = false; }
+        AssignHints(_workspace?.Tabs ?? []);
         Select(_workspace?.SelectedTab);
     }
 
@@ -200,6 +201,7 @@ public sealed partial class DockShell : UserControl
             foreach (TabViewModel tab in e.NewItems ?? Array.Empty<TabViewModel>()) AddDocument(tab, index < 0 ? -1 : index++);
         }
         finally { _syncing = false; }
+        AssignHints(_workspace?.Tabs ?? []);
         Select(_workspace?.SelectedTab);
     }
 
@@ -305,6 +307,7 @@ public sealed partial class DockShell : UserControl
         {
             Setters = { new Setter(ToolControl.HeaderTemplateProperty, new FuncDataTemplate<IDockable>((tool, _) => ToolHeader(tool))) },
         });
+        AddTabStripStyle(app);
         app.DataTemplates.Add(new FuncDataTemplate<Document>((doc, _) =>
             doc is not null && _tabs.TryGetValue(doc, out var tab) ? DocumentCard(tab) : null));
         // Tab headers: badge, title, dirty dot, close / pin (Themes/Shell.axaml shows one of them per state).
@@ -426,7 +429,7 @@ public sealed partial class DockShell : UserControl
     Control Header(IDockable? doc)
     {
         if (doc is null || !_tabs.TryGetValue(doc, out var tab)) return new TextBlock { Text = doc?.Title };
-        var root = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), Background = Brushes.Transparent };
+        var root = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto,Auto"), Background = Brushes.Transparent };
         Control? badge = tab switch
         {
             RequestTabViewModel r => MethodBadge(r),
@@ -465,8 +468,13 @@ public sealed partial class DockShell : UserControl
         title.Bind(TextBlock.TextProperty, new ReflectionBinding(nameof(TabViewModel.Title)) { Source = tab });
         Grid.SetColumn(title, 1);
         root.Children.Add(title);
+        var hint = new TextBlock { Theme = AppThemes.Get("TabHintTheme") };
+        hint.Bind(TextBlock.TextProperty, new ReflectionBinding(nameof(TabViewModel.TitleHint)) { Source = tab });
+        hint.Bind(IsVisibleProperty, new ReflectionBinding(nameof(TabViewModel.TitleHint)) { Source = tab, Converter = StringConverters.IsNotNullOrEmpty });
+        Grid.SetColumn(hint, 2);
+        root.Children.Add(hint);
         var avatars = new PresenceAvatars { ItemId = (tab.Item as TreeItem)?.Id, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(avatars, 2);
+        Grid.SetColumn(avatars, 3);
         root.Children.Add(avatars);
         var close = new Button { Theme = AppThemes.Get("TabButtonTheme"), Content = new SymbolIcon { Symbol = Symbol.Dismiss, FontSize = 12 }, Command = tab.CloseCommand };
         close.Bind(ToolTip.TipProperty, ShortcutKeys.TextBinding(AppShortcuts.CloseTab, "Close"));
@@ -474,7 +482,7 @@ public sealed partial class DockShell : UserControl
         ToolTip.SetTip(pin, "Pinned: click to unpin");
         var dot = new Ellipse { Theme = AppThemes.Get("DirtyDotTheme") };
         var state = new Panel { Theme = AppThemes.Get("TabStateTheme"), Children = { dot, close, pin } };
-        Grid.SetColumn(state, 3);
+        Grid.SetColumn(state, 4);
         root.Children.Add(state);
         // Requests and folders: a card built as it opens, so it shows the current method, URL and state; other tabs: the title.
         ToolTip.SetTip(root, tab.Title);
@@ -493,7 +501,10 @@ public sealed partial class DockShell : UserControl
         void Sync(object? s, PropertyChangedEventArgs? e)
         {
             ShowState();
-            if (e?.PropertyName == nameof(TabViewModel.Title)) doc.Title = tab.Title; // floating window titles, selector
+            if (e?.PropertyName == nameof(TabViewModel.Title)) {
+                doc.Title = tab.Title; // floating window titles, selector
+                AssignHints(_workspace?.Tabs ?? []);
+            }
         }
         void ItemChanged(object? s, AvaloniaPropertyChangedEventArgs e)
         {

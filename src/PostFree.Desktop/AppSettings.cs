@@ -189,12 +189,21 @@ public sealed class Preferences
     public bool BulkHeaderEditor { get; set; }
     public bool RevealPasswords { get; set; }
     public int AutocompleteDelayMs { get; set; } = 300;
+    /// <summary>Startup opens the last workspace; off, the workspaces home (a folder on the command line opens either way).</summary>
+    public bool ReopenLastWorkspace { get; set; } = true;
+    // The limits below are clamped here, so a hand-edited or imported file can't get past them either.
+    /// <summary>Sent requests listed in the sidebar's History section.</summary>
+    public int SidebarHistoryLimit { get; set => field = Math.Clamp(value, 10, 200); } = 50;
 
     // General → Git
     /// <summary>On: every saved change is committed a moment later. Off: changes stay uncommitted until committed from Uncommitted changes.</summary>
     public bool AutoCommit { get; set; } = true;
+    /// <summary>Quiet time after the last change before it is committed.</summary>
+    public int CommitDelaySeconds { get; set => field = Math.Clamp(value, 1, 600); } = 2;
+    /// <summary>Time between automatic syncs with the server; 0 = never.</summary>
+    public int AutoSyncSeconds { get; set => field = value <= 0 ? 0 : Math.Clamp(value, 15, 86_400); } = 60;
 
-    // General → Font
+    // General → Font, Editor
     /// <summary>Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
     public string InterfaceFont { get; set; } = "";
     /// <summary>0 = the density's size (13 compact, 14 comfortable).</summary>
@@ -207,10 +216,16 @@ public sealed class Preferences
     public bool IndentWithTabs { get; set; }
     public int IndentSize { get; set; } = 2;
     public bool WrapLines { get; set; }
+    public bool ShowLineNumbers { get; set; } = true;
+    /// <summary>Typing an opening bracket or quote in a JSON or JavaScript editor adds the closing one.</summary>
+    public bool AutoCloseBrackets { get; set; } = true;
 
     // General → Request/Response, Proxy
     public Core.Http.HttpOptions Http { get; set; } = new();
     public int ResponseHistoryLimit { get; set; } = Core.Storage.ResponseHistory.MaxEntries;
+    /// <summary>Larger response bodies are shown raw until "Format anyway".</summary>
+    // NOTE: capped at 10 MB: attaching a formatted document is one UI-thread step that grows with its lines (ResponseViewModel.FormatAnyway).
+    public int FormatLimitMb { get; set => field = Math.Clamp(value, 1, 10); } = ViewModels.ResponseViewModel.LargeBody / (1024 * 1024);
 
     // Scripting
     public Core.Scripting.ScriptOptions Scripting { get; set; } = new();

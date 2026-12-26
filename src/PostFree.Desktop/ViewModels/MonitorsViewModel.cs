@@ -91,6 +91,12 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>The monitors changed outside the window: an open one shows it.</summary>
+    internal static void RefreshFor(WorkspaceViewModel workspace)
+    {
+        if (Shown.TryGetValue(workspace, out var open)) open.Refresh();
+    }
+
     public static void CloseFor(WorkspaceViewModel workspace)
     {
         if (Shown.TryGetValue(workspace, out var open)) Ui.Close(open);
