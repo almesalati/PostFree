@@ -107,6 +107,21 @@ public sealed class GrpcTests(GrpcServerFixture server) : IClassFixture<GrpcServ
     }
 
     [Fact]
+    public async Task Collect_ends_a_stream_at_enough_messages_and_completes_a_client_stream()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (all, allStopped) = await GrpcSession.CollectAsync(ProtoSchema, Req("Count", """{"n":3}"""), _vars, TimeSpan.FromSeconds(20), 10, ct: ct);
+        Assert.Equal((StatusCode.OK, 3, false), (all.Status, all.Messages.Count, allStopped));
+
+        var (some, someStopped) = await GrpcSession.CollectAsync(ProtoSchema, Req("Count", """{"n":100000}"""), _vars, TimeSpan.FromSeconds(20), 5, ct: ct);
+        Assert.Equal((5, true), (some.Messages.Count, someStopped));
+
+        var (sum, sumStopped) = await GrpcSession.CollectAsync(ProtoSchema, Req("Sum", """{"n":3} {"n":4}"""), _vars, TimeSpan.FromSeconds(20), 1, ct: ct);
+        Assert.Equal((StatusCode.OK, false), (sum.Status, sumStopped));
+        Assert.Contains("7", Assert.Single(sum.Messages).Json);
+    }
+
+    [Fact]
     public async Task Proto_file_schema_matches_reflection_schema()
     {
         var reflected = await GrpcSchema.FromReflectionAsync(Req("Echo"), _vars, TestContext.Current.CancellationToken);

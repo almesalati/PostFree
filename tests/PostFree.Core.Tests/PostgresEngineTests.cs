@@ -63,6 +63,32 @@ public sealed class PostgresEngineTests(PostgresFixture db) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task A_batch_is_one_transaction_and_reading_or_explaining_never_writes()
+    {
+        await using var c = await Open();
+        Task<SqlBatchResult> Batch(string sql) => SqlBatch.ExecuteAsync(db.Target, null, SqlBatch.Statements(sql), 5, Ct);
+        async Task<string> Count() => (await SqlScript.ReadAsync(db.Target, null, "select count(*)::int as n from batch_t", [], 10, csv: true, Ct)).Text;
+
+        // More rows come back than are kept: the insert must still be whole.
+        var made = await Batch("create table batch_t (a int primary key, b jsonb); insert into batch_t select i, '{\"k\": 1}' from generate_series(1, 20) i returning a, b");
+        Assert.Equal((5, true), (made.Results[0].Rows.Count, made.Results[0].HasMore));
+        Assert.Equal("n\r\n20\r\n", await Count());
+
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => Batch("delete from batch_t; insert into batch_t values (1), (1)"));
+        Assert.StartsWith("Statement 2:", failed.Message);
+        Assert.Equal("n\r\n20\r\n", await Count());
+
+        await using (var readOnly = await Pg.OpenAsync(db.Target with { ReadOnly = true }, null, Ct))
+        {
+            Assert.True((await Pg.ExplainAsync(readOnly, "select * from batch_t", analyze: true, Ct)).Analyzed);
+            Assert.False((await Pg.ExplainAsync(readOnly, "delete from batch_t", analyze: false, Ct)).Analyzed);
+            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Pg.ExplainAsync(readOnly, "delete from batch_t", analyze: true, Ct));
+        }
+        Assert.Equal("d\r\npostgres\r\n", (await SqlScript.ReadAsync(db.Target, "postgres", "select current_database() as d", [], 10, csv: true, Ct)).Text);
+        await Batch("drop table batch_t");
+    }
+
+    [Fact]
     public async Task Lists_schemas_objects_and_columns()
     {
         await using var c = await Open();

@@ -245,7 +245,7 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Full access" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="They can also edit, move and delete requests, folders, environments and scripts, set variables, import collections and run read-only queries on the workspace's databases." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="They can also edit, move and delete requests, folders, environments and scripts, set variables, import collections, and query the workspace's databases. A change to a database always asks you first." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpFullAccess}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Full access for MCP clients" />
                             </Grid>

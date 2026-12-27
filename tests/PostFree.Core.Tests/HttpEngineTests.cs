@@ -250,4 +250,34 @@ public sealed class HttpEngineTests : IDisposable
 
         Assert.Equal([(WsDirection.Sent, "hi"), (WsDirection.Received, "hi"), (WsDirection.Closed, "1000 bye")], log.Select(m => (m.Direction, m.Text)));
     }
+
+    [Theory]
+    [InlineData(2, "sent a,sent b,received a,received b")] // enough came: it doesn't wait for the time to be up
+    [InlineData(9, "sent a,sent b,received a,received b,closed 1000 bye")] // the server closed first
+    public async Task WebSocket_exchange_ends_at_enough_messages_or_the_servers_close(int most, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var tcp = new TcpListener(IPAddress.Loopback, 0);
+        tcp.Start();
+        var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
+        tcp.Stop();
+        using var listener = new HttpListener { Prefixes = { $"http://localhost:{port}/" } };
+        listener.Start();
+        _ = Task.Run(async () =>
+        {
+            var ws = (await (await listener.GetContextAsync()).AcceptWebSocketAsync(null)).WebSocket;
+            var buf = new byte[1024];
+            List<string> got = [];
+            while (got.Count < 2) got.Add(System.Text.Encoding.UTF8.GetString(buf, 0, (await ws.ReceiveAsync(buf, ct)).Count));
+            foreach (var text in got) await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
+            if (most > 2) await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", ct);
+            await ws.ReceiveAsync(buf, ct);
+        }, ct);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var log = await WebSocketSession.ExchangeAsync(new() { Kind = RequestKind.WebSocket, Url = $"ws://localhost:{port}/" }, _vars, null, ["a", "b"], TimeSpan.FromSeconds(30), most, ct);
+
+        Assert.Equal(expected, string.Join(",", log.OrderBy(m => m.Direction).Select(m => $"{m.Direction.ToString().ToLowerInvariant()} {m.Text}")));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20));
+    }
 }

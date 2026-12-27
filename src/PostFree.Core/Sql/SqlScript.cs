@@ -17,22 +17,30 @@ public delegate SqlTarget? SqlTargetResolver(string connectionName, Func<string,
 /// </summary>
 public static class SqlScript
 {
+    /// <param name="Text">The rows, as a JSON array of objects or as CSV.</param>
+    /// <param name="HasMore">There were more rows than asked for.</param>
+    public sealed record Result(string Text, bool HasMore);
+
     public const int MaxRows = 1000;
 
     /// <returns>A JSON array of row objects (at most <paramref name="maxRows"/>).</returns>
-    public static async Task<string> QueryAsync(SqlTarget target, string sql, IReadOnlyList<object?> args, int maxRows, CancellationToken ct)
+    public static async Task<string> QueryAsync(SqlTarget target, string sql, IReadOnlyList<object?> args, int maxRows, CancellationToken ct) =>
+        (await ReadAsync(target, null, sql, args, maxRows, csv: false, ct).ConfigureAwait(false)).Text;
+
+    /// <summary>As <see cref="QueryAsync"/>, on <paramref name="database"/> (null: the target's own), saying whether rows were left out.</summary>
+    public static async Task<Result> ReadAsync(SqlTarget target, string? database, string sql, IReadOnlyList<object?> args, int maxRows, bool csv, CancellationToken ct)
     {
         var statements = SqlText.Split(sql);
         if (statements.Count != 1) throw new InvalidOperationException(statements.Count == 0 ? "pf.sql.query: no SQL given." : "pf.sql.query runs one statement at a time.");
         var text = sql.Substring(statements[0].Start, statements[0].Length);
         var engine = SqlEngines.For(target.Engine);
-        var connection = await engine.OpenAsync(target with { ReadOnly = true }, null, ct).ConfigureAwait(false);
+        var connection = await engine.OpenAsync(target with { ReadOnly = true }, database, ct).ConfigureAwait(false);
         await using var connectionScope = connection.ConfigureAwait(false);
         // SQLite: the file is open read-only with query_only set (a transaction there would take a write lock).
         var tx = target.Engine == DbEngine.Postgres ? await connection.BeginTransactionAsync(ct).ConfigureAwait(false) : null;
         try
         {
-            return await RunAsync(connection, tx, text, target.Engine, args, maxRows, ct).ConfigureAwait(false);
+            return await RunAsync(connection, tx, text, target.Engine, args, maxRows, csv, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -40,8 +48,8 @@ public static class SqlScript
         }
     }
 
-    static async Task<string> RunAsync(System.Data.Common.DbConnection connection, System.Data.Common.DbTransaction? tx, string text, DbEngine engine,
-        IReadOnlyList<object?> args, int maxRows, CancellationToken ct)
+    static async Task<Result> RunAsync(System.Data.Common.DbConnection connection, System.Data.Common.DbTransaction? tx, string text, DbEngine engine,
+        IReadOnlyList<object?> args, int maxRows, bool csv, CancellationToken ct)
     {
         if (tx is not null)
         {
@@ -67,33 +75,46 @@ public static class SqlScript
         await using var readerScope = reader.ConfigureAwait(false);
         var names = new string[reader.FieldCount];
         for (var i = 0; i < names.Length; i++) names[i] = reader.GetName(i);
-        using var stream = new MemoryStream();
+        SqlKind[] kinds = csv ? [.. names.Select((name, i) => SqlTypes.KindOf(reader.GetDataTypeName(i), name))] : [];
+        List<object?[]> rows = [];
         var capped = false;
-        using (var w = new Utf8JsonWriter(stream))
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            w.WriteStartArray();
-            for (var n = 0; await reader.ReadAsync(ct).ConfigureAwait(false); n++)
+            if (rows.Count == maxRows)
             {
-                if (n == maxRows)
-                {
-                    capped = true;
-                    break;
-                }
-                w.WriteStartObject();
-                for (var i = 0; i < names.Length; i++)
-                {
-                    w.WritePropertyName(names[i]);
-                    SqlValues.WriteValue(w, reader.IsDBNull(i) ? null : reader.GetValue(i));
-                }
-                w.WriteEndObject();
+                capped = true;
+                break;
             }
-            w.WriteEndArray();
+            var row = new object?[names.Length];
+            for (var i = 0; i < row.Length; i++) row[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+            rows.Add(row);
         }
         if (capped) cmd.Cancel(); // don't stream the rest of a large result just to drop it
         try { await reader.DisposeAsync().ConfigureAwait(false); }
         catch (System.Data.Common.DbException) when (capped) { /* the cancelled rest */ }
         if (tx is not null) await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-        return Encoding.UTF8.GetString(stream.ToArray());
+        return new(csv ? SqlValues.ToCsv(names, kinds, rows) : Json(names, rows), capped);
+    }
+
+    static string Json(string[] names, List<object?[]> rows)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartArray();
+            foreach (var row in rows)
+            {
+                w.WriteStartObject();
+                for (var i = 0; i < names.Length; i++)
+                {
+                    w.WritePropertyName(names[i]);
+                    SqlValues.WriteValue(w, row[i]);
+                }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
     /// <summary>Script arguments (a JSON array) as parameter values: numbers, strings, booleans, null.</summary>

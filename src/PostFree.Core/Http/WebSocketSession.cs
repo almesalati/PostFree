@@ -36,6 +36,43 @@ public sealed class WebSocketSession(HttpOptions? options = null) : IAsyncDispos
         _receiveLoop = Task.Run(ReceiveLoopAsync, CancellationToken.None);
     }
 
+    /// <summary>Connects, sends <paramref name="messages"/>, and listens until <paramref name="listen"/> is over, <paramref name="maxReceived"/>
+    /// messages came or the server closed. Returns the log; a <see cref="WsDirection.Closed"/> in it is the server's.</summary>
+    public static async Task<IReadOnlyList<WsMessage>> ExchangeAsync(RequestItem request, VariableContext vars, HttpOptions? options, IReadOnlyList<string> messages,
+        TimeSpan listen, int maxReceived, CancellationToken ct = default)
+    {
+        List<WsMessage> log = [];
+        var received = 0;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new WebSocketSession(options);
+        await using var sessionScope = session.ConfigureAwait(false);
+        session.Message += m =>
+        {
+            lock (log)
+            {
+                if (done.Task.IsCompleted) return;
+                log.Add(m);
+                if (m.Direction == WsDirection.Closed || m.Direction == WsDirection.Received && ++received >= maxReceived) done.TrySetResult();
+            }
+        };
+        await session.ConnectAsync(request, vars, ct).ConfigureAwait(false);
+        try
+        {
+            foreach (var text in messages) await session.SendAsync(text, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is WebSocketException or InvalidOperationException)
+        {
+            session.Raise(WsDirection.Closed, ex.Message); // closed while sending: what came before still counts
+        }
+        await Task.WhenAny(done.Task, Task.Delay(listen, ct)).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        lock (log) done.TrySetResult(); // the answer to our own close is not part of it
+        using var closing = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try { await session.CloseAsync(closing.Token).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or InvalidOperationException) { }
+        return log;
+    }
+
     static ClientWebSocket Create(HttpOptions o)
     {
         var ws = new ClientWebSocket();

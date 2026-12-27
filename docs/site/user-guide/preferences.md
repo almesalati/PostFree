@@ -37,7 +37,7 @@ Every change applies immediately (to the open workspace, every window and every 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, collections and environments, send requests and run collections. See [MCP server](mcp.md). | Off |
-| Full access | Adds the tools that edit, move, delete and import, set variables and query databases. | Off |
+| Full access | Adds the tools that edit, move, delete and import, set variables, and query and change databases. A change to a database [always asks you first](mcp.md#changes-to-a-database). | Off |
 | Ask before sending or deleting | You are asked before a client sends, syncs or deletes anything: in the client if it can show questions, else in PostFree. See [Ask before sending or deleting](mcp.md#ask-before-sending-or-deleting). | On |
 | Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
 | Client configuration | **Copy** puts the client config entry (URL and token) on the clipboard. | |

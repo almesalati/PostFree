@@ -15,7 +15,7 @@ namespace PostFree.Desktop.Tests;
 [Collection(nameof(DatabasesTests))]
 public sealed class McpToolsTests
 {
-    static Task Run(Func<MainViewModel, WorkspaceViewModel, PluginHooksTests.Recorder, Func<string, string, Task<string>>, Task> test) => Sta.Run(async () =>
+    internal static Task Run(Func<MainViewModel, WorkspaceViewModel, PluginHooksTests.Recorder, Func<string, string, Task<string>>, Task> test) => Sta.Run(async () =>
     {
         using var server = new PluginHooksTests.Recorder();
         var (root, _) = Generate();
@@ -42,14 +42,15 @@ public sealed class McpToolsTests
         finally { Close(window, root); }
     });
 
-    static RequestItem Echo(WorkspaceViewModel ws) => ws.Workspace.AllItems().OfType<RequestItem>().Single(r => r.Name.StartsWith("Echo", StringComparison.Ordinal));
+    internal static RequestItem Echo(WorkspaceViewModel ws) => ws.Workspace.AllItems().OfType<RequestItem>().Single(r => r.Name.StartsWith("Echo", StringComparison.Ordinal));
 
     [Fact]
     public Task Only_full_access_offers_the_tools_that_edit_and_query() => Run((main, _, _, call) =>
     {
         string[] gated = ["update_item", "delete_item", "set_variable", "import_collection", "query_database", "move_item", "update_environment", "delete_environment",
             "open_workspace", "save_tabs", "replace_text", "sort_items", "rename_variable", "save_example", "save_monitor", "delete_monitor", "clear_cookies",
-            "git_commit", "git_branch", "git_sync", "git_restore", "git_revert", "git_discard"];
+            "git_commit", "git_branch", "git_sync", "git_restore", "git_revert", "git_discard",
+            "describe_database", "explain_query", "execute_sql", "list_queries", "get_query", "save_query", "sql_history"];
         var normal = Mcp.Tools(main, fullAccess: false);
         Assert.DoesNotContain(normal, t => gated.Contains(t.Name));
         Assert.Contains(normal, t => t.Name == "run_collection");

@@ -22,7 +22,7 @@ namespace PostFree.Desktop;
 /// delete, set variables, import and query databases. Plugins can add tools. Every tool touches the view-models in short UI-thread
 /// steps; the work is awaited off it.
 /// </summary>
-// NOTE: only HTTP and GraphQL requests can be sent, and a run reports when it ends. Sessions (WebSocket, gRPC) and progress need the server's SSE mode.
+// NOTE: a run reports when it ends; progress needs the server's SSE mode. SSE, Socket.IO and MQTT sessions run only in the app.
 static partial class Mcp
 {
     const int MaxBodyChars = 100_000, MaxIterations = 1000;
@@ -167,6 +167,8 @@ static partial class Mcp
             (a, _) => DuplicateAsync(main, a)),
         .. EnvironmentTools(main),
         .. AppTools(main, askFirst),
+        .. ResponseTools(main, askFirst),
+        .. SessionTools(main, askFirst),
     ];
 
     static readonly (string, string, string, bool)[] FolderFields =
@@ -209,12 +211,7 @@ static partial class Mcp
             "Imports the text of a Postman or Insomnia export, an OpenAPI or Swagger document (JSON or YAML), or a cURL command as new collections and environments.",
             Schema(("content", "string", "The text", true), ("name", "string", "Collection name for formats without one", false)),
             (a, _) => ImportAsync(main, a)),
-        new("query_database",
-            $"Runs one read-only SQL statement on a database connection of the workspace and returns rows as JSON objects, at most {SqlScript.MaxRows}. " +
-            "Use information_schema (PostgreSQL) or sqlite_schema (SQLite) to discover tables.",
-            Schema(("connection", "string", "Connection name from get_workspace", true), ("sql", "string", "One statement; $1, $2… for parameters", true),
-                ("parameters", "array", "Parameter values in order", false)),
-            (a, c) => QueryAsync(main, a, c.Token)) { ReadOnly = true },
+        .. SqlTools(main),
     ];
 
     static readonly (string, string, string, bool)[] RequestFields =
@@ -287,7 +284,12 @@ static partial class Mcp
             var ws = Workspace(main);
             var request = FindRequest(ws, a);
             if (request.Kind is not (RequestKind.Http or RequestKind.GraphQL))
-                throw new McpToolException("Only HTTP and GraphQL requests can be sent here; WebSocket and gRPC sessions run in the app.");
+                throw new McpToolException(request.Kind switch
+                {
+                    RequestKind.Grpc => "That is a gRPC request; use call_grpc.",
+                    RequestKind.WebSocket => "That is a WebSocket request; use send_websocket.",
+                    _ => "Only HTTP and GraphQL requests can be sent here; this kind of session runs in the app.",
+                });
             var env = FindEnvironment(ws, a, request.Collection);
             ws.Open(request);
             return ((RequestTabViewModel)ws.SelectedTab!).SendCoreAsync(env == ws.ActiveEnvironment ? null : env);
@@ -484,24 +486,6 @@ static partial class Mcp
         return sb.ToString();
     }
 
-    static async Task<string> QueryAsync(MainViewModel main, JsonElement a, CancellationToken ct)
-    {
-        var (name, sql) = (Required(a, "connection"), Required(a, "sql"));
-        var target = await OnUi(() =>
-        {
-            var databases = Workspace(main).Databases;
-            return databases.ResolveForScript(name, databases.Variables().Resolve) ?? throw new McpToolException($"No database connection \"{name}\". Use get_workspace.");
-        }).ConfigureAwait(false);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(QueryTimeout);
-        try
-        {
-            var json = await Task.Run(() => SqlScript.QueryAsync(target, sql, SqlScript.Args(Prop(a, "parameters", JsonValueKind.Array)?.GetRawText()), SqlScript.MaxRows, limit.Token), limit.Token).ConfigureAwait(false);
-            return Cut(json);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new McpToolException($"The query took longer than {QueryTimeout.TotalSeconds} s and was cancelled."); }
-    }
-
     static string Describe(WorkspaceViewModel ws, bool fullAccess, bool askFirst)
     {
         var sb = new StringBuilder();
@@ -519,6 +503,7 @@ static partial class Mcp
             foreach (var d in ws.Databases.Connections) sb.Append("  ").Append(d.Name).Append("  (").Append(d.Engine).AppendLine(")");
         }
         if (askFirst) sb.AppendLine("The user is asked before each send, sync and delete.");
+        if (fullAccess) sb.AppendLine("The user is asked before each execute_sql.");
         sb.Append(fullAccess ? "Access: full." : "Access: read, create, send and run. Editing, moving, deleting, scripts, sending files, importing, setting variables and database queries need Preferences > General > MCP server > Full access.");
         return sb.ToString();
     }
@@ -600,7 +585,7 @@ static partial class Mcp
 
     static string Format(RunResult r, string? filter)
     {
-        if (r.Response is not { } res) throw new McpToolException(r.Error ?? "No response.");
+        if (r.Response is not { } res) throw new McpToolException(Failure(r.Error));
         var sb = new StringBuilder();
         if (res.RequestUrl is { } u) sb.Append(r.Request.Method).Append(' ').AppendLine(u);
         if (r.Tests.Count > 0)
@@ -614,6 +599,7 @@ static partial class Mcp
             foreach (var c in r.Console) sb.Append("  ").AppendLine(c);
         }
         if (r.Error is { } e) sb.AppendLine().Append("Script error: ").AppendLine(e);
+        if (Core.Http.Diagnosis.ForResponse(res) is { } hint) sb.AppendLine().Append("Hint: ").AppendLine(hint);
         if (sb.Length > 0) sb.AppendLine();
         AppendResponse(sb, res, filter);
         return sb.ToString();
@@ -672,9 +658,11 @@ static partial class Mcp
         Guid.TryParse(Str(a, "parentId"), out var id) && ws.FindItem(id) is Folder f ? f : throw new McpToolException("No collection or folder with that parentId. Use list_requests.");
 
     /// <summary>The environment a call names, or null for the active one. One locked to another collection than <paramref name="collection"/> is refused, not silently ignored.</summary>
-    static EnvironmentModel? FindEnvironment(WorkspaceViewModel ws, JsonElement a, Folder? collection)
+    static EnvironmentModel? FindEnvironment(WorkspaceViewModel ws, JsonElement a, Folder? collection) => FindEnvironment(ws, Str(a, "environment"), collection);
+
+    static EnvironmentModel? FindEnvironment(WorkspaceViewModel ws, string? name, Folder? collection)
     {
-        if (Str(a, "environment") is not { Length: > 0 } name) return null;
+        if (string.IsNullOrEmpty(name)) return null;
         var env = ws.Workspace.Environments.FirstOrDefault(e => e.Id.ToString() == name || string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new McpToolException($"No environment \"{name}\". Use list_environments.");
         return collection is null || env.AppliesTo(collection) ? env : throw new McpToolException($"The environment \"{env.Name}\" is locked to another collection.");
@@ -716,7 +704,7 @@ static partial class Mcp
             if (name is "headers" or "params" or "pathVariables") p["additionalProperties"] = new JsonObject { ["type"] = "string" };
             if (name == "data") p["items"] = new JsonObject { ["type"] = "object" };
             if (name == "parameters") p["items"] = new JsonObject();
-            if (name is "ids" or "paths" or "remove") p["items"] = new JsonObject { ["type"] = "string" };
+            if (name is "ids" or "paths" or "remove" or "messages" or "environments") p["items"] = new JsonObject { ["type"] = "string" };
             properties[name] = p;
         }
         return new JsonObject

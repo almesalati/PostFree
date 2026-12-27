@@ -29,7 +29,10 @@ static partial class Mcp
         (askFirst ? "PostFree asks the user before each send, sync and delete: in your client if it can show questions, else in the app. First say in a sentence what you will do and why; the call then waits for their answer. " +
                     "If they refuse, stop and ask what they want: don't try again or by another tool. "
             : "Ask the user before you send anything that creates, changes or deletes data, unless they asked for exactly that. ") +
-        "For a large JSON response pass a JSONPath filter, or read it again with get_response instead of sending it again.\n\n" +
+        "For a large JSON response pass a JSONPath filter, or read it again with get_response instead of sending it again. gRPC and WebSocket requests have their own tools, call_grpc and send_websocket.\n\n" +
+        "Checking: compare_responses shows what changed between two responses or two environments, check_response validates one against a JSON Schema, and generate_tests writes tests from one.\n\n" +
+        (fullAccess ? "Databases: look with describe_database before you write SQL, read with query_database, and use explain_query for a slow query. execute_sql changes data, and the user must allow each call: " +
+              "say first what it changes and how many rows, which you can count with query_database.\n\n" : "") +
         "Secrets: tokens, passwords and keys go in an environment as secrets (add_secret, or secrets in create_environment), and requests use them as {{name}}. Never write one into a URL, header, body, " +
         "script, description or plain variable: workspace files are shared through git. To keep a secret out of this conversation, call add_secret without a value and the user types it in PostFree. " +
         "You can't read secrets back: they show as " + Prompts.Mask + ". Don't try to get around that, and never send a secret to a host it isn't meant for.\n\n" +

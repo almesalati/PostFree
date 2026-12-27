@@ -62,6 +62,34 @@ public sealed class GrpcSession : IAsyncDisposable
         }
     }
 
+    /// <summary>As <see cref="InvokeAsync"/>, for a call that may not end by itself: stops after <paramref name="limit"/> or <paramref name="maxMessages"/> received.
+    /// <c>Stopped</c>: it was ended here, so the status is not the server's.</summary>
+    public static async Task<(GrpcResult Result, bool Stopped)> CollectAsync(GrpcSchema schema, RequestItem req, VariableContext vars, TimeSpan limit, int maxMessages,
+        HttpOptions? options = null, CancellationToken ct = default)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stop.CancelAfter(limit);
+        TimeSpan? deadline = req.Grpc?.TimeoutSeconds is > 0 and var seconds ? TimeSpan.FromSeconds(seconds) : null;
+        var session = await StartAsync(schema, req, vars, deadline, stop.Token, options).ConfigureAwait(false);
+        await using (session.ConfigureAwait(false))
+        {
+            await session.CompleteAsync().ConfigureAwait(false);
+            var stopped = false;
+            var count = 0;
+            await foreach (var _ in session.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
+                if (session._stream is not null && ++count >= maxMessages)
+                {
+                    stopped = true;
+                    await stop.CancelAsync().ConfigureAwait(false);
+                    break;
+                }
+            ct.ThrowIfCancellationRequested();
+            stopped |= stop.IsCancellationRequested;
+            var result = await session.ResultAsync(CancellationToken.None).ConfigureAwait(false);
+            return (result with { Messages = [.. result.Messages.Take(maxMessages)] }, stopped);
+        }
+    }
+
     /// <summary>Starts the call. Unary/server-streaming send the message; client/bidi send each JSON value in it (may be none) and stay open.</summary>
     /// <param name="timeout">The deadline; when null and <see cref="GrpcSettings.TimeoutSeconds"/> is unset, unary and server-streaming
     /// calls use <paramref name="options"/>' <see cref="HttpOptions.TimeoutMs"/>.</param>

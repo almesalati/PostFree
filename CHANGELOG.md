@@ -17,8 +17,13 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Sidebar: a filter button in the **Environments** section lists only the environments for the selected collection: its own and the shared ones.
 - **Variables** tab: globals, every environment and every collection's variables in one searchable list with one editor. Search also finds a set by the name of a variable in it, and **Discard changes** reverts one environment without touching the others.
 - Collections: **Variables** in a collection's menu opens its variables.
+- MCP server: clients can work with databases (full access). New tools describe a database and its tables, explain a query with its slowest steps, list, read and save saved queries, and read the SQL history. `query_database` can use another database on the server, run a saved query, limit the rows and return CSV.
+- MCP server: `execute_sql` changes a database in one transaction. You see the whole SQL and allow each call, whatever the other settings are.
+- MCP server: clients can compare two responses, or a request's answers in two environments, check a response against a JSON Schema, generate tests from one, and export collections.
+- MCP server: `call_grpc` and `send_websocket` call gRPC methods and exchange WebSocket messages.
 
 ### Changed
+- MCP server: a failed send comes with a hint about the likely cause, and with the variables that had no value. `query_database` says when there are more rows than it returned.
 - The environments tab is now the **Variables** tab, without the separate overview: each row shows what's active, its number of variables and whether it has unsaved changes, and a save writes only what you edited.
 - Environment editor: the initial and current value columns have the same width, and an empty current value shows the initial value it falls back to.
 - Environments: a new environment is ready to be named at once.

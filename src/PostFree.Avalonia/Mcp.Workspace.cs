@@ -26,12 +26,13 @@ static partial class Mcp
                 ws.SetActiveEnvironment(env);
                 return ws.ActiveEnvironment?.Id == env?.Id ? $"Active environment: {env?.Display ?? "none"}" : throw new McpToolException("It can't be active here: it is locked to another collection.");
             })),
-        new("open_item", "Shows something to the user: a request, folder, collection or environment in a tab, or the workspace's home page.",
-            Schema(("id", "string", "Id from list_requests or list_environments, or \"home\"", true)),
+        new("open_item", "Shows something to the user: a request, folder, collection, environment or saved query in a tab, or the workspace's home page.",
+            Schema(("id", "string", "Id from list_requests, list_environments or list_queries, or \"home\"", true)),
             (a, _) => OnUi(() =>
             {
                 var ws = Workspace(main);
                 if (Str(a, "id") == "home") ws.OpenHome();
+                else if (Guid.TryParse(Str(a, "id"), out var id) && ws.Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == id) is { } query) ws.OpenSqlQuery(null, null, query);
                 else if (FindFile(ws, a) is TreeItem item) ws.Open(item);
                 else if (FindFile(ws, a) is EnvironmentModel env) ws.EditEnvironment(env);
                 else throw new McpToolException("id is required.");
@@ -185,16 +186,7 @@ static partial class Mcp
 
     static async Task<string> SaveExampleAsync(MainViewModel main, JsonElement a)
     {
-        var (root, id) = await OnUi(() => (Workspace(main).Workspace.Root, FindRequest(Workspace(main), a).Id)).ConfigureAwait(false);
-        var index = Int(a, "index") ?? 0;
-        var response = await Task.Run(() =>
-        {
-            var history = new ResponseHistory(root);
-            var entries = history.List(id);
-            if (index < 0 || index >= entries.Count) throw new McpToolException(entries.Count == 0 ? "No responses are kept for this request. Send it first." : $"index must be from 0 to {entries.Count - 1}.");
-            var entry = history.Load(id, entries[index]) ?? throw new McpToolException("That response is no longer there.");
-            return entry.BodyTruncated ? throw new McpToolException("That response is too large: only the first part of it was kept.") : entry.ToResponse();
-        }).ConfigureAwait(false);
+        var (_, response) = await KeptAsync(main, a, Int(a, "index") ?? 0).ConfigureAwait(false);
         if (IsBinary(response.ContentType, response.Body)) throw new McpToolException("Only text responses can be examples.");
         return await StartQuietly(async () =>
         {
