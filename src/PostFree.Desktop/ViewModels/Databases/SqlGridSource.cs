@@ -59,11 +59,15 @@ public interface ISqlGridSource
     Task LoadFullAsync(int row, int column) => Task.CompletedTask;
     /// <summary>The cell's tone, bar and trend (read once per cell until the next <see cref="Changed"/>).</summary>
     SqlCellCue Cue(int row, int column) => default;
+    /// <summary>For copying rows as SQL: the engine, and the quoted name of the table they come from. Null: the rows aren't from a database.</summary>
+    (ISqlEngine Engine, string Table)? SqlOrigin => null;
+    /// <summary>Keeps the rows with this cell's value. Null: the source has no filter.</summary>
+    Action<int, int>? FilterByCell => null;
     /// <summary>The source's own context-menu items for the selected rows (none: the grid's menu only).</summary>
     IReadOnlyList<SqlGridMenuItem> MenuItems => [];
 }
 
-public enum SqlCopyFormat { Tsv, TsvWithHeader, Csv, Json }
+public enum SqlCopyFormat { Tsv, TsvWithHeader, Csv, Json, Insert, InList }
 
 /// <summary>Copy and export of a grid selection, shared by the result sets and the data editor.</summary>
 public static class SqlGridCopy
@@ -96,8 +100,11 @@ public static class SqlGridCopy
             return;
         }
         var (headers, kinds, rows, cols) = (Headers(s), Kinds(s), Rows(s, r0, r1), Cols(c0, c1));
+        var origin = s.SqlOrigin;
         var text = await Task.Run(() => format switch
         {
+            SqlCopyFormat.Insert when origin is var (engine, table) => SqlValues.ToInsert(engine, table, headers, kinds, rows, cols),
+            SqlCopyFormat.InList when origin is { } o => SqlValues.ToInList(o.Engine, kinds, rows, cols),
             SqlCopyFormat.Csv => SqlValues.ToCsv(headers, kinds, rows, cols),
             SqlCopyFormat.Json => SqlValues.ToJson(headers, kinds, rows, cols),
             _ => SqlValues.ToTsv(headers, rows, cols, format == SqlCopyFormat.TsvWithHeader, kinds),
@@ -218,6 +225,12 @@ public sealed partial class SqlResultViewModel : ObservableObject, ISqlGridSourc
         Ui.Show(new CellViewerViewModel($"{col.Name} · row {row + 1}", col, Value(row, column), null,
             computed ? null : () => ReadFullAsync(row, column), computed ? SqlFullValues.ComputedReason : null));
     }
+
+    // NOTE: PostgreSQL names a column's table by number only, so its INSERT says table_name; NameSourcesAsync has the name when that is worth a query.
+    public (ISqlEngine Engine, string Table)? SqlOrigin => (_owner.Engine,
+        Set.Columns.Select(c => c.Source?.Table).OfType<string>().Distinct().ToList() is [var table] ? _owner.Engine.Quote(table) : "table_name");
+
+    public Action<int, int>? FilterByCell => (row, column) => QuickFilter = SqlGridCopy.Cell(this, row, column);
 
     SqlKeyedColumn[]? _keys;
 

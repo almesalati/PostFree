@@ -526,12 +526,7 @@ public sealed partial class WorkspaceViewModel
     }
 
     /// <summary>Temp file + rename, so a crash never leaves a torn file.</summary>
-    internal static void WriteAtomic(string path, string text)
-    {
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, overwrite: true);
-    }
+    internal static void WriteAtomic(string path, string text) => WorkspaceStore.WriteAtomic(path, System.Text.Encoding.UTF8.GetBytes(text));
 
     // ---- Full reload (after a git pull) ----
 

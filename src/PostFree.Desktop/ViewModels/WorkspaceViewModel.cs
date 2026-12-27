@@ -560,6 +560,13 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         SelectedTab = tab;
     }
 
+    /// <summary>The Variables tab on a collection's variables, or the globals (null).</summary>
+    public void EditVariables(Folder? collection)
+    {
+        OpenEnvironments();
+        if (SelectedTab is EnvironmentsTabViewModel tab) tab.Edit(collection is null ? tab.GlobalSet : tab.Collections.FirstOrDefault(c => c.Collection == collection));
+    }
+
     public async Task CloseTabAsync(TabViewModel tab)
     {
         if (tab.IsDirty)

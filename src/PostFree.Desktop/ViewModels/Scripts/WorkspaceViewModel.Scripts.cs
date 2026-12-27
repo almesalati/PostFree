@@ -39,6 +39,7 @@ public sealed partial class WorkspaceViewModel
         SavedQuery query;
         try
         {
+            if (!Databases.IsLoaded) await Databases.WhenIdle; // a tab restored at startup: its connection is read first
             full = Store.ScriptFullPath(path);
             query = await Task.Run(() => WorkspaceStore.ParseQuery(File.ReadAllText(full)));
         }
@@ -53,12 +54,8 @@ public sealed partial class WorkspaceViewModel
             return;
         }
         (query.Name, query.Path) = (Path.GetFileNameWithoutExtension(full), full);
-        // Its connection may not be read yet (a tab restored at startup): the tab waits for it, so Save keeps it.
-        var connection = query.ConnectionId is { } id ? Databases.Tree.FindConnection(id) : Databases.Connections.FirstOrDefault();
-        var tab = new SqlQueryTabViewModel(this, connection, query.Database, query)
-        {
-            PendingConnectionId = connection is null ? query.ConnectionId : null, RestoredDatabase = query.Database,
-        };
+        var (connection, database, pending) = SqlTargetFor(query);
+        var tab = new SqlQueryTabViewModel(this, connection, database, query) { PendingConnectionId = pending, RestoredDatabase = pending is null ? null : database };
         Tabs.Add(tab);
         if (select) SelectedTab = tab;
     }
@@ -81,10 +78,19 @@ public sealed partial class WorkspaceViewModel
     };
 
     /// <summary>Reopens a library tab after the others (its file is read on the pool); always null, so the restore skips the slot.</summary>
-    TabViewModel? RestoreScriptTab(SessionTab saved)
+    TabViewModel? RestoreScriptTab(SessionTab saved, bool active)
     {
-        if (saved.Draft is { Length: > 0 } path)
-            _ = path.EndsWith(WorkspaceStore.SqlScriptExt, StringComparison.OrdinalIgnoreCase) ? OpenSqlScriptAsync(path, select: false) : OpenScriptAsync(path, select: false);
+        if (saved.Draft is { Length: > 0 } path) _ = ReopenAsync();
         return null;
+
+        async Task ReopenAsync()
+        {
+            var shown = SelectedTab;
+            if (path.EndsWith(WorkspaceStore.SqlScriptExt, StringComparison.OrdinalIgnoreCase)) await OpenSqlScriptAsync(path, select: false);
+            else await OpenScriptAsync(path, select: false);
+            // The tab that was in front is in front again, unless the user went to another one meanwhile.
+            if (active && (shown is null || SelectedTab == shown || SelectedTab == Tabs.FirstOrDefault())
+                && Tabs.FirstOrDefault(t => CaptureScriptTab(t)?.Draft == path) is { } tab) SelectedTab = tab;
+        }
     }
 }

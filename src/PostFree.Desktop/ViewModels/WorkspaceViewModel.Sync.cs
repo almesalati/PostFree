@@ -242,8 +242,9 @@ public sealed partial class WorkspaceViewModel
     public Task FlushOnExit()
     {
         SaveSessionNow();
+        var local = TryLocalAsync(Task.Run(FlushLocalFiles));
         _commitDelay?.Cancel();
-        if (!AutoCommit || TakePendingCommit() is not var (message, author) || Git is not { } git) return Task.CompletedTask;
+        if (!AutoCommit || TakePendingCommit() is not var (message, author) || Git is not { } git) return local;
         var done = new TaskCompletionSource();
         new Thread(() =>
         {
@@ -257,7 +258,7 @@ public sealed partial class WorkspaceViewModel
             done.SetResult();
         })
         { IsBackground = false, Name = "Exit commit" }.Start();
-        return done.Task;
+        return Task.WhenAll(local, done.Task);
     }
 
     // ---- Sync ----

@@ -177,7 +177,7 @@ Right-click menu (acts on the selected row):
 
 ## Headers
 
-The Headers tab lists name and value. The **Filter headers** box keeps rows whose name or value contains the text (case-insensitive). **Copy all** copies the shown headers as `Name: Value` lines. The right-click menu has **Copy row** (Ctrl+C, the selected rows) and **Copy all**.
+The Headers tab lists name and value. The **Filter headers** box keeps rows whose name or value contains the text (case-insensitive). **Copy all** copies the shown headers as `Name: Value` lines. The right-click menu has **Copy row** (Ctrl+C, the selected rows), **Copy value**, **Copy name** and **Copy all**.
 
 ## Cookies
 

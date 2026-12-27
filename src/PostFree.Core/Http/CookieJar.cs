@@ -21,12 +21,18 @@ public static class CookieJar
         return container;
     }
 
+    static readonly Lock Writer = new();
+
+    /// <summary>One save at a time, each of the container as it is when its turn comes: the last one on disk is never an older one.</summary>
     public static void Save(CookieContainer container, string workspaceRoot)
     {
         var path = FilePath(workspaceRoot);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var cookies = List(container).Select(c => new StoredCookie(c.Name, c.Value, c.Domain, c.Path, c.Expires, c.Secure, c.HttpOnly));
-        WorkspaceStore.WriteAtomic(path, JsonSerializer.SerializeToUtf8Bytes(cookies, WorkspaceStore.Json));
+        lock (Writer)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var cookies = List(container).Select(c => new StoredCookie(c.Name, c.Value, c.Domain, c.Path, c.Expires, c.Secure, c.HttpOnly));
+            WorkspaceStore.WriteAtomic(path, JsonSerializer.SerializeToUtf8Bytes(cookies, WorkspaceStore.Json));
+        }
     }
 
     public static IReadOnlyList<Cookie> List(CookieContainer container) => [.. container.GetAllCookies().Where(c => !c.Expired)];

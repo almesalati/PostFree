@@ -140,16 +140,21 @@ public sealed partial class WorkspaceViewModel
         (m.Name, m.CollectionId, m.FolderId) = (name, target.Collection.Id, target.Parent is null ? null : target.Id);
         (m.EnvironmentId, m.IntervalMinutes, m.Enabled) = (env?.Id, minutes, enabled);
         Store.Save(m);
-        MonitorsViewModel.RefreshFor(this);
-        Changed($"Update monitor {name}");
+        MonitorChanged(m, ChangeKind.Updated);
         return m;
     }
 
     internal void DeleteMonitor(MonitorModel monitor)
     {
         Store.Delete(Workspace, monitor);
-        MonitorsViewModel.RefreshFor(this);
-        Changed($"Delete monitor {monitor.Name}");
+        MonitorChanged(monitor, ChangeKind.Deleted);
+    }
+
+    /// <summary>After a monitor was saved or deleted here: tells the sidebar, the toolbar badge and the Monitors window, and queues the auto-commit.</summary>
+    internal void MonitorChanged(MonitorModel monitor, ChangeKind kind)
+    {
+        Publish(monitor, kind, remote: false);
+        Changed($"{(kind == ChangeKind.Deleted ? "Delete" : "Update")} monitor {monitor.Name}");
     }
 
     void RefuseUnsaved(TreeItem item)

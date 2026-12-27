@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
         NetworkPanel = "networkpane";
 
     readonly List<TabViewModel> _mru = [];
-    readonly Stack<Guid?> _closed = new(); // item id; null = the environments tab
+    readonly Stack<(Guid? Item, SessionTab? Tab)> _closed = new(); // item id (null = the Variables tab), or a database or script tab
     List<TabViewModel>? _cycle;
     int _cycleIndex;
 
@@ -183,7 +183,7 @@ public sealed partial class MainViewModel
             new("Workspace/Next collection", CycleCollectionCommand, AppShortcuts.NextCollection, 1, "ArrowDown24"),
             new("Workspace/Previous collection", CycleCollectionCommand, AppShortcuts.PreviousCollection, -1, "ArrowUp24"),
             new("Workspace/Sidebar follows the active tab", ToggleSidebarFollowsTabCommand) { IsChecked = () => settings.SidebarFollowsTab },
-            new("Workspace/Environments", OpenEnvironmentsCommand, null, null, "Globe24"),
+            new("Workspace/Variables and environments", OpenEnvironmentsCommand, null, null, "Globe24"),
             new("Workspace/Check variables…", CheckVariablesCommand, null, null, "BracesVariable24"),
             new("Workspace/Cookies…", OpenCookiesCommand, null, null, "Cookies24"),
             new("Workspace/Mocks…", OpenMocksCommand, null, null, "Server24"),
@@ -343,8 +343,9 @@ public sealed partial class MainViewModel
         if (Workspace is not { } ws) return;
         while (_closed.TryPop(out var id))
         {
-            if (id is null) { ws.OpenEnvironments(); return; }
-            if (ws.FindItem(id.Value) is { } item && ws.Tabs.All(t => t.Item != item)) { ws.Open(item); return; }
+            if (id.Tab is { } saved) { ws.ReopenTab(saved); return; }
+            if (id.Item is null) { ws.OpenEnvironments(); return; }
+            if (ws.FindItem(id.Item.Value) is { } item && ws.Tabs.All(t => t.Item != item)) { ws.Open(item); return; }
         }
     }
 
@@ -499,7 +500,7 @@ public sealed partial class MainViewModel
         {
             _mru.Remove(tab);
             if (e.Action != NotifyCollectionChangedAction.Remove) continue;
-            _closed.Push(tab is EnvironmentsTabViewModel ? null : (tab.Item as TreeItem)?.Id ?? Guid.Empty);
+            _closed.Push((tab is EnvironmentsTabViewModel ? null : (tab.Item as TreeItem)?.Id ?? Guid.Empty, Workspace?.CaptureForReopen(tab)));
             if (_closed.Count > MaxClosed) { var keep = _closed.Take(MaxClosed).Reverse().ToList(); _closed.Clear(); keep.ForEach(_closed.Push); }
         }
     }

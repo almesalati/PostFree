@@ -48,7 +48,7 @@ public sealed partial class WorkspaceViewModel
                 continue;
             }
             if (!f.CanRemember) continue;
-            if (!f.Remember) changed |= State.PromptValues.Remove(f.Label);
+            if (!f.Remember) changed |= State.PromptValues.TryRemove(f.Label, out _);
             else if (!State.PromptValues.TryGetValue(f.Label, out var old) || old != f.Value)
             {
                 State.PromptValues[f.Label] = f.Value;

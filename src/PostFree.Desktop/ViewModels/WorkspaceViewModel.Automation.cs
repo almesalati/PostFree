@@ -94,7 +94,7 @@ public sealed partial class WorkspaceViewModel
         return env;
     }
 
-    /// <summary>Changes an environment in one commit; what is null stays. Refused while the environments tab has unsaved edits.</summary>
+    /// <summary>Changes an environment in one commit; what is null stays. Refused while the Variables tab has unsaved edits.</summary>
     /// <param name="collection">Null: keep the lock. Item null: unlock.</param>
     internal EnvironmentModel UpdateEnvironment(EnvironmentModel env, string? name, string? folder, (Folder? Item, bool Set) collection, IReadOnlyList<EnvVariable> set, IReadOnlyList<string> remove)
     {
@@ -134,7 +134,7 @@ public sealed partial class WorkspaceViewModel
     void RefuseUnsavedEnvironments()
     {
         if (Tabs.Any(t => t is EnvironmentsTabViewModel { IsDirty: true }))
-            throw new InvalidOperationException("The environments tab has unsaved edits in PostFree. Save or discard them there first.");
+            throw new InvalidOperationException("The Variables tab has unsaved edits in PostFree. Save or discard them there first.");
     }
 
     static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

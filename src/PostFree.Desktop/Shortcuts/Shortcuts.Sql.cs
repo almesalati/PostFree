@@ -14,6 +14,7 @@ public static partial class AppShortcuts
     public static readonly Shortcut SqlExplain = new("Ctrl+Shift+E", "Explain the statement at the caret", SqlArea);
     public static readonly Shortcut SqlExplainAnalyze = new("Ctrl+Alt+E", "Explain analyze (runs it; rolled back on PostgreSQL)", SqlArea);
     public static readonly Shortcut SqlFormat = new("Shift+Alt+F", "Format SQL", SqlArea);
+    public static readonly Shortcut SqlComment = new("Ctrl+Shift+/", "Comment or uncomment the selected lines", SqlArea);
 
     public static readonly Shortcut[] Sql =
     [
@@ -25,6 +26,7 @@ public static partial class AppShortcuts
         SqlExplain,
         SqlExplainAnalyze,
         SqlFormat,
+        SqlComment,
         // Physical Ctrl on macOS too (Cmd+Space is Spotlight).
         new("Ctrl+Space", "Tables, columns, functions and keywords at the caret", SqlArea) { Fixed = true },
         new("Ctrl+C", "Results grid: copy the selected cells (tab-separated)", SqlArea) { Fixed = true },

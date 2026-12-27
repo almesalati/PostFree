@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
+using PostFree.Core.Sql;
 using PostFree.Desktop.Shortcuts;
 using PostFree.Desktop.ViewModels;
 
@@ -89,6 +90,19 @@ public partial class DatabasesPaneView : UserControl
             Add("New query", "DocumentText", vm.NewQueryCommand);
             if (node.IsTableLike)
             {
+                var statements = new MenuItem { Header = "New statement", Icon = new SymbolIcon { Symbol = Symbol.DocumentAdd, FontSize = 16 } };
+                foreach (var (header, template) in ((string, SqlTemplate)[])[("SELECT", SqlTemplate.Select), ("SELECT count(*)", SqlTemplate.Count), ("INSERT", SqlTemplate.Insert), ("UPDATE", SqlTemplate.Update), ("DELETE", SqlTemplate.Delete)])
+                    if (template < SqlTemplate.Insert || node.Object?.Kind == DbObjectKind.Table)
+                        statements.Items.Add(new MenuItem { Header = header, Command = vm.TemplateCommand, CommandParameter = (node, template) });
+                menu.Items.Add(statements);
+            }
+            if (vm.CurrentQuery is { } query)
+            {
+                if (node.Kind is DbNodeKind.Connection or DbNodeKind.Database && query.CanPickTarget) Add("Use in the current query", "PlugConnected", vm.UseInQueryCommand);
+                if (node.Object is not null) Add("Insert name into the query", "TextAdd", vm.InsertNameCommand);
+            }
+            if (node.IsTableLike)
+            {
                 Add("View data", "TableSimple", vm.ViewDataCommand);
                 Add("Properties", "Info", vm.PropertiesCommand);
                 Add("Generate DDL", "Code", vm.GenerateDdlCommand);
@@ -132,11 +146,13 @@ public partial class DatabasesPaneView : UserControl
             if (node is { Kind: DbNodeKind.Database, IsPostgres: true }) { Sep(); Add("Drop database…", "Delete", vm.DropDatabaseCommand); }
         }
         if (node?.Kind is DbNodeKind.Query or DbNodeKind.Script) Add("Open", "DocumentText", vm.ActivateCommand);
+        if (node?.Kind == DbNodeKind.Query) Add("Copy SQL", "Copy", vm.CopyQuerySqlCommand);
         if (node?.Kind == DbNodeKind.Diagram) Add("Open", "Organization", vm.ActivateCommand);
         if (node?.Kind == DbNodeKind.Connection)
         {
             Sep();
             Add("Edit connection…", "Edit", vm.EditConnectionCommand);
+            Add("Duplicate connection", "DocumentCopy", vm.DuplicateConnectionCommand);
             Add(vm.IsPinned(node) ? "Unpin" : "Pin to top", "Pin", vm.TogglePinCommand);
         }
         var inLibrary = node?.ScriptPath is not null;
@@ -165,7 +181,7 @@ public partial class DatabasesPaneView : UserControl
         Add("New group…", "FolderAdd", vm.NewGroupCommand, node?.Kind == DbNodeKind.Group ? node : null);
         Add("New diagram…", "TableAdd", vm.NewDiagramCommand);
         if (!inLibrary) Add("New SQL script…", "DocumentAdd", vm.NewSqlScriptCommand, null);
-        MenuKeys.Hint(menu, ("Open", "Enter"), ("View data", "Enter"), ("Rename", "F2"), ("Delete", "Delete")).Open(List);
+        MenuKeys.Hint(menu, (node?.Kind is DbNodeKind.Query or DbNodeKind.Script or DbNodeKind.Diagram ? "Open" : "View data", "Enter"), ("Rename", "F2"), ("Delete", "Delete")).Open(List);
         e.Handled = true;
     }
 

@@ -130,10 +130,25 @@ public partial class SidebarView : UserControl
 
     void Attach()
     {
-        if (_sidebar is not null) _sidebar.RevealRequested -= Reveal;
+        if (_sidebar is not null)
+        {
+            _sidebar.RevealRequested -= Reveal;
+            _sidebar.FollowedTab -= ShowFollowed;
+        }
         _sidebar = Workspace?.Sidebar;
-        if (_sidebar is not null) _sidebar.RevealRequested += Reveal;
+        if (_sidebar is null) return;
+        _sidebar.RevealRequested += Reveal;
+        _sidebar.FollowedTab += ShowFollowed;
     }
+
+    /// <summary>The active tab's row: selected and in view, without the focus (it's in the tab). Under a collapsed folder: no row is selected.</summary>
+    // At idle priority, a step of its own: scrolling far re-binds a viewport of rows, which must not hold up the tab being shown.
+    void ShowFollowed(TreeNodeViewModel node) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!node.IsSelected) return; // another row was picked, or another tab, meanwhile
+        Tree.SelectedIndex = IndexOf(node);
+        ScrollIntoView(node);
+    }, DispatcherPriority.ApplicationIdle);
 
     public void FocusSearch()
     {

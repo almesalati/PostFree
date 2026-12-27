@@ -434,7 +434,7 @@ public sealed partial class DockShell : UserControl
         {
             RequestTabViewModel r => MethodBadge(r),
             FolderTabViewModel => new SymbolIcon { Symbol = Symbol.Folder, Theme = AppThemes.Get("TabIconTheme") },
-            EnvironmentsTabViewModel => new SymbolIcon { Symbol = Symbol.Globe, Theme = AppThemes.Get("TabIconTheme") },
+            EnvironmentsTabViewModel => new SymbolIcon { Symbol = Symbol.BracesVariable, Theme = AppThemes.Get("TabIconTheme") },
             WorkspaceHomeViewModel => new SymbolIcon { Symbol = Symbol.Home, Theme = AppThemes.Get("TabIconTheme") },
             InfraTabViewModel => new SymbolIcon { Symbol = Symbol.Server, Theme = AppThemes.Get("TabIconTheme") },
             ToolsTabViewModel => new SymbolIcon { Symbol = Symbol.Wrench, Theme = AppThemes.Get("TabIconTheme") },
@@ -604,8 +604,15 @@ public sealed partial class DockShell : UserControl
         if (right) Add("Close to the right", Symbol.ArrowRight, null, () => _ = main.CloseTabsAsync(siblings.Skip(siblings.IndexOf(tab) + 1).Where(t => !t.IsPinned)));
         Add("Close all", Symbol.DismissCircle, null, () => _ = main.CloseTabsAsync(all.Where(t => !t.IsPinned)));
         if (all.Any(t => t.IsDirty)) Add("Close saved", Symbol.Save, null, () => _ = main.CloseTabsAsync(all.Where(t => !t.IsDirty && !t.IsPinned)));
+        Add("Reopen closed tab", Symbol.ArrowUndo, AppShortcuts.ReopenTab, () => main.ReopenClosedTabCommand.Execute(null));
         Sep();
         Add(tab.IsPinned ? "Unpin tab" : "Pin tab", tab.IsPinned ? Symbol.PinOff : Symbol.Pin, null, () => main.TogglePinCommand.Execute(tab));
+        if (tab.IsDirty) Add("Save", Symbol.Save, AppShortcuts.Save, () => tab.SaveCommand.Execute(null));
+        if (tab is SqlQueryTabViewModel sql)
+        {
+            Add("New query on this connection", Symbol.DocumentAdd, null, () => sql.NewQueryHereCommand.Execute(null), sql.Connection is not null);
+            Add("Save as new query…", Symbol.SaveCopy, null, () => sql.SaveQueryAsCommand.Execute(null));
+        }
         if (tab.Item is TreeItem)
         {
             Add("Duplicate", Symbol.DocumentCopy, null, () => main.DuplicateTabCommand.Execute(tab));

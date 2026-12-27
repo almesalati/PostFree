@@ -19,7 +19,7 @@ The inventory is more than a list:
 | Workspace > **Infrastructure > Validation issues** | The validation issues tab. |
 | Workspace > **Infrastructure > Check all services** | Runs the health checks. |
 
-Every entry is also in the [command palette](command-palette.md): type `infra`. Each view is a document tab, like the workspace home and the environments tab, and opening one again focuses it.
+Every entry is also in the [command palette](command-palette.md): type `infra`. Each view is a document tab, like the workspace home and the Variables tab, and opening one again focuses it.
 
 ## What you can record
 

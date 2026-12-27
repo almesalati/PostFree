@@ -46,7 +46,7 @@ static partial class Mcp
             "Adds a new secret variable to an environment. The value stays on this computer, out of the shared files, and can't be read back. " +
             "Leave the value out and PostFree asks the user to type it, so you never see it. An existing variable is never changed.",
             Schema(("name", "string", "Variable name, without braces", true), ("value", "string", "Its value; leave out to have the user type it", false), Environment),
-            (a, _) => AddSecretAsync(main, a)),
+            (a, call) => AddSecretAsync(main, a, call)),
     ];
 
     static McpTool[] EnvironmentEditTools(MainViewModel main, bool askFirst) =>
@@ -75,14 +75,14 @@ static partial class Mcp
         return Task.FromResult($"Created {env.Id}  {env.Display}{SecretNote(values)}");
     });
 
-    static Task<string> AddSecretAsync(MainViewModel main, JsonElement a) => Start(async () =>
+    static Task<string> AddSecretAsync(MainViewModel main, JsonElement a, McpCall call) => Start(async () =>
     {
         var ws = Workspace(main);
         var name = VariableName(Required(a, "name"));
         var env = FindEnvironment(ws, a, null) ?? ws.ActiveEnvironment ?? throw new McpToolException("No environment is active. Name one, or make one with create_environment.");
         RefuseExisting();
         var value = Str(a, "value") is { Length: > 0 } given ? given
-            : await OneAtATime(() => Ui.InputAsync("Add a secret", $"An MCP client asks for the value of \"{name}\" in the environment {env.Display}. It is kept on this computer and the client can't read it.", name, primary: "Save", secret: true));
+            : await OneAtATime(() => Ui.InputAsync("Add a secret", $"An MCP client asks for the value of \"{name}\" in the environment {env.Display}. It is kept on this computer and the client can't read it.", name, primary: "Save", secret: true, ct: call.Token), call.Token);
         if (string.IsNullOrEmpty(value)) throw new McpToolException("The user didn't enter a value.");
         RefuseExisting(); // the user may have taken a while
         return ws.SetVariable(VariableScope.Environment, null, name, value, secret: true, env) is null ? throw new McpToolException("It could not be saved (see PostFree).")

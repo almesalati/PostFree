@@ -51,6 +51,7 @@ public sealed class PromptTests
 
             // The remembered answer lands in .postfree/state.json, the secret only in the session's mask list.
             ws.ApplyAnswers(vm);
+            ws.State.Flush();
             var state = LocalState.Load(root);
             Assert.Equal("saeed", state.PromptValues["User"]);
             Assert.False(state.PromptValues.ContainsKey("OTP"));
@@ -66,6 +67,7 @@ public sealed class PromptTests
             // Unchecked Remember forgets the value.
             vm.Fields[0].Remember = false;
             ws.ApplyAnswers(vm);
+            ws.State.Flush();
             Assert.False(LocalState.Load(root).PromptValues.ContainsKey("User"));
 
             // No prompts: answered at once, no dialog, nothing filled.

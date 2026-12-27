@@ -36,7 +36,7 @@ public static class VariableMenu
 
     /// <summary>The variable context a tab resolves with (globals + active environment for non-item tabs).</summary>
     /// <summary>
-    /// Saved values (what a send uses), except inside an editor with pending edits: the environments tab resolves against its
+    /// Saved values (what a send uses), except inside an editor with pending edits: the Variables tab resolves against its
     /// edited globals and selected environment, a collection tab against its edited variables.
     /// </summary>
     public static VariableContext Context(TabViewModel tab)
@@ -54,8 +54,11 @@ public static class VariableMenu
         {
             foreach (var kv in envTab.Globals.Where(k => k.Enabled && k.Key.Length > 0)) ctx.Globals[kv.Key] = kv.Value;
             ctx.AddInfra(tab.Owner.Workspace);
-            foreach (var v in envTab.Selected?.Variables.Where(v => v.Enabled && v.Key.Length > 0) ?? [])
-                ctx.Environment[v.Key] = v.Current.Length > 0 ? v.Current : v.Value;
+            if (envTab.Current is PlainVariablesViewModel { IsGlobals: false } collection)
+                foreach (var kv in collection.Variables.Where(k => k.Enabled && k.Key.Length > 0)) ctx.Collection[kv.Key] = kv.Value;
+            if (envTab.Selected is { } edited)
+                foreach (var v in edited.Variables.Where(v => v.Enabled && v.Key.Length > 0)) ctx.Environment[v.Key] = v.Current.Length > 0 ? v.Current : v.Value;
+            else if (tab.Owner.ActiveEnvironment is { } active) ctx.AddEnvironment(active, tab.Owner.State.CurrentValues(active.Id));
             return ctx;
         }
         foreach (var kv in tab.Owner.Workspace.Info.Globals.Where(k => k.Enabled)) ctx.Globals[kv.Key] = kv.Value;
@@ -65,8 +68,8 @@ public static class VariableMenu
     }
 
     /// <summary>Name and secret keys of the environment <see cref="Context"/> resolves against.</summary>
-    public static (string? Name, HashSet<string> Secrets) EnvironmentOf(TabViewModel tab) => tab is EnvironmentsTabViewModel envTab
-        ? (envTab.Selected?.Name, [.. envTab.Selected?.Variables.Where(v => v.Secret).Select(v => v.Key) ?? []])
+    public static (string? Name, HashSet<string> Secrets) EnvironmentOf(TabViewModel tab) => tab is EnvironmentsTabViewModel { Selected: { } edited }
+        ? (edited.Name, [.. edited.Variables.Where(v => v.Secret).Select(v => v.Key)])
         : (tab.Owner.ActiveEnvironment?.Name, [.. tab.Owner.ActiveEnvironment?.Variables.Where(v => v.Secret).Select(v => v.Key) ?? []]);
 
     /// <summary>Scope label and value of <paramref name="name"/>, or null when it doesn't resolve.</summary>
@@ -249,7 +252,7 @@ public static class VariableMenu
     }
 
     /// <summary>"Set token…" for the <c>{{token}}</c> under the pointer or caret: <see cref="TabViewModel.SetVariableValueAsync"/>. Null when there
-    /// is nothing to set (no token, a dynamic one, a value of this send only) and in the environments tab, where the value is right there.</summary>
+    /// is nothing to set (no token, a dynamic one, a value of this send only) and in the Variables tab, where the value is right there.</summary>
     public static MenuItem? SetValue(Control owner, VariableToken? token)
     {
         if (token is not { State: VariableState.Defined or VariableState.Secret or VariableState.Undefined } || token.Info?.Scope is "Local" or "Data"

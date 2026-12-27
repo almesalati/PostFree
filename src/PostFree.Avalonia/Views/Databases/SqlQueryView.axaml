@@ -122,7 +122,7 @@
                 </Button>
             </StackPanel>
             <Border Theme="{StaticResource ToolbarSeparatorTheme}" />
-            <ComboBox ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding PickedConnection}" MinWidth="160" MaxWidth="260"
+            <ComboBox ItemsSource="{Binding ConnectionOptions}" SelectedItem="{Binding PickedConnection}" IsEnabled="{Binding CanPickTarget}" MinWidth="160" MaxWidth="260"
                       PlaceholderText="Connection" AutomationProperties.Name="Connection">
                 <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="sql:DbConnectionModel">
@@ -133,7 +133,7 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <ComboBox ItemsSource="{Binding DatabaseOptions}" SelectedItem="{Binding Database}" MinWidth="120" MaxWidth="220" PlaceholderText="Database"
+            <ComboBox ItemsSource="{Binding DatabaseOptions}" SelectedItem="{Binding PickedDatabase}" IsEnabled="{Binding CanPickTarget}" MinWidth="120" MaxWidth="220" PlaceholderText="Database"
                       AutomationProperties.Name="Database" IsVisible="{Binding !!DatabaseOptions.Count}" />
             <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="{Binding Status}" MaxWidth="420" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Status}" />
@@ -153,7 +153,7 @@
                                     <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" Content="Clear" Command="{Binding ClearHistoryCommand}" />
                                 </Grid>
                             </Border>
-                            <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding History}" AutomationProperties.Name="Query history">
+                            <ListBox Grid.Row="1" Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding History}" ContextRequested="History_ContextRequested" AutomationProperties.Name="Query history">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="sql:SqlHistoryEntry">
                                         <Button Theme="{StaticResource SubtleButtonTheme}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -238,7 +238,7 @@
                     <Panel>
                         <TextBlock Theme="{StaticResource EmptyStateTextTheme}" IsVisible="{Binding !Messages.Count}"
                                    Text="Row counts, timings, server notices and errors of each statement show here." />
-                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Messages}" AutomationProperties.Name="Messages">
+                        <ListBox Theme="{StaticResource FlatListTheme}" ItemsSource="{Binding Messages}" ContextRequested="Messages_ContextRequested" AutomationProperties.Name="Messages">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SqlMessageRow">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}" Margin="0,2">

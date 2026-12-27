@@ -33,7 +33,7 @@ Because git never sees these files, they are also never pushed to a PostFree ser
 | `monitor-prefs.json` | Monitors set to run on the server only | When the setting changes |
 | `pulls/<number>.json` | Pull requests of a workspace with no server | When a pull request or comment changes |
 | `trash/<guid>/` | Folders deleted by a remote change, being removed in the background | Transient |
-| `<file>.bak` | An unreadable `state.json`, `cookies.json` or `session.json` set aside | On open, if the file can't be read |
+| `<file>.bak` | An unreadable `state.json`, `cookies.json` or `session.json` set aside | On open, if the file can't be read; `session.json` also when one of its tabs can't be restored |
 
 Request ids in paths are the request's `id` as 32 hex digits without dashes.
 
@@ -107,7 +107,7 @@ Each tab:
 | `response` | The last response shown in the tab (status, headers, body, timings, test results, console lines, error). `null` when the body is over 256 KB. |
 | `grpcTimeoutSeconds` | gRPC tab only. |
 
-These drafts are what keeps unsaved edits across restarts. Drafts of the environments tab are not saved, because they can hold secret current values in plain text.
+These drafts are what keeps unsaved edits across restarts. Drafts of the Variables tab are not saved, because they can hold secret current values in plain text.
 
 ### Response history
 
@@ -166,7 +166,7 @@ Preferences → Data shows the folder, with a button to open it. The Windows uni
 
 | File | Contents |
 | --- | --- |
-| `settings.json` | App settings and preferences (below). |
+| `settings.json` | App settings and preferences (below). A file that can't be read at startup is kept as `settings.json.bak` when the settings are next saved. |
 | `layout.json` | Dock layout of the tool panes. Open documents are restored from each workspace's `session.json` instead. |
 | `session.bin` | The server sign-in: server URL, refresh token and last known profile, as one [protected token](#how-secrets-are-encrypted). Deleted on sign-out. |
 | `perf.log` | Timing log, written only with `--perf` (and stall lines in debug builds). See [Performance](../developer/performance.md). `POSTFREE_PERF_LOG` redirects it. |

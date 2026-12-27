@@ -26,6 +26,7 @@
             <MenuItem Header="Run collection…" Icon="{icm:SymbolIcon Symbol=Play}" Command="{Binding RunCommand}" />
             <MenuItem Header="Monitor…" Icon="{icm:SymbolIcon Symbol=Pulse}" Command="{Binding MonitorCommand}" />
             <MenuItem Header="Mock server…" Icon="{icm:FluentIcon Icon=ServerSurface}" Command="{Binding MockServerCommand}" />
+            <MenuItem Header="Variables" Icon="{icm:SymbolIcon Symbol=BracesVariable}" Command="{Binding EditVariablesCommand}" />
             <MenuItem Classes="moveTo" Header="Default environment" Icon="{icm:SymbolIcon Symbol=Globe}" ItemsSource="{Binding DefaultEnvironmentTargets}"
                       ToolTip.Tip="Opening this collection's requests switches to it (your choice, on this computer)" />
             <Separator />
@@ -40,6 +41,9 @@
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="Expand all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleDown}" Command="{Binding ExpandAllCommand}" />
+            <MenuItem Header="Collapse all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleUp}" Command="{Binding CollapseAllCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
             <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />
@@ -74,6 +78,9 @@
             <MenuItem Header="Rename" Icon="{icm:SymbolIcon Symbol=Rename}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarRename}}" Command="{Binding BeginRenameCommand}" />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Delete" Icon="{icm:SymbolIcon Symbol=Delete}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDelete}}" Command="{Binding DeleteCommand}" />
+            <Separator />
+            <MenuItem Header="Expand all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleDown}" Command="{Binding ExpandAllCommand}" />
+            <MenuItem Header="Collapse all" Icon="{icm:SymbolIcon Symbol=ChevronDoubleUp}" Command="{Binding CollapseAllCommand}" />
             <Separator />
             <MenuItem Header="History…" Icon="{icm:SymbolIcon Symbol=History}" Command="{Binding HistoryCommand}" />
             <MenuItem Header="Blame…" Icon="{icm:SymbolIcon Symbol=PersonClock}" Command="{Binding BlameCommand}" />

@@ -125,6 +125,30 @@ public sealed class SqlScreenshots
             }
             Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
 
+            // The context menus, opened as a right-click does.
+            ContextMenu? opened = null;
+            using (MenuBase.OpenedEvent.AddClassHandler<ContextMenu>((m, _) => opened = m))
+            {
+                async Task Menu(Visual over, Point at, string name)
+                {
+                    opened = null;
+                    var p = over.TranslatePoint(at, window)!.Value;
+                    window.MouseDown(p, Avalonia.Input.MouseButton.Right);
+                    window.MouseUp(p, Avalonia.Input.MouseButton.Right);
+                    await Until(() => opened is not null);
+                    await Settle(10);
+                    Save(TopLevel.GetTopLevel(opened!)!, name + ".png");
+                    opened!.Close();
+                    await Settle(4);
+                }
+                await Menu(window.GetVisualDescendants().OfType<CodeEditor>().First(e => e.IsEffectivelyVisible), new(120, 30), "menu-editor");
+                await Menu(window.GetVisualDescendants().OfType<SqlGrid>().First(g => g.IsEffectivelyVisible), new(200, 60), "menu-grid");
+                var pane = window.GetVisualDescendants().OfType<DatabasesPaneView>().FirstOrDefault();
+                foreach (var kind in pane is null ? [] : new[] { DbNodeKind.Connection, DbNodeKind.Object })
+                    if (pane!.GetVisualDescendants().OfType<ListBoxItem>().FirstOrDefault(i => i.IsEffectivelyVisible && (i.DataContext as DbNode)?.Kind == kind) is { } row)
+                        await Menu(row, new(60, 8), "menu-explorer-" + kind);
+            }
+
             tab.Sql = """
                 select c.country, count(*) as orders, sum(o.total) as total
                 from orders o

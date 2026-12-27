@@ -7,7 +7,7 @@ using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop;
 
-/// <summary>Asking the user before a tool sends or deletes: in their MCP client when it can show a question, else in a notification of the app.</summary>
+/// <summary>Asking the user before a tool sends or deletes: in a notification of the app, and in their MCP client too when it can show a question. The first answer counts; the other question closes.</summary>
 static partial class Mcp
 {
     const string Refuse = "Don't allow";
@@ -28,9 +28,9 @@ static partial class Mcp
     /// <param name="Code">What could send something elsewhere: scripts, OAuth 2 settings, switched off certificate checks. Empty when there is none.</param>
     internal sealed record SendLook(string Shown, string Exact, IReadOnlyList<string> Hosts, string Code);
 
-    static async Task<T> OneAtATime<T>(Func<Task<T>> ask)
+    static async Task<T> OneAtATime<T>(Func<Task<T>> ask, CancellationToken ct)
     {
-        await Asking.WaitAsync();
+        await Asking.WaitAsync(ct);
         try { return await ask(); }
         finally { Asking.Release(); }
     }
@@ -42,29 +42,57 @@ static partial class Mcp
     {
         // It ends up in a terminal: no escape sequences from a URL or a body.
         message = string.Concat(message.Where(c => c == '\n' || !char.IsControl(c)));
-        if (call.Ask is { } ask)
+        using var open = CancellationTokenSource.CreateLinkedTokenSource(call.Token); // cancelled: both questions close
+        var inClient = call.Ask?.Invoke($"PostFree: {title}\n\n{message}", [.. allow, Refuse], open.Token);
+        if (inClient is not null) open.CancelAfter(ClientAskTimeout);
+        Task<string?>? inApp = null;
+        try
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(call.Token);
-            limit.CancelAfter(ClientAskTimeout);
-            var answer = await ask($"PostFree: {title}\n\n{message}", [.. allow, Refuse], limit.Token);
-            switch (answer.Kind)
+            if (inClient is not { IsCompleted: true }) inApp = Start(() => AskInAppAsync(title, message, allow, inClient, open));
+            if (inClient is not null && (inApp is null || await Task.WhenAny(inClient, inApp) == inClient))
             {
-                case McpAnswerKind.Chosen when allow.Contains(answer.Choice): return answer.Choice!;
-                case McpAnswerKind.NoAnswer: throw Unanswered();
-                case McpAnswerKind.Unsupported: break; // ask here
-                default: throw Refused();
+                var answer = await inClient;
+                switch (answer.Kind)
+                {
+                    case McpAnswerKind.Chosen when allow.Contains(answer.Choice): return answer.Choice!;
+                    case McpAnswerKind.NoAnswer: throw Unanswered();
+                    case McpAnswerKind.Unsupported: // only the app can ask
+                        open.CancelAfter(AskTimeout);
+                        inApp ??= Start(() => AskInAppAsync(title, message, allow, null, open));
+                        break;
+                    default: throw Refused();
+                }
             }
+            string? picked;
+            try { picked = await inApp!; }
+            catch (OperationCanceledException) { picked = null; } // it waited behind another question
+            return allow.Contains(picked) ? picked! : throw (picked is null && open.IsCancellationRequested ? Unanswered() : Refused());
         }
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(call.Token);
-        var picked = await Start(() => OneAtATime(async () =>
+        finally
         {
-            timeout.CancelAfter(AskTimeout);
-            return await Ui.AskInNoticeAsync(title, message, allow, Refuse, timeout.Token);
-        }));
-        return picked ?? throw (timeout.IsCancellationRequested ? Unanswered() : Refused());
+            // Before the tool goes on: the app's notice is closed, and the client was told that its question is over.
+            open.Cancel();
+            if (inApp is not null) await Task.WhenAny(inApp);
+            if (inClient is not null) await Task.WhenAny(inClient);
+        }
 
         static McpToolException Refused() => new("The user refused this. Nothing was done. Ask them what they want instead of trying again.");
         static McpToolException Unanswered() => new("The user didn't answer in time. Nothing was done; ask them before you try again.");
+    }
+
+    /// <summary>The notice, one at a time. While the client asks too, closing the notice only puts it away: it is back when the user next comes to PostFree.</summary>
+    static async Task<string?> AskInAppAsync(string title, string message, string[] allow, Task<McpAnswer>? inClient, CancellationTokenSource open)
+    {
+        while (true)
+        {
+            var picked = await OneAtATime(() =>
+            {
+                if (inClient is null) open.CancelAfter(AskTimeout); // counts from when it is shown
+                return Ui.AskInNoticeAsync(title, message, allow, Refuse, open.Token);
+            }, open.Token);
+            if (picked is not null || inClient is null or { IsCompleted: true } || open.IsCancellationRequested) return picked;
+            await Ui.NextActivationAsync(open.Token);
+        }
     }
 
     /// <summary>Shows what would be sent and waits for the user, unless they allowed its host before. <paramref name="describe"/> runs again after

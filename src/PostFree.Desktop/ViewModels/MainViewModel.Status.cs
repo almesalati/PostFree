@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 
@@ -44,10 +45,26 @@ public sealed partial class MainViewModel
         TrackTabs(oldValue, newValue);
         LastSynced = null;
         HookMocks(newValue?.Mocks);
-        if (newValue is not null && MonitorScheduler.For(newValue) is { } scheduler)
-            scheduler.RunCompleted += (_, _) => UpdateMonitorBadge();
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        if (newValue is not null)
+        {
+            WeakReferenceMessenger.Default.Register<MainViewModel, WorkspaceChanged>(this, static (main, m) => main.OnModelChanged(m));
+            if (MonitorScheduler.For(newValue) is { } scheduler)
+            {
+                scheduler.RunCompleted += (_, _) => UpdateMonitorBadge();
+                scheduler.RunsLoaded += UpdateMonitorBadge;
+                newValue.Sidebar.RefreshMonitors(); // it was built before the scheduler
+            }
+        }
         UpdateMonitorBadge();
         UpdateSyncState();
+    }
+
+    void OnModelChanged(WorkspaceChanged m)
+    {
+        if (m.Workspace != Workspace) return;
+        if (m.Item is MonitorModel or null) UpdateMonitorBadge();
+        if (m.Item is null || m.Item == _mocks?.Collection) OnPropertyChanged(nameof(MocksTip));
     }
 
     void OnWorkspaceStatusChanged(string? property)
@@ -118,14 +135,14 @@ public sealed partial class MainViewModel
 
     // ---- Monitors and mocks ----
 
-    /// <summary>Monitors whose last local run had failed tests or errors.</summary>
+    /// <summary>Enabled monitors whose last local run had failed tests or errors.</summary>
     // NOTE: local runs only; server-side runs show in the Monitors window.
     [ObservableProperty] public partial int FailingMonitors { get; private set; }
 
     void UpdateMonitorBadge()
     {
         FailingMonitors = Workspace is { } ws && MonitorScheduler.For(ws) is { } s
-            ? ws.Workspace.Monitors.Count(m => s.LastRun(m.Id) is { } r && (r.FailedTests > 0 || r.Errors > 0))
+            ? ws.Workspace.Monitors.Count(m => m.Enabled && s.LastRun(m.Id) is { } r && (r.FailedTests > 0 || r.Errors > 0))
             : 0;
     }
 

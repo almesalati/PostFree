@@ -88,7 +88,7 @@ public sealed partial class DraftItemViewModel(TabViewModel tab) : ObservableObj
     /// <summary>Group header: the item's collection.</summary>
     public string Collection => Tab switch
     {
-        EnvironmentsTabViewModel => "Environments",
+        EnvironmentsTabViewModel => "Variables",
         _ => Item?.Collection.Name ?? "",
     };
 

@@ -71,14 +71,19 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
             }
             return;
         }
+        if (scope == "Collection" && this is EnvironmentsTabViewModel { Current: PlainVariablesViewModel { IsGlobals: false } } self)
+        {
+            self.RevealVariable = name;
+            return;
+        }
         // The environment this tab resolves with: the editor's own selection, else the active one where it applies.
         var env = this is EnvironmentsTabViewModel { Selected: { } selected } ? selected.Model : Item is TreeItem t ? Owner.EnvironmentFor(t) : Owner.ActiveEnvironment;
         Owner.OpenEnvironments();
         if (Owner.SelectedTab is not EnvironmentsTabViewModel envs) return;
-        if (scope == "Globals") envs.Section = EnvironmentsTabViewModel.GlobalsSection;
+        if (scope == "Globals") envs.Edit(envs.GlobalSet);
         else
         {
-            envs.Edit(envs.Environments.FirstOrDefault(e => e.Model.Id == env?.Id) ?? envs.Selected);
+            envs.Edit(envs.Environments.FirstOrDefault(e => e.Model.Id == env?.Id) ?? envs.Selected ?? envs.Environments.FirstOrDefault());
             if (scope is null && envs.Selected is { } target && target.Variables.All(v => v.Key != name))
                 target.Variables.Add(new EnvVarViewModel { Key = name });
         }
@@ -267,7 +272,7 @@ public abstract partial class TabViewModel : ObservableObject, IRecipient<Worksp
         }
     }
 
-    /// <summary>Changes to anything other than this tab's item (e.g. environments for the environments tab).</summary>
+    /// <summary>Changes to anything other than this tab's item (e.g. environments for the Variables tab).</summary>
     protected virtual void OnOtherChange(WorkspaceChanged m) { }
 
     // ---- Conflict bar ----

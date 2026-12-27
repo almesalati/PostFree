@@ -58,6 +58,7 @@ public sealed class OAuth2TokenTests
             Assert.DoesNotContain(AuthKeys.AccessToken, file, StringComparison.Ordinal);
 
             // In .postfree/state.json (protected), keyed by the request's Id, and used for sends.
+            ws.State.Flush();
             Assert.Equal("device-token", LocalState.Load(root).GetToken(item.Id)?.Token);
             if (OperatingSystem.IsWindows())
                 Assert.DoesNotContain("device-token", await File.ReadAllTextAsync(Path.Combine(root, WorkspaceStore.LocalDir, "state.json")), StringComparison.Ordinal);
@@ -66,6 +67,7 @@ public sealed class OAuth2TokenTests
             tab.Auth.ClearStoredTokenCommand.Execute(null);
             Assert.False(tab.Auth.HasStoredToken);
             Assert.Equal("", tab.Auth.StoredTokenStatus);
+            ws.State.Flush();
             Assert.Null(LocalState.Load(root).GetToken(item.Id));
             Assert.Equal("", ws.CreateVariableContext(item).AccessToken(item));
             await ws.FlushOnExit(); // the auto-commit, before the folder is deleted

@@ -670,8 +670,11 @@ public sealed class SqlGrid : Grid
 
         ContextMenu BuildMenu(ISqlGridSource s)
         {
-            MenuItem Item(string header, string? gesture, Action action) =>
-                new() { Header = header, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture), Command = new CommunityToolkit.Mvvm.Input.RelayCommand(action) };
+            MenuItem Item(string header, string? gesture, Action action, FluentIcons.Common.Symbol? icon = null) => new()
+            {
+                Header = header, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture), Command = new CommunityToolkit.Mvvm.Input.RelayCommand(action),
+                Icon = icon is { } i ? new FluentIcons.Avalonia.SymbolIcon { Symbol = i, Theme = AppThemes.Get("InlineIconTheme") } : null,
+            };
             var (r0, r1, c0, c1) = Range();
             var menu = new ContextMenu();
             if (r0 >= 0 && s.MenuItems is { Count: > 0 } own)
@@ -684,19 +687,30 @@ public sealed class SqlGrid : Grid
                     });
                 menu.Items.Add(new Separator());
             }
-            menu.Items.Add(Item("Copy", "Ctrl+C", () => _ = Copy(s, SqlCopyFormat.Tsv)));
+            menu.Items.Add(Item("Copy", "Ctrl+C", () => _ = Copy(s, SqlCopyFormat.Tsv), FluentIcons.Common.Symbol.Copy));
             menu.Items.Add(Item("Copy with headers", "Ctrl+Shift+C", () => _ = Copy(s, SqlCopyFormat.TsvWithHeader)));
-            menu.Items.Add(Item("Copy as CSV", null, () => _ = Copy(s, SqlCopyFormat.Csv)));
-            menu.Items.Add(Item("Copy as JSON", null, () => _ = Copy(s, SqlCopyFormat.Json)));
+            var copyAs = Item("Copy as", null, () => { }, FluentIcons.Common.Symbol.ClipboardCode);
+            copyAs.Items.Add(Item("CSV", null, () => _ = Copy(s, SqlCopyFormat.Csv)));
+            copyAs.Items.Add(Item("JSON", null, () => _ = Copy(s, SqlCopyFormat.Json)));
+            if (s.SqlOrigin is not null)
+            {
+                copyAs.Items.Add(Item("SQL INSERT", null, () => _ = Copy(s, SqlCopyFormat.Insert)));
+                copyAs.Items.Add(Item("SQL IN list", null, () => _ = Copy(s, SqlCopyFormat.InList)));
+            }
+            if (c0 >= 0) copyAs.Items.Add(Item(c0 == c1 ? "Column name" : "Column names", null, () => _ = Ui.CopyTextAsync(string.Join(", ", s.Columns.Skip(c0).Take(c1 - c0 + 1).Select(c => c.Name)))));
+            menu.Items.Add(copyAs);
+            menu.Items.Add(Item("Select all", "Ctrl+A", SelectAll));
             if (r0 >= 0 && c0 >= 0)
             {
                 menu.Items.Add(new Separator());
                 var (ar, ac) = _active;
-                menu.Items.Add(Item("View value…", "Enter", () => s.Open(ar, ac)));
+                menu.Items.Add(Item("View value…", "Enter", () => s.Open(ar, ac), FluentIcons.Common.Symbol.Eye));
+                if (s.FilterByCell is { } filter) menu.Items.Add(Item("Filter by this value", null, () => filter(ar, ac), FluentIcons.Common.Symbol.Filter));
+                if (s.SortColumn != ac) menu.Items.Add(Item($"Sort by {s.Columns[ac].Name}", null, () => s.Sort(ac), FluentIcons.Common.Symbol.ArrowSort));
                 if (s.CanLoadFull(ar, ac)) menu.Items.Add(Item("Load full value", null, () => _ = s.LoadFullAsync(ar, ac)));
                 if (!s.IsReadOnly)
                 {
-                    if (IsInlineEditable(s, ar, ac)) menu.Items.Add(Item("Edit cell", "F2", () => Activate(ar, ac)));
+                    if (IsInlineEditable(s, ar, ac)) menu.Items.Add(Item("Edit cell", "F2", () => Activate(ar, ac), FluentIcons.Common.Symbol.Edit));
                     if (Enumerable.Range(c0, c1 - c0 + 1).Any(c => s.Columns[c].Kind == SqlKind.Uuid))
                         menu.Items.Add(Item("Set new UUID", "Ctrl+Shift+U", () => SetNewUuids(s)));
                     menu.Items.Add(Item("Set NULL", null, () =>
@@ -704,7 +718,7 @@ public sealed class SqlGrid : Grid
                         for (var r = r0; r <= r1; r++)
                             for (var c = c0; c <= c1; c++) s.SetValue(r, c, null);
                     }));
-                    menu.Items.Add(Item(r0 == r1 ? "Delete row" : "Delete rows", "Delete", () => _grid.RequestDelete(r0, r1)));
+                    menu.Items.Add(Item(r0 == r1 ? "Delete row" : "Delete rows", "Delete", () => _grid.RequestDelete(r0, r1), FluentIcons.Common.Symbol.Delete));
                 }
             }
             return menu;

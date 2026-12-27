@@ -194,6 +194,26 @@ public partial class ResponseView : UserControl
     void CopyHeaderRows_Click(object? sender, RoutedEventArgs e)
     {
         if (Named<DataGrid>("HeadersGrid") is not { SelectedItems: { } rows }) return;
-        ResponseViewModel.Copy(string.Join("\n", rows.OfType<KeyValuePair<string, string>>().Select(h => $"{h.Key}: {h.Value}")));
+        ResponseViewModel.Copy(string.Join("\n", rows.OfType<KeyValuePair<string, string>>().Select(h => (sender as MenuItem)?.Tag switch
+        {
+            "value" => h.Value,
+            "name" => h.Key,
+            _ => $"{h.Key}: {h.Value}",
+        })));
+    }
+
+    /// <summary>What the toolbar does with the whole body, on the body's own menu too.</summary>
+    void BodyEditor_Loaded(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not CodeEditor editor) return;
+        editor.OwnMenu = menu =>
+        {
+            if (editor.DataContext is not RequestTabViewModel { Response: { } response } tab) return;
+            void Add(string header, ICommand command, FluentIcons.Common.Symbol icon) => menu.Items.Add(new MenuItem { Header = header, Command = command, Icon = CodeEditor.MenuIcon(icon) });
+            Add("Copy whole body", response.CopyBodyCommand, FluentIcons.Common.Symbol.CopySelect);
+            Add("Save body to a file…", response.SaveBodyCommand, FluentIcons.Common.Symbol.Save);
+            Add("Open in external editor", response.OpenExternalCommand, FluentIcons.Common.Symbol.Open);
+            Add("Save as example", tab.SaveResponseAsExampleCommand, FluentIcons.Common.Symbol.BookmarkAdd);
+        };
     }
 }

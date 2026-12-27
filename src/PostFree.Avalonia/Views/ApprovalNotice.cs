@@ -10,7 +10,7 @@ namespace PostFree.Desktop.Views;
 
 /// <summary>
 /// A question in the corner of the screen, above every app: the user sees and answers it without going to PostFree, even when it is
-/// minimized. It never takes the focus, so typing elsewhere can't answer it. <see cref="Answer"/> stays null unless a choice is clicked.
+/// minimized. It never takes the focus, so typing elsewhere can't answer it. <see cref="Answer"/> is the choice clicked, the refusal included; null when it was only closed.
 /// </summary>
 // NOTE: a Wayland compositor decides itself where a window goes and whether it stays on top; use the desktop portal's notifications there if that hides it.
 public sealed class ApprovalNotice : Window
@@ -44,12 +44,12 @@ public sealed class ApprovalNotice : Window
         List<Button> allowing = [];
         foreach (var choice in allow)
         {
-            var button = Choice(choice, choice);
+            var button = Choice(choice);
             button.IsEnabled = false;
             if (allow.Count == 1) button.Theme = AppThemes.Get("DangerButtonTheme");
             allowing.Add(button);
         }
-        Choice(refuse, null);
+        Choice(refuse);
 
         DockPanel.SetDock(header, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(heading, Avalonia.Controls.Dock.Top);
@@ -67,7 +67,7 @@ public sealed class ApprovalNotice : Window
         };
         SizeChanged += (_, _) => Place();
 
-        Button Choice(string label, string? answer)
+        Button Choice(string label)
         {
             var button = new Button
             {
@@ -77,7 +77,7 @@ public sealed class ApprovalNotice : Window
             AutomationProperties.SetName(button, label);
             button.Click += (_, _) =>
             {
-                Answer = answer;
+                Answer = label;
                 Close();
             };
             buttons.Children.Add(button);
@@ -85,9 +85,19 @@ public sealed class ApprovalNotice : Window
         }
     }
 
+    Window? _near;
+
+    /// <summary>Puts it in the corner of the screen <paramref name="window"/> is on, in front of it.</summary>
+    internal void ShowOn(Window window)
+    {
+        _near = window;
+        Place();
+        (Topmost, Topmost) = (false, true); // some window managers put the window just activated above it
+    }
+
     void Place()
     {
-        if ((Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen) return;
+        if (((_near is null ? null : Screens.ScreenFromWindow(_near)) ?? Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen) return;
         var (area, size) = (screen.WorkingArea, PixelSize.FromSize(FrameSize ?? ClientSize, screen.Scaling));
         var gap = (int)(Gap * screen.Scaling);
         Position = new(area.Right - size.Width - gap, area.Bottom - size.Height - gap);

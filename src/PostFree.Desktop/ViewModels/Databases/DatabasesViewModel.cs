@@ -82,7 +82,8 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
             try
             {
                 await write();
-                tree = await Task.Run(Owner.Store.LoadDatabases);
+                var before = Tree;
+                tree = await Task.Run(() => KeepUnchanged(before, Owner.Store.LoadDatabases()));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
             {
@@ -96,12 +97,31 @@ public sealed partial class DatabasesViewModel : ObservableObject, IRecipient<Wo
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Pool: puts the connections whose file didn't change back into the new tree as the objects the tabs and pickers hold, so
+    /// saving a query (or anything else that re-reads the tree) isn't a change of connection for them.
+    /// </summary>
+    static DatabaseTree KeepUnchanged(DatabaseTree before, DatabaseTree tree)
+    {
+        var old = before.AllConnections().ToDictionary(c => c.Id);
+        foreach (var group in tree.AllGroups().Prepend(tree.Root))
+            for (var i = 0; i < group.Connections.Count; i++)
+                if (group.Connections[i] is var read && old.GetValueOrDefault(read.Id) is { } known && known.Path == read.Path && Json(known) == Json(read))
+                    group.Connections[i] = known;
+        return tree;
+
+        static string Json(DbConnectionModel c) => JsonSerializer.Serialize(c, Core.Storage.WorkspaceStore.Json);
+    }
+
     void Apply(DatabaseTree tree)
     {
         WatchPins();
         Tree = tree;
         IsLoaded = true;
-        Connections = [.. tree.AllConnections()];
+        foreach (var group in tree.AllGroups().Prepend(tree.Root))
+            foreach (var c in group.Connections) c.Group = group; // the kept ones still point into the old tree
+        List<DbConnectionModel> connections = [.. tree.AllConnections()];
+        if (!connections.SequenceEqual(Connections)) Connections = connections; // the pickers keep their list
         if (tree.Notices.Count > 0) Owner.Notice = $"Databases: {string.Join(" ", tree.Notices)}";
         RefreshScriptTargets();
         RebuildRows(); // and IsEmpty

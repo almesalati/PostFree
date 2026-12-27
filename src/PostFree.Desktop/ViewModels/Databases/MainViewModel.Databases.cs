@@ -12,7 +12,8 @@ public sealed partial class MainViewModel
     void NewSqlQuery()
     {
         if (Workspace is not { } ws) return;
-        var selected = ws.Databases.Selected;
+        // On what the user works with: the open database tab's connection, else the explorer's selection.
+        var selected = ws.SelectedTab is DbTabViewModel { Connection: not null } ? null : ws.Databases.Selected;
         ws.OpenSqlQuery(selected?.Connection, selected?.Database, null);
     }
 

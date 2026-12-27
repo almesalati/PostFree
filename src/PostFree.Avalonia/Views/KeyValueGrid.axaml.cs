@@ -49,6 +49,16 @@ public partial class KeyValueGrid : UserControl
 
     /// <summary>The placeholder row at the end of the list.</summary>
     internal static readonly KeyValueNewRow NewRowItem = new();
+    static readonly EnvVarNewRow NewEnvRowItem = new();
+
+    /// <summary>The rows are variables (the Variables tab, a collection's page): the key column says so.</summary>
+    public static readonly StyledProperty<bool> IsVariablesProperty = AvaloniaProperty.Register<KeyValueGrid, bool>(nameof(IsVariables));
+
+    public bool IsVariables
+    {
+        get => GetValue(IsVariablesProperty);
+        set => SetValue(IsVariablesProperty, value);
+    }
 
     IList? _rows;
     RowsWithPlaceholder? _view;
@@ -182,6 +192,11 @@ public partial class KeyValueGrid : UserControl
 
     void Reveal()
     {
+        if (_growing)
+        {
+            Dispatcher.UIThread.Post(Reveal, DispatcherPriority.Background); // a growing list rebuilds its rows and would drop the focus
+            return;
+        }
         var key = RevealKey;
         RevealKey = null;
         if (key is null || Rows.FirstOrDefault(r => r.Key == key) is not { } row) return;
@@ -256,11 +271,15 @@ public partial class KeyValueGrid : UserControl
         _rows = DataContext as IList;
         RowsChanged(null, EventArgs.Empty);
         _rowType = _rows?.GetType().GetGenericArguments().FirstOrDefault() ?? typeof(KeyValueViewModel);
-        (KeyLabel, ValueLabel, ExtraLabel) = IsEnvironment ? ("Add variable", "Initial value", "Current value") : ("Add key", "Value", "Description");
-        KeyHeader.Text = IsEnvironment ? "Variable" : "Key";
+        (KeyLabel, ValueLabel, ExtraLabel) = IsEnvironment ? ("Add variable", "Initial value", "Current value") : (IsVariables ? "Add variable" : "Add key", "Value", "Description");
+        KeyHeader.Text = IsEnvironment || IsVariables ? "Variable" : "Key";
+        // As the rows' templates: an environment's two values get the same width.
+        double[] widths = IsEnvironment ? [2, 3, 3] : [1, 2, 1];
+        for (var i = 0; i < widths.Length; i++) HeaderRow.ColumnDefinitions[i + 2].Width = new GridLength(widths[i], GridUnitType.Star);
         ValueHeader.Text = ValueLabel;
         ExtraHeader.Text = ExtraLabel;
-        _view = _rows is null ? null : new RowsWithPlaceholder(_rows, NewRowItem);
+        _view = _rows is null ? null : new RowsWithPlaceholder(_rows, IsEnvironment ? NewEnvRowItem : NewRowItem);
+        GrowIn();
         List.ItemsSource = _view;
         ApplyFilter();
         Watch(this.IsAttachedToVisualTree());
@@ -274,6 +293,40 @@ public partial class KeyValueGrid : UserControl
                 BulkToggle.IsChecked = true;
                 _autoBulk = false;
             }, DispatcherPriority.Background);
+    }
+
+    /// <summary>Height added per step: about two rows. A new row (three text boxes) takes some 15 ms to build and lay out.</summary>
+    const double GrowStep = 64;
+    bool _growing;
+    Type? _builtType;
+
+    /// <summary>
+    /// The list builds only the rows its viewport shows, so new rows come in as the viewport grows, two per dispatcher job: a screen
+    /// of them in one layout froze the window for a few hundred ms. Rows already built (switching to another environment) show at once.
+    /// </summary>
+    void GrowIn()
+    {
+        var built = _builtType == _rowType ? List.GetRealizedContainers().Sum(c => c.Bounds.Height) : 0;
+        _builtType = _rowType;
+        if (_rows is not { Count: > 1 }) return;
+        Scroller.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top; // under a MaxHeight, Stretch would centre it
+        Scroller.MaxHeight = built > 0 ? built + GrowStep : GrowStep / 2; // the first step also builds the header
+        if (_growing) return;
+        _growing = true;
+        Dispatcher.UIThread.Post(Grow, DispatcherPriority.Background);
+    }
+
+    void Grow()
+    {
+        if (this.IsAttachedToVisualTree() && Scroller.MaxHeight < Bounds.Height && Scroller.Extent.Height > Scroller.Viewport.Height)
+        {
+            Scroller.MaxHeight += GrowStep;
+            Dispatcher.UIThread.Post(Grow, DispatcherPriority.Background);
+            return;
+        }
+        _growing = false;
+        Scroller.ClearValue(MaxHeightProperty);
+        Scroller.ClearValue(VerticalAlignmentProperty);
     }
 
     bool _watching;
@@ -738,4 +791,7 @@ public partial class KeyValueGrid : UserControl
 }
 
 /// <summary>The placeholder ("Add key") row of a <see cref="KeyValueGrid"/>; its own type so a DataTemplate can match it.</summary>
-public sealed class KeyValueNewRow;
+public class KeyValueNewRow;
+
+/// <summary>The placeholder row under environment variables.</summary>
+public sealed class EnvVarNewRow : KeyValueNewRow;

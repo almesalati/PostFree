@@ -546,6 +546,46 @@ public static class SqlValues
         }
     }
 
+    /// <summary><paramref name="v"/> as a literal of a statement: numbers and booleans bare (PostgreSQL sends them as text), the rest quoted.
+    /// A value cut when it was read has no literal: NULL, with a comment saying so.</summary>
+    public static string Literal(object? v, SqlKind kind, bool postgres)
+    {
+        if (v is null) return "NULL";
+        if (v is SqlTruncated) return "NULL /* too large: load the full value first */";
+        var text = SqlTypes.Text(v, kind);
+        return v switch
+        {
+            byte[] when kind != SqlKind.Uuid => postgres ? $"'{text}'" : $"X'{text[2..]}'",
+            string when kind == SqlKind.Bool && text is "t" or "f" => text == "t" ? "TRUE" : "FALSE",
+            string when kind == SqlKind.Number && decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _) => text,
+            bool b => b ? "TRUE" : "FALSE",
+            _ when IsNumber(v) && v is not (double.NaN or double.PositiveInfinity or double.NegativeInfinity) => text,
+            _ => SqlPrompts.Quote(text, postgres),
+        };
+    }
+
+    /// <summary>One INSERT for the rows. <paramref name="table"/> is written as given (quoted by the engine).</summary>
+    public static string ToInsert(ISqlEngine engine, string table, IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int> columns)
+    {
+        var pg = engine is PostgresEngine;
+        var sb = new StringBuilder("INSERT INTO ").Append(table).Append(" (").AppendJoin(", ", columns.Select(c => engine.Quote(headers[c]))).Append(") VALUES");
+        var first = true;
+        foreach (var row in rows)
+        {
+            sb.Append(first ? "\n    (" : ",\n    (").AppendJoin(", ", columns.Select(c => Literal(row[c], SqlTypes.KindOf(row[c], kinds[c]), pg))).Append(')');
+            first = false;
+        }
+        return sb.Append(';').ToString();
+    }
+
+    /// <summary>The distinct values as a list for IN: <c>(1, 2, 3)</c>. NULLs are left out: IN never matches them.</summary>
+    public static string ToInList(ISqlEngine engine, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int> columns)
+    {
+        var values = rows.SelectMany(r => columns.Select(c => (Value: r[c], Kind: kinds[c]))).Where(v => v.Value is not (null or SqlTruncated))
+            .Select(v => Literal(v.Value, SqlTypes.KindOf(v.Value, v.Kind), engine is PostgresEngine)).Distinct(StringComparer.Ordinal).ToList();
+        return values.Count == 0 ? "(NULL)" : $"({string.Join(", ", values)})";
+    }
+
     /// <summary>RFC 4180 CSV (CRLF rows, quoted when needed), header first. NULL is an empty field, binary is base64.</summary>
     public static string ToCsv(IReadOnlyList<string> headers, IReadOnlyList<SqlKind> kinds, IEnumerable<object?[]> rows, IReadOnlyList<int>? columns = null)
     {

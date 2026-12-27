@@ -127,8 +127,6 @@ public sealed class HostsTableRow(HostsViewModel owner, HostNode node)
 /// with the pane, so both always show the same hosts), its own multi-selection, and the pane's selection commands acting on that
 /// selection. Costs nothing until opened. The rows are updated in one step of their own after each change, not inside the pane's.
 /// </summary>
-// NOTE: not part of the session file, as the infrastructure tabs aren't: it doesn't come back after a restart. A "hosts table" case
-// in CaptureTab / RestoreSession (WorkspaceViewModel.Session.cs) is the upgrade.
 public sealed partial class HostsTableTabViewModel : TabViewModel
 {
     readonly Dictionary<Guid, HostsTableRow> _byHost = [];

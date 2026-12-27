@@ -53,6 +53,18 @@ public sealed partial class TableDataTabViewModel : DbTabViewModel, ISqlGridSour
     [ObservableProperty] public partial string PendingText { get; private set; } = "";
     [ObservableProperty] public partial bool HasPending { get; private set; }
 
+    public (ISqlEngine Engine, string Table)? SqlOrigin => (Engine, Engine.Qualified(Table));
+
+    /// <summary>Adds the cell's value to the WHERE box and reads the rows again.</summary>
+    public Action<int, int>? FilterByCell => (row, column) =>
+    {
+        var (name, value) = (Engine.Quote(Columns[column].Name), Value(row, column));
+        if (value is SqlTruncated) return;
+        var condition = value is null ? $"{name} IS NULL" : $"{name} = {SqlValues.Literal(value, SqlTypes.KindOf(value, Columns[column].Kind), Connection?.Engine == DbEngine.Postgres)}";
+        Filter = string.IsNullOrWhiteSpace(Filter) ? condition : $"({Filter}) AND {condition}";
+        ApplyFilterCommand.Execute(null);
+    };
+
     public bool IsReadOnly => ReadOnlyReason is not null;
     public bool CanEdit => ReadOnlyReason is null;
     public bool HasPrevious => Offset > 0;

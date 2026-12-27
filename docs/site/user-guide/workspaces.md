@@ -59,7 +59,7 @@ Shared workspaces come from a PostFree server. Open **File > Server workspaces�
 
 The sidebar (the **Collections** tool window, Ctrl+B) has, from the top:
 
-1. The **collection picker**: the active collection's name and request count. Click the name to open the collection's settings; right-click it for the collection's menu. The arrow next to it opens a list of collections with a **Find a collection** box, **All collections** (show every collection in one tree, for example to drag items between them), **New collection…** and **Follow the active tab** (switching to a tab from another collection switches the sidebar to that collection). Ctrl+Alt+Down and Ctrl+Alt+Up go to the next and previous collection.
+1. The **collection picker**: the active collection's name and request count. Click the name to open the collection's settings; right-click it for the collection's menu. The arrow next to it opens a list of collections with a **Find a collection** box, **All collections** (show every collection in one tree, for example to drag items between them), **New collection…** and **Follow the active tab** (switching tabs selects the tab's request or folder in the list and, for a tab from another collection, switches the sidebar to that collection; folders you collapsed stay collapsed). Ctrl+Alt+Down and Ctrl+Alt+Up go to the next and previous collection.
 2. The **filter box** and a **New…** button (HTTP, GraphQL, WebSocket or gRPC request, folder, collection, environment, Import…).
 3. The **COLLECTIONS** section: the active collection's folders and requests.
 4. The **ENVIRONMENTS**, **HISTORY** and **MONITORS** sections.
@@ -161,8 +161,8 @@ The other COLLECTIONS header buttons are **Reveal the active tab**, **Expand all
 
 ### Environments, History and Monitors sections
 
-- **ENVIRONMENTS** lists the workspace's environments. The circle before a name makes it active; clicking the check mark of the active one deactivates it. Click a name to edit it. Its context menu has **Set active**, **Edit**, **Duplicate**, **Rename** and **Delete**. The **+** button creates an environment and the gear opens the environments tab. See [Variables and environments](variables.md).
-- **HISTORY** lists requests sent from this window, newest first, with their status and time (up to 50; Preferences > General > Sidebar history entries changes it). On opening a workspace it is seeded from the saved response history. Click an entry to open the request; the delete button clears the list (not the saved history). See [History and compare](response-history.md).
+- **ENVIRONMENTS** lists the workspace's environments. The circle before a name makes it active; clicking the check mark of the active one deactivates it. Click a name to edit it. Its context menu has **Set active**, **Edit**, **Duplicate**, **Rename** and **Delete**. The **+** button creates an environment and the gear opens the Variables tab. See [Variables and environments](variables.md).
+- **HISTORY** lists requests sent from this window, newest first, with their status and time (up to 50; Preferences > General > Sidebar history entries changes it). On opening a workspace it is seeded from the saved response history. Entries follow a request's name and method, and go when it is deleted. Click an entry to open the request; the delete button clears the list (not the saved history). See [History and compare](response-history.md).
 - **MONITORS** lists monitors with a passed / failed / off dot. Click one, or the open button, to open the monitors window. See [Monitors](monitors.md).
 
 ## Collection and folder settings
@@ -213,7 +213,7 @@ PostFree keeps your session in the workspace's `.postfree/session.json`, written
 - each request tab's last response (bodies up to 256 KB),
 - the sidebar's expanded folders, selection, filter text and active collection.
 
-So unsaved edits survive closing the app or switching workspaces. Edits in the environments tab are not kept, because they can hold secret values.
+So unsaved edits survive closing the app or switching workspaces. Edits in the Variables tab are not kept, because they can hold secret values.
 
 If the saved item changed on disk while you were away (a sync or a teammate's change), the restored tab shows the remote-change bar described below. If the item was deleted, the draft comes back as an item you can save as new.
 

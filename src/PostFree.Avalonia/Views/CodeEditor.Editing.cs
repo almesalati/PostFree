@@ -56,21 +56,26 @@ public sealed partial class CodeEditor
 
     // ---- Menu ----
 
+    /// <summary>A view's own entries, added at the top of the menu each time it opens (run a query, save a response).</summary>
+    public Action<ItemsControl>? OwnMenu { get; set; }
+
     /// <summary>Rebuilt on each open (public for the visual check harness).</summary>
     public void BuildMenu(ItemsControl menu)
     {
         menu.Items.Clear();
         var editable = !IsReadOnly;
-        MenuItem Action(string header, Action action, KeyGesture? gesture = null, bool enabled = true)
+        MenuItem Action(string header, Action action, KeyGesture? gesture = null, bool enabled = true, FluentIcons.Common.Symbol? icon = null)
         {
-            var item = new MenuItem { Header = header, InputGesture = gesture, IsEnabled = enabled };
+            var item = new MenuItem { Header = header, InputGesture = gesture, IsEnabled = enabled, Icon = MenuIcon(icon) };
             item.Click += (_, _) => action();
             return item;
         }
 
-        menu.Items.Add(Action("Cut", Cut, AvaloniaEdit.ApplicationCommands.Cut.Gesture, editable && CanCut));
-        menu.Items.Add(Action("Copy", () => { if (!CopySelection()) Copy(); }, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy));
-        menu.Items.Add(Action("Paste", Paste, AvaloniaEdit.ApplicationCommands.Paste.Gesture, editable));
+        OwnMenu?.Invoke(menu);
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        if (editable) menu.Items.Add(Action("Cut", Cut, AvaloniaEdit.ApplicationCommands.Cut.Gesture, CanCut, FluentIcons.Common.Symbol.Cut));
+        menu.Items.Add(Action("Copy", () => { if (!CopySelection()) Copy(); }, AvaloniaEdit.ApplicationCommands.Copy.Gesture, CanCopy, FluentIcons.Common.Symbol.Copy));
+        if (editable) menu.Items.Add(Action("Paste", Paste, AvaloniaEdit.ApplicationCommands.Paste.Gesture, icon: FluentIcons.Common.Symbol.ClipboardPaste));
         menu.Items.Add(Action("Select all", SelectAll, AvaloniaEdit.ApplicationCommands.SelectAll.Gesture));
         // The selection (or the whole text) in the Developer tools tab, on the tool that recognizes it.
         if (TopLevel.GetTopLevel(this)?.DataContext is MainViewModel { HasWorkspace: true } main && Document.TextLength > 0)
@@ -90,9 +95,9 @@ public sealed partial class CodeEditor
             menu.Items.Add(Action("Minify", () => Reformat(RequestTabViewModel.MinifyJson)));
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(Action("Find", () => AvaloniaEdit.ApplicationCommands.Find.Execute(null, TextArea), AvaloniaEdit.ApplicationCommands.Find.Gesture));
-        menu.Items.Add(Action("Replace", () => AvaloniaEdit.ApplicationCommands.Replace.Execute(null, TextArea),
-            AvaloniaEdit.ApplicationCommands.Replace.Gesture, editable));
+        menu.Items.Add(Action("Find", () => AvaloniaEdit.ApplicationCommands.Find.Execute(null, TextArea), AvaloniaEdit.ApplicationCommands.Find.Gesture, icon: FluentIcons.Common.Symbol.Search));
+        if (editable) menu.Items.Add(Action("Replace", () => AvaloniaEdit.ApplicationCommands.Replace.Execute(null, TextArea),
+            AvaloniaEdit.ApplicationCommands.Replace.Gesture));
         var wrap = Action("Word wrap", () => WordWrap = !WordWrap);
         (wrap.ToggleType, wrap.IsChecked) = (MenuItemToggleType.CheckBox, WordWrap);
         menu.Items.Add(wrap);
@@ -106,6 +111,9 @@ public sealed partial class CodeEditor
         if (extract is not null) menu.Items.Add(extract);
         if (editable) menu.Items.Add(VariableMenu.Build(this, Insert));
     }
+
+    internal static Control? MenuIcon(FluentIcons.Common.Symbol? icon) =>
+        icon is { } i ? new FluentIcons.Avalonia.SymbolIcon { Symbol = i, Theme = AppThemes.Get("InlineIconTheme") } : null;
 
     /// <summary>Formats on the pool (multi-MB bodies take a while); skipped if the text changed meanwhile.</summary>
     async void Reformat(Func<string, string?> format)

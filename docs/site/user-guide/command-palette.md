@@ -114,7 +114,7 @@ Recently run commands are remembered (up to 8): with an empty query they come fi
 | Workspace | Next collection | `Ctrl+Alt+Down` |
 | Workspace | Previous collection | `Ctrl+Alt+Up` |
 | Workspace | Sidebar follows the active tab | |
-| Workspace | Environments | |
+| Workspace | Variables and environments | |
 | Workspace | Cookies… | |
 | Workspace | Mocks… | |
 | Workspace | Monitors… | |

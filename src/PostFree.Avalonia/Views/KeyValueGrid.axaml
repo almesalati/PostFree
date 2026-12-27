@@ -127,9 +127,9 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="28" />
-                                <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="2*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="3*" />
                                 <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
                                 <ColumnDefinition Width="30" />
                             </Grid.ColumnDefinitions>
@@ -154,7 +154,8 @@
                             </Panel>
                             <Panel Grid.Column="4">
                                 <TextBox x:Name="ExtraBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
-                                         ToolTip.Tip="Current value: stays on this machine and overrides the initial value" AutomationProperties.Name="Current value" />
+                                         PlaceholderText="{Binding DisplayValue}"
+                                         ToolTip.Tip="Current value: stays on this computer and wins over the initial value (shown dimmed while this is empty)" AutomationProperties.Name="Current value" />
                                 <TextBlock x:Name="ExtraMask">
                                     <TextBlock.IsVisible>
                                         <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -224,6 +225,27 @@
                             <Button Grid.Column="6" x:Name="RowDelete" Theme="{StaticResource RowIconButtonTheme}" ToolTip.Tip="Delete row" AutomationProperties.Name="Delete row" Click="Remove_Click">
                                 <ic:SymbolIcon Symbol="Dismiss" Theme="{StaticResource InlineIconTheme}" />
                             </Button>
+                        </Grid>
+                    </DataTemplate>
+
+                    <!-- Placeholder row (below) under environment variables, whose value columns are of one width. -->
+                    <DataTemplate x:DataType="views:EnvVarNewRow">
+                        <Grid Classes="newRow" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Opt" />
+                                <ColumnDefinition Width="30" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" TextChanged="NewCell_TextChanged"
+                                     PlaceholderText="{Binding $parent[views:KeyValueGrid].KeyLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].KeyLabel}" />
+                            <TextBox x:Name="ValueBox" Grid.Column="3" Theme="{StaticResource KeyValueCellTheme}" TextChanged="NewCell_TextChanged"
+                                     PlaceholderText="{Binding $parent[views:KeyValueGrid].ValueLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].ValueLabel}" />
+                            <TextBox x:Name="ExtraBox" Grid.Column="4" Theme="{StaticResource KeyValueCellTheme}" TextChanged="NewCell_TextChanged"
+                                     PlaceholderText="{Binding $parent[views:KeyValueGrid].ExtraLabel}" AutomationProperties.Name="{Binding $parent[views:KeyValueGrid].ExtraLabel}" />
                         </Grid>
                     </DataTemplate>
 

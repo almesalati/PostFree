@@ -24,7 +24,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 {
     readonly WorkspaceViewModel _ws;
     CancellationTokenSource? _rebuild;
-    bool _rowsPending, _applying;
+    bool _rowsPending, _applying, _showFollowed;
+    TreeNodeViewModel? _followed; // the active tab's row, selected by FollowTab
     TreeItem? _clipboard;
     MonitorScheduler? _scheduler;
 
@@ -47,8 +48,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             RefreshEnvironments();
         };
         _ = SeedHistoryAsync();
-        // The monitor scheduler starts right after the workspace is shown.
-        Ui.Post(RefreshMonitors, UiPriority.Background);
+        RefreshMonitors(); // again once the workspace is shown and its scheduler started (MainViewModel)
         RowsChanged();
     }
 
@@ -62,6 +62,9 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     /// <summary>Raised after the rows were rebuilt so the view can scroll <c>node</c> into view and focus it.</summary>
     public event Action<TreeNodeViewModel>? RevealRequested;
+
+    /// <summary>The active tab's row was selected: the view scrolls to it if the list shows it, and leaves the focus where it is.</summary>
+    public event Action<TreeNodeViewModel>? FollowedTab;
 
     public TreeNodeViewModel? Selected => Rows.FirstOrDefault(r => r.IsSelected)?.Node;
 
@@ -148,6 +151,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         OnPropertyChanged(nameof(ActiveCount));
         _ws.SessionChanged();
         RowsChanged();
+        if (FilterEnvironments) RefreshEnvironments();
     }
 
     /// <summary>The session's choice; an unknown id falls back to the first collection.</summary>
@@ -157,6 +161,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         ShowAll = all;
         OnPropertyChanged(nameof(ActiveCollection));
         RowsChanged();
+        if (FilterEnvironments) RefreshEnvironments();
     }
 
     /// <summary>For the session file: the active collection's id and whether all collections are shown.</summary>
@@ -171,7 +176,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         SelectCollection((Folder)roots[((at + delta) % roots.Count + roots.Count) % roots.Count].Item);
     }
 
-    /// <summary>App-wide: opening or switching to a tab from another collection switches the sidebar to it.</summary>
+    /// <summary>App-wide: the sidebar follows the active tab: its collection and its row.</summary>
     public bool FollowActiveTab
     {
         get => AppSettings.Current?.SidebarFollowsTab ?? true;
@@ -186,8 +191,16 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     void FollowTab()
     {
-        if (!FollowActiveTab || ShowAll || _ws.SelectedTab?.Item is not TreeItem item || _ws.FindItem(item.Id) != item) return;
-        if (item.Collection is var c && c.Id != ActiveCollection?.Item.Id) SelectCollection(c);
+        if (!FollowActiveTab || _ws.SelectedTab?.Item is not TreeItem item || _ws.FindItem(item.Id) != item) return;
+        if (!ShowAll && item.Collection is var c && c.Id != ActiveCollection?.Item.Id) SelectCollection(c);
+        if (_ws.FindNode(item) is not { } node) return;
+        // Folders the user collapsed stay collapsed: the row is selected when they open again.
+        foreach (var r in Rows) if (r.Node != node) r.IsSelected = false;
+        if (_followed is not null && _followed != node) _followed.IsSelected = false; // may be out of sight
+        _followed = node;
+        node.IsSelected = true;
+        if (_rowsPending) _showFollowed = true; // its row comes with the rebuild
+        else FollowedTab?.Invoke(node);
     }
 
     [RelayCommand] void OpenActiveCollection() { if (!ShowAll) ActiveCollection?.OpenCommand.Execute(null); }
@@ -270,6 +283,8 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             OnPropertyChanged(nameof(IsCollectionEmpty));
             OnPropertyChanged(nameof(ActiveCollection));
             OnPropertyChanged(nameof(ActiveCount));
+            if (_showFollowed && _followed is { IsSelected: true } followed) FollowedTab?.Invoke(followed);
+            _showFollowed = false;
         }
         catch (OperationCanceledException) { }
     }
@@ -407,11 +422,16 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             case EnvironmentModel: RefreshEnvironments(); break;
             case MonitorModel: RefreshMonitors(); break;
             case null:
+                RefreshHistory(null);
                 RefreshEnvironments();
                 RefreshMonitors();
                 RowsChanged();
                 break;
-            default: RowsChanged(); break;
+            default:
+                if (m.Item is RequestItem request && m.Kind != ChangeKind.Created) RefreshHistory(request.Id);
+                RowsChanged();
+                if (FilterEnvironments && m.Item is Folder { Parent: null }) RefreshEnvironments(); // the selected collection may be another one now
+                break;
         }
     }
 
@@ -495,6 +515,18 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         while (History.Count > MaxHistory) History.RemoveAt(History.Count - 1);
     }
 
+    /// <summary>A request was renamed, edited or deleted (null: any may have been): its entries follow, a deleted one's go.</summary>
+    void RefreshHistory(Guid? id)
+    {
+        for (var i = History.Count - 1; i >= 0; i--)
+        {
+            var entry = History[i];
+            if (id is not null && entry.Id != id) continue;
+            if (_ws.FindItem(entry.Id) is RequestItem r) History[i] = entry with { Request = r, Name = r.Name, Badge = TreeNodeViewModel.BadgeFor(r) };
+            else History.RemoveAt(i);
+        }
+    }
+
     /// <summary>Earlier sends from .postfree/responses/&lt;request id&gt;/&lt;utc ticks&gt;.json: file names only, no bodies read.</summary>
     async Task SeedHistoryAsync()
     {
@@ -528,6 +560,23 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- Environments ----
 
+    /// <summary>App-wide: the section lists only the environments that apply to the selected collection (its own and the shared ones).</summary>
+    public bool FilterEnvironments
+    {
+        get => AppSettings.Current?.SidebarFilterEnvironments ?? false;
+        set
+        {
+            if (AppSettings.Current is not { } settings || settings.SidebarFilterEnvironments == value) return;
+            settings.SidebarFilterEnvironments = value;
+            settings.Save();
+            OnPropertyChanged();
+            RefreshEnvironments();
+        }
+    }
+
+    /// <summary>The collection the section is filtered to; null when it lists every environment (filter off, or all collections shown).</summary>
+    internal Folder? EnvironmentFilter => FilterEnvironments ? ActiveFolder : null;
+
     /// <summary>Collapsed environment folders, by path (folders start open).</summary>
     readonly HashSet<string> _collapsedEnvFolders = new(StringComparer.OrdinalIgnoreCase);
 
@@ -538,9 +587,10 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
     internal void RefreshEnvironments()
     {
         var active = _ws.ActiveEnvironment?.Id;
+        List<EnvironmentModel> shown = EnvironmentFilter is { } scope ? [.. _ws.Workspace.Environments.Where(e => e.AppliesTo(scope))] : [.. _ws.Workspace.Environments];
         List<(string Key, int Depth, string? Folder, EnvironmentModel? Env, int Count)> target = [];
         // Pinned ones first, at the top level (they stay in their folders too).
-        foreach (var e in _ws.Workspace.Environments.Where(e => _ws.Pins.IsPinned(Pins.Environment(e.Id))).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var e in shown.Where(e => _ws.Pins.IsPinned(Pins.Environment(e.Id))).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
             target.Add(("P:" + e.Id + ":" + e.Name + ":" + e.CollectionId, 0, null, e, -1));
         void Level(List<EnvironmentModel> envs, string prefix, int depth)
         {
@@ -556,17 +606,24 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             foreach (var e in envs.Where(e => Rest(e).Length == 0).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase))
                 target.Add(("E:" + e.Id + ":" + e.Name + ":" + e.CollectionId, depth, null, e, 0));
         }
-        Level([.. _ws.Workspace.Environments], "", 0);
+        Level(shown, "", 0);
+        EnvironmentsHint = shown.Count > 0 ? "" : _ws.Workspace.Environments.Count == 0 ? "No environments yet." : $"None for {EnvironmentFilter?.Name}.";
         if (Environments.Count == target.Count && Environments.Select(r => r.Key).SequenceEqual(target.Select(t => t.Key))
             && Environments.OfType<SidebarEnvironmentFolder>().All(f => target.Any(t => t.Key == f.Key && t.Count == f.Count)))
         {
-            foreach (var e in Environments.OfType<SidebarEnvironment>()) e.IsActive = e.Model.Id == active;
+            foreach (var e in Environments.OfType<SidebarEnvironment>()) e.Refresh(e.Model.Id == active);
             return;
         }
         Environments.ReplaceAll(target.Select(t => t.Env is { } env
                 ? new SidebarEnvironment(env, _ws) { IsActive = env.Id == active, Depth = t.Depth, IsPinnedCopy = t.Count < 0, IsPinned = _ws.Pins.IsPinned(Pins.Environment(env.Id)) }
                 : (SidebarEnvironmentRow)new SidebarEnvironmentFolder(t.Folder!, this, _ws) { Depth = t.Depth, Count = t.Count, IsExpanded = !_collapsedEnvFolders.Contains(t.Folder!) }).ToList());
     }
+
+    /// <summary>In place of an empty list: why it's empty; "" when it isn't.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEnvironmentsHint))]
+    public partial string EnvironmentsHint { get; private set; } = "";
+    public bool HasEnvironmentsHint => EnvironmentsHint.Length > 0;
 
     /// <summary>The environments selected in the section (several with Ctrl or Shift); the view keeps it current.</summary>
     public IReadOnlyList<SidebarEnvironment> EnvironmentSelection { get; set; } = [];
@@ -604,12 +661,13 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- Monitors ----
 
-    void RefreshMonitors()
+    internal void RefreshMonitors()
     {
         if (_scheduler is null && MonitorScheduler.For(_ws) is { } s)
         {
             _scheduler = s;
             s.RunCompleted += (_, _) => RefreshMonitors();
+            s.RunsLoaded += RefreshMonitors;
         }
         Monitors.Clear();
         foreach (var m in _ws.Workspace.Monitors.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -737,6 +795,16 @@ public sealed partial class SidebarEnvironment(EnvironmentModel model, Workspace
     }
     public override string ToString() => Name; // the row's accessible name
     [ObservableProperty] public partial bool IsActive { get; set; }
+
+    /// <summary>How many variables it has.</summary>
+    public int Count => Model.Variables.Count;
+
+    /// <summary>The same row after a change: only the marker and the count can differ.</summary>
+    internal void Refresh(bool active)
+    {
+        IsActive = active;
+        OnPropertyChanged(nameof(Count));
+    }
     [ObservableProperty] public partial bool IsEditing { get; set; }
     [ObservableProperty] public partial string EditName { get; set; } = "";
 

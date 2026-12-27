@@ -88,12 +88,13 @@ public sealed partial class WorkspaceViewModel
 
     /// <summary>
     /// A new environment in <paramref name="folder"/> (a path under environments/, "" for the top), renamed in place. It is locked to
-    /// the collection being worked on (<see cref="ScopeCollection"/>), so each collection gets its own.
+    /// the collection being worked on (the one the sidebar section is filtered to, else <see cref="ScopeCollection"/>), so each
+    /// collection gets its own.
     /// </summary>
     public void NewEnvironment(string folder = "") => Try(() =>
     {
         var env = Store.CreateEnvironment(Workspace, "New Environment", folder);
-        if (ScopeCollection is { } collection)
+        if ((Sidebar.EnvironmentFilter ?? ScopeCollection) is { } collection)
         {
             env.CollectionId = collection.Id;
             Store.Save(env);
@@ -262,7 +263,7 @@ public sealed partial class WorkspaceViewModel
         env.CollectionId = collection?.Id;
         Store.Save(env);
         RefreshEnvironments();
-        Publish(env, ChangeKind.Updated, remote: false); // the sidebar and an open environments tab follow
+        Publish(env, ChangeKind.Updated, remote: false); // the sidebar and an open Variables tab follow
         Changed(collection is null ? $"Unlock environment {env.Name}" : $"Lock environment {env.Name} to {collection.Name}");
     });
 

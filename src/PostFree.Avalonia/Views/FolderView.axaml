@@ -65,7 +65,7 @@
                 <DockPanel>
                     <views:GridSearchBar DockPanel.Dock="Top" Target="{Binding #VariablesGrid}" HorizontalAlignment="Left" Margin="0,0,0,6" />
                     <!-- RevealKey: Ctrl+Click on a {{variable}} of this collection lands on its row (TabViewModel.EditVariable). -->
-                    <views:KeyValueGrid x:Name="VariablesGrid" DataContext="{Binding Variables}"
+                    <views:KeyValueGrid x:Name="VariablesGrid" IsVariables="True" DataContext="{Binding Variables}"
                                         RevealKey="{Binding $parent[TabControl].((vm:FolderTabViewModel)DataContext).RevealVariable}" />
                 </DockPanel>
             </TabItem>

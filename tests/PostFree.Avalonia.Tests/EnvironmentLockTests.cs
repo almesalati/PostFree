@@ -49,17 +49,15 @@ public sealed class EnvironmentLockTests
 
             ws.SelectedTab!.EditVariable("token", "Environment · Admin dev"); // what Ctrl+Click on {{token}} runs
             var envs = Assert.IsType<EnvironmentsTabViewModel>(ws.SelectedTab);
-            Assert.Equal((EnvironmentsTabViewModel.EnvironmentsSection, "Admin dev"), (envs.Section, envs.Selected?.Name));
+            Assert.Equal("Admin dev", envs.Selected?.Name);
             TextBox? focused = null;
             await PluginShellKit.Until(() => (focused = window.FocusManager?.GetFocusedElement() as TextBox) is { Name: "ValueBox" }, "the variable's value focused");
             Assert.Equal("token", ((EnvVarViewModel)focused!.DataContext!).Key);
 
-            envs.Section = EnvironmentsTabViewModel.OverviewSection;
-            Assert.Equal(["Admin dev", "Shop dev", "Shared"], envs.Home.Select(r => r.Env.Name)); // by collection, shared ones last
-            Assert.Equal("Admin dev", envs.Home.Single(r => r.IsActive).Env.Name);
-            Assert.Equal("3 environments · 2 locked to a collection", envs.HomeSummary);
-            await PluginShellKit.Until(() => window.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.Name == "HomeList") is { } list
-                && PluginShellKit.Texts(list).Contains("Shop") && PluginShellKit.Texts(list).Contains("All collections"), "the overview's lock labels");
+            ListBox? List() => window.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.Name == "NavList");
+            Assert.Equal(["Admin dev", "Shop dev", "Shared"], envs.Nav.OfType<EnvironmentViewModel>().Select(e => e.Name)); // by collection, shared ones last
+            Assert.Equal("Admin dev", envs.Environments.Single(e => e.IsActive).Name);
+            await PluginShellKit.Until(() => List() is { } list && PluginShellKit.Texts(list).Contains("Shop"), "the list's lock labels");
 
             // A row's menu: Duplicate copies what the tab shows (an unsaved edit too) with the lock; Lock to ▸ is a tab edit.
             var shopDev = envs.Environments.Single(e => e.Name == "Shop dev");
@@ -73,9 +71,8 @@ public sealed class EnvironmentLockTests
             Assert.Equal(["All collections", "✓ Shop", "Admin"], actions.LockTargets.Select(t => t.Label));
             actions.LockTargets[0].Command!.Execute(null);
             Assert.False(shopDev.IsLocked);
-            envs.Section = EnvironmentsTabViewModel.OverviewSection;
             Control? row = null;
-            await PluginShellKit.Until(() => (row = window.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.Name == "HomeList")?.ContainerFromIndex(0)) is not null, "the overview's first row");
+            await PluginShellKit.Until(() => (row = List()?.ContainerFromItem(shopDev)) is not null, "the environment's row");
             var args = new ContextRequestedEventArgs { RoutedEvent = Control.ContextRequestedEvent, Source = row };
             row!.RaiseEvent(args); // right-click: the environment's menu
             Assert.True(args.Handled);

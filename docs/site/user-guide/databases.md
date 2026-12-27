@@ -51,7 +51,7 @@ Connections live in **groups** (folders) in the explorer. Groups nest. Drag a co
 
 The explorer reads the server only when you expand a level: databases, then schemas, then folders of tables, views, materialized views, functions, sequences, indexes, triggers and types (SQLite: tables, views, indexes and triggers), then a table's columns. What is loaded stays until **Refresh**. The filter box narrows the names loaded so far.
 
-Double-click a table or view to see its data. Double-click another object to see its properties, or a saved query to open it. Right-click for the rest: **New query**, **View data**, **Properties**, **Generate DDL**, **Server dashboard** (PostgreSQL), **Refresh**, **Copy name**, and **Drop…**. Drop shows the statement and asks before running it.
+Double-click a table or view to see its data. Double-click another object to see its properties, or a saved query to open it. Right-click for the rest: **New query**, **New statement** (a `SELECT`, count, `INSERT`, `UPDATE` or `DELETE` for the table, whose values are asked when you run it), **Insert name into the query**, **View data**, **Properties**, **Generate DDL**, **Server dashboard** (PostgreSQL), **Refresh**, **Copy name**, and **Drop…**. Drop shows the statement and asks before running it.
 
 On a database (and on a SQLite connection, which is its database) the menu also has:
 
@@ -74,7 +74,12 @@ A query tab has a SQL editor, the connection and database pickers, and the outpu
 | Explain the statement at the caret | `Ctrl+Shift+E` |
 | Explain analyze | `Ctrl+Alt+E` |
 | Format the SQL | `Shift+Alt+F` |
+| Comment or uncomment the selected lines | `Ctrl+Shift+/` |
 | Suggestions | `Ctrl+Space` (they also open while you type and after a dot) |
+
+The right-click menu of the editor has the same actions, next to the usual editing ones.
+
+**Connection and database:** a new query starts on the ones of the database tab you are in, else on the last ones you picked. What you pick is remembered on this computer for each saved query and script, also before you save; saving writes it into the file. While a query runs or a transaction is open the pickers are locked. A saved query whose connection isn't in the workspace (another branch, not pulled yet) opens without one and gets it when it is back; it never runs on another connection unless you pick it. To move the open query to a connection or database from the explorer, right-click it there and choose **Use in the current query**.
 
 **Autocomplete** knows the connection's schemas, tables, views, columns and functions, and follows the structure of the statement at the caret:
 
@@ -93,7 +98,7 @@ Each statement runs on its own, in order, so every statement reports its own row
 
 A result shows its first 1,000 rows. **Fetch more** reads the next 1,000 of the last statement's result. When a large result is followed by more statements, the rows past the first 1,000 are counted and not kept, so the rest of the script runs. To page through such a result, click **Run alone** under its message in **Messages**: the statement runs by itself and **Fetch more** pages through all of it.
 
-**History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back.
+**History** lists your recent runs on this computer (`.postfree/sql-history.jsonl`). Click one to bring its SQL back; undo returns the text it replaced. Right-click it to insert it at the caret, open it in a new tab on the connection it ran on, or copy it.
 
 **Saved queries:** **Save** (`Ctrl+S`) stores the query as a workspace file under `databases/`, so it syncs with git and teammates get it too. Saving again overwrites the file; **Save as new query…** makes a copy. To open a saved query, click **Open** in any query tab's toolbar and pick it (queries in a group show as `Group / Name`), or double-click it in the **Databases** sidebar, where it sits under its group next to the connections. The sidebar also lists the [script library](script-library.md#sql-scripts)'s SQL scripts under **SQL scripts**, in their folders (folders holding only JavaScript modules are left out; an empty one shows, to file scripts in); double-click one to open it. Right-click there for **New SQL script…** and **New script folder…** (in the folder you clicked), **Move to**, **Rename…** and **Delete…**, or drag a script or script folder onto another script folder. **New SQL script…** is on the menu of every other row too. It opens in its own tab on the connection and database it was saved with; a query that is already open is brought to the front.
 
@@ -140,7 +145,7 @@ The grid draws only the rows and columns in view, so large results scroll smooth
 - **GUIDs**: `uuid`, `guid` and `uniqueidentifier` columns are UUID columns. A 16-byte BLOB in such a column, or in a column named `id`, `…_id` or `…Id` that has no type or just `BLOB`, shows as its GUID (`0f8fad5b-d9cb-469f-a165-70867728950e`), read in .NET's byte order as Microsoft.Data.Sqlite writes it. Copy, export, sort and filter use that text. GUIDs stored as text show as they are.
 - Columns size themselves to the first 100 rows, up to about 40 characters; a longer value ends in `…` and shows whole in its tooltip and the viewer. Drag a header's right edge to resize a column, or double-click it to fit the column to its content.
 - Values larger than 256 KB are read only up to that size for the grid. **Load full value** (in the right-click menu and the value viewer) reads one again whole, by its row's key: the column must come straight from a table, and the result must include that table's primary key (or, in SQLite, its `rowid`: `select rowid, * from t`). For a computed column, or when the key isn't in the result, the viewer says why. The value is read on a connection of its own, so a row only visible inside the tab's open transaction can't be read again, and a value that changed since the query ran isn't loaded.
-- Select with the mouse, Shift and the arrow keys, or `Ctrl+A`. `Ctrl+Arrow` jumps to the first or last row or column, `Home` / `End` to the row's first or last cell, `Ctrl+Home` / `Ctrl+End` to the first or last cell, and `Page Up` / `Page Down` by a screen; add Shift to any of them to extend the selection. `Ctrl+C` copies tab-separated values (`Ctrl+Shift+C` adds the headers). The right-click menu (`Shift+F10` from the keyboard) also copies as CSV or JSON.
+- Select with the mouse, Shift and the arrow keys, or `Ctrl+A`. `Ctrl+Arrow` jumps to the first or last row or column, `Home` / `End` to the row's first or last cell, `Ctrl+Home` / `Ctrl+End` to the first or last cell, and `Page Up` / `Page Down` by a screen; add Shift to any of them to extend the selection. `Ctrl+C` copies tab-separated values (`Ctrl+Shift+C` adds the headers). The right-click menu (`Shift+F10` from the keyboard) also copies as CSV, JSON, a SQL `INSERT` or a list for `IN`, copies the column names, sorts by the column, and filters by the cell's value. In a PostgreSQL query result the `INSERT` says `table_name`: put the table's name there.
 - **Export** writes CSV or JSON. JSON export keeps JSON values as nested JSON, numbers as numbers and binary as Base64.
 - **Screen readers** see the grid as a data grid with its row and column counts: the column headers (name and type), and the rows and cells in view. Moving with the keyboard reads the new cell's value; NULL is read as "null", binary as its type and size, JSON as its one-line text.
 

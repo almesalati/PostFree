@@ -214,7 +214,7 @@ public sealed class McpToolsTests
             ((StackPanel)dialog.Content!).Children.OfType<TextBox>().Single().Text = "typed-by-user";
             return Task.FromResult(FAContentDialogResult.Primary);
         };
-        Ui.NoticeOverride = (_, _, allow) => { asked++; return answer ? allow[0] : null; };
+        Ui.NoticeOverride = (_, _, allow, _) => { asked++; return Task.FromResult(answer ? allow[0] : null); };
         try
         {
             foreach (var (tool, arguments) in ((string, string)[])[
@@ -252,11 +252,11 @@ public sealed class McpToolsTests
         List<string> shown = [];
         var answer = false;
         Action? meanwhile = null;
-        Ui.NoticeOverride = (_, message, allow) =>
+        Ui.NoticeOverride = (_, message, allow, _) =>
         {
             shown.Add(message);
             meanwhile?.Invoke();
-            return answer ? allow[0] : null;
+            return Task.FromResult(answer ? allow[0] : null);
         };
         try
         {
@@ -291,7 +291,7 @@ public sealed class McpToolsTests
         }
         Task Refused(string name, string json) => Assert.ThrowsAsync<McpToolException>(() => Call(name, json));
         var notices = 0;
-        Ui.NoticeOverride = (_, _, _) => { notices++; return null; };
+        Ui.NoticeOverride = (_, _, _, _) => { notices++; return Task.FromResult<string?>(null); };
         try
         {
             var api = Echo(ws).Collection;
@@ -346,6 +346,61 @@ public sealed class McpToolsTests
     });
 
     [Fact]
+    public Task Client_and_app_ask_together_and_the_first_answer_closes_the_other() => Run(async (main, ws, _, _) =>
+    {
+        var delete = Mcp.Tools(main, fullAccess: true, askFirst: true).Single(t => t.Name == "delete_item");
+        var (client, app) = (new TaskCompletionSource<McpAnswer>(), new TaskCompletionSource<string?>());
+        var (clientOpen, appOpen) = (false, false);
+        var call = new McpCall
+        {
+            Ask = async (_, _, ct) =>
+            {
+                clientOpen = true;
+                try { return await client.Task.WaitAsync(ct); }
+                catch (OperationCanceledException) { return new(McpAnswerKind.NoAnswer); }
+                finally { clientOpen = false; }
+            },
+        };
+        Ui.NoticeOverride = async (_, _, _, ct) =>
+        {
+            appOpen = true;
+            try { return await app.Task.WaitAsync(ct); }
+            catch (OperationCanceledException) { return null; }
+            finally { appOpen = false; }
+        };
+        async Task<Task<string>> Ask()
+        {
+            (client, app) = (new(), new());
+            using var arguments = JsonDocument.Parse($$"""{"id":"{{Echo(ws).Id}}"}""");
+            var running = delete.Call(arguments.RootElement.Clone(), call);
+            await Until(() => clientOpen && appOpen, "both questions");
+            return running;
+        }
+        try
+        {
+            // Refused in one, then allowed in one: the other question is gone when the tool answers.
+            var asked = await Ask();
+            client.SetResult(new(McpAnswerKind.Declined));
+            Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => asked)).Message);
+            Assert.Equal((false, false), (clientOpen, appOpen));
+            asked = await Ask();
+            app.SetResult("Don't allow");
+            Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => asked)).Message);
+            Assert.Equal((false, false), (clientOpen, appOpen));
+
+            // The notice is only put away: the client still asks, and its answer counts.
+            asked = await Ask();
+            app.SetResult(null);
+            await Until(() => !appOpen, "the notice to close");
+            Assert.True(clientOpen);
+            client.SetResult(new(McpAnswerKind.Chosen, "Delete"));
+            await asked;
+            Assert.Equal((false, false), (clientOpen, appOpen));
+        }
+        finally { Ui.NoticeOverride = null; }
+    });
+
+    [Fact]
     public Task The_notice_answers_only_with_a_click_on_a_choice() => Sta.Run(async () =>
     {
         async Task<string?> Ask(Func<Views.ApprovalNotice, Button[], Task> act)
@@ -360,7 +415,7 @@ public sealed class McpToolsTests
         static void Click(Button b) => b.RaiseEvent(new(Button.ClickEvent));
 
         Assert.Null(await Ask((_, _) => Task.CompletedTask));
-        Assert.Null(await Ask((_, buttons) =>
+        Assert.Equal("Don't allow", await Ask((_, buttons) =>
         {
             Assert.Equal([false, false, true], buttons.Select(b => b.IsEnabled)); // not yet under a stray click
             Click(buttons[2]);

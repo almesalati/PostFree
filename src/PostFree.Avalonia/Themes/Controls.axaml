@@ -83,7 +83,7 @@
                      Button: DiffFoldTheme, Border: DiffHunkTheme / BlameRowTheme (blameTint1…3 classes)   diff view folds (DiffView;
                                                                          its lines are drawn by DiffLines with the same tokens), merge
                                                                          hunk bars, blame; changed-file rows are drawn by ChangedFileList
-                     Button: SidebarButtonTheme (filtered class), ToggleButton: SectionToggleTheme, Thumb: SectionGripTheme,
+                     Button: SidebarButtonTheme (filtered class), ToggleButton: SidebarToggleTheme, SectionToggleTheme, Thumb: SectionGripTheme,
                      Border: SectionDividerTheme, ListBox: SidebarListTheme (rows SidebarListItemTheme, or SidebarTallListItemTheme
                      for rows of two lines; items .dropBefore / .dropInto), TextBox: RenameBoxTheme, TextBlock: CountTextTheme   sidebar
                      Button: ActionCardTheme (icon ActionCardIconTheme) / RecentCardTheme / WorkspaceCardTheme (open, missing classes)   start page and workspaces home cards
@@ -1010,6 +1010,12 @@
             </ControlTheme>
             <ControlTheme x:Key="SidebarButtonInlineIconTheme" TargetType="ic:SymbolIcon" BasedOn="{StaticResource InlineIconTheme}">
                 <Setter Property="FontSize" Value="{StaticResource IconSizeSmall}" />
+            </ControlTheme>
+            <!-- Small icon toggle in the sidebar chrome, sized like SidebarButtonTheme. -->
+            <ControlTheme x:Key="SidebarToggleTheme" TargetType="ToggleButton" BasedOn="{StaticResource IconToggleButtonTheme}">
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
             </ControlTheme>
             <!-- Section header: chevron + caption; the whole strip toggles the section (WPF SectionToggle). -->
             <ControlTheme x:Key="SectionToggleTheme" TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">

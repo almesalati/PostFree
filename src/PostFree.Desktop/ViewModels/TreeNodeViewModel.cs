@@ -108,6 +108,8 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     }
 
     [RelayCommand] void Open() => owner.Open(Item);
+    /// <summary>A collection's variables, on the Variables tab.</summary>
+    [RelayCommand] void EditVariables() => owner.EditVariables(Item.Collection);
 
     [RelayCommand]
     void Send()
@@ -125,6 +127,7 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
     [RelayCommand] void Monitor() { if (Item is Folder { Parent: null } c) MonitorsViewModel.Open(owner, c); }
     [RelayCommand] Task MockServer() => owner.GetMocks().ShowAsync();
     [RelayCommand] void ExpandAll() => owner.Sidebar.SetExpanded(this, true);
+    [RelayCommand] void CollapseAll() => owner.Sidebar.SetExpanded(this, false);
     [RelayCommand] Task CopyName() => Ui.CopyTextAsync(Item.Name);
     [RelayCommand] Task CopyId() => Ui.CopyTextAsync(Item.Id.ToString());
     [RelayCommand] Task CopyUrl() => Item is RequestItem { Url.Length: > 0 } r ? Ui.CopyTextAsync(r.Url) : Task.CompletedTask;
@@ -183,6 +186,14 @@ public sealed partial class TreeNodeViewModel(TreeItem item, WorkspaceViewModel 
             ];
         }
     }
+
+    /// <summary>Send with ▸ (a request): one send with another environment, the active one marked and unchanged.</summary>
+    public IReadOnlyList<MoveTarget> SendTargets => Item is not RequestItem { Kind: RequestKind.Http or RequestKind.GraphQL } ? []
+        : [.. owner.EnvironmentOptions.Select(e => new MoveTarget((e == owner.SelectedEnvironment ? "✓ " : "") + e.Name, new AsyncRelayCommand(() =>
+        {
+            owner.Open(Item);
+            return (owner.SelectedTab as RequestTabViewModel)?.SendWithEnvironmentCommand.ExecuteAsync(e) ?? Task.CompletedTask;
+        })))];
 
     /// <summary>Copy as ▸: the item (and what is under it) in a format, on the clipboard.</summary>
     public IReadOnlyList<MoveTarget> CopyTargets =>

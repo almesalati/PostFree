@@ -32,4 +32,22 @@ public sealed class AppSettingsSaveTests
 
         Assert.Equal("Flushed", AppSettings.Load(path).Theme);
     }
+
+    [Fact]
+    public void Unreadable_settings_are_set_aside_not_replaced()
+    {
+        var path = NewPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{ \"theme\": \"Dark\", ");
+
+        var settings = AppSettings.Load(path);
+        Assert.Equal(path, settings.FilePath);
+        settings.Theme = "Light";
+        settings.Flush();
+        settings.Theme = "System";
+        settings.Flush(); // the second save leaves the copy alone
+
+        Assert.Equal("System", AppSettings.Load(path).Theme);
+        Assert.Contains("\"Dark\"", File.ReadAllText(path + ".bak"), StringComparison.Ordinal);
+    }
 }

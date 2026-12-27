@@ -206,7 +206,7 @@
                                                                     </DataTemplate>
                                                                 </views:LazyContent>
 
-                                                                <views:CodeEditor x:Name="PrettyEditor" Grid.Row="2" IsReadOnly="True"
+                                                                <views:CodeEditor x:Name="PrettyEditor" Grid.Row="2" IsReadOnly="True" Loaded="BodyEditor_Loaded"
                                                                                   Document="{Binding Response.Shown.PrettyDocument}" Syntax="{Binding Response.Shown.Language}"
                                                                                   views:ResponseFolding.Syntax="{Binding Response.Shown.Language}"
                                                                                   IsVisible="{Binding !Response.IsFiltered}" />
@@ -223,7 +223,7 @@
                                                 <TabItem views:TabIcon.Symbol="SlideText" Header="Raw" ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.ResponseRaw}, Label='Body as received'}">
                                                     <views:LazyContent>
                                                         <DataTemplate x:DataType="vm:RequestTabViewModel">
-                                                            <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Document="{Binding Response.Shown.RawDocument}" />
+                                                            <views:CodeEditor x:Name="RawEditor" IsReadOnly="True" Loaded="BodyEditor_Loaded" Document="{Binding Response.Shown.RawDocument}" />
                                                         </DataTemplate>
                                                     </views:LazyContent>
                                                 </TabItem>
@@ -364,6 +364,8 @@
                                                 <DataGrid.ContextMenu>
                                                     <ContextMenu>
                                                         <MenuItem Header="Copy row" InputGesture="Ctrl+C" Click="CopyHeaderRows_Click" />
+                                                        <MenuItem Header="Copy value" Tag="value" Click="CopyHeaderRows_Click" />
+                                                        <MenuItem Header="Copy name" Tag="name" Click="CopyHeaderRows_Click" />
                                                         <MenuItem Header="Copy all" Command="{Binding Response.CopyHeadersCommand}" />
                                                     </ContextMenu>
                                                 </DataGrid.ContextMenu>

@@ -43,7 +43,7 @@ A variable keeps the server's address in one place, so the same request can work
 3. Save with Ctrl+S.
 4. Pick **Local** in the environment box at the right of the toolbar.
 
-![The environments tab with the Local environment, its base_url variable, and Local picked in the toolbar](../images/user-guide/getting-started-environment.png)
+![The Variables tab with the Local environment, its base_url variable, and Local picked in the toolbar](../images/user-guide/getting-started-environment.png)
 
 Now go back to the request, change its URL to `{{base_url}}/users/1` and send it again.
 

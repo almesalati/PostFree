@@ -11,24 +11,22 @@ public sealed partial class WorkspaceViewModel
     void StartInfrastructure() => _ = Infra.LoadAsync();
 
     /// <summary>One tab per view; opening it again focuses it.</summary>
-    // NOTE: infrastructure tabs (and an editor's unsaved edits) are not part of the session file, so they don't come back after a
-    // restart; an "infra" case in CaptureTab / RestoreSession (WorkspaceViewModel.Session.cs) with DraftJson is the upgrade.
+    // NOTE: item editors (and their unsaved edits) are not part of the session file, so they don't come back after a restart: the
+    // inventory loads after the session. A pending item id, as the database tabs' PendingConnectionId, with DraftJson is the upgrade.
     public void OpenInfrastructure(InfraView view)
     {
         var tab = Tabs.OfType<InfraTabViewModel>().FirstOrDefault(t => t.View == view && t is not InfraItemViewModel);
-        if (tab is null)
-        {
-            tab = view switch
-            {
-                InfraView.Rack => new InfraRackViewModel(this),
-                InfraView.Map => new InfraMapViewModel(this),
-                InfraView.Issues => new InfraIssuesViewModel(this),
-                _ => new InfraHomeViewModel(this),
-            };
-            Tabs.Add(tab);
-        }
+        if (tab is null) Tabs.Add(tab = NewInfraTab(view));
         SelectedTab = tab;
     }
+
+    InfraTabViewModel NewInfraTab(InfraView view) => view switch
+    {
+        InfraView.Rack => new InfraRackViewModel(this),
+        InfraView.Map => new InfraMapViewModel(this),
+        InfraView.Issues => new InfraIssuesViewModel(this),
+        _ => new InfraHomeViewModel(this),
+    };
 
     /// <summary>The item's editor: one tab per item id.</summary>
     public void OpenInfraItem(InfraItem item)

@@ -195,8 +195,7 @@ public sealed partial class WorkspaceViewModel
                 Tabs.Remove(tab);
                 break;
             case EnvironmentsTabViewModel env:
-                env.IsDirty = false;
-                env.ReloadIfClean();
+                env.RevertAll();
                 break;
             case SqlQueryTabViewModel { Saved: { } saved } query:
                 query.RestoreText(saved.Sql); // back to the file

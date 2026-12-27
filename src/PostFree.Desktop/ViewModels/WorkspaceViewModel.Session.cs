@@ -78,6 +78,7 @@ public sealed partial class WorkspaceViewModel
     bool _restoring;
     readonly Lock _sessionWrite = new();
     int _sessionCaptured, _sessionWritten;
+    bool _keepSessionFile;
 
     /// <summary>Something the session file captures changed: write it ~2s after the last such change.</summary>
     public void SessionChanged()
@@ -109,9 +110,9 @@ public sealed partial class WorkspaceViewModel
 
     static SessionTab? CaptureTab(TabViewModel tab) => tab switch
     {
-        RequestTabViewModel r => new("request", r.ItemModel.Id, r.ItemModel.Parent?.Id, r.SubTab, r.DraftJson(), BaseHash(r.ItemModel),
+        RequestTabViewModel r => new("request", r.ItemModel.Id, r.ItemModel.Parent?.Id, r.SubTab, r.DraftJson(), BaseHash(r),
             SavedResponse.From(r.Response), r.GrpcTimeoutSeconds),
-        FolderTabViewModel f => new("folder", f.ItemModel.Id, f.ItemModel.Parent?.Id, f.SubTab, f.DraftJson(), BaseHash(f.ItemModel), null, null),
+        FolderTabViewModel f => new("folder", f.ItemModel.Id, f.ItemModel.Parent?.Id, f.SubTab, f.DraftJson(), BaseHash(f), null, null),
         // NOTE: environment drafts are not persisted: they hold secret current values in plain text.
         EnvironmentsTabViewModel e => new("environments", null, null, e.SubTab, null, null, null, null),
         WorkspaceHomeViewModel => new("home", null, null, 0, null, null, null, null),
@@ -122,6 +123,8 @@ public sealed partial class WorkspaceViewModel
         TableDataTabViewModel t => new("sql-data", null, ConnectionIdOf(t), 0, EncodeObject(t.Table), null, null, null, t.Database),
         DbObjectTabViewModel o => new("sql-object", null, ConnectionIdOf(o), 0, EncodeObject(o.Object), null, null, null, o.Database),
         DbDashboardTabViewModel d => new("sql-dashboard", null, ConnectionIdOf(d), 0, null, null, null, null, d.Database),
+        InfraTabViewModel and not InfraItemViewModel and var i => new("infra", null, null, 0, i.View.ToString(), null, null, null),
+        HostsTableTabViewModel => new("hosts-table", null, null, 0, null, null, null, null),
         ErdTabViewModel e => new("sql-erd", e.PendingDiagramId ?? e.DiagramId, ConnectionIdOf(e), 0, null, null, null, null, e.Database),
         _ => null,
     };
@@ -167,6 +170,9 @@ public sealed partial class WorkspaceViewModel
         }
     }
 
+    /// <summary>Only a draft is compared with its saved item on restore: clean tabs (most of them) skip the hashing.</summary>
+    static string? BaseHash(TabViewModel tab) => tab is { IsDirty: true, Item: TreeItem item } ? BaseHash(item) : null;
+
     static string BaseHash(TreeItem item) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson(item))))[..16];
 
     /// <summary>Writes .postfree/session.json now (atomically), on this thread: exit and workspace switch. Failures only set a notice.</summary>
@@ -200,6 +206,8 @@ public sealed partial class WorkspaceViewModel
         lock (_sessionWrite)
         {
             if (version <= _sessionWritten) return;
+            if (_keepSessionFile) File.Copy(SessionFile.PathFor(Workspace.Root), SessionFile.PathFor(Workspace.Root) + ".bak", overwrite: true);
+            _keepSessionFile = false;
             session.Write(Workspace.Root);
             _sessionWritten = version;
         }
@@ -211,24 +219,59 @@ public sealed partial class WorkspaceViewModel
         _restoring = true;
         try
         {
-            foreach (var id in session.Expanded) if (FindItem(id) is { } i && FindNode(i) is { } n) n.IsExpanded = true;
+            foreach (var id in session.Expanded ?? []) if (FindItem(id) is { } i && FindNode(i) is { } n) n.IsExpanded = true;
             if (session.Selected is { } sel && FindItem(sel) is { } s && FindNode(s) is { } sn) sn.IsSelected = true;
             SearchText = session.Search ?? "";
-            foreach (var saved in session.Tabs)
-                if (RestoreTab(saved) is { } tab) Tabs.Add(tab);
-            SelectedTab = session.Active >= 0 && session.Active < Tabs.Count ? Tabs[session.Active] : Tabs.FirstOrDefault();
+            TabViewModel? front = null;
+            var saved = session.Tabs ?? [];
+            var failed = 0;
+            for (var i = 0; i < saved.Count; i++) // some come back later (read from a file) or not at all: the positions shift
+            {
+                TabViewModel? tab;
+                // Whatever is wrong with one saved tab (a draft another build wrote, a damaged file), the others and the workspace still open.
+                try { tab = RestoreTab(saved[i], i == session.Active); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    failed++;
+                    continue;
+                }
+                if (tab is null) continue;
+                Tabs.Add(tab);
+                if (i == session.Active) front = tab;
+            }
+            SelectedTab = front ?? Tabs.FirstOrDefault();
+            if (failed > 0)
+            {
+                _keepSessionFile = true; // the next save would drop their drafts
+                Notice = $"{Notice} {(failed == 1 ? "A tab" : $"{failed} tabs")} could not be restored; the previous session is kept in session.json.bak.".TrimStart();
+            }
             // After the tabs: the remembered collection wins over the restored tab's one.
             Sidebar.RestoreActive(session.Collection, session.AllCollections);
         }
         finally { _restoring = false; }
     }
 
-    TabViewModel? RestoreTab(SessionTab saved)
+    /// <summary>What reopens a closed database or script tab (<see cref="ReopenTab"/>); null for the tabs reopened by their item.</summary>
+    internal SessionTab? CaptureForReopen(TabViewModel tab) => CaptureScriptTab(tab) ?? (tab is DbTabViewModel ? CaptureTab(tab) : null);
+
+    internal void ReopenTab(SessionTab saved)
+    {
+        if (saved is { Kind: "sql", Id: { } id } && Tabs.OfType<SqlQueryTabViewModel>().FirstOrDefault(t => t.Saved?.Id == id) is { } open) SelectedTab = open;
+        else if (RestoreTab(saved, active: true) is { } tab)
+        {
+            Tabs.Add(tab);
+            SelectedTab = tab;
+        }
+    }
+
+    TabViewModel? RestoreTab(SessionTab saved, bool active)
     {
         if (saved.Kind.StartsWith("sql", StringComparison.Ordinal)) return RestoreDbTab(saved);
         if (saved.Kind.StartsWith("broker", StringComparison.Ordinal)) return RestoreBrokerTab(saved);
-        if (saved.Kind == "script") return RestoreScriptTab(saved);
+        if (saved.Kind == "script") return RestoreScriptTab(saved, active);
         if (saved.Kind.StartsWith("ansible-", StringComparison.Ordinal)) return RestoreAnsibleTab(saved);
+        if (saved.Kind == "infra") return Enum.TryParse<InfraView>(saved.Draft, out var view) && view != InfraView.Item ? NewInfraTab(view) : null;
+        if (saved.Kind == "hosts-table") return new HostsTableTabViewModel(this, Hosts);
         // Whether or not the plugin is still here: the tab says so when it is shown, and this run's session keeps it for when the plugin comes back.
         if (saved.Kind == "plugin") return saved.Plugin is { } p ? new PluginDocumentTabViewModel(this, p.PluginId, p.DocumentId, p.Title, p.Icon, saved.Draft) : null;
         TabViewModel? tab;

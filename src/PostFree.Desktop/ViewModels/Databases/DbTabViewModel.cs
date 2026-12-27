@@ -46,10 +46,14 @@ public abstract partial class DbTabViewModel : TabViewModel
     /// <summary>The connection or database changed (or the connection was re-read): the next use reopens the session if its target differs.</summary>
     protected virtual void OnTargetChanged() { }
 
-    /// <summary>A restored tab's connection id until the workspace's connections are read (they load after the session).</summary>
-    public Guid? PendingConnectionId { get; init; }
+    /// <summary>The connection isn't in the workspace any more (deleted, another branch, a file that couldn't be read): called before it is dropped.</summary>
+    protected virtual void OnConnectionLost() { }
 
-    /// <summary>The workspace's connections were re-read: keep following ours by id (a rename, an edit), or drop it when deleted.</summary>
+    /// <summary>The connection the tab waits for: a restored tab's until the workspace's connections are read (they load after the
+    /// session), or one that went away, so the tab gets it back when it returns.</summary>
+    public Guid? PendingConnectionId { get; set; }
+
+    /// <summary>The workspace's connections were re-read: keep following ours by id (a rename, an edit), or wait for it when it is gone.</summary>
     void OnTreeChanged()
     {
         OnTreeRead();
@@ -61,7 +65,13 @@ public abstract partial class DbTabViewModel : TabViewModel
         }
         if (Connection is not { } c) return;
         var now = Databases.Tree.FindConnection(c.Id);
-        if (!ReferenceEquals(now, c)) Connection = now;
+        if (ReferenceEquals(now, c)) return;
+        if (now is null)
+        {
+            PendingConnectionId = c.Id;
+            OnConnectionLost();
+        }
+        Connection = now;
     }
 
     /// <summary>

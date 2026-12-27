@@ -79,15 +79,45 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     public IReadOnlyList<DbConnectionModel> ConnectionOptions => Databases.Connections;
 
     /// <summary>
-    /// The connection picker's selection. A re-read of the connections (a save writes a file under databases/ or scripts/) gives
-    /// new objects: while the picker still lists the old ones it can't find ours and clears its selection; that empty pick is
-    /// ignored (the picker offers no "none"), and the tab keeps its connection.
+    /// The connection picker's selection. A picker whose list is replaced (a connection was added or edited) clears its selection
+    /// for a moment; that empty pick is ignored (the picker offers no "none"), and the tab keeps its connection.
     /// </summary>
     public DbConnectionModel? PickedConnection
     {
-        get => Connection;
-        set { if (value is not null) Connection = value; }
+        get => _republishing ? null : Connection;
+        set
+        {
+            if (value is null || value.Id == Connection?.Id) return;
+            Connection = value;
+            Owner.RememberSqlTarget(Saved, value, Database);
+        }
     }
+
+    /// <summary>The database picker's selection: as <see cref="PickedConnection"/>, empty while its list loads, which isn't a pick.</summary>
+    public string? PickedDatabase
+    {
+        get => _republishing ? null : Database;
+        set
+        {
+            if (string.IsNullOrEmpty(value) || value == Database) return;
+            Database = value;
+            if (Connection is { } c) Owner.RememberSqlTarget(Saved, c, value);
+        }
+    }
+
+    bool _republishing;
+
+    /// <summary>A picker that lost its selection with its old list gets it again: a binding skips a value it published before, so an empty one goes first.</summary>
+    void Republish(string picked)
+    {
+        _republishing = true;
+        OnPropertyChanged(picked);
+        _republishing = false;
+        OnPropertyChanged(picked);
+    }
+
+    /// <summary>Not while a query runs or a transaction is open: both belong to the session on the current connection.</summary>
+    public bool CanPickTarget => !IsRunning && !InTransaction;
 
     [ObservableProperty] public partial string Sql { get; set; } = "";
     /// <summary>Set by the view: the caret and selection in <see cref="Sql"/>.</summary>
@@ -99,7 +129,9 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     /// <summary>What autocomplete knows about the current connection and database; null until loaded.</summary>
     [ObservableProperty] public partial SqlSchema? Schema { get; private set; }
 
-    [ObservableProperty] public partial bool IsRunning { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPickTarget))]
+    public partial bool IsRunning { get; private set; }
     [ObservableProperty] public partial string Status { get; private set; } = "";
     public ObservableCollection<SqlResultViewModel> Results { get; } = [];
     [ObservableProperty] public partial SqlResultViewModel? SelectedResult { get; set; }
@@ -138,12 +170,14 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     {
         base.OnTargetChanged();
         OnPropertyChanged(nameof(PickedConnection));
+        OnPropertyChanged(nameof(PickedDatabase));
         if (_cts is null) return; // the base constructor: not built yet
+        if (Connection is { } now && now.Id != PendingConnectionId) (PendingConnectionId, RestoredDatabase) = (null, null); // another was picked: nothing to wait for
         if (Connection?.Id != _lastConnection)
         {
             // Another connection: its own database list, starting at its default database.
             _lastConnection = Connection?.Id;
-            DatabaseOptions = [];
+            (DatabaseOptions, _listed) = ([], false);
             var database = Connection?.Engine == DbEngine.Postgres ? Connection.Database : null;
             if (Database != database)
             {
@@ -158,7 +192,21 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
 
     /// <summary>Unsaved: a saved query's text differs from its file, or a scratch query has any text. Closing the tab or the app asks
     /// first (Save names a new saved query); the text also lives in the session file, so a restart brings it back.</summary>
-    bool HasUnsavedText => Saved is null ? !string.IsNullOrWhiteSpace(Sql) && Sql != _generated : Sql != Saved.Sql; // per keystroke: no copy of the text
+    bool HasUnsavedText => Saved is null ? !string.IsNullOrWhiteSpace(Sql) && Sql != _generated : !SameText(Sql, Saved.Sql); // per keystroke: no copy of the text
+
+    /// <summary>Equal but for Windows line endings (files are written with \n).</summary>
+    internal static bool SameText(string a, string b)
+    {
+        if (a == b) return true;
+        int i = 0, j = 0;
+        while (true)
+        {
+            if (i + 1 < a.Length && a[i] == '\r' && a[i + 1] == '\n') i++;
+            if (j + 1 < b.Length && b[j] == '\r' && b[j + 1] == '\n') j++;
+            if (i == a.Length || j == b.Length) return i == a.Length && j == b.Length;
+            if (a[i++] != b[j++]) return false;
+        }
+    }
 
     /// <summary>Text the app put in (a CREATE TABLE template, a maintenance statement): not unsaved until it is edited.</summary>
     string? _generated;
@@ -178,13 +226,16 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         Owner.SessionChanged(); // debounced: the editor text survives a crash
     }
 
-    /// <summary>A restored tab's database, applied once its connection is read (the connection's default would win otherwise).</summary>
-    public string? RestoredDatabase { get; init; }
+    /// <summary>The database of the connection the tab waits for, applied once it is read (the connection's default would win otherwise).</summary>
+    public string? RestoredDatabase { get; set; }
 
     protected override void OnConnectionRestored()
     {
         if (RestoredDatabase is { } d && Connection?.Engine == DbEngine.Postgres) Database = d;
+        (PendingConnectionId, RestoredDatabase) = (null, null);
     }
+
+    protected override void OnConnectionLost() => RestoredDatabase = Database;
 
     /// <summary>The close prompt's Save: waits for the name of a new saved query; false when it was cancelled or failed.</summary>
     public override async Task<bool> SaveForCloseAsync()
@@ -198,12 +249,15 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
 
     protected override void OnTreeRead()
     {
-        OnPropertyChanged(nameof(ConnectionOptions)); // new connection objects (and new connections) for the picker
-        OnPropertyChanged(nameof(PickedConnection));
-        if (Saved is not null || PendingSavedId is not { } id || Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == id) is not { } query) return;
-        var draft = IsDirty ? Sql : null;
+        OnPropertyChanged(nameof(ConnectionOptions));
+        if (!ReferenceEquals(_shownConnections, _shownConnections = ConnectionOptions)) Republish(nameof(PickedConnection));
+        // The saved query as its file has it now: renamed or moved in the explorer, changed by a pull. Without unsaved edits its text follows.
+        if ((Saved?.Id ?? PendingSavedId) is not { } id || Saved is { } script && Owner.Store.IsScriptsPath(script.Path)
+            || Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == id) is not { } query) return;
+        var edited = Saved is null ? IsDirty : HasUnsavedText;
         Saved = query;
-        RestoreText(draft ?? query.Sql);
+        if (edited || SameText(Sql, query.Sql)) IsDirty = HasUnsavedText;
+        else RestoreText(query.Sql);
         UpdateTitle();
     }
 
@@ -217,22 +271,44 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     void UpdateTitle() => Title = Saved?.Name ?? (Connection is null ? $"Query {_number}" : $"Query {_number} · {Connection.Name}");
 
     /// <summary>The databases on the server (PostgreSQL) and the autocomplete schema, off the UI thread.</summary>
-    async Task LoadPickersAsync()
+    async Task LoadPickersAsync(bool quiet = false)
     {
-        Schema = null;
-        if (Connection is not { } c) return;
-        var database = c.Engine == DbEngine.Postgres ? Database : null;
+        var c = Connection;
+        var database = c?.Engine == DbEngine.Postgres ? Database : null;
+        if (_schemaOf != (c?.Id, database)) (Schema, _schemaOf) = (null, (c?.Id, database)); // else it stays until the new one is read
+        if (c is null) return;
+        ShowDatabases(c, DatabaseOptions);
         try
         {
-            if (c.Engine == DbEngine.Postgres && DatabaseOptions.Count == 0)
-                DatabaseOptions = await Databases.MetadataAsync(c, null, (e, conn, ct) => e.DatabasesAsync(conn, ct));
+            if (c.Engine == DbEngine.Postgres && !_listed)
+            {
+                var names = await Databases.MetadataAsync(c, null, (e, conn, ct) => e.DatabasesAsync(conn, ct));
+                if (Connection?.Id != c.Id) return;
+                _listed = true;
+                ShowDatabases(c, names);
+            }
             var schema = await Databases.SchemaAsync(c, database);
             if (Connection?.Id == c.Id && database == (c.Engine == DbEngine.Postgres ? Database : null)) Schema = schema;
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException or System.IO.IOException or TimeoutException or ArgumentException)
         {
-            Status = $"Not connected: {ex.Message}";
+            if (!quiet && Connection?.Id == c.Id) Status = $"Not connected: {ex.Message}";
         }
+    }
+
+    /// <summary>The server's databases were read (else the list is only the current one).</summary>
+    bool _listed;
+    IReadOnlyList<DbConnectionModel>? _shownConnections;
+    (Guid?, string?) _schemaOf;
+
+    /// <summary>The picker's list, always with the current database: a server that can't be reached doesn't hide what the query runs on.</summary>
+    void ShowDatabases(DbConnectionModel c, IReadOnlyList<string> names)
+    {
+        if (c.Engine != DbEngine.Postgres) return;
+        if (Database is { Length: > 0 } d && !names.Contains(d)) names = [d, .. names];
+        if (names.SequenceEqual(DatabaseOptions)) return;
+        DatabaseOptions = names;
+        Republish(nameof(PickedDatabase));
     }
 
     // ---- Running ----
@@ -287,7 +363,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         OnPropertyChanged(nameof(HasResults));
         IsRunning = true;
         Status = pieces.Count == 1 ? "Running…" : $"Running {pieces.Count} statements…";
-        var begin = implicitTransaction && !settings.AutoCommit && !InTransaction;
+        var (inTransaction, begin) = (InTransaction, false);
         _offsets = [.. pieces.Select(p => baseOffset + p.Start)];
         (_edits, _typed) = (edits, typed);
         var started = DateTimeOffset.Now;
@@ -298,6 +374,8 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             await WithSessionAsync(async (engine, c, ct) =>
             {
                 if (_run is { } previous) await previous.DisposeAsync().ConfigureAwait(false);
+                if (TakeSessionReset()) inTransaction = false; // reopened: the old session's transaction ended with it
+                begin = implicitTransaction && !settings.AutoCommit && !inTransaction;
                 if (begin) await ExecAsync(c, "BEGIN", ct).ConfigureAwait(false); // auto-commit off: the run opens a transaction
                 _run = new SqlRun(c, engine, statements, settings.CommandTimeoutSeconds);
                 await _run.ContinueAsync(settings.RowsPerFetch, batch.Report, ct).ConfigureAwait(false);
@@ -308,7 +386,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         {
             batch.Report(new SqlMessage(SqlMessageKind.Error, ex is OperationCanceledException ? "Cancelled." : ex.Message));
         }
-        InTransaction = SqlTransactions.After(InTransaction || begin, statements);
+        InTransaction = SqlTransactions.After(inTransaction || begin, statements);
         batch.Flush();
         Finish(clock.Elapsed, cts);
         var rows = Results.Sum(r => (long)r.Set.Rows.Count);
@@ -341,6 +419,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         var rows = Results.Sum(r => (long)r.Set.Rows.Count);
         Status = $"{(HasErrors ? "Failed" : "Done")} in {ExplainPlan.Ms(elapsed.TotalMilliseconds)} · {Results.Count} result set{(Results.Count == 1 ? "" : "s")} · {rows.ToString("N0", CultureInfo.CurrentCulture)} rows";
         OutputTab = HasErrors || Results.Count == 0 ? 1 : 0;
+        if (!HasErrors && Schema is null) _ = LoadPickersAsync(quiet: true); // the server answers now
     }
 
     /// <summary>UI thread: the run's events in order.</summary>
@@ -407,8 +486,19 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         Finish(clock.Elapsed, cts);
     }
 
+    /// <summary>Under the session gate: the session was opened anew since the last look.</summary>
+    bool _sessionReset;
+
+    bool TakeSessionReset()
+    {
+        var reset = _sessionReset;
+        _sessionReset = false;
+        return reset;
+    }
+
     protected override async Task BeforeSessionClosedAsync()
     {
+        _sessionReset = true;
         if (_run is { } run)
         {
             _run = null;
@@ -419,7 +509,9 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     // ---- Transactions ----
 
     /// <summary>The tab's session is inside a transaction (a BEGIN it ran, or a run with auto-commit off): Commit or Roll back ends it.</summary>
-    [ObservableProperty] public partial bool InTransaction { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPickTarget))]
+    public partial bool InTransaction { get; private set; }
 
     [RelayCommand] Task Commit() => EndTransactionAsync("COMMIT");
     [RelayCommand] Task Rollback() => EndTransactionAsync("ROLLBACK");
@@ -429,18 +521,19 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
         if (!InTransaction || IsRunning) return;
         try
         {
-            await WithSessionAsync(async (_, c, ct) =>
+            var done = await WithSessionAsync(async (_, c, ct) =>
             {
                 if (_run is { } paused) // a result waiting for Fetch more holds the connection
                 {
                     _run = null;
                     await paused.DisposeAsync().ConfigureAwait(false);
                 }
+                if (TakeSessionReset()) return false;
                 await ExecAsync(c, sql, ct).ConfigureAwait(false);
                 return true;
             }, CancellationToken.None);
             InTransaction = false;
-            Status = sql == "COMMIT" ? "Committed." : "Rolled back.";
+            Status = !done ? "The connection was reopened: the transaction was rolled back." : sql == "COMMIT" ? "Committed." : "Rolled back.";
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException or System.IO.IOException)
         {
@@ -514,12 +607,28 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     [RelayCommand]
     void Format()
     {
-        if (Sql.Trim().Length > 0) Sql = SqlText.Format(Sql, (AppSettings.Current?.Preferences.Sql.FormatKeywordCase ?? SqlKeywordCase.Upper) switch
+        if (!string.IsNullOrWhiteSpace(Sql)) Edit(0, Sql.Length, SqlText.Format(Sql, (AppSettings.Current?.Preferences.Sql.FormatKeywordCase ?? SqlKeywordCase.Upper) switch
         {
             SqlKeywordCase.Lower => false,
             SqlKeywordCase.Keep => null, // as typed
             _ => true,
-        });
+        }));
+    }
+
+    /// <summary>The view: applies an edit in the editor (start, length, text) as one undo step.</summary>
+    internal event Action<int, int, string>? EditRequested;
+
+    void Edit(int start, int length, string text)
+    {
+        if (EditRequested is { } edit) edit(start, length, text);
+        else Sql = string.Concat(Sql.AsSpan(0, start), text, Sql.AsSpan(start + length));
+    }
+
+    /// <summary>Replaces the selection, or inserts at the caret (a name from the explorer, a statement from the history).</summary>
+    internal void InsertText(string text)
+    {
+        var start = Math.Min(SelectionLength > 0 ? SelectionStart : Caret, Sql.Length);
+        Edit(start, Math.Min(SelectionLength, Sql.Length - start), text);
     }
 
     [RelayCommand]
@@ -536,9 +645,40 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     void UseHistory(SqlHistoryEntry? entry)
     {
         if (entry is null) return;
-        Sql = entry.Sql;
+        if (!string.IsNullOrWhiteSpace(Sql)) Status = "Undo in the editor brings the text before it back.";
+        Edit(0, Sql.Length, entry.Sql);
         IsHistoryOpen = false;
     }
+
+    [RelayCommand] void InsertHistory(SqlHistoryEntry? entry) { if (entry is not null) InsertText(entry.Sql); }
+
+    /// <summary>In a tab of its own, on the connection and database it ran on.</summary>
+    [RelayCommand]
+    void OpenHistory(SqlHistoryEntry? entry)
+    {
+        if (entry is null) return;
+        var ran = entry.ConnectionId is { } id ? Databases.Tree.FindConnection(id) : null;
+        Owner.OpenSqlQuery(ran ?? Connection, ran is null ? Database : entry.Database, null).Sql = entry.Sql;
+    }
+
+    [RelayCommand] Task CopyHistory(SqlHistoryEntry? entry) => entry is null ? Task.CompletedTask : Ui.CopyTextAsync(entry.Sql);
+
+    /// <summary>An empty query on this tab's connection and database.</summary>
+    [RelayCommand] void NewQueryHere() => Owner.OpenSqlQuery(Connection, Database, null);
+
+    [RelayCommand] Task CopyMessage(SqlMessageRow? row) => row is null ? Task.CompletedTask : Ui.CopyTextAsync(row.Text);
+    [RelayCommand] Task CopyMessageStatement(SqlMessageRow? row) => row is { Index: int i } && i < _typed.Count ? Ui.CopyTextAsync(_typed[i]) : Task.CompletedTask;
+    [RelayCommand] Task CopyMessages() => Ui.CopyTextAsync(string.Join("\n", Messages.Select(m => m.Text)));
+
+    /// <summary>The caret goes to the error in the editor, or to the start of the message's statement.</summary>
+    [RelayCommand]
+    void GoToMessage(SqlMessageRow? row)
+    {
+        if (row is not { Index: int i } || i >= _offsets.Count) return;
+        GoToRequested?.Invoke(row.IsError && ErrorAt is { } at ? at : _offsets[i]);
+    }
+
+    internal event Action<int>? GoToRequested;
 
     [RelayCommand]
     async Task ClearHistory()
@@ -574,8 +714,9 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
             IsDirty = HasUnsavedText; // the write failed (Save cleared the flag before it ran)
             return;
         }
+        if (Saved is { } was && !asNew) Owner.ForgetSqlTarget(was); // the file has them now
         Saved = Databases.Tree.AllQueries().FirstOrDefault(q => q.Id == saved.Id) ?? saved;
-        IsDirty = false;
+        IsDirty = HasUnsavedText; // typed while it was written
         UpdateTitle();
     }
 
@@ -583,7 +724,9 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     internal void Relocate(string fullPath)
     {
         if (Saved is null) return;
+        Owner.ForgetSqlTarget(Saved);
         (Saved.Path, Saved.Name) = (fullPath, System.IO.Path.GetFileNameWithoutExtension(fullPath));
+        if (Connection is { } c && (c.Id != Saved.ConnectionId || Database != Saved.Database)) Owner.RememberSqlTarget(Saved, c, Database);
         UpdateTitle();
         Owner.SessionChanged();
     }
@@ -596,7 +739,7 @@ public sealed partial class SqlQueryTabViewModel : DbTabViewModel
     [RelayCommand]
     void OpenSaved(SavedQuery? query)
     {
-        if (query is not null) Owner.OpenSqlQuery(query.ConnectionId is { } id ? Databases.Tree.FindConnection(id) : null, query.Database, query);
+        if (query is not null) Owner.OpenSqlQuery(null, null, query);
     }
 
     public override void OnClosed()

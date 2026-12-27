@@ -155,6 +155,11 @@ public sealed class McpServerTests : IDisposable
         using (var stranger = await SessionAsync("other-ask", reply)) Assert.Equal(HttpStatusCode.Accepted, stranger.StatusCode); // ignored
         using (var accepted = await SessionAsync(session, reply)) Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         var result = await NextAsync(events);
+        if (answer is null)
+        {
+            Assert.Equal(("notifications/cancelled", (string?)question["id"]), ((string?)result["method"], (string?)result["params"]!["requestId"])); // the client closes its question
+            result = await NextAsync(events);
+        }
         Assert.Equal((5, expected), ((int)result["id"]!, (string?)result["result"]!["content"]![0]!["text"]));
     }
 

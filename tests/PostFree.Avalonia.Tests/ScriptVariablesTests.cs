@@ -36,6 +36,7 @@ public sealed class ScriptVariablesTests
             await tab.SendCoreAsync(null);
 
             Assert.Equal("abc", ws.State.CurrentValues(env.Id)["token"]);
+            ws.State.Flush();
             Assert.Equal("abc", LocalState.Load(root).CurrentValues(env.Id)["token"]);
             var next = ws.CreateVariableContext(ws.Workspace.AllItems().OfType<RequestItem>().Single());
             Assert.Equal("abc", next.Get("token"));

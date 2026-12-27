@@ -425,7 +425,7 @@ public sealed partial class DatabasesViewModel
         }
     }
 
-    void OpenQueryNode(DbNode node) => Owner.OpenSqlQuery(node.Query!.ConnectionId is { } id ? Tree.FindConnection(id) : null, node.Query.Database, node.Query);
+    void OpenQueryNode(DbNode node) => Owner.OpenSqlQuery(null, null, node.Query!);
 
     [RelayCommand]
     void NewQuery(DbNode? node)
@@ -435,6 +435,50 @@ public sealed partial class DatabasesViewModel
         var tab = Owner.OpenSqlQuery(node?.Connection, node?.Database ?? node?.Connection?.Database, null);
         if (sql.Length > 0) tab.SetGeneratedSql(sql); // a template: not unsaved until edited
     }
+
+    /// <summary>The query tab in front, for the entries that act on it.</summary>
+    public SqlQueryTabViewModel? CurrentQuery => Owner.SelectedTab as SqlQueryTabViewModel;
+
+    /// <summary>The query tab in front runs on this row's connection and database from now on.</summary>
+    [RelayCommand]
+    void UseInQuery(DbNode? node)
+    {
+        if (CurrentQuery is not { CanPickTarget: true } tab || node?.Connection is not { } c) return;
+        tab.PickedConnection = c;
+        tab.PickedDatabase = DatabaseOf(node);
+    }
+
+    [RelayCommand]
+    void InsertName(DbNode? node)
+    {
+        if (CurrentQuery is not { } tab || node?.Connection is not { } c) return;
+        tab.InsertText(node.Object is { Kind: not DbObjectKind.Column } o ? SqlEngines.For(c.Engine).Qualified(o) : SqlEngines.For(c.Engine).Quote(node.Name));
+    }
+
+    /// <summary>A new query with a statement for the table (<see cref="SqlTemplates"/>).</summary>
+    [RelayCommand]
+    async Task Template((DbNode Node, SqlTemplate Template) request)
+    {
+        if (request.Node is not { IsTableLike: true, Connection: { } c, Object: { } o } node) return;
+        try
+        {
+            var columns = await MetadataAsync(c, node.Database, (e, conn, ct) => e.ColumnsAsync(conn, o, ct));
+            Owner.OpenSqlQuery(c, DatabaseOf(node), null).SetGeneratedSql(SqlTemplates.Build(SqlEngines.For(c.Engine), o, columns, request.Template));
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException or System.IO.IOException or TimeoutException) { _ = Ui.AlertAsync("New query", ex.Message); }
+    }
+
+    /// <summary>A copy of the connection next to it, with its password (kept on this computer).</summary>
+    [RelayCommand]
+    Task DuplicateConnection(DbNode? node)
+    {
+        if (node is not { Kind: DbNodeKind.Connection, Connection: { } c }) return Task.CompletedTask;
+        var copy = Clone(c);
+        (copy.Id, copy.Name, copy.Path) = (Guid.NewGuid(), c.Name + " copy", "");
+        return SaveConnectionAsync(copy, c.Group == Tree.Root ? null : c.Group, Password(c), passwordChanged: true, Passphrase(c), passphraseChanged: true);
+    }
+
+    [RelayCommand] Task CopyQuerySql(DbNode? node) => node?.Query is { } q ? Ui.CopyTextAsync(q.Sql) : Task.CompletedTask;
 
     [RelayCommand]
     void ViewData(DbNode? node)

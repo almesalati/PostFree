@@ -6,8 +6,51 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+- SQL editor: a right-click menu with Run, Explain, Format, Comment and Save, and `Ctrl+Shift+/` to comment or uncomment the selected lines.
+- SQL results: copy rows as an `INSERT` or an `IN` list, copy column names, filter by a cell's value and sort from the right-click menu. In the table data editor the filter goes into the `WHERE` box.
+- SQL client: right-click menus on the history (insert, open in a new tab, copy) and on messages (go to the error, run alone, copy).
+- Databases explorer: **New statement** (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, count) for a table, **Use in the current query**, **Insert name into the query**, **Duplicate connection**, and **Copy SQL** of a saved query.
+- Tabs: **Save**, **Reopen closed tab** and, for a query, **New query on this connection** on a tab's menu. Closed SQL and script tabs can be reopened too.
+- Requests: **Send with environment**, **New request next to it** and copying the name or id from the sidebar menu; **Expand all** and **Collapse all** on a collection or folder.
+- Responses: copy, save, open externally or keep as an example from the body's right-click menu, and copy a header's name or value.
+- Sidebar: a filter button in the **Environments** section lists only the environments for the selected collection: its own and the shared ones.
+- **Variables** tab: globals, every environment and every collection's variables in one searchable list with one editor. Search also finds a set by the name of a variable in it, and **Discard changes** reverts one environment without touching the others.
+- Collections: **Variables** in a collection's menu opens its variables.
+
 ### Changed
+- The environments tab is now the **Variables** tab, without the separate overview: each row shows what's active, its number of variables and whether it has unsaved changes, and a save writes only what you edited.
+- Environment editor: the initial and current value columns have the same width, and an empty current value shows the initial value it falls back to.
+- Environments: a new environment is ready to be named at once.
+- Sidebar: the **Environments** section shows how many variables each environment has, the active one's name while collapsed, and why the list is empty.
 - MCP server: when PostFree asks you to allow a send, sync or delete, the question is a notification above your other windows, so you see and answer it while PostFree is in the background or minimized.
+- MCP server: a client that can ask you itself and PostFree now ask at the same time. The first answer counts and closes the other question, and a notification you closed is back when you return to PostFree.
+- SQL client: a new query starts on the connection and database you are working with, or the last ones you picked, instead of the first connection.
+- Sidebar: with **Follow the active tab** on, switching tabs also selects the tab's request or folder in the list and scrolls to it. The keyboard focus stays in the tab.
+- Infrastructure views and the hosts table come back after a restart, like other tabs.
+- Saving current values, secrets, tokens and cookies no longer holds up the window.
+- SQL client: the connection and database pickers are locked while a query runs or a transaction is open.
+
+### Fixed
+- Sidebar: the **Monitors** section shows monitors created, edited or deleted in the Monitors window right away, and an open Monitors window shows changes made by teammates.
+- Sidebar: the **Monitors** section shows the last run's result after a workspace opens, instead of "never run", and updates after each run.
+- Toolbar: the failing monitors badge counts failures from earlier sessions when a workspace opens, and no longer counts deleted or disabled monitors.
+- Sidebar: **History** entries follow a request's new name and method, and go when the request is deleted.
+- Collection runner: the open window shows the environment you switch to, which is the one the next run uses.
+- Settings that can't be read at startup are kept as `settings.json.bak` instead of being replaced by the defaults.
+- A saved tab that can't be restored no longer keeps the workspace from opening: the other tabs open, and the previous session is kept as `session.json.bak`.
+- Settings and open tabs are saved even when another program, such as a virus scanner, has the file open for a moment.
+- Sidebar: environments created, renamed or deleted in the environments tab show up right away.
+- Variables: an environment added elsewhere appears in the tab while it has unsaved edits.
+- Globals: a value you save is no longer hidden by one a script set earlier.
+- SQL client: a query tab keeps its connection and database when a file is saved, when connections change, when the server can't be reached, and when its connection is missing for a while (another branch, a pull).
+- SQL client: the connection and database picked for a script or saved query are remembered on this computer, so closing the tab or the app before saving doesn't lose them.
+- SQL client: a saved query whose connection is missing no longer opens on another connection.
+- SQL client: saving a query that was renamed or moved while open no longer makes a second file, and an open query follows a change to its file.
+- SQL client: **Format SQL** and picking a history entry can be undone, text typed during a save stays marked unsaved, and Windows line endings no longer count as an edit.
+- SQL client: a transaction lost with its connection is no longer shown as open.
+- Restoring a workspace brings the tab that was in front to the front again when script tabs are open.
+- MCP server: the dialog that asks for a secret closes when the client cancels its call.
 
 ## [0.8.0] - 2026-12-26
 

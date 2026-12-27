@@ -21,11 +21,16 @@
         <ContextMenu x:Key="RequestMenu" x:DataType="vm:TreeNodeViewModel">
             <MenuItem Header="Open" Icon="{icm:SymbolIcon Symbol=Open}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpen}}" Command="{Binding OpenCommand}" />
             <MenuItem Header="Send" Icon="{icm:SymbolIcon Symbol=Send}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarOpenAndSend}}" Command="{Binding SendCommand}" />
+            <MenuItem Classes="moveTo" Header="Send with environment" Icon="{icm:SymbolIcon Symbol=Globe}" ItemsSource="{Binding SendTargets}" IsVisible="{Binding !!SendTargets.Count}"
+                      ToolTip.Tip="Sends once with it; the active environment stays" />
             <Separator />
+            <MenuItem Header="New request next to it" Icon="{icm:SymbolIcon Symbol=Add}" Command="{Binding NewRequestCommand}" CommandParameter="{x:Static model:RequestKind.Http}" />
             <MenuItem Header="Duplicate" Icon="{icm:SymbolIcon Symbol=DocumentCopy}" InputGesture="{views:Keys {x:Static sc:AppShortcuts.SidebarDuplicate}}" Command="{Binding DuplicateCommand}" />
             <MenuItem Header="Copy" Icon="{icm:SymbolIcon Symbol=Copy}">
                 <MenuItem Header="URL" Command="{Binding CopyUrlCommand}" />
                 <MenuItem Header="As cURL" Command="{Binding CopyCurlCommand}" />
+                <MenuItem Header="Name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Id" Command="{Binding CopyIdCommand}" />
             </MenuItem>
             <MenuItem Classes="moveTo" Header="Export as" Icon="{icm:SymbolIcon Symbol=ArrowExport}" ItemsSource="{Binding ExportTargets}" />
             <MenuItem Classes="moveTo" Header="Copy as" Icon="{icm:SymbolIcon Symbol=ClipboardCode}" ItemsSource="{Binding CopyTargets}" />
@@ -391,15 +396,22 @@
             <!-- ===== Environments ===== -->
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto">
                 <Border Theme="{StaticResource SectionDividerTheme}">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
                         <ToggleButton Theme="{StaticResource SectionToggleTheme}" Content="ENVIRONMENTS" HorizontalAlignment="Left" AutomationProperties.Name="Environments section"
                                       ToolTip.Tip="Environments" IsChecked="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <!-- Collapsed, the section still says which environment is active. -->
+                        <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0"
+                                   Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=!IsExpanded}" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <ToggleButton Theme="{StaticResource SidebarToggleTheme}" IsChecked="{Binding Workspace.Sidebar.FilterEnvironments, Mode=TwoWay, FallbackValue=False}"
+                                          ToolTip.Tip="Only environments for the selected collection" AutomationProperties.Name="Only environments for the selected collection">
+                                <ic:SymbolIcon Symbol="Filter" Theme="{StaticResource SidebarButtonIconTheme}" />
+                            </ToggleButton>
                             <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton" ToolTip.Tip="New environment" AutomationProperties.Name="New environment"
                                     Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}">
                                 <ic:SymbolIcon Symbol="Add" />
                             </Button>
-                            <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton" ToolTip.Tip="Manage environments" AutomationProperties.Name="Manage environments"
+                            <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton" ToolTip.Tip="Edit variables: environments, globals and collections" AutomationProperties.Name="Edit variables"
                                     Command="{Binding Workspace.Sidebar.ManageEnvironmentsCommand, FallbackValue={x:Null}}">
                                 <ic:SymbolIcon Symbol="Settings" />
                             </Button>
@@ -441,6 +453,7 @@
                                                    ToolTip.Tip="{Binding LockTip}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
                                     <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Pin" IsVisible="{Binding IsPinnedCopy}" ToolTip.Tip="Pinned"
                                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                    <TextBlock Theme="{StaticResource CountTextTheme}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding Count}" ToolTip.Tip="Variables" />
                                 </StackPanel>
                                 <TextBox Grid.Column="1" Theme="{StaticResource RenameBoxTheme}" Text="{Binding EditName}" IsVisible="{Binding IsEditing}"
                                          AutomationProperties.Name="Rename (Enter to commit, Esc to cancel)"
@@ -449,6 +462,15 @@
                         </DataTemplate>
                     </ListBox.DataTemplates>
                 </ListBox>
+                <TextBlock Grid.Row="1" Text="{Binding Workspace.Sidebar.EnvironmentsHint, FallbackValue=''}" Margin="20,6,0,0" VerticalAlignment="Top" TextTrimming="CharacterEllipsis"
+                           Theme="{StaticResource CaptionTextTheme}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsHitTestVisible="False">
+                    <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Source="{x:Static vm:SidebarLayout.Environments}" Path="IsExpanded" />
+                            <Binding Path="Workspace.Sidebar.HasEnvironmentsHint" FallbackValue="False" />
+                        </MultiBinding>
+                    </TextBlock.IsVisible>
+                </TextBlock>
                 <Thumb Grid.RowSpan="2" Theme="{StaticResource SectionGripTheme}" Tag="{x:Static vm:SidebarLayout.Environments}" ToolTip.Tip="Drag to resize"
                        DragDelta="SectionGrip_DragDelta" DragCompleted="SectionGrip_DragCompleted"
                        IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=IsExpanded}" />

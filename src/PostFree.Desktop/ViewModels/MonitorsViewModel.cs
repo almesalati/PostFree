@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using PostFree.Core.Model;
 using PostFree.Core.Server;
 
@@ -51,7 +52,7 @@ public sealed class MonitorRunViewModel(MonitorRunDto run, string source)
 }
 
 /// <summary>The Monitors window of one workspace: list, editor, run history and "Run now".</summary>
-public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
+public sealed partial class MonitorsViewModel : ObservableObject, IRecipient<WorkspaceChanged>, IDisposable
 {
     const int ServerHistory = 20;
     readonly WorkspaceViewModel _ws;
@@ -63,12 +64,25 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
     {
         (_scheduler, _ws) = (scheduler, scheduler.Workspace);
         _scheduler.RunCompleted += OnRunCompleted;
+        _scheduler.RunsLoaded += Refresh;
+        WeakReferenceMessenger.Default.Register(this);
         Refresh();
         Focus(collection);
         _ = LoadServerLastRunsAsync();
     }
 
-    public void Dispose() => _scheduler.RunCompleted -= OnRunCompleted;
+    public void Dispose()
+    {
+        _scheduler.RunCompleted -= OnRunCompleted;
+        _scheduler.RunsLoaded -= Refresh;
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+    }
+
+    /// <summary>Monitors changed (here, by a teammate or a pull): the open window shows it.</summary>
+    public void Receive(WorkspaceChanged m)
+    {
+        if (m.Workspace == _ws && m.Item is MonitorModel or null) Refresh();
+    }
 
     static readonly Dictionary<WorkspaceViewModel, MonitorsViewModel> Shown = [];
 
@@ -89,12 +103,6 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
             vm.Dispose();
             Shown.Remove(workspace);
         });
-    }
-
-    /// <summary>The monitors changed outside the window: an open one shows it.</summary>
-    internal static void RefreshFor(WorkspaceViewModel workspace)
-    {
-        if (Shown.TryGetValue(workspace, out var open)) open.Refresh();
     }
 
     public static void CloseFor(WorkspaceViewModel workspace)
@@ -255,8 +263,8 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
             m.Enabled = EditEnabled;
             _ws.Store.Save(m);
             _scheduler.SetServerOnly(m.Id, ServerOnly);
-            _ws.Changed($"Update monitor {name}");
             IsNew = false;
+            _ws.MonitorChanged(m, ChangeKind.Updated);
             Refresh();
             Selected = Items.FirstOrDefault(i => i.Monitor.Id == m.Id);
             Status = "Saved";
@@ -277,9 +285,9 @@ public sealed partial class MonitorsViewModel : ObservableObject, IDisposable
         try
         {
             _ws.Store.Delete(_ws.Workspace, m);
-            _ws.Changed($"Delete monitor {m.Name}");
             Selected = null;
             Runs.Clear();
+            _ws.MonitorChanged(m, ChangeKind.Deleted);
             Refresh();
             Selected = Items.FirstOrDefault();
         }

@@ -89,6 +89,13 @@ public sealed partial class FolderTabViewModel : TabViewModel
         if (m.Item is Folder || m.Kind == ChangeKind.Reloaded) Scripts.RefreshInherited(_folder);
     }
 
+    /// <summary>The Variables tab saved this collection's variables: an edited page takes them unless its own were edited too.</summary>
+    // NOTE: variables edited in both places at once: the last save wins.
+    internal void VariablesSaved(List<KeyValue> before)
+    {
+        if (IsDirty && PlainVariablesViewModel.Same(KeyValues.ToModel(Variables), before)) Variables.ReplaceAll(_folder.Variables.Select(KeyValueViewModel.From));
+    }
+
     protected override void SaveCore()
     {
         var f = Build();

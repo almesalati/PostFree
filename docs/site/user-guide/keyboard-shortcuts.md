@@ -174,6 +174,7 @@ In a SQL query tab and the results grid ([Databases](databases.md)).
 | `Ctrl+Shift+E` | Explain the statement at the caret |
 | `Ctrl+Alt+E` | Explain analyze (runs it; rolled back on PostgreSQL) |
 | `Shift+Alt+F` | Format SQL |
+| `Ctrl+Shift+/` | Comment or uncomment the selected lines |
 | `Ctrl+Space` | Tables, columns, functions and keywords at the caret, fixed |
 | `Ctrl+C` | Results grid: copy the selected cells (tab-separated); `Ctrl+Shift+C` with headers, fixed |
 | `Enter`, `F2` | Results grid: open the value viewer (data editor: edit the cell), fixed |

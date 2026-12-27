@@ -269,6 +269,20 @@ public sealed class McpServer : IDisposable
         }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException or OperationCanceledException)
         {
+            // Answered elsewhere, or too late: the client can take its question away.
+            if (ex is OperationCanceledException && stream.Started && !_stop.IsCancellationRequested)
+            {
+                try
+                {
+                    await stream.SendAsync(new JsonObject
+                    {
+                        ["jsonrpc"] = "2.0",
+                        ["method"] = "notifications/cancelled",
+                        ["params"] = new JsonObject { ["requestId"] = id, ["reason"] = "No answer is needed any more." },
+                    }, _stop.Token).ConfigureAwait(false);
+                }
+                catch (Exception gone) when (gone is HttpListenerException or IOException or ObjectDisposedException or OperationCanceledException) { }
+            }
             return new(McpAnswerKind.NoAnswer);
         }
         finally { _questions.TryRemove(id, out _); }

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -29,7 +30,23 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     public static void Open(WorkspaceViewModel workspace, Folder folder)
     {
         var vm = new CollectionRunnerViewModel(workspace, folder);
-        Ui.Show(vm, vm.Cancel);
+        workspace.PropertyChanged += vm.OnOwnerChanged;
+        Ui.Show(vm, () =>
+        {
+            workspace.PropertyChanged -= vm.OnOwnerChanged;
+            vm.Cancel();
+        });
+    }
+
+    void OnOwnerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RefreshEnvironmentName();
+    }
+
+    /// <summary>The environment the next run uses; during a run, the one it started with.</summary>
+    void RefreshEnvironmentName()
+    {
+        if (!IsRunning) OnPropertyChanged(nameof(EnvironmentName));
     }
 
     /// <summary>Keeps the header current while the window is open; a run in progress uses what it started with.</summary>
@@ -39,6 +56,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         if (m.Kind == ChangeKind.Deleted && m.Item == folder) { Cancel(); return; }
         if (m.Item is TreeItem or null) RequestCount = CollectionRunner.Order(folder).Count;
         OnPropertyChanged(nameof(Title));
+        RefreshEnvironmentName();
     }
 
     IReadOnlyList<IReadOnlyDictionary<string, string>>? _data;
@@ -125,6 +143,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
             flush.Dispose();
             _cts = null;
             IsRunning = false;
+            RefreshEnvironmentName();
             owner.PersistScriptChanges(vars, before, folder, env);
             owner.SaveCookies();
         }

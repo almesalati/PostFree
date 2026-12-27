@@ -476,7 +476,7 @@ public sealed partial class WorkspaceStore(string root)
 
     /// <summary>Crash-safe: writes path.tmp then renames over the target. Skipped when the file already has these bytes
     /// (no disk write, no mtime change for watchers or git).</summary>
-    internal static bool WriteAtomic(string path, byte[] bytes)
+    public static bool WriteAtomic(string path, byte[] bytes)
     {
         var existing = new FileInfo(path);
         if (existing.Exists && existing.Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return false;

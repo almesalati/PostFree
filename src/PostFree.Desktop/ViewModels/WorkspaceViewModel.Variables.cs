@@ -15,14 +15,13 @@ public sealed partial class WorkspaceViewModel
     /// shared initial value and its current value on this computer is cleared, so the value applies; a secret keeps it as its current
     /// value only. An open editor of the scope with unsaved edits gets the row too, so saving it keeps the variable.
     /// Returns where it went ("Environment Dev"), or null when there is no such scope. <paramref name="environment"/>: that one
-    /// instead (the environments tab's selection).
+    /// instead (the Variables tab's selection).
     /// </summary>
     public string? SetVariable(VariableScope scope, TreeItem? item, string name, string value, bool secret = false, EnvironmentModel? environment = null)
     {
         string? where = null;
         Try(() =>
         {
-            var envTab = Tabs.OfType<EnvironmentsTabViewModel>().FirstOrDefault();
             switch (scope)
             {
                 case VariableScope.Environment:
@@ -30,7 +29,7 @@ public sealed partial class WorkspaceViewModel
                     PutVariable(env, name, value, secret);
                     SaveState();
                     Store.Save(env);
-                    Publish(env, ChangeKind.Updated, remote: false); // a dirty environments tab merges it (EnvironmentEditor.Merge)
+                    Publish(env, ChangeKind.Updated, remote: false); // a Variables tab with edits merges it (EnvironmentViewModel.Merge)
                     where = $"Environment {env.Name}";
                     break;
                 case VariableScope.Collection:
@@ -49,8 +48,7 @@ public sealed partial class WorkspaceViewModel
                     State.Remove(LocalState.GlobalsScope, name);
                     SaveState();
                     Store.SaveInfo(Workspace.Info);
-                    if (envTab is { IsDirty: true }) UpsertRow(envTab.Globals, name, value);
-                    Publish(Workspace.Info, ChangeKind.Updated, remote: false, origin: envTab is { IsDirty: true } ? envTab : null);
+                    Publish(Workspace.Info, ChangeKind.Updated, remote: false); // the Variables tab merges it
                     where = "Globals";
                     break;
             }
@@ -79,6 +77,16 @@ public sealed partial class WorkspaceViewModel
         v.Value = v.Secret ? "" : value;
         if (v.Secret) State.Set(env.Id, name, value, secret: true);
         else State.Remove(env.Id, name);
+    }
+
+    /// <summary>The Variables tab (<paramref name="origin"/>) wrote these: the pickers, the sidebar and open pages follow, one commit.</summary>
+    internal void VariablesSaved(IReadOnlyList<object> items, ChangeKind kind, string message, EnvironmentsTabViewModel origin)
+    {
+        RefreshEnvironments();
+        // A collection page with edits of its own keeps them (a local update would reload it).
+        foreach (var item in items)
+            Publish(item, kind, remote: false, item is Folder && Tabs.OfType<FolderTabViewModel>().FirstOrDefault(t => t.Item == item) is { IsDirty: true } page ? page : origin);
+        Changed(message);
     }
 
     /// <summary>

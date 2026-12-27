@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 using PostFree.Core.Http;
 using PostFree.Core.Import;
@@ -58,14 +59,35 @@ public sealed partial class WorkspaceViewModel
         }
     }
 
-    public void SaveCookies() => TryLocal(() => CookieJar.Save(Engine.Cookies, Workspace.Root));
+    Task _cookieSave = Task.CompletedTask;
 
-    public void SaveState() => TryLocal(State.Save);
+    /// <summary>Written on the pool; <see cref="FlushLocalFiles"/> finishes it when the workspace closes.</summary>
+    public void SaveCookies() => _ = TryLocalAsync(_cookieSave = Task.Run(() => CookieJar.Save(Engine.Cookies, Workspace.Root)));
 
-    void TryLocal(Action action)
+    /// <summary><inheritdoc cref="SaveCookies"/></summary>
+    public void SaveState() => _ = TryLocalAsync(State.SaveAsync());
+
+    /// <summary>Writes the local state and cookies that are not on disk yet. Waits for the disk: on the UI thread only at app exit.</summary>
+    void FlushLocalFiles()
     {
-        try { action(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        State.Flush();
+        if (!_cookieSave.IsCompletedSuccessfully) CookieJar.Save(Engine.Cookies, Workspace.Root);
+    }
+
+    /// <summary>App exit: the process ends next, so nothing may be left to the pool.</summary>
+    internal void FlushLocalNow()
+    {
+        try { FlushLocalFiles(); }
+        catch (Exception ex) when (IsSaveError(ex)) { /* the window is gone: nobody left to tell */ }
+    }
+
+    static bool IsSaveError(Exception ex) => ex is IOException or UnauthorizedAccessException or CryptographicException;
+
+    /// <summary>A failed save sets <see cref="Notice"/>.</summary>
+    async Task TryLocalAsync(Task save)
+    {
+        try { await save; }
+        catch (Exception ex) when (IsSaveError(ex))
         {
             Notice = $"Could not save local state: {ex.Message}";
         }
@@ -187,6 +209,7 @@ public sealed partial class WorkspaceViewModel
         _proxmox?.Close();
         flushed = Task.WhenAll(flushed, CloseHosts());
         _ansible?.Close();
+        flushed = Task.WhenAll(flushed, TryLocalAsync(Task.Run(FlushLocalFiles))); // again: closing the parts above can save state
         // After the final commit, so a reopen (this or another window) never races it.
         return OpenLock is { } held ? flushed.ContinueWith(_ => held.Dispose(), TaskScheduler.Default) : flushed;
     }

@@ -146,11 +146,11 @@ internal static class Ui
         };
     }
 
-    /// <summary>Asks in a notification above every app, for a question that comes while the user works elsewhere. Which of <paramref name="allow"/> they
-    /// clicked; null when they refused, closed it, or <paramref name="ct"/> was cancelled.</summary>
+    /// <summary>Asks in a notification above every app, for a question that comes while the user works elsewhere. The choice they
+    /// clicked, <paramref name="refuse"/> included; null when they closed it, or <paramref name="ct"/> was cancelled.</summary>
     public static async Task<string?> AskInNoticeAsync(string title, string message, IReadOnlyList<string> allow, string refuse, CancellationToken ct)
     {
-        if (NoticeOverride is { } answer) return answer(title, message, allow);
+        if (NoticeOverride is { } answer) return await answer(title, message, allow, ct);
         if (ct.IsCancellationRequested) return null;
         var notice = new ApprovalNotice(title, message, allow, refuse);
         var closed = new TaskCompletionSource();
@@ -158,7 +158,13 @@ internal static class Ui
         // It has no owner (it would be hidden with a minimized one), so it must not outlive the main window and keep the app running.
         void CloseNotice(object? sender, EventArgs e) => notice.Close();
         var main = MainWindow;
-        if (main is not null) main.Closed += CloseNotice;
+        // The user comes to PostFree: the question is on the screen they look at, in front.
+        void Follow(object? sender, EventArgs e) => notice.ShowOn(main!);
+        if (main is not null)
+        {
+            main.Closed += CloseNotice;
+            main.Activated += Follow;
+        }
         try
         {
             notice.Show();
@@ -168,21 +174,37 @@ internal static class Ui
         }
         finally
         {
-            if (main is not null) main.Closed -= CloseNotice;
+            if (main is not null)
+            {
+                main.Closed -= CloseNotice;
+                main.Activated -= Follow;
+            }
         }
     }
 
     /// <summary>Tests: answers <see cref="AskInNoticeAsync"/> (title, message, choices).</summary>
-    internal static Func<string, string, IReadOnlyList<string>, string?>? NoticeOverride { get; set; }
+    internal static Func<string, string, IReadOnlyList<string>, CancellationToken, Task<string?>>? NoticeOverride { get; set; }
+
+    /// <summary>The user switches to the main window (from another app, or by restoring it).</summary>
+    public static async Task NextActivationAsync(CancellationToken ct)
+    {
+        if (MainWindow is not { } main) { await Task.Delay(Timeout.Infinite, ct); return; }
+        var activated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Done(object? sender, EventArgs e) => activated.TrySetResult();
+        main.Activated += Done;
+        try { await activated.Task.WaitAsync(ct); }
+        finally { main.Activated -= Done; }
+    }
 
     /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.
     /// <paramref name="secret"/> masks it as a password box does.</summary>
-    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK", bool secret = false) =>
-        await InputWithOptionAsync(title, message, placeholder, null, primary, secret, initial) is { } r ? r.Text : null;
+    public static async Task<string?> InputAsync(string title, string message, string placeholder, string initial = "", string primary = "OK", bool secret = false, CancellationToken ct = default) =>
+        await InputWithOptionAsync(title, message, placeholder, null, primary, secret, initial, ct) is { } r ? r.Text : null;
 
     /// <summary><see cref="InputAsync"/> with a checkbox under the box (none when <paramref name="option"/> is null), off to begin with.</summary>
-    public static async Task<(string Text, bool Option)?> InputWithOptionAsync(string title, string message, string placeholder, string? option, string primary = "OK", bool secret = false, string initial = "")
+    public static async Task<(string Text, bool Option)?> InputWithOptionAsync(string title, string message, string placeholder, string? option, string primary = "OK", bool secret = false, string initial = "", CancellationToken ct = default)
     {
+        if (ct.IsCancellationRequested) return null;
         var box = new TextBox { Text = initial, PlaceholderText = placeholder, AcceptsReturn = false };
         if (secret) box.Classes.AddRange(["password", "revealPasswordButton"]);
         AutomationProperties.SetName(box, placeholder);
@@ -203,7 +225,8 @@ internal static class Ui
             DefaultButton = FAContentDialogButton.Primary,
         };
         dialog.Opened += (_, _) => box.Focus();
-        return await ShowAsync(dialog) == FAContentDialogResult.Primary ? (box.Text ?? "", check?.IsChecked == true) : null;
+        using var closing = ct.Register(() => Post(() => dialog.Hide())); // nobody waits for the answer any more
+        return await ShowAsync(dialog) == FAContentDialogResult.Primary && !ct.IsCancellationRequested ? (box.Text ?? "", check?.IsChecked == true) : null;
     }
 
     /// <summary>

@@ -49,8 +49,12 @@ public sealed class MonitorScheduler : IDisposable
                 foreach (var (id, list) in runs) _runs.TryAdd(id, list);
                 _serverOnly.UnionWith(serverOnly);
             }
+            if (runs.Count > 0) Post(() => RunsLoaded?.Invoke());
         });
     }
+
+    /// <summary>Raised on the UI thread once the runs of earlier sessions are read (<see cref="LastRun"/> knows them from then on).</summary>
+    public event Action? RunsLoaded;
 
     /// <summary>Raised on the UI thread after every local run.</summary>
     public event Action<MonitorModel, MonitorRunDto>? RunCompleted;

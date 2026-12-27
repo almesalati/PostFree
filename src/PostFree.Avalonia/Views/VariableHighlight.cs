@@ -117,9 +117,8 @@ public static class VariableHighlight
             // Unsaved edits in an editor tab resolve that tab's own highlights (VariableMenu.Context): recolour as rows change.
             if (tab is EnvironmentsTabViewModel envTab)
             {
-                envTab.Environments.Changed += (_, _) => RequestRefresh();
-                envTab.Globals.Changed += (_, _) => RequestRefresh();
-                envTab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(EnvironmentsTabViewModel.Selected)) RequestRefresh(); };
+                envTab.Edited += RequestRefresh;
+                envTab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(EnvironmentsTabViewModel.Current)) RequestRefresh(); };
             }
             else ((FolderTabViewModel)tab).Variables.Changed += (_, _) => RequestRefresh();
         }

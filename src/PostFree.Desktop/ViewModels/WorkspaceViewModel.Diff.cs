@@ -81,6 +81,7 @@ public sealed partial class WorkspaceViewModel
     /// <summary>The item (request, folder, environment) a tab shows, for blame / compare / history.</summary>
     public static object? ItemOf(TabViewModel? tab) => tab switch
     {
+        EnvironmentsTabViewModel { Current: PlainVariablesViewModel { Collection: { } c } } => c,
         EnvironmentsTabViewModel e => e.Selected?.Model,
         _ => tab?.Item as TreeItem,
     };

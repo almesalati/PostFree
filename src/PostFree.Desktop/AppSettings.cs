@@ -40,6 +40,9 @@ public sealed class AppSettings
     /// <summary>Opening or switching to a tab from another collection switches the sidebar to that collection.</summary>
     public bool SidebarFollowsTab { get; set; } = true;
 
+    /// <summary>The sidebar's Environments section lists only those that apply to the selected collection.</summary>
+    public bool SidebarFilterEnvironments { get; set; }
+
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
 
@@ -117,7 +120,7 @@ public sealed class AppSettings
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            return new(); // unreadable settings: start fresh rather than crash
+            return new() { FilePath = path, _keepUnreadFile = true }; // unreadable settings: start fresh rather than crash
         }
     }
 
@@ -152,6 +155,8 @@ public sealed class AppSettings
     readonly Lock _writeGate = new();
     Task _writer = Task.CompletedTask;
     string? _pending;
+    /// <summary>The file couldn't be read (damaged, or locked for a moment): the first save sets it aside instead of replacing it.</summary>
+    bool _keepUnreadFile;
 
     void WritePending()
     {
@@ -165,6 +170,8 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            if (_keepUnreadFile && File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".bak", overwrite: true);
+            _keepUnreadFile = false;
             ViewModels.WorkspaceViewModel.WriteAtomic(FilePath, json);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* settings are best effort */ }
