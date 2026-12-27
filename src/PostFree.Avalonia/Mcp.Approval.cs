@@ -7,7 +7,7 @@ using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop;
 
-/// <summary>Asking the user before a tool sends or deletes: in their MCP client when it can show a question, else in a dialog here.</summary>
+/// <summary>Asking the user before a tool sends or deletes: in their MCP client when it can show a question, else in a notification of the app.</summary>
 static partial class Mcp
 {
     const string Refuse = "Don't allow";
@@ -17,7 +17,7 @@ static partial class Mcp
     /// <summary>In the app: below the 60 s after which many clients give up on a call, so nothing is sent for a client that stopped waiting.</summary>
     static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(45);
 
-    /// <summary>One dialog at a time, however many clients call.</summary>
+    /// <summary>One question at a time, however many clients call.</summary>
     static readonly SemaphoreSlim Asking = new(1, 1);
 
     /// <summary>What the user allowed until the app closes: hosts, and the code (scripts and the like) that may run with a send to them. UI thread.</summary>
@@ -59,14 +59,7 @@ static partial class Mcp
         var picked = await Start(() => OneAtATime(async () =>
         {
             timeout.CancelAfter(AskTimeout);
-            // The refusal is the default button, so typing when the dialog opens allows nothing.
-            if (allow.Length == 1) return await Ui.ConfirmAsync(title, message, allow[0], Refuse, danger: true, timeout.Token) ? allow[0] : null;
-            return await Ui.ChooseAsync(title, message, allow[0], allow[1], Refuse, closeIsDefault: true, timeout.Token) switch
-            {
-                true => allow[0],
-                false => allow[1],
-                null => null,
-            };
+            return await Ui.AskInNoticeAsync(title, message, allow, Refuse, timeout.Token);
         }));
         return picked ?? throw (timeout.IsCancellationRequested ? Unanswered() : Refused());
 

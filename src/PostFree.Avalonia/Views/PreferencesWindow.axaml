@@ -253,7 +253,7 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Ask before sending or deleting" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="You are asked before a client sends, syncs or deletes anything: in the client itself if it can show questions, else here." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="You are asked before a client sends, syncs or deletes anything: in the client itself if it can show questions, else in a notification on your screen." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpAskBeforeSend}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Ask before MCP clients send" />
                             </Grid>

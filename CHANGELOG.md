@@ -6,6 +6,9 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Changed
+- MCP server: when PostFree asks you to allow a send, sync or delete, the question is a notification above your other windows, so you see and answer it while PostFree is in the background or minimized.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

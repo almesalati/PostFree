@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using PostFree.Core.Mcp;
 using PostFree.Core.Model;
@@ -207,13 +208,13 @@ public sealed class McpToolsTests
         await Assert.ThrowsAsync<McpToolException>(() => call("set_variable", $$"""{"scope":"collection","id":"{{id}}","name":"apiKey","value":"abc"}"""));
 
         await Assert.ThrowsAsync<McpToolException>(() => call("add_secret", """{"environment":"Dev","name":"token","value":"other"}"""));
-        var (asked, answer) = (0, FAContentDialogResult.None);
+        var (asked, answer) = (0, false);
         Ui.ContentDialogOverride = dialog =>
         {
-            asked++;
-            if (dialog.Content is StackPanel panel) panel.Children.OfType<TextBox>().Single().Text = "typed-by-user";
-            return Task.FromResult(answer);
+            ((StackPanel)dialog.Content!).Children.OfType<TextBox>().Single().Text = "typed-by-user";
+            return Task.FromResult(FAContentDialogResult.Primary);
         };
+        Ui.NoticeOverride = (_, _, allow) => { asked++; return answer ? allow[0] : null; };
         try
         {
             foreach (var (tool, arguments) in ((string, string)[])[
@@ -223,7 +224,7 @@ public sealed class McpToolsTests
                 Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => call(tool, arguments))).Message);
             Assert.Equal((3, Secret), (asked, ws.State.CurrentValue(env.Id, "token")));
 
-            answer = FAContentDialogResult.Primary;
+            answer = true;
             Assert.DoesNotContain("typed-by-user", await call("add_secret", """{"environment":"Dev","name":"pin"}"""));
             Assert.Equal("typed-by-user", ws.State.CurrentValue(env.Id, "pin"));
             await call("update_environment", """{"environment":"Dev","name":"Dev 2","folder":"staging","variables":{"region":"us","token":"new-value"},"active":true}""");
@@ -233,7 +234,7 @@ public sealed class McpToolsTests
             await call("delete_environment", """{"environment":"Dev 2"}""");
             Assert.DoesNotContain(ws.Workspace.Environments, e => e.Name == "Dev 2");
         }
-        finally { Ui.ContentDialogOverride = null; }
+        finally { (Ui.ContentDialogOverride, Ui.NoticeOverride) = (null, null); }
     });
 
     [Fact]
@@ -249,13 +250,13 @@ public sealed class McpToolsTests
         (string, string)[] sends = [("send_request", $$"""{"id":"{{request.Id}}"}"""), ("http_request", $$$"""{"url":"{{{server.Url}}}/once?x={{$guid}}"}"""),
             ("run_collection", $$"""{"id":"{{request.Parent!.Id}}"}""")];
         List<string> shown = [];
-        var answer = FAContentDialogResult.None;
+        var answer = false;
         Action? meanwhile = null;
-        Ui.ContentDialogOverride = dialog =>
+        Ui.NoticeOverride = (_, message, allow) =>
         {
-            shown.Add((string)dialog.Content!);
+            shown.Add(message);
             meanwhile?.Invoke();
-            return Task.FromResult(answer);
+            return answer ? allow[0] : null;
         };
         try
         {
@@ -264,7 +265,7 @@ public sealed class McpToolsTests
             Assert.Contains($"POST {server.Url}/echo", shown[0]);
             Assert.Contains($"POST {server.Url}/echo", shown[2]);
 
-            answer = FAContentDialogResult.Primary;
+            answer = true;
             meanwhile = () => request.Body.Raw += " ";
             Assert.Contains("changed", (await Assert.ThrowsAsync<McpToolException>(() => Call("run_collection", sends[2].Item2))).Message);
             Assert.Empty(server.Requests);
@@ -273,7 +274,7 @@ public sealed class McpToolsTests
             foreach (var (tool, arguments) in sends) await Call(tool, arguments);
             Assert.Equal(3, server.Requests.Count);
         }
-        finally { Ui.ContentDialogOverride = null; }
+        finally { Ui.NoticeOverride = null; }
     });
 
     [Fact]
@@ -289,8 +290,8 @@ public sealed class McpToolsTests
             return await tools[name].Call(arguments.RootElement, call);
         }
         Task Refused(string name, string json) => Assert.ThrowsAsync<McpToolException>(() => Call(name, json));
-        var dialogs = 0;
-        Ui.ContentDialogOverride = _ => { dialogs++; return Task.FromResult(FAContentDialogResult.None); };
+        var notices = 0;
+        Ui.NoticeOverride = (_, _, _) => { notices++; return null; };
         try
         {
             var api = Echo(ws).Collection;
@@ -332,16 +333,44 @@ public sealed class McpToolsTests
             await Refused("delete_item", send);
             Assert.NotNull(ws.FindItem(plain.Id));
             Assert.Contains("Api / Plain", asked[^1].Message);
-            Assert.Equal((sent, 0), (server.Requests.Count, dialogs));
+            Assert.Equal((sent, 0), (server.Requests.Count, notices));
 
             answer = _ => new(McpAnswerKind.Unsupported); // then the app asks
             await Refused("delete_item", send);
-            Assert.Equal(1, dialogs);
+            Assert.Equal(1, notices);
             answer = choices => new(McpAnswerKind.Chosen, choices[0]);
             await Call("delete_item", send);
             Assert.Null(ws.FindItem(plain.Id));
         }
-        finally { Ui.ContentDialogOverride = null; }
+        finally { Ui.NoticeOverride = null; }
+    });
+
+    [Fact]
+    public Task The_notice_answers_only_with_a_click_on_a_choice() => Sta.Run(async () =>
+    {
+        async Task<string?> Ask(Func<Views.ApprovalNotice, Button[], Task> act)
+        {
+            var notice = new Views.ApprovalNotice("Send?", "POST https://api.example.com/", ["Allow once", "Allow api.example.com"], "Don't allow");
+            Assert.True(notice is { Topmost: true, ShowActivated: false });
+            notice.Show();
+            await act(notice, [.. notice.GetVisualDescendants().OfType<Button>()]);
+            notice.Close();
+            return notice.Answer;
+        }
+        static void Click(Button b) => b.RaiseEvent(new(Button.ClickEvent));
+
+        Assert.Null(await Ask((_, _) => Task.CompletedTask));
+        Assert.Null(await Ask((_, buttons) =>
+        {
+            Assert.Equal([false, false, true], buttons.Select(b => b.IsEnabled)); // not yet under a stray click
+            Click(buttons[2]);
+            return Task.CompletedTask;
+        }));
+        Assert.Equal("Allow api.example.com", await Ask(async (notice, buttons) =>
+        {
+            await Until(() => buttons.All(b => b.IsEnabled), "the choices to be enabled");
+            Click(buttons[1]);
+        }));
     });
 
     [Fact]

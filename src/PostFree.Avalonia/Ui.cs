@@ -40,7 +40,7 @@ internal static class Ui
     static Window? MainWindow => Desktop?.MainWindow;
 
     /// <summary>The window dialogs belong to: the active one (a tool window), else the main window.</summary>
-    static Window Owner => Desktop?.Windows.FirstOrDefault(w => w.IsActive) ?? MainWindow
+    static Window Owner => Desktop?.Windows.FirstOrDefault(w => w.IsActive && w is not ApprovalNotice) ?? MainWindow
         ?? throw new InvalidOperationException("No window is open.");
 
     static DispatcherPriority Map(UiPriority priority) => priority switch
@@ -145,6 +145,35 @@ internal static class Ui
             _ => null,
         };
     }
+
+    /// <summary>Asks in a notification above every app, for a question that comes while the user works elsewhere. Which of <paramref name="allow"/> they
+    /// clicked; null when they refused, closed it, or <paramref name="ct"/> was cancelled.</summary>
+    public static async Task<string?> AskInNoticeAsync(string title, string message, IReadOnlyList<string> allow, string refuse, CancellationToken ct)
+    {
+        if (NoticeOverride is { } answer) return answer(title, message, allow);
+        if (ct.IsCancellationRequested) return null;
+        var notice = new ApprovalNotice(title, message, allow, refuse);
+        var closed = new TaskCompletionSource();
+        notice.Closed += (_, _) => closed.TrySetResult();
+        // It has no owner (it would be hidden with a minimized one), so it must not outlive the main window and keep the app running.
+        void CloseNotice(object? sender, EventArgs e) => notice.Close();
+        var main = MainWindow;
+        if (main is not null) main.Closed += CloseNotice;
+        try
+        {
+            notice.Show();
+            using var closing = ct.Register(() => Post(notice.Close));
+            await closed.Task;
+            return notice.Answer;
+        }
+        finally
+        {
+            if (main is not null) main.Closed -= CloseNotice;
+        }
+    }
+
+    /// <summary>Tests: answers <see cref="AskInNoticeAsync"/> (title, message, choices).</summary>
+    internal static Func<string, string, IReadOnlyList<string>, string?>? NoticeOverride { get; set; }
 
     /// <summary>One line of text: what was typed (possibly empty) when the user picked <paramref name="primary"/>, else null.
     /// <paramref name="secret"/> masks it as a password box does.</summary>

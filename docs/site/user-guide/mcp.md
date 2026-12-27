@@ -100,7 +100,7 @@ On by default. You are asked before a client:
 
 Creating, editing and organizing go ahead without a question: they are in the git history, where you can undo them.
 
-**Where you are asked.** In the client itself, if it supports MCP elicitation (questions from a server). You answer where you are working. Other clients can't show a question, so PostFree shows it in its own window. An unanswered question counts as a no, after 10 minutes in the client or 45 seconds in PostFree. A call is also refused if what it would send changes while you are asked.
+**Where you are asked.** In the client itself, if it supports MCP elicitation (questions from a server). You answer where you are working. Other clients can't show a question, so PostFree shows a notification in the corner of the screen, above your other windows, even when PostFree is in the background or minimized. It doesn't take the keyboard focus, and its allow buttons work after a moment, so a click or key meant for another app allows nothing. An unanswered question counts as a no, after 10 minutes in the client or 45 seconds in the notification. A call is also refused if what it would send changes while you are asked.
 
 **Allowing a host.** For a send you can choose **Allow once**, or **Allow** *host* **until PostFree closes**. The second covers later sends to the same host from any client. You are asked again when:
 
