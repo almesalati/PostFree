@@ -14,7 +14,7 @@ using Avalonia.Threading;
 namespace PostFree.Desktop;
 
 /// <summary>
-/// Opt-in timing harness (<c>--perf</c>): appends Stopwatch timings to ApplicationData/PostFree.Avalonia/perf.log, in the WPF app's
+/// Opt-in timing harness (<c>--perf</c>): appends Stopwatch timings to ApplicationData/PostFree/perf.log, in the WPF app's
 /// format so the numbers compare line by line. The UI-thread watchdog (DEBUG builds, or <c>--perf</c>) logs every stall over
 /// <see cref="StallMs"/> with the last command.
 /// </summary>

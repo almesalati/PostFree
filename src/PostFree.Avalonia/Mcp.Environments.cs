@@ -24,7 +24,7 @@ static partial class Mcp
         (fullAccess ? "Editing: read an item with get_request, then change only what is needed with update_item. Delete, move or overwrite only what the user asked for.\n\n" +
               "Organizing: say which structure you plan, then use move_item and delete_item with several ids, sort_items, rename_variable, and replace_text with preview first. check_variables finds what is missing or unused. " +
               "Every change is in git: git_history and git_diff show it, git_restore and git_revert undo it. For a big change make a branch first.\n\n"
-            : "You can read, create and send, but not edit, move or delete. If the task needs that, tell the user to turn on Full access (Preferences > General > MCP server).\n\n") +
+            : "You can read, create and send, but not edit, move or delete. If the task needs that, tell the user to turn on Full access (Preferences > MCP server).\n\n") +
         "Sending: prefer send_request over http_request, so the request's auth, variables and tests apply. " +
         (askFirst ? "PostFree asks the user before each send, sync and delete: in your client if it can show questions, else in the app. First say in a sentence what you will do and why; the call then waits for their answer. " +
                     "If they refuse, stop and ask what they want: don't try again or by another tool. "

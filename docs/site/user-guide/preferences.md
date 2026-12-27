@@ -1,6 +1,6 @@
 # Preferences
 
-Open the Preferences window with File > Preferences… (`Ctrl+,`; on macOS `Cmd+,` and the application menu), the settings button on the toolbar, or the command palette. It is one window with eight pages: General, Proxy, Data, Themes, Scripting, SQL, Keyboard and About.
+Open the Preferences window with File > Preferences… (`Ctrl+,`; on macOS `Cmd+,` and the application menu), the settings button on the toolbar, or the command palette. It is one window with twelve pages: General, Fonts and editor, Requests, Git, MCP server, Proxy, Data, Themes, Scripting, SQL, Keyboard and About.
 
 Every change applies immediately (to the open workspace, every window and every editor) and is saved about half a second after your last edit. There is no OK or Apply button. Some number and text fields apply when you leave the field, so a value isn't cut off while you type it.
 
@@ -8,9 +8,7 @@ Every change applies immediately (to the open workspace, every window and every 
 
 ## General
 
-![The General page of Preferences, with the Application and Git settings](../images/user-guide/preferences-general.png)
-
-### Application
+![The General page of Preferences](../images/user-guide/preferences-general.png)
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -22,25 +20,7 @@ Every change applies immediately (to the open workspace, every window and every 
 | Sidebar history entries | Sent requests listed in the sidebar's [History section](workspaces.md#environments-history-and-monitors-sections). Range 10 to 200. A lower value drops the oldest entries at once; a higher one fills up with your next sends. | 50 |
 | Autocomplete delay (ms) | How long to wait before code completion opens while typing in scripts and gRPC messages. `Ctrl+Space` opens it at once. Range 0 to 5000. | 300 |
 
-### Git
-
-| Setting | What it does | Default |
-| --- | --- | --- |
-| Commit changes automatically | Every saved change is committed after the commit delay. Off: changes stay uncommitted in the workspace folder until you commit them from Workspace > Commit…, and switching branches, merging or syncing asks first. Applies to the open workspace at once; turning it on commits what is pending. See [Git](git.md#auto-commit). | On |
-| Commit delay (seconds) | Quiet time after your last change before it is committed. Changes made meanwhile share one commit. Range 1 to 600; applies from the next change. Closing the workspace always commits right away. | 2 |
-| Sync with the server every (seconds) | How often a workspace linked to a server syncs while you are signed in. `0` turns the timer off: it still syncs when you press Sync, open the workspace, sign in, or a teammate pushes. Otherwise 15 to 86400. See [When sync runs](git.md#when-sync-runs). | 60 |
-| Commit author name | The name on commits made while signed out. Signed in to a server, your account's display name is used. | `user.name` from your git config, else your OS user name |
-| Commit author email | The email on commits made while signed out. Signed in, your account's email is used. | `user.email` from your git config, else `<user name>@localhost` |
-
-### MCP server
-
-| Setting | What it does | Default |
-| --- | --- | --- |
-| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, collections and environments, send requests and run collections. See [MCP server](mcp.md). | Off |
-| Full access | Adds the tools that edit, move, delete and import, set variables, and query and change databases. A change to a database [always asks you first](mcp.md#changes-to-a-database). | Off |
-| Ask before sending or deleting | You are asked before a client sends, syncs or deletes anything: in the client if it can show questions, else in PostFree. See [Ask before sending or deleting](mcp.md#ask-before-sending-or-deleting). | On |
-| Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
-| Client configuration | **Copy** puts the client config entry (URL and token) on the clipboard. | |
+## Fonts and editor
 
 ### Font
 
@@ -64,7 +44,7 @@ See [Themes and density](themes.md#fonts) for how the font picker and fallback w
 | Line numbers | Code editors show line numbers. A few small editors never do. | On |
 | Close brackets and quotes | Typing `{`, `[`, `(` or `"` in a JSON or JavaScript editor adds the closing one. | On |
 
-### Request / Response
+## Requests
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -77,6 +57,27 @@ See [Themes and density](themes.md#fonts) for how the font picker and fallback w
 | Send no-cache | Adds `Cache-Control: no-cache` to HTTP requests that don't set `Cache-Control`, so caches on the way ask the server again. | Off |
 | Format responses up to (MB) | Larger bodies are shown raw until you choose **Format anyway**. Range 1 to 10; applies to the next response. High values can make big responses slower to show. | 2 |
 | Response history limit | Saved responses kept per request (on this machine, in `.postfree/`). Range 1 to 1000. See [Response history](response-history.md). | 25 |
+
+## Git
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Commit changes automatically | Every saved change is committed after the commit delay. Off: changes stay uncommitted in the workspace folder until you commit them from Workspace > Commit…, and switching branches, merging or syncing asks first. Applies to the open workspace at once; turning it on commits what is pending. See [Git](git.md#auto-commit). | On |
+| Commit delay (seconds) | Quiet time after your last change before it is committed. Changes made meanwhile share one commit. Range 1 to 600; applies from the next change. Closing the workspace always commits right away. | 2 |
+| Sync with the server every (seconds) | How often a workspace linked to a server syncs while you are signed in. `0` turns the timer off: it still syncs when you press Sync, open the workspace, sign in, or a teammate pushes. Otherwise 15 to 86400. See [When sync runs](git.md#when-sync-runs). | 60 |
+| Commit author name | The name on commits made while signed out. Signed in to a server, your account's display name is used. | `user.name` from your git config, else your OS user name |
+| Commit author email | The email on commits made while signed out. Signed in, your account's email is used. | `user.email` from your git config, else `<user name>@localhost` |
+
+## MCP server
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Allow MCP clients | Runs an MCP server on `http://localhost:<port>/mcp/` that lets clients read the open workspace, create requests, collections and environments, send requests and run collections. See [MCP server](mcp.md). | Off |
+| Full access | Adds the tools that edit, move, delete and import, set variables, and query and change databases. A change to a database [always asks you first](mcp.md#changes-to-a-database). | Off |
+| Ask before sending or deleting | You are asked before a client sends, syncs or deletes anything: in the client if it can show questions, else in PostFree. See [Ask before sending or deleting](mcp.md#ask-before-sending-or-deleting). | On |
+| Port | The port it listens on. The hint under it shows whether it is running. | 47615 |
+| Access token | **New token…** replaces the token. The clients you set up stop working until you remove PostFree from them and add it again. | |
+| Add to a client | Pick your client: **Copy** puts the command or config entry that adds PostFree to it, with the URL and token, on the clipboard. | |
 
 ## Proxy
 
@@ -177,8 +178,8 @@ All app settings are in one file, `settings.json`, in the settings folder (shown
 
 | OS | Settings folder |
 | --- | --- |
-| Windows | `%APPDATA%\PostFree.Avalonia` |
-| macOS, Linux | `PostFree.Avalonia` under the user's application data folder as .NET reports it (on Linux `~/.config/PostFree.Avalonia` unless `XDG_CONFIG_HOME` points elsewhere) |
+| Windows | `%APPDATA%\PostFree` |
+| macOS, Linux | `PostFree` under the user's application data folder as .NET reports it (on Linux `~/.config/PostFree` unless `XDG_CONFIG_HOME` points elsewhere) |
 
 The exact path is shown on the Data page. The `POSTFREE_APPDATA` environment variable replaces the folder (useful for running a second, separate profile).
 

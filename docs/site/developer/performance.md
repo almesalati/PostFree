@@ -18,7 +18,7 @@ Examples of these rules in the code: workspace request files are parsed in paral
 dotnet run --project src/PostFree.Avalonia -c Release -- --perf
 ```
 
-With `--perf`, the app (`src/PostFree.Avalonia/Perf.cs`) appends timings to `perf.log` in the app data folder (`%APPDATA%\PostFree.Avalonia\perf.log` on Windows; see [Local state](../workspace-format/local-state.md#application-data)). Set `POSTFREE_PERF_LOG` to write to another file, for example to keep concurrent runs apart. `--perf-auto` enables the same logging and skips the session restore (no automated scenario runs in this build).
+With `--perf`, the app (`src/PostFree.Avalonia/Perf.cs`) appends timings to `perf.log` in the app data folder (`%APPDATA%\PostFree\perf.log` on Windows; see [Local state](../workspace-format/local-state.md#application-data)). Set `POSTFREE_PERF_LOG` to write to another file, for example to keep concurrent runs apart. `--perf-auto` enables the same logging and skips the session restore (no automated scenario runs in this build).
 
 Each run starts with a header line, then one line per measurement: a name and the time in milliseconds. For example (the numbers depend on the machine and workspace):
 

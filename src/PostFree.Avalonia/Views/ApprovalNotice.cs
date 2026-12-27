@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -9,7 +10,7 @@ using Avalonia.Threading;
 namespace PostFree.Desktop.Views;
 
 /// <summary>
-/// A question in the corner of the screen, above every app: the user sees and answers it without going to PostFree, even when it is
+/// A question at the top of the screen, above every app, with a sound: the user sees and answers it without going to PostFree, even when it is
 /// minimized. It never takes the focus, so typing elsewhere can't answer it. <see cref="Answer"/> is the choice clicked, the refusal included; null when it was only closed.
 /// </summary>
 // NOTE: a Wayland compositor decides itself where a window goes and whether it stays on top; use the desktop portal's notifications there if that hides it.
@@ -63,6 +64,7 @@ public sealed class ApprovalNotice : Window
         Opened += (_, _) =>
         {
             Place();
+            Alert();
             DispatcherTimer.RunOnce(() => allowing.ForEach(b => b.IsEnabled = true), ArmDelay);
         };
         SizeChanged += (_, _) => Place();
@@ -87,7 +89,7 @@ public sealed class ApprovalNotice : Window
 
     Window? _near;
 
-    /// <summary>Puts it in the corner of the screen <paramref name="window"/> is on, in front of it.</summary>
+    /// <summary>Puts it at the top of the screen <paramref name="window"/> is on, in front of it.</summary>
     internal void ShowOn(Window window)
     {
         _near = window;
@@ -100,8 +102,32 @@ public sealed class ApprovalNotice : Window
         if (((_near is null ? null : Screens.ScreenFromWindow(_near)) ?? Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen) return;
         var (area, size) = (screen.WorkingArea, PixelSize.FromSize(FrameSize ?? ClientSize, screen.Scaling));
         var gap = (int)(Gap * screen.Scaling);
-        Position = new(area.Right - size.Width - gap, area.Bottom - size.Height - gap);
+        Position = new(area.X + (area.Width - size.Width) / 2, area.Y + gap); // not a corner: on a wide screen nobody looks there
     }
+
+    /// <summary>A sound, and the taskbar button flashes until the notice closes.</summary>
+    // NOTE: Windows only; elsewhere the notice is silent. Use NSBeep on macOS and the desktop portal's notifications on Linux to add it.
+    void Alert()
+    {
+        if (!OperatingSystem.IsWindows() || TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle) return;
+        MessageBeep(0x30); // the system's "Exclamation" sound
+        var flash = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = handle.Handle, Flags = 0x2 | 0x4 }; // FLASHW_TRAY | FLASHW_TIMER
+        FlashWindowEx(ref flash);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct FlashInfo
+    {
+        public uint Size;
+        public nint Window;
+        public uint Flags, Count, Timeout;
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool MessageBeep(uint type);
+
+    [DllImport("user32.dll")]
+    static extern bool FlashWindowEx(ref FlashInfo info);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

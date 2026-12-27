@@ -40,7 +40,7 @@ Density changes the height and padding of buttons, text boxes, combo boxes, list
 
 ## Fonts
 
-Fonts are set in Preferences > General > Font. See [Preferences](preferences.md#font) for the full list of options.
+Fonts are set in Preferences > Fonts and editor. See [Preferences](preferences.md#font) for the full list of options.
 
 | Setting | Applies to | Default |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ If the chosen font isn't installed (for example a settings file copied from anot
 
 ### Editor options
 
-Also under Preferences > General > Font: **Indent with tabs**, **Indent size** and **Wrap lines** for every code editor. An editor's own Word wrap toggle overrides Wrap lines for that editor.
+Also under Preferences > Fonts and editor: **Indent with tabs**, **Indent size** and **Wrap lines** for every code editor. An editor's own Word wrap toggle overrides Wrap lines for that editor.
 
 ## Zoom
 

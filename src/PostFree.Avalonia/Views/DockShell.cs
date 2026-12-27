@@ -37,7 +37,7 @@ namespace PostFree.Desktop.Views;
 /// The docking area, as the WPF app's DockShell: the sidebar tool on the left, the documents (one per open tab, mirroring
 /// <c>Workspace.Tabs</c>, the active one two-way with <c>SelectedTab</c>), and the console auto-hidden at the bottom (the response is
 /// part of each request document, as in WPF's RequestView). DataContext: <see cref="MainViewModel"/>. Owns the tab headers and their
-/// context menu and layout persistence in ApplicationData/PostFree.Avalonia/layout.json (tools only;
+/// context menu and layout persistence in ApplicationData/PostFree/layout.json (tools only;
 /// documents come back from the session).
 /// </summary>
 public sealed partial class DockShell : UserControl

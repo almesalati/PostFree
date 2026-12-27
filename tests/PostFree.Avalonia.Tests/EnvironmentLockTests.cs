@@ -55,6 +55,8 @@ public sealed class EnvironmentLockTests
             Assert.Equal("token", ((EnvVarViewModel)focused!.DataContext!).Key);
 
             ListBox? List() => window.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => l.Name == "NavList");
+            Assert.Equal(["Admin dev", "Shared"], envs.Nav.OfType<EnvironmentViewModel>().Select(e => e.Name)); // the sidebar followed to Admin
+            ws.Sidebar.ShowAllEnvironments = true;
             Assert.Equal(["Admin dev", "Shop dev", "Shared"], envs.Nav.OfType<EnvironmentViewModel>().Select(e => e.Name)); // by collection, shared ones last
             Assert.Equal("Admin dev", envs.Environments.Single(e => e.IsActive).Name);
             await PluginShellKit.Until(() => List() is { } list && PluginShellKit.Texts(list).Contains("Shop"), "the list's lock labels");

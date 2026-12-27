@@ -14,7 +14,7 @@ If git can't be used (for example the folder is not writable), the status shows 
 
 ## Auto-commit
 
-By default you never commit by hand. Every change PostFree writes to the workspace (saving a request, renaming, moving, deleting, editing environments or monitors, importing, restoring an old version, a change applied from a teammate) is recorded, and about 2 seconds (Preferences > General > Commit delay) after the last change in a burst everything is committed as one commit:
+By default you never commit by hand. Every change PostFree writes to the workspace (saving a request, renaming, moving, deleting, editing environments or monitors, importing, restoring an old version, a change applied from a teammate) is recorded, and about 2 seconds (Preferences > Git > Commit delay) after the last change in a burst everything is committed as one commit:
 
 - One change: the commit message is that change, for example `Save 1 item` or `Delete environment Staging`.
 - Several changes: the message is `<first change> and N more`, followed by a bulleted list of every change.
@@ -25,7 +25,7 @@ When you close the window or switch workspaces, pending changes are committed ri
 
 ### Committing yourself
 
-Turn off Preferences > General > Git > **Commit changes automatically** to choose when to commit and what the message says. The setting applies to the open workspace at once.
+Turn off Preferences > Git > **Commit changes automatically** to choose when to commit and what the message says. The setting applies to the open workspace at once.
 
 - Edits are still written to the workspace folder straight away; they just stay uncommitted. The status bar's Uncommitted changes item shows how many files changed (`3 uncommitted`), updated shortly after each change.
 - **Workspace > Commit…** (or the status bar item, or Workspace > Uncommitted changes…) opens the [changes browser](#changes-browser) with a commit area. The message is prefilled with what auto-commit would have written and follows new changes until you edit it. **Commit** (`Ctrl+Enter`) commits every listed change; **Discard…** brings the selected file back to the last commit after a confirmation (a new file is deleted). Discarded changes were never committed, so they can't be recovered.
@@ -41,7 +41,7 @@ Turning the setting back on commits whatever is pending.
 | Situation | Author |
 | --- | --- |
 | Signed in to a server | Your display name and account email |
-| Signed out | Preferences > General > Git > **Commit author name** and **Commit author email** (empty by default: `user.name` and `user.email` from your git config, else your OS user name and `<user name>@localhost`) |
+| Signed out | Preferences > Git > **Commit author name** and **Commit author email** (empty by default: `user.name` and `user.email` from your git config, else your OS user name and `<user name>@localhost`) |
 
 ## Source Control pane
 
@@ -119,7 +119,7 @@ A branch other than `main` that has never been pushed is not synced: the status 
 | --- | --- |
 | Workspace > Sync, the toolbar's Sync button, the status bar sync item | Default shortcut `Ctrl+Shift+S`. Conflicts open the conflict window. |
 | Opening a workspace | If it has a remote and you are signed in. |
-| Every 60 seconds | Auto-sync, while signed in and the server is reachable. Preferences > General > Git changes the interval or turns it off. |
+| Every 60 seconds | Auto-sync, while signed in and the server is reachable. Preferences > Git changes the interval or turns it off. |
 | Signing in | Syncs the open workspace if it has a remote. |
 | A teammate pushes to your current branch | The server notifies the app, which syncs. |
 | A pull request is merged on the server into your current branch | The app pulls the result. |

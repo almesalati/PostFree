@@ -30,8 +30,10 @@ public enum McpAnswerKind
 {
     /// <summary>The user picked <see cref="McpAnswer.Choice"/>.</summary>
     Chosen,
-    /// <summary>The user declined or closed the question.</summary>
+    /// <summary>The user said no.</summary>
     Declined,
+    /// <summary>The question closed without a choice. Clients also answer this by themselves when they have nowhere to show it (a run without a terminal).</summary>
+    Closed,
     /// <summary>No answer came: it timed out, or the client went away.</summary>
     NoAnswer,
     /// <summary>The client couldn't show it.</summary>
@@ -289,6 +291,7 @@ public sealed class McpServer : IDisposable
 
         var answer = await reply.Task.ConfigureAwait(false);
         if (answer["result"] is not JsonObject result) return new(McpAnswerKind.Unsupported);
+        if (Text(result["action"]) == "cancel") return new(McpAnswerKind.Closed);
         return Text(result["action"]) == "accept" && result["content"] is JsonObject content && Text(content["answer"]) is { } choice && choices.Contains(choice)
             ? new(McpAnswerKind.Chosen, choice) : new(McpAnswerKind.Declined);
     }

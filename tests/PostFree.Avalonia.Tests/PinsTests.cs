@@ -26,7 +26,7 @@ public sealed class PinsTests
         {
             await ws.Brokers.WhenIdle;
             await ws.Ansible.ReloadAsync();
-            var filesBefore = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !f.Contains(".postfree", StringComparison.Ordinal))
+            var filesBefore = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !f.Contains(".postfree", StringComparison.Ordinal) && !f.Contains(".git" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) // the commit in the background still writes the git index
                 .ToDictionary(f => f, File.ReadAllText);
 
             // Environments: the pinned one first in the section and in the pickers.

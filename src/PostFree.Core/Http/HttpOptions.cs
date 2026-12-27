@@ -3,7 +3,7 @@ using System.Net;
 
 namespace PostFree.Core.Http;
 
-/// <summary>App-wide request defaults (Preferences → General/Proxy). A value set on the request itself wins.</summary>
+/// <summary>App-wide request defaults (Preferences → Requests/Proxy). A value set on the request itself wins.</summary>
 // Settable, not init: source-generated JSON builds init-only records with an object initializer that sets every property, so a
 // field missing from settings.json (an older file) would come back as default(T) instead of the initializer's value. Change
 // values with `with`; an instance in use is never mutated.

@@ -88,7 +88,7 @@ public sealed partial class WorkspaceViewModel
 
     /// <summary>
     /// A new environment in <paramref name="folder"/> (a path under environments/, "" for the top), renamed in place. It is locked to
-    /// the collection being worked on (the one the sidebar section is filtered to, else <see cref="ScopeCollection"/>), so each
+    /// the collection being worked on (the one the sidebar section is scoped to, else <see cref="ScopeCollection"/>), so each
     /// collection gets its own.
     /// </summary>
     public void NewEnvironment(string folder = "") => Try(() =>

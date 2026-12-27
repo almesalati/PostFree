@@ -17,7 +17,7 @@ public class DiagnosisTests
     [InlineData("Connection refused (api.test:443)", "Nothing is listening")]
     [InlineData("No such host is known. (nope.test:443)", "doesn't resolve")]
     [InlineData("The SSL connection could not be established: The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot", "isn't trusted")]
-    [InlineData("Request timed out after 30 s, body download included (Preferences → General → Request timeout).", "in time")]
+    [InlineData("Request timed out after 30 s, body download included (Preferences → Requests → Request timeout).", "in time")]
     [InlineData("Invalid URI: The hostname could not be parsed. {{baseUrl}}/users", "{{variable}}")]
     public void Common_errors_get_a_hint(string error, string expected) => Assert.Contains(expected, Diagnosis.ForError(error));
 

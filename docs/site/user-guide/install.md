@@ -67,7 +67,7 @@ On Linux, install the package that provides `secret-tool` if you want to save se
 
 PostFree keeps two kinds of local data.
 
-**App settings** live in a per-user folder named `PostFree.Avalonia` inside the system's application data folder (on Windows, `%APPDATA%\PostFree.Avalonia`). The folder name is kept from earlier builds so existing settings carry over. **Preferences > Data > Settings folder** shows the exact path and has an **Open folder** button.
+**App settings** live in a per-user folder named `PostFree` inside the system's application data folder (on Windows, `%APPDATA%\PostFree`). Up to version 0.8.0 the folder was named `PostFree.Avalonia`; PostFree renames it on the first start after the update, so your settings carry over. **Preferences > Data > Settings folder** shows the exact path and has an **Open folder** button.
 
 | File | Contents |
 |---|---|

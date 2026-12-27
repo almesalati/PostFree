@@ -12,7 +12,7 @@ public sealed record OptionChoice(string Label, string? Value)
     public override string ToString() => Label;
 }
 
-/// <summary>Settings tab: per-request overrides of Preferences → General (Http/GraphQL), saved as <see cref="RequestItem.Settings"/>.</summary>
+/// <summary>Settings tab: per-request overrides of Preferences → Requests (Http/GraphQL), saved as <see cref="RequestItem.Settings"/>.</summary>
 public sealed partial class RequestTabViewModel
 {
     /// <summary>The app-wide values the "Default" choices and placeholders name.</summary>

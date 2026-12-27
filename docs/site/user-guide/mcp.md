@@ -6,9 +6,9 @@ The server is part of the running app. It works on the open workspace through th
 
 ## Turning it on
 
-1. Open **Preferences > General > MCP server**.
+1. Open **Preferences > MCP server**.
 2. Turn on **Allow MCP clients**. The hint under **Port** shows `Listening on http://localhost:47615/mcp/` (or why it could not start, such as a port in use).
-3. Click **Copy** next to **Client configuration** and paste the entry into your MCP client's config file:
+3. Under **Add to a client**, pick your client and click **Copy**. The line above the text says where it goes: a command to run in a terminal, or an entry for the client's config file. The token is hidden in Preferences, but the copied text has it, so keep it private. For a client that isn't in the list, pick **Other (JSON)**:
 
 ```json
 {
@@ -27,7 +27,7 @@ The server is part of the running app. It works on the open workspace through th
 
 ![The MCP server card in Preferences](../images/user-guide/mcp-server.png)
 
-The server starts with the app whenever the setting is on. Clients that take a command line instead of a config file need the same URL and `Authorization` header.
+The server starts with the app whenever the setting is on. A client you set up another way needs the same URL and `Authorization` header. After you change the port or make a new token (**New token…**, or a reset of the preferences), remove PostFree from the client and add it again.
 
 ## Tools
 
@@ -111,11 +111,13 @@ On by default. You are asked before a client:
 
 Creating, editing and organizing go ahead without a question: they are in the git history, where you can undo them.
 
-**Where you are asked.** In a PostFree notification in the corner of the screen, above your other windows, even when PostFree is in the background or minimized. It doesn't take the keyboard focus, and its allow buttons work after a moment, so a click or key meant for another app allows nothing.
+**Where you are asked.** In a PostFree notification at the top of the screen, above your other windows, even when PostFree is in the background or minimized. On Windows it comes with a sound, and its taskbar button flashes. It doesn't take the keyboard focus, and its allow buttons work after a moment, so a click or key meant for another app allows nothing.
 
-A client that supports MCP elicitation (questions from a server) asks you at the same time. Answer in either place: the first answer counts, the notification closes, and PostFree tells the client to close its question. Closing the notification without a choice leaves the question open in the client, and the notification is back when you return to PostFree. With a client that can't ask, closing it counts as a no.
+A client that supports MCP elicitation (questions from a server) asks you at the same time. Answer in either place: the first answer counts, the notification closes, and PostFree tells the client to close its question. Closing the notification without a choice leaves the question open in the client, and the notification is back when you return to PostFree. Closing the client's question without a choice leaves the notification open too; closing both counts as a no. With a client that can't ask, closing the notification counts as a no.
 
-An unanswered question counts as a no, after 10 minutes when the client asks too, else after 45 seconds. A call is also refused if what it would send changes while you are asked.
+Some clients close the question by themselves because they have nowhere to show it, for example when they run without a terminal. A script that calls the server directly can't show it either. Then only the notification asks.
+
+An unanswered question counts as a no, after 10 minutes while the client asks too, else after 45 seconds. A call is also refused if what it would send changes while you are asked.
 
 ### Changes to a database
 
@@ -137,7 +139,7 @@ For a send you can choose **Allow once**, or **Allow** *host* **until PostFree c
 
 Turning the MCP server or one of its settings off or on forgets the hosts you allowed.
 
-Turn the question off in **Preferences > General > MCP server** to let clients send and delete on their own. These are not covered by it:
+Turn the question off in **Preferences > MCP server** to let clients send and delete on their own. These are not covered by it:
 
 - Tools of [plugins](plugins.md): a plugin that sends requests does so without this question.
 - A monitor that is already on: with full access a client can edit the requests it runs.

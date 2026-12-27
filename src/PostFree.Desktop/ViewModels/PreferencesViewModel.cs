@@ -109,7 +109,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public bool ReopenLastWorkspace { get => P.ReopenLastWorkspace; set => Set(value, ReopenLastWorkspace, v => P.ReopenLastWorkspace = v); }
     public int SidebarHistoryLimit { get => P.SidebarHistoryLimit; set => Set(value, SidebarHistoryLimit, v => P.SidebarHistoryLimit = v); }
 
-    // ---- General → Git ----
+    // ---- Git ----
 
     /// <summary>Applies to the open workspace at once (<see cref="WorkspaceViewModel.AutoCommit"/>); turning it on commits what is pending.</summary>
     public bool AutoCommit { get => P.AutoCommit; set => Set(value, AutoCommit, v => P.AutoCommit = v); }
@@ -124,17 +124,32 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public static string GitNamePlaceholder => AppSettings.DefaultAuthor.Name;
     public static string GitEmailPlaceholder => AppSettings.DefaultAuthor.Email;
 
-    // ---- General → MCP server ----
+    // ---- MCP server ----
 
     public bool McpEnabled { get => P.McpEnabled; set => Set(value, McpEnabled, v => P.McpEnabled = v); }
     public bool McpFullAccess { get => P.McpFullAccess; set => Set(value, McpFullAccess, v => P.McpFullAccess = v); }
     public bool McpAskBeforeSend { get => P.McpAskBeforeSend; set => Set(value, McpAskBeforeSend, v => P.McpAskBeforeSend = v); }
     public int McpPort { get => P.McpPort; set => Set(Math.Clamp(value, 1024, 65535), McpPort, v => P.McpPort = v); }
     /// <summary>"Listening on …", "Off" or why it could not start.</summary>
-    [ObservableProperty] public partial string McpStatus { get; private set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(McpSnippet))] public partial string McpStatus { get; private set; } = "";
 
-    /// <summary>The <c>mcpServers</c> JSON (URL and token) to paste into an MCP client's config.</summary>
-    [RelayCommand] Task CopyMcpConfig() => Ui.CopyTextAsync(Mcp.ClientConfig(P));
+    public static IReadOnlyList<McpClientSetup> McpClients => Mcp.Clients;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(McpSnippet))] public partial McpClientSetup McpClient { get; set; } = Mcp.Clients[0];
+    /// <summary>What Copy copies, with the token hidden: Preferences can be on a shared screen.</summary>
+    public string McpSnippet => SnippetWith("••••••••");
+    string SnippetWith(string token) => McpClient.Snippet(Core.Mcp.McpServer.Endpoint(P.McpPort), token);
+
+    /// <summary>The command or config entry that adds PostFree to <see cref="McpClient"/>, with the real token.</summary>
+    [RelayCommand] Task CopyMcpConfig() => Ui.CopyTextAsync(SnippetWith(P.McpToken));
+
+    /// <summary>Replaces the token: clients that have the old one are refused from now on.</summary>
+    [RelayCommand]
+    async Task NewMcpToken()
+    {
+        if (!await Ui.ConfirmAsync("New access token", "The clients you set up stop working until you remove PostFree from them and add it again with the new token.", "New token", danger: true)) return;
+        P.McpToken = ""; // made and saved when the server restarts
+        Changed();
+    }
 
     public bool ResponseBesideRequest
     {
@@ -152,7 +167,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
         });
     }
 
-    // ---- General → Font ----
+    // ---- Fonts and editor ----
 
     /// <summary>Interface sizes; 0 = the density's (13 compact, 14 comfortable).</summary>
     public static IReadOnlyList<double> InterfaceFontSizes { get; } = [0, 11, 12, 13, 14, 15, 16, 18];
@@ -170,7 +185,7 @@ public sealed partial class PreferencesViewModel : ObservableObject
     public bool ShowLineNumbers { get => P.ShowLineNumbers; set => Set(value, ShowLineNumbers, v => P.ShowLineNumbers = v); }
     public bool AutoCloseBrackets { get => P.AutoCloseBrackets; set => Set(value, AutoCloseBrackets, v => P.AutoCloseBrackets = v); }
 
-    // ---- General → Request / Response ----
+    // ---- Requests ----
 
     public static IReadOnlyList<string> HttpVersions { get; } = ["Default", "1.1", "2", "3"];
 

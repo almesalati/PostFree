@@ -367,7 +367,7 @@ public sealed class RequestItem : TreeItem
     public RequestSettings? Settings { get; set; }
 }
 
-/// <summary>Per-request overrides of Preferences → General (Http/GraphQL). A null field uses the app-wide value.</summary>
+/// <summary>Per-request overrides of Preferences → Requests (Http/GraphQL). A null field uses the app-wide value.</summary>
 public sealed class RequestSettings
 {
     /// <summary>0 = no timeout.</summary>

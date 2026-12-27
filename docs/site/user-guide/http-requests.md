@@ -46,8 +46,8 @@ Some headers are added by PostFree when you don't set them:
 |---|---|
 | `Content-Type` | The body has one (see [Body](#body)). A `Content-Type` header you set wins over the body's. |
 | `Authorization` (or the API key header) | The request's auth produces one, and you haven't set that header yourself. See [Authentication](authentication.md). |
-| `User-Agent: PostFree/1.0` | You haven't set a `User-Agent`. Preferences > General > User-Agent changes the value. |
-| `Cache-Control: no-cache` | Preferences > General > Send no-cache is on (off by default) and you haven't set a `Cache-Control`. |
+| `User-Agent: PostFree/1.0` | You haven't set a `User-Agent`. Preferences > Requests > User-Agent changes the value. |
+| `Cache-Control: no-cache` | Preferences > Requests > Send no-cache is on (off by default) and you haven't set a `Cache-Control`. |
 | `Cookie` | The workspace's cookie jar has cookies for the URL. See [Cookies](cookies.md). |
 
 ### Working with key-value grids
@@ -168,7 +168,7 @@ Schemas are saved with the request (see [Request files](../workspace-format/file
 
 ## Request options
 
-These are the defaults for every request in the app, set in **Preferences > General** (under **Request / Response**) and **Preferences > Proxy**. See [Preferences](preferences.md).
+These are the defaults for every request in the app, set in **Preferences > Requests** and **Preferences > Proxy**. See [Preferences](preferences.md).
 
 A request can override some of them under **Request settings** in its **Settings** tab: **Request timeout (ms)**, **Follow redirects**, **Maximum redirects**, **Verify SSL certificates** and **HTTP version**. Overrides are saved with the request, and the collection runner and monitors use them too. **Reset to defaults** removes them. The proxy can only be set for the whole app.
 

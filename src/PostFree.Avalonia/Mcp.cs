@@ -17,7 +17,7 @@ using PostFree.Desktop.ViewModels;
 namespace PostFree.Desktop;
 
 /// <summary>
-/// The app's MCP server (Preferences → General → MCP server): MCP clients work with the open workspace through the same funnel as the app:
+/// The app's MCP server (Preferences → MCP server): MCP clients work with the open workspace through the same funnel as the app:
 /// they read requests, environments and responses, create requests, collections and environments, send requests and run collections. With full access they also edit and
 /// delete, set variables, import and query databases. Plugins can add tools. Every tool touches the view-models in short UI-thread
 /// steps; the work is awaited off it.
@@ -68,19 +68,33 @@ static partial class Mcp
         _server = null;
     }
 
+    /// <summary>The clients Preferences has a ready command or config entry for: where it is pasted, and the text for a URL and token.</summary>
+    public static readonly IReadOnlyList<McpClientSetup> Clients =
+    [
+        new("Claude Code", "Run it in a terminal. It applies to all your projects.",
+            (url, token) => $"claude mcp add --transport http --scope user postfree {url} --header \"Authorization: Bearer {token}\""),
+        new("Codex", "Add it to ~/.codex/config.toml.",
+            (url, token) => $"[mcp_servers.postfree]\nurl = \"{url}\"\nhttp_headers = {{ \"Authorization\" = \"Bearer {token}\" }}"),
+        new("Gemini CLI", "Run it in a terminal. It applies to all your projects.",
+            (url, token) => $"gemini mcp add --transport http --scope user --header \"Authorization: Bearer {token}\" postfree {url}"),
+        new("opencode", "Run it in a terminal. It applies to all your projects.",
+            (url, token) => $"opencode mcp add --global postfree --url {url} --header \"Authorization=Bearer {token}\""),
+        new("Other (JSON)", "Add it to the client's config file, for example mcp.json.", ClientConfig),
+    ];
+
     /// <summary>The <c>mcpServers</c> entry most MCP clients accept in their config file.</summary>
-    public static string ClientConfig(Preferences p) => new JsonObject
+    static string ClientConfig(string url, string token) => new JsonObject
     {
         ["mcpServers"] = new JsonObject
         {
             ["postfree"] = new JsonObject
             {
                 ["type"] = "http",
-                ["url"] = McpServer.Endpoint(p.McpPort),
-                ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {p.McpToken}" },
+                ["url"] = url,
+                ["headers"] = new JsonObject { ["Authorization"] = $"Bearer {token}" },
             },
         },
-    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }.ToJsonString(new JsonSerializerOptions(McpServer.Json) { WriteIndented = true, NewLine = "\n" });
 
     internal static IReadOnlyList<McpTool> Tools(MainViewModel main, bool fullAccess, bool askFirst = false)
     {
@@ -504,7 +518,7 @@ static partial class Mcp
         }
         if (askFirst) sb.AppendLine("The user is asked before each send, sync and delete.");
         if (fullAccess) sb.AppendLine("The user is asked before each execute_sql.");
-        sb.Append(fullAccess ? "Access: full." : "Access: read, create, send and run. Editing, moving, deleting, scripts, sending files, importing, setting variables and database queries need Preferences > General > MCP server > Full access.");
+        sb.Append(fullAccess ? "Access: full." : "Access: read, create, send and run. Editing, moving, deleting, scripts, sending files, importing, setting variables and database queries need Preferences > MCP server > Full access.");
         return sb.ToString();
     }
 
@@ -556,7 +570,7 @@ static partial class Mcp
         if (saved) RefuseLiteralSecrets(patch);
         var request = WorkspaceViewModel.Patched(new RequestItem { Name = "MCP request" }, patch);
         // It would let a client read any file on this computer by sending it somewhere.
-        if (!fullAccess && (request.Body.FilePath is { Length: > 0 } || request.Body.Form.Any(f => f.IsFile))) throw new McpToolException("Sending files needs full access (Preferences > General > MCP server).");
+        if (!fullAccess && (request.Body.FilePath is { Length: > 0 } || request.Body.Form.Any(f => f.IsFile))) throw new McpToolException("Sending files needs full access (Preferences > MCP server).");
         return request;
 
         // A value with a variable stays as written: escaping would break the braces.
@@ -571,7 +585,7 @@ static partial class Mcp
             if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null)
             {
                 // Scripts can set variables, send requests and query databases.
-                if (name == "scripts" && !fullAccess) throw new McpToolException("Scripts need full access (Preferences > General > MCP server).");
+                if (name == "scripts" && !fullAccess) throw new McpToolException("Scripts need full access (Preferences > MCP server).");
                 if (name == "auth" && Str(value, "type") is null) throw new McpToolException("auth needs a type: " + string.Join(", ", Enum.GetNames<AuthType>()));
                 patch[name] = JsonNode.Parse(value.GetRawText());
             }
@@ -715,3 +729,7 @@ static partial class Mcp
         };
     }
 }
+
+/// <param name="Hint">Where the text goes.</param>
+/// <param name="Snippet">The text for a URL and a token.</param>
+public sealed record McpClientSetup(string Name, string Hint, Func<string, string, string> Snippet);

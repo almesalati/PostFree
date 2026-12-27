@@ -126,7 +126,7 @@ Every send of a request is recorded in `responses/<request id>/<UTC ticks>.json`
 | `BodyIsBase64` | `true` when `Body` is Base64. |
 | `BodyTruncated` | `true` when the body was over 1 MB. |
 
-The newest 25 responses per request are kept by default (Preferences → General → Response history limit); older files are deleted when the next response is recorded. See [Response history](../user-guide/response-history.md).
+The newest 25 responses per request are kept by default (Preferences → Requests → Response history limit); older files are deleted when the next response is recorded. See [Response history](../user-guide/response-history.md).
 
 ### Other files
 
@@ -160,7 +160,7 @@ Details:
 
 ## Application data
 
-App-level files live in a folder named `PostFree.Avalonia` under the .NET `ApplicationData` folder: `%APPDATA%\PostFree.Avalonia` on Windows, and `~/.config/PostFree.Avalonia` on Linux (or under `$XDG_CONFIG_HOME` when it is set). The folder name predates the app's rename to PostFree and was kept so existing settings carry over. The `POSTFREE_APPDATA` environment variable replaces the whole path; the tests use it so they never touch real settings.
+App-level files live in a folder named `PostFree` under the .NET `ApplicationData` folder: `%APPDATA%\PostFree` on Windows, and `~/.config/PostFree` on Linux (or under `$XDG_CONFIG_HOME` when it is set). Up to version 0.8.0 it was named `PostFree.Avalonia`; the first start after the update renames it, so existing settings carry over. The `POSTFREE_APPDATA` environment variable replaces the whole path; the tests use it so they never touch real settings.
 
 Preferences → Data shows the folder, with a button to open it. The Windows uninstaller leaves it in place.
 

@@ -151,7 +151,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         OnPropertyChanged(nameof(ActiveCount));
         _ws.SessionChanged();
         RowsChanged();
-        if (FilterEnvironments) RefreshEnvironments();
+        EnvironmentScopeChanged();
     }
 
     /// <summary>The session's choice; an unknown id falls back to the first collection.</summary>
@@ -161,7 +161,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         ShowAll = all;
         OnPropertyChanged(nameof(ActiveCollection));
         RowsChanged();
-        if (FilterEnvironments) RefreshEnvironments();
+        EnvironmentScopeChanged();
     }
 
     /// <summary>For the session file: the active collection's id and whether all collections are shown.</summary>
@@ -430,7 +430,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
             default:
                 if (m.Item is RequestItem request && m.Kind != ChangeKind.Created) RefreshHistory(request.Id);
                 RowsChanged();
-                if (FilterEnvironments && m.Item is Folder { Parent: null }) RefreshEnvironments(); // the selected collection may be another one now
+                if (m.Item is Folder { Parent: null }) EnvironmentScopeChanged(); // the selected collection may be another one now
                 break;
         }
     }
@@ -560,22 +560,32 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
 
     // ---- Environments ----
 
-    /// <summary>App-wide: the section lists only the environments that apply to the selected collection (its own and the shared ones).</summary>
-    public bool FilterEnvironments
+    /// <summary>
+    /// App-wide: the section and the Variables tab list the environments of every collection. Off (the default), only those that apply
+    /// to the selected collection (its own and the shared ones).
+    /// </summary>
+    public bool ShowAllEnvironments
     {
-        get => AppSettings.Current?.SidebarFilterEnvironments ?? false;
+        get => AppSettings.Current?.ShowAllEnvironments ?? false;
         set
         {
-            if (AppSettings.Current is not { } settings || settings.SidebarFilterEnvironments == value) return;
-            settings.SidebarFilterEnvironments = value;
+            if (AppSettings.Current is not { } settings || settings.ShowAllEnvironments == value) return;
+            settings.ShowAllEnvironments = value;
             settings.Save();
             OnPropertyChanged();
-            RefreshEnvironments();
+            EnvironmentScopeChanged();
         }
     }
 
-    /// <summary>The collection the section is filtered to; null when it lists every environment (filter off, or all collections shown).</summary>
-    internal Folder? EnvironmentFilter => FilterEnvironments ? ActiveFolder : null;
+    /// <summary>The collection the section and the Variables tab are scoped to; null when they list everything (show all, or all collections shown).</summary>
+    internal Folder? EnvironmentFilter => ShowAllEnvironments ? null : ActiveFolder;
+
+    /// <summary>Lists the scope's environments; the Variables tab follows the notification.</summary>
+    void EnvironmentScopeChanged()
+    {
+        RefreshEnvironments();
+        OnPropertyChanged(nameof(EnvironmentFilter));
+    }
 
     /// <summary>Collapsed environment folders, by path (folders start open).</summary>
     readonly HashSet<string> _collapsedEnvFolders = new(StringComparer.OrdinalIgnoreCase);

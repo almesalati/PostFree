@@ -389,6 +389,22 @@ public sealed class McpToolsTests
             Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => asked)).Message);
             Assert.Equal((false, false), (clientOpen, appOpen));
 
+            // The client closed its question, maybe without showing it: that is no answer, the notice stays.
+            asked = await Ask();
+            client.SetResult(new(McpAnswerKind.Closed));
+            await Until(() => !clientOpen, "the client's question to close");
+            await Task.Delay(50);
+            Assert.Equal((true, false), (appOpen, asked.IsCompleted));
+            app.SetResult("Don't allow");
+            Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => asked)).Message);
+
+            // Closed in both places: a no, without waiting for the timeout.
+            asked = await Ask();
+            app.SetResult(null);
+            await Until(() => !appOpen, "the notice to close");
+            client.SetResult(new(McpAnswerKind.Closed));
+            Assert.Contains("refused", (await Assert.ThrowsAsync<McpToolException>(() => asked)).Message);
+
             // The notice is only put away: the client still asks, and its answer counts.
             asked = await Ask();
             app.SetResult(null);

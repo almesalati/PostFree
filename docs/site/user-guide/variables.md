@@ -44,7 +44,7 @@ Globals apply to every request in the workspace. Pick **Globals** in the [Variab
 
 An environment is a named set of variables, such as `baseUrl` and `token`, stored as its own file in the workspace's `environments/` folder. Only one environment is active at a time; with **No environment** selected, only the other scopes apply.
 
-The filter button in the sidebar's ENVIRONMENTS section lists only the environments that apply to the collection selected above: the ones locked to it and the shared ones. **+** then locks a new environment to that collection. With all collections shown, every environment is listed. The setting is kept on this computer.
+The sidebar's ENVIRONMENTS section lists only the environments that apply to the collection selected above: the ones locked to it and the shared ones. **+** locks a new environment to that collection. The **Show the environments of all collections** button lists every environment; it is off by default, applies to the [Variables tab](#the-variables-tab) too, and is kept on this computer. With all collections shown in the sidebar, every environment is listed as well.
 
 Environments can be grouped in folders (`staging`, `regions/eu`), which the sidebar's ENVIRONMENTS section shows as rows you open and close. The environment pickers (the toolbar, **Switch environment…**, monitors and export) show an environment with its folder: `regions / eu / Frankfurt`.
 
@@ -77,13 +77,15 @@ Environments can be grouped in folders (`staging`, `regions/eu`), which the side
 
 ### The Variables tab
 
-**Workspace > Variables and environments**, or the gear in the sidebar's ENVIRONMENTS section, opens the Variables tab. The list on the left has everything that holds variables:
+**Workspace > Variables and environments**, or the gear in the sidebar's ENVIRONMENTS section, opens the Variables tab. The list on the left has what holds variables for the collection selected in the sidebar:
 
 - **Globals**.
 - **Environments**, by the collection they're locked to (those for all collections last), then by folder and name. The circle makes one active, as in the sidebar.
-- **Collections**, with each collection's variables. **Variables** in a collection's right-click menu goes straight there. The collection's own page edits the same variables.
+- **Collections**, with the collection's variables. **Variables** in a collection's right-click menu goes straight there. The collection's own page edits the same variables.
 
-Each row shows its number of variables, and a dot while it has unsaved changes. **Find** above the list looks for a name, collection, folder or variable: type `token` to see everything that defines it. **+** creates an environment, locked to the collection in the editor, else to the collection of the request or folder tab you last opened, and puts the cursor in its name.
+The button next to **Find** shows the variables of all collections. It is off by default and is the same setting as the sidebar's. When you select another collection, the list and the editor follow. A row with unsaved changes stays listed, and so does one you opened from elsewhere while it is in the editor.
+
+Each row shows its number of variables, and a dot while it has unsaved changes. **Find** above the list looks for a name, collection, folder or variable: type `token` to see everything listed that defines it. **+** creates an environment, locked to the collection in the editor, else to the one selected in the sidebar (with everything shown, the one of the request or folder tab you last opened), and puts the cursor in its name.
 
 The editor on the right shows the picked row. For an environment that includes its name, the collection it's locked to and **Set active**. The **More actions** button (or a right-click on the row) has **Duplicate** (a copy of what the tab shows, unsaved edits, current values and collection lock included), **Lock to collection**, **Folder's shared variables…**, **Pin to top**, **Compare with…**, **Discard changes** (this environment only) and **Delete**. The variable search stays while you switch rows.
 

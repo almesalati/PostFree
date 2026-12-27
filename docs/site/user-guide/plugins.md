@@ -113,4 +113,4 @@ A **Development mode** banner in the Extensions window, and a plugin labelled **
 
 ## Where plugins are kept
 
-Under `plugins` in the [settings folder](install.md#where-postfree-keeps-its-files): on Windows, `%APPDATA%\PostFree.Avalonia\plugins`. See [Local state](../workspace-format/local-state.md#application-data). To write your own, see [Writing plugins](../developer/writing-plugins.md).
+Under `plugins` in the [settings folder](install.md#where-postfree-keeps-its-files): on Windows, `%APPDATA%\PostFree\plugins`. See [Local state](../workspace-format/local-state.md#application-data). To write your own, see [Writing plugins](../developer/writing-plugins.md).

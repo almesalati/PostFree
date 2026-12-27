@@ -71,7 +71,7 @@
             </Button>
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Theme="{StaticResource HintTextTheme}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding Workspace.AutoCommit}"
-                   Text="Edits are committed automatically. Turn off Preferences > General > Git > Commit changes automatically to pick files and write the message yourself." />
+                   Text="Edits are committed automatically. Turn off Preferences > Git > Commit changes automatically to pick files and write the message yourself." />
 
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="8">

@@ -436,15 +436,6 @@ public sealed class DocsScreenshots
                 tools.OpenWith($"{Part("""{"alg":"HS256","typ":"JWT"}""")}.{Part("""{"sub":"lina","name":"Lina Haddad","role":"admin","iat":1767225600,"exp":1798761600}""")}.{Part("demo-signature")}");
                 await Until(() => tools.Session?.Output.Contains("Lina Haddad", StringComparison.Ordinal) == true, "the decoded token");
                 await Shot(window, "developer-tools-jwt");
-
-                // Preferences
-                var preferences = new PreferencesWindow { DataContext = new PreferencesViewModel(main, AppSettings.Current!, () => Task.CompletedTask) };
-                preferences.Show(window);
-                await Shot(preferences, "preferences-general");
-                var nav = preferences.FindControl<FANavigationView>("Nav")!;
-                nav.SelectedItem = nav.MenuItems.OfType<FANavigationViewItem>().Single(i => Equals(i.Tag, "Themes"));
-                await Shot(preferences, "preferences-themes");
-                preferences.Close();
             }
             finally
             {
@@ -453,21 +444,24 @@ public sealed class DocsScreenshots
         }, PortOf(api));
     }
 
-    /// <summary>Preferences > General > MCP server, turned on with a made-up token (the page doesn't show it).</summary>
+    /// <summary>The Preferences pages, with the MCP server turned on with a made-up token (the page doesn't show it).</summary>
     [Fact(Explicit = true)]
-    public Task Mcp_server() => Capture(async (window, main, _) =>
+    public Task Preferences_pages() => Capture(async (window, main, _) =>
     {
         var settings = AppSettings.Current!;
-        (settings.Preferences.McpEnabled, settings.Preferences.McpToken) = (true, "not-a-real-token");
+        // Not the default port: PostFree itself may be running on this computer.
+        (settings.Preferences.McpEnabled, settings.Preferences.McpToken, settings.Preferences.McpPort) = (true, "not-a-real-token", 47616);
         try
         {
-            var preferences = new PreferencesWindow { DataContext = new PreferencesViewModel(main, settings, () => Task.CompletedTask) };
+            var vm = new PreferencesViewModel(main, settings, () => Task.CompletedTask) { McpClient = Mcp.Clients[^1] };
+            var preferences = new PreferencesWindow { DataContext = vm };
             preferences.Show(window);
+            await Shot(preferences, "preferences-general");
+            vm.Page = "Themes";
+            await Shot(preferences, "preferences-themes");
+            vm.Page = "Mcp";
             await Settle();
-            var title = preferences.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "MCP server");
-            var scroll = title.FindAncestorOfType<ScrollViewer>()!;
-            scroll.Offset = new Vector(0, title.TranslatePoint(default, (Visual)scroll.Content!)!.Value.Y - 8);
-            Assert.Contains(preferences.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.StartsWith("Listening on", StringComparison.Ordinal) == true);
+            Assert.StartsWith("Listening on", vm.McpStatus);
             await Shot(preferences, "mcp-server");
             preferences.Close();
         }

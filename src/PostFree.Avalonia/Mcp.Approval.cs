@@ -56,7 +56,7 @@ static partial class Mcp
                 {
                     case McpAnswerKind.Chosen when allow.Contains(answer.Choice): return answer.Choice!;
                     case McpAnswerKind.NoAnswer: throw Unanswered();
-                    case McpAnswerKind.Unsupported: // only the app can ask
+                    case McpAnswerKind.Unsupported or McpAnswerKind.Closed: // only the app can ask, or still asks
                         open.CancelAfter(AskTimeout);
                         inApp ??= Start(() => AskInAppAsync(title, message, allow, null, open));
                         break;
@@ -91,7 +91,8 @@ static partial class Mcp
                 return Ui.AskInNoticeAsync(title, message, allow, Refuse, open.Token);
             }, open.Token);
             if (picked is not null || inClient is null or { IsCompleted: true } || open.IsCancellationRequested) return picked;
-            await Ui.NextActivationAsync(open.Token);
+            await Task.WhenAny(Ui.NextActivationAsync(open.Token), inClient);
+            if (inClient.IsCompleted) return null; // closed in both places, or answered there
         }
     }
 

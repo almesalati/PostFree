@@ -32,7 +32,7 @@ Each response is its own small file, so recording a response is a single write. 
 
 | Setting | Where | Default |
 | --- | --- | --- |
-| Response history limit | Preferences > General > Request / Response | 25 responses per request (1 to 1000) |
+| Response history limit | Preferences > Requests | 25 responses per request (1 to 1000) |
 
 The limit applies per request and is enforced on the next send of that request.
 

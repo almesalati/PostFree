@@ -362,7 +362,7 @@
                                                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Request settings" />
                                                     <Button Grid.Column="1" Theme="{StaticResource SubtleButtonTheme}" VerticalAlignment="Bottom" Margin="0,0,0,4"
                                                             Command="{Binding ResetSettingsCommand}" IsVisible="{Binding HasSettings}"
-                                                            ToolTip.Tip="Use the defaults from Preferences → General for every setting">
+                                                            ToolTip.Tip="Use the defaults from Preferences → Requests for every setting">
                                                         <StackPanel Theme="{StaticResource IconLabelTheme}">
                                                             <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowReset" />
                                                             <TextBlock Text="Reset to defaults" />
@@ -418,7 +418,7 @@
                                                     </StackPanel>
                                                 </Border>
                                                 <TextBlock Theme="{StaticResource HintTextTheme}" Margin="0,8,0,0"
-                                                           Text="Saved with the request; the collection runner and monitors use them too. Defaults come from Preferences → General." />
+                                                           Text="Saved with the request; the collection runner and monitors use them too. Defaults come from Preferences → Requests." />
                                             </StackPanel>
                                         </ScrollViewer>
                                     </DataTemplate>

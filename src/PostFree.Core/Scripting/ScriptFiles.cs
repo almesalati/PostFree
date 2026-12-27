@@ -61,7 +61,7 @@ public static class ScriptFiles
     /// <summary>The folder the running app keeps its settings and session in, when the app tells (a dev build's isn't one of the usual ones).</summary>
     public static string? AppDataFolder { get; set; }
 
-    /// <summary>The app's own folders (settings, session): the retired WPF app's, the current one's, and a POSTFREE_APPDATA override.</summary>
+    /// <summary>The app's own folders (settings, session): the current one, its name up to 0.8.0, and a POSTFREE_APPDATA override.</summary>
     static IEnumerable<string> AppDataFolders()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);

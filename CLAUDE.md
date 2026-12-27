@@ -10,8 +10,8 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
 - Never block the UI thread: file I/O, git, JSON parsing of large data, imports and network work run off the UI thread; only apply results on it (`Dispatcher.InvokeAsync`, never `Invoke`). No single UI-thread step over ~50 ms.
 - Core is a library: every `await` uses `ConfigureAwait(false)` (CA2007 is an error in `src/PostFree.Core/.editorconfig`). No `.Result`/`.Wait()` on the UI path.
 - Workspace files are the git-diffed contract: write them only through `WorkspaceStore` (System.Text.Json source-gen context, LF line endings, atomic temp+rename writes, unchanged bytes skipped). The on-disk format is pinned by a test.
-- Secrets, cookies, drafts, response history and other local state live only in `<workspace>/.postfree/` (gitignored) or `ApplicationData/PostFree.Avalonia/`. Never commit them; never send secrets to the server.
-- In dev (run from the repo) never use OS special folders for local data: it goes in the git-ignored `artifacts/` folder at the repo root (`DevPaths.Artifacts`; app data in `artifacts/appdata`). Published builds use `ApplicationData/PostFree.Avalonia/`. Reading the user's own files (`~/.ssh`) and locating system tools are not local data.
+- Secrets, cookies, drafts, response history and other local state live only in `<workspace>/.postfree/` (gitignored) or `ApplicationData/PostFree/`. Never commit them; never send secrets to the server.
+- In dev (run from the repo) never use OS special folders for local data: it goes in the git-ignored `artifacts/` folder at the repo root (`DevPaths.Artifacts`; app data in `artifacts/appdata`). Published builds use `ApplicationData/PostFree/`. Reading the user's own files (`~/.ssh`) and locating system tools are not local data.
 - Git repos (client and server) use branch `main`.
 - Commit only when asked; plain descriptive commit messages.
 - Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog: Added / Changed / Fixed / Removed); a release renames that section to the version.
@@ -25,7 +25,7 @@ Postman-class API client: offline-first cross-platform desktop app (Avalonia) pl
   - `WorkspaceViewModel*` partials are the single mutation funnel for a workspace (Id indexes, `ApplyRemoteChange/Delete/Move`, session drafts, sync, auto-commit via `Changed()`).
   - `Shortcuts/` is the shortcut registry shown in the cheat sheet; register every new shortcut there.
 - Avalonia `Themes/` holds the design system (tokens, light/dark `ThemeDictionaries`, density, the control-theme catalogue at the top of `Controls.axaml`). Use these keys and themes (`Theme="{StaticResource HintTextTheme}"`), not new class styles: a style ending in a class is attached to every control of its type; don't hardcode colors or sizes.
-- Avalonia `Perf.cs`: `--perf` timing log and UI-stall watchdog (`ApplicationData/PostFree.Avalonia/perf.log`).
+- Avalonia `Perf.cs`: `--perf` timing log and UI-stall watchdog (`ApplicationData/PostFree/perf.log`).
 - `src/PostFree.Server`: ASP.NET Core minimal APIs (vertical slices under `Features/`), ASP.NET Core Identity bearer tokens, EF Core + PostgreSQL, `git http-backend` proxy, SignalR hub, workspace mirrors, hosted mocks, monitor scheduler. Runs in Docker (`docker/`).
 - `tests/*`: xUnit v3 on Microsoft.Testing.Platform.
 

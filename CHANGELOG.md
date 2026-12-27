@@ -14,15 +14,19 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Tabs: **Save**, **Reopen closed tab** and, for a query, **New query on this connection** on a tab's menu. Closed SQL and script tabs can be reopened too.
 - Requests: **Send with environment**, **New request next to it** and copying the name or id from the sidebar menu; **Expand all** and **Collapse all** on a collection or folder.
 - Responses: copy, save, open externally or keep as an example from the body's right-click menu, and copy a header's name or value.
-- Sidebar: a filter button in the **Environments** section lists only the environments for the selected collection: its own and the shared ones.
-- **Variables** tab: globals, every environment and every collection's variables in one searchable list with one editor. Search also finds a set by the name of a variable in it, and **Discard changes** reverts one environment without touching the others.
+- **Variables** tab: globals, environments and collection variables in one searchable list with one editor. Search also finds a set by the name of a variable in it, and **Discard changes** reverts one environment without touching the others.
 - Collections: **Variables** in a collection's menu opens its variables.
 - MCP server: clients can work with databases (full access). New tools describe a database and its tables, explain a query with its slowest steps, list, read and save saved queries, and read the SQL history. `query_database` can use another database on the server, run a saved query, limit the rows and return CSV.
 - MCP server: `execute_sql` changes a database in one transaction. You see the whole SQL and allow each call, whatever the other settings are.
 - MCP server: clients can compare two responses, or a request's answers in two environments, check a response against a JSON Schema, generate tests from one, and export collections.
+- MCP server: pick your client under **Add to a client** in Preferences and copy the ready command or config entry that adds PostFree to it, with the URL and token filled in.
+- MCP server: **New token…** in Preferences replaces the access token, so a client that has the old one is refused.
 - MCP server: `call_grpc` and `send_websocket` call gRPC methods and exchange WebSocket messages.
 
 ### Changed
+- Environments: the sidebar's **Environments** section and the **Variables** tab list only what belongs to the selected collection: its own environments and the shared ones. A **Show all** button in both, off by default, lists every collection's.
+- The settings folder is now named `PostFree` instead of `PostFree.Avalonia`. PostFree renames it on the first start, so your settings, sign-in and plugins carry over.
+- Preferences: the long General page is now five pages: General, Fonts and editor, Requests, Git and MCP server.
 - MCP server: a failed send comes with a hint about the likely cause, and with the variables that had no value. `query_database` says when there are more rows than it returned.
 - The environments tab is now the **Variables** tab, without the separate overview: each row shows what's active, its number of variables and whether it has unsaved changes, and a save writes only what you edited.
 - Environment editor: the initial and current value columns have the same width, and an empty current value shows the initial value it falls back to.
@@ -55,6 +59,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SQL client: **Format SQL** and picking a history entry can be undone, text typed during a save stays marked unsaved, and Windows line endings no longer count as an edit.
 - SQL client: a transaction lost with its connection is no longer shown as open.
 - Restoring a workspace brings the tab that was in front to the front again when script tabs are open.
+- MCP server: a client that closes PostFree's question without showing it no longer counts as you refusing. The notification stays open for your answer.
+- MCP server: the notification that asks you to allow something is at the top of the screen instead of the corner, and on Windows it plays a sound and flashes in the taskbar, so you don't miss it.
 - MCP server: the dialog that asks for a secret closes when the client cancels its call.
 
 ## [0.8.0] - 2026-12-26

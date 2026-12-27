@@ -403,9 +403,9 @@
                         <TextBlock Grid.Column="1" Theme="{StaticResource HintTextTheme}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0"
                                    Text="{Binding Workspace.SelectedEnvironment.Name, FallbackValue=''}" IsVisible="{Binding Source={x:Static vm:SidebarLayout.Environments}, Path=!IsExpanded}" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <ToggleButton Theme="{StaticResource SidebarToggleTheme}" IsChecked="{Binding Workspace.Sidebar.FilterEnvironments, Mode=TwoWay, FallbackValue=False}"
-                                          ToolTip.Tip="Only environments for the selected collection" AutomationProperties.Name="Only environments for the selected collection">
-                                <ic:SymbolIcon Symbol="Filter" Theme="{StaticResource SidebarButtonIconTheme}" />
+                            <ToggleButton Theme="{StaticResource SidebarToggleTheme}" IsChecked="{Binding Workspace.Sidebar.ShowAllEnvironments, Mode=TwoWay, FallbackValue=False}"
+                                          ToolTip.Tip="Show the environments of all collections" AutomationProperties.Name="Show the environments of all collections">
+                                <ic:SymbolIcon Symbol="AppsList" Theme="{StaticResource SidebarButtonIconTheme}" />
                             </ToggleButton>
                             <Button Theme="{StaticResource SidebarButtonTheme}" Classes="sidebarButton" ToolTip.Tip="New environment" AutomationProperties.Name="New environment"
                                     Command="{Binding Workspace.Sidebar.NewEnvironmentCommand, FallbackValue={x:Null}}">

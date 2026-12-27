@@ -3,6 +3,7 @@
                   xmlns:ui="using:FluentAvalonia.UI.Controls"
                   xmlns:views="using:PostFree.Desktop.Views"
                   xmlns:vm="using:PostFree.Desktop.ViewModels"
+                  xmlns:app="using:PostFree.Desktop"
                   xmlns:sys="using:System"
                   xmlns:http="using:PostFree.Core.Http"
                   xmlns:pgc="using:Avalonia.PropertyGrid.Controls"
@@ -86,6 +87,18 @@
         <ui:FANavigationView.MenuItems>
             <ui:FANavigationViewItem Content="General" Tag="General">
                 <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Settings" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Fonts and editor" Tag="Editor">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Font" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Requests" Tag="Requests">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Send" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="Git" Tag="Git">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Sync" /></ui:FANavigationViewItem.IconSource>
+            </ui:FANavigationViewItem>
+            <ui:FANavigationViewItem Content="MCP server" Tag="Mcp">
+                <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Link" /></ui:FANavigationViewItem.IconSource>
             </ui:FANavigationViewItem>
             <ui:FANavigationViewItem Content="Proxy" Tag="Proxy">
                 <ui:FANavigationViewItem.IconSource><ui:FASymbolIconSource Symbol="Globe" /></ui:FANavigationViewItem.IconSource>
@@ -188,7 +201,11 @@
                             </Grid>
                         </StackPanel>
                     </Border>
-
+                </StackPanel>
+            </ScrollViewer>
+            <!-- ===== Git ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Git" IsVisible="False">
+                <StackPanel>
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Git" />
                     <Border Theme="{StaticResource SettingsCardTheme}">
                         <StackPanel>
@@ -230,7 +247,11 @@
                             </Grid>
                         </StackPanel>
                     </Border>
-
+                </StackPanel>
+            </ScrollViewer>
+            <!-- ===== MCP server ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Mcp" IsVisible="False">
+                <StackPanel>
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="MCP server" />
                     <Border Theme="{StaticResource SettingsCardTheme}">
                         <StackPanel>
@@ -253,7 +274,7 @@
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="Ask before sending or deleting" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="You are asked before a client sends, syncs or deletes anything: in the client itself if it can show questions, else in a notification on your screen." />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="You are asked before a client sends, syncs or deletes anything: in a notification on your screen, and in the client too if it can show questions." />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding McpAskBeforeSend}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Ask before MCP clients send" />
                             </Grid>
@@ -268,14 +289,40 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
-                                    <TextBlock Text="Client configuration" />
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="The mcpServers entry with the URL and token, for the client's config file. Keep the token private." />
+                                    <TextBlock Text="Access token" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Every client needs it. Make a new one if somebody else may have seen it." />
                                 </StackPanel>
-                                <Button Grid.Column="1" VerticalAlignment="Center" Content="Copy" Command="{Binding CopyMcpConfigCommand}" IsEnabled="{Binding McpEnabled}" />
+                                <Button Grid.Column="1" Content="New token…" Command="{Binding NewMcpTokenCommand}" IsEnabled="{Binding McpEnabled}" AutomationProperties.Name="Make a new MCP access token" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Add to a client" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Copy fills in the token, which is hidden here. Keep it private." />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:PreferencesViewModel.McpClients}" SelectedItem="{Binding McpClient}" IsEnabled="{Binding McpEnabled}"
+                                          AutomationProperties.Name="MCP client to set up">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="app:McpClientSetup">
+                                            <TextBlock Text="{Binding Name}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Grid Theme="{StaticResource SettingRowTheme}" ColumnDefinitions="*,Auto" IsVisible="{Binding McpEnabled}">
+                                <StackPanel>
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding McpClient.Hint}" />
+                                    <SelectableTextBlock Theme="{StaticResource MonoSelectableTextTheme}" Text="{Binding McpSnippet}" TextWrapping="Wrap" AutomationProperties.Name="Command or configuration for the MCP client" />
+                                </StackPanel>
+                                <Button Grid.Column="1" VerticalAlignment="Center" Content="Copy" Command="{Binding CopyMcpConfigCommand}" AutomationProperties.Name="Copy the command or configuration" />
                             </Grid>
                         </StackPanel>
                     </Border>
-
+                </StackPanel>
+            </ScrollViewer>
+            <!-- ===== Font ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Editor" IsVisible="False">
+                <StackPanel>
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Font" />
                     <Border Theme="{StaticResource SettingsCardTheme}">
                         <StackPanel>
@@ -374,7 +421,11 @@
                             </Grid>
                         </StackPanel>
                     </Border>
-
+                </StackPanel>
+            </ScrollViewer>
+            <!-- ===== Request / Response ===== -->
+            <ScrollViewer Classes="prefsPage" Tag="Requests" IsVisible="False">
+                <StackPanel>
                     <TextBlock Theme="{StaticResource SettingsSectionTheme}" Text="Request / Response" />
                     <Border Theme="{StaticResource SettingsCardTheme}">
                         <StackPanel>

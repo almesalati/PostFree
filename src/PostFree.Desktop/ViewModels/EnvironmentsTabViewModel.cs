@@ -6,8 +6,9 @@ using PostFree.Core.Model;
 namespace PostFree.Desktop.ViewModels;
 
 /// <summary>
-/// The Variables tab: the globals, every environment and every collection's variables in one searchable list (<see cref="Nav"/>), and
-/// the picked one (<see cref="Current"/>) in the editor. Create, duplicate and delete hit disk immediately; names, collection locks
+/// The Variables tab: the globals, the environments and the collections' variables in one searchable list (<see cref="Nav"/>), and the
+/// picked one (<see cref="Current"/>) in the editor. The list is scoped to the sidebar's collection unless it shows all
+/// (<see cref="SidebarViewModel.ShowAllEnvironments"/>). Create, duplicate and delete hit disk immediately; names, collection locks
 /// and variables are saved with Ctrl+S, which writes only the sets that were edited (<see cref="VariableSetViewModel.IsDirty"/>).
 /// Initial values go to the shared .env.json; current values (and every secret) go to <see cref="WorkspaceViewModel.State"/>.
 /// Globals are shared through workspace.json, a collection's variables through its own file.
@@ -18,11 +19,43 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     {
         Title = "Variables";
         LoadFields(Owner);
-        Current = Environments.FirstOrDefault(e => e.IsActive) ?? Environments.FirstOrDefault() ?? (VariableSetViewModel)GlobalSet;
+        Current = FirstInScope();
         Environments.Changed += OnEdited;
         Collections.Changed += OnEdited;
         GlobalSet.Variables.Changed += OnEdited;
         Owner.PropertyChanged += OnOwnerChanged;
+        Owner.Sidebar.PropertyChanged += OnSidebarChanged;
+    }
+
+    /// <summary>The collection the list is scoped to; null: every set shows.</summary>
+    Folder? Scope => Owner.Sidebar.EnvironmentFilter;
+
+    static bool InScope(VariableSetViewModel set, Folder? scope) => scope is null || set switch
+    {
+        EnvironmentViewModel env => env.Model.AppliesTo(scope),
+        PlainVariablesViewModel { Collection: { } collection } => collection.Id == scope.Id,
+        _ => true,
+    };
+
+    /// <summary>What the editor starts on: the active environment, else the list's first one, else the globals.</summary>
+    VariableSetViewModel FirstInScope()
+    {
+        var scope = Scope;
+        return Environments.FirstOrDefault(e => e.IsActive && InScope(e, scope)) ?? Environments.FirstOrDefault(e => InScope(e, scope)) ?? (VariableSetViewModel)GlobalSet;
+    }
+
+    /// <summary>Another collection (or show all): the list follows, and the editor leaves a set that isn't in it, unless it has edits.</summary>
+    void OnSidebarChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SidebarViewModel.EnvironmentFilter)) return;
+        if (Current is { IsDirty: false } current && !InScope(current, Scope)) Current = FirstInScope();
+        RefreshNav();
+    }
+
+    /// <summary>A set opened from elsewhere (a {{variable}}, the command palette) shows in the list even when it's out of scope.</summary>
+    partial void OnCurrentChanged(VariableSetViewModel? value)
+    {
+        if (value is not null && Query.Length == 0 && !Nav.Contains(value)) RefreshNav();
     }
 
     void OnOwnerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -48,6 +81,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     public override void OnClosed()
     {
         Owner.PropertyChanged -= OnOwnerChanged;
+        Owner.Sidebar.PropertyChanged -= OnSidebarChanged;
         base.OnClosed();
     }
 
@@ -95,6 +129,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     partial void OnQueryChanged(string value) => RefreshNav();
 
     [ObservableProperty] public partial bool NothingFound { get; private set; }
+    public string NothingFoundText => Scope is { } scope ? $"Nothing matches for {scope.Name}." : "Nothing matches.";
 
     /// <summary>The list's selection. It ignores the null the list pushes while its rows are replaced, and captions.</summary>
     public object? NavSelected
@@ -106,7 +141,10 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     void RefreshNav()
     {
         var q = Query.Trim();
-        bool Shown(VariableSetViewModel s) => q.Length == 0 || s.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+        var scope = Scope;
+        // Unsaved edits never go out of sight, nor does the set in the editor.
+        bool Shown(VariableSetViewModel s) => (s.IsDirty || s == Current || InScope(s, scope)) && Matches(s);
+        bool Matches(VariableSetViewModel s) => q.Length == 0 || s.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
             || s.Caption.Contains(q, StringComparison.OrdinalIgnoreCase) || s.Keys.Any(k => k.Contains(q, StringComparison.OrdinalIgnoreCase));
         List<object> rows = [];
         if (Shown(GlobalSet)) rows.Add(GlobalSet);
@@ -118,6 +156,7 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
         List<PlainVariablesViewModel> collections = [.. Collections.Where(Shown)];
         if (collections.Count > 0) rows.AddRange([new VariableGroup("COLLECTIONS"), .. collections]);
         NothingFound = rows.Count == 0;
+        OnPropertyChanged(nameof(NothingFoundText));
         if (rows.SequenceEqual(Nav)) return;
         Nav.ReplaceAll(rows);
         OnPropertyChanged(nameof(NavSelected));
@@ -281,8 +320,8 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
     void Create()
     {
         var model = Owner.Store.CreateEnvironment(Owner.Workspace, "New Environment");
-        // Each collection gets its own (the collection in the editor, else the one being worked on); the lock box changes it.
-        if (((Current as PlainVariablesViewModel)?.Collection ?? Owner.ScopeCollection) is { } collection)
+        // Each collection gets its own (the collection in the editor, else the list's, else the one being worked on); the lock box changes it.
+        if (((Current as PlainVariablesViewModel)?.Collection ?? Scope ?? Owner.ScopeCollection) is { } collection)
         {
             model.CollectionId = collection.Id;
             Owner.Store.Save(model);

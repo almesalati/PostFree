@@ -14,6 +14,46 @@ public sealed class PreferencesTests
     }
 
     [Fact]
+    public Task The_mcp_client_setup_shows_no_token_and_copies_it() => Sta.Run(async () =>
+    {
+        var (vm, _, settings) = Create();
+        (settings.Preferences.McpPort, settings.Preferences.McpToken) = (45678, "t0ken");
+        List<string> copied = [];
+        Ui.CopyOverride = copied.Add;
+        try
+        {
+            foreach (var client in PreferencesViewModel.McpClients)
+            {
+                vm.McpClient = client;
+                await vm.CopyMcpConfigCommand.ExecuteAsync(null);
+                Assert.DoesNotContain("t0ken", vm.McpSnippet);
+                Assert.Contains("http://localhost:45678/mcp/", vm.McpSnippet);
+                Assert.Contains("Bearer t0ken", copied[^1]);
+            }
+            Assert.Equal("claude mcp add --transport http --scope user postfree http://localhost:45678/mcp/ --header \"Authorization: Bearer t0ken\"", copied[0]);
+        }
+        finally { Ui.CopyOverride = null; }
+    });
+
+    [Fact]
+    public Task A_new_mcp_token_replaces_the_old_one_only_when_confirmed() => Sta.Run(async () =>
+    {
+        var (vm, _, settings) = Create();
+        settings.Preferences.McpToken = "old";
+        var answer = false;
+        Ui.ContentDialogOverride = _ => Task.FromResult(answer ? FluentAvalonia.UI.Controls.FAContentDialogResult.Primary : FluentAvalonia.UI.Controls.FAContentDialogResult.None);
+        try
+        {
+            await vm.NewMcpTokenCommand.ExecuteAsync(null);
+            Assert.Equal("old", settings.Preferences.McpToken);
+            answer = true;
+            await vm.NewMcpTokenCommand.ExecuteAsync(null);
+            Assert.Equal("", settings.Preferences.McpToken); // the server is off: made when it is turned on
+        }
+        finally { Ui.ContentDialogOverride = null; }
+    });
+
+    [Fact]
     public Task Preferences_round_trip_through_export_json() => Sta.Run(async () =>
     {
         var (vm, _, settings) = Create();

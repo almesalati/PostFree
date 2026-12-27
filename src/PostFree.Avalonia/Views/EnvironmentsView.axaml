@@ -40,10 +40,14 @@
 
         <!-- ===== The list ===== -->
         <Grid RowDefinitions="Auto,*">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Spacing4}" Margin="{StaticResource Gap8B}">
                 <TextBox x:Name="NavSearch" Theme="{StaticResource SearchBoxTheme}" PlaceholderText="Find" Text="{Binding Query}" KeyDown="NavSearch_KeyDown"
                          AutomationProperties.Name="Find an environment, collection or variable" ToolTip.Tip="By name, collection, folder or a variable in it (Esc clears)" />
-                <Button Grid.Column="1" Theme="{StaticResource IconButtonTheme}" Command="{Binding CreateCommand}" ToolTip.Tip="New environment" AutomationProperties.Name="New environment">
+                <ToggleButton Grid.Column="1" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding Owner.Sidebar.ShowAllEnvironments, Mode=TwoWay}"
+                              ToolTip.Tip="Show the variables of all collections" AutomationProperties.Name="Show the variables of all collections">
+                    <ic:SymbolIcon Symbol="AppsList" Theme="{StaticResource InlineIconTheme}" />
+                </ToggleButton>
+                <Button Grid.Column="2" Theme="{StaticResource IconButtonTheme}" Command="{Binding CreateCommand}" ToolTip.Tip="New environment" AutomationProperties.Name="New environment">
                     <ic:SymbolIcon Symbol="Add" Theme="{StaticResource InlineIconTheme}" />
                 </Button>
             </Grid>
@@ -93,7 +97,7 @@
                     </DataTemplate>
                 </ListBox.DataTemplates>
             </ListBox>
-            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="Nothing matches." HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding NothingFound}" />
+            <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="{Binding NothingFoundText}" HorizontalAlignment="Center" Margin="0,24,0,0" IsVisible="{Binding NothingFound}" />
         </Grid>
 
         <GridSplitter Grid.Column="1" Theme="{StaticResource PaneSplitterTheme}" Classes="columns" ResizeDirection="Columns" Width="9" Margin="4,0" />

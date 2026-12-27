@@ -137,7 +137,7 @@ public sealed class McpServerTests : IDisposable
     [InlineData("""{"result":{"action":"accept","content":{"answer":"Yes"}}""", "Chosen Yes")]
     [InlineData("""{"result":{"action":"accept","content":{"answer":"Maybe"}}""", "Declined")]
     [InlineData("""{"result":{"action":"decline"}""", "Declined")]
-    [InlineData("""{"result":{"action":"cancel"}""", "Declined")]
+    [InlineData("""{"result":{"action":"cancel"}""", "Closed")]
     [InlineData("""{"error":{"code":-32601,"message":"no"}""", "Unsupported")]
     [InlineData(null, "NoAnswer")] // the client cancels the call instead
     public async Task A_tool_asks_the_user_in_the_client(string? answer, string expected)

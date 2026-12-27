@@ -22,9 +22,10 @@ static class DevPaths
 
 static class Program
 {
-    /// <summary>App-level files (settings, layout, session, perf.log) live in ApplicationData/PostFree.Avalonia: the name predates the
-    /// rename to PostFree and stays so existing settings carry over (the retired WPF app used ApplicationData/PostFree).</summary>
-    public const string AppDataFolder = "PostFree.Avalonia";
+    /// <summary>App-level files (settings, layout, session, perf.log) live in ApplicationData/PostFree.</summary>
+    public const string AppDataFolder = "PostFree";
+    /// <summary>The folder's name up to 0.8.0; <see cref="UserAppData"/> renames it.</summary>
+    internal const string OldAppDataFolder = "PostFree.Avalonia";
 
     /// <summary>The app-level files' folder: POSTFREE_APPDATA (tests, side-by-side runs), else artifacts/appdata in a dev build, else the user's.</summary>
     public static readonly string AppDataPath = ResolveAppData(Environment.GetEnvironmentVariable("POSTFREE_APPDATA"), DevPaths.Artifacts);
@@ -37,8 +38,25 @@ static class Program
     // Scripts may not read the app's folder, wherever it is.
     static Program() => ScriptFiles.AppDataFolder = AppDataPath;
 
-    internal static string ResolveAppData(string? custom, string? artifacts) => custom
-        ?? (artifacts is null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppDataFolder) : Path.Combine(artifacts, "appdata"));
+    internal static string ResolveAppData(string? custom, string? artifacts, string? applicationData = null) => custom
+        ?? (artifacts is null ? UserAppData(applicationData ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)) : Path.Combine(artifacts, "appdata"));
+
+    /// <summary>The user's folder, renamed from its old name on the first start after an update.</summary>
+    // NOTE: when both folders exist the new one is used and the old one is left alone; merge them if someone ever needs both.
+    static string UserAppData(string applicationData)
+    {
+        var current = Path.Combine(applicationData, AppDataFolder);
+        var old = Path.Combine(applicationData, OldAppDataFolder);
+        if (Directory.Exists(current) || !Directory.Exists(old)) return current;
+        try { Directory.Move(old, current); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // In use (an older version is running): keep the settings where they are and try again at the next start.
+            // Gone: another start has just renamed it.
+            if (Directory.Exists(old) && !Directory.Exists(current)) return old;
+        }
+        return current;
+    }
 
     /// <summary>The window is closing to restart the app (Extensions); set back if the user cancels the close.</summary>
     internal static bool RestartRequested { get; set; }

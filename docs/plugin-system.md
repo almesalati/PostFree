@@ -103,7 +103,7 @@ A `.pfplugin` is a zip with `plugin.json` and the entry assembly at its root. No
 
 ## Location
 
-Plugins install under `<app data root>/plugins/<id>/<version>/`. The app data root is under the git-ignored `artifacts/` folder at the repo root when running from the repo (dev; `artifacts/appdata`), and `ApplicationData/PostFree.Avalonia/` in published builds. The app decides this: `PluginCatalog` takes the root as a required constructor argument, has no default, and never consults OS special folders. Tests pass a temp folder.
+Plugins install under `<app data root>/plugins/<id>/<version>/`. The app data root is under the git-ignored `artifacts/` folder at the repo root when running from the repo (dev; `artifacts/appdata`), and `ApplicationData/PostFree/` in published builds. The app decides this: `PluginCatalog` takes the root as a required constructor argument, has no default, and never consults OS special folders. Tests pass a temp folder.
 
 ```text
 <root>/state.json            enabled state, pending operations, crash bookkeeping

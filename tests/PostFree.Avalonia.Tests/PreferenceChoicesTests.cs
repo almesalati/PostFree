@@ -208,7 +208,7 @@ public sealed class PreferenceChoicesTests
         Assert.True(field.GetLogicalAncestors().OfType<ScrollViewer>().First().IsVisible);
 
         // A number typed digit by digit isn't clamped half way, and closing the window keeps it.
-        window.FindControl<FANavigationView>("Nav")!.SelectedItem = window.FindControl<FANavigationView>("Nav")!.MenuItems[0];
+        vm.Page = "Git";
         await Sta.Idle(50);
         var sync = window.GetLogicalDescendants().OfType<TextBox>().Single(t => Avalonia.Automation.AutomationProperties.GetName(t) == "Sync interval in seconds");
         sync.Focus();

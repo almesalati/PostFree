@@ -54,6 +54,8 @@ public sealed class VariablesTabTests
         {
             var tab = OpenTab(ws);
             string[] Nav() => [.. tab.Nav.Select(r => r is VariableGroup g ? g.Title : ((VariableSetViewModel)r).Name)];
+            Assert.Equal(["Globals", "ENVIRONMENTS", "Production", "Staging", "Local", "COLLECTIONS", "Shop"], Nav()); // the sidebar's collection
+            ws.Sidebar.ShowAllEnvironments = true;
             Assert.Equal(["Globals", "ENVIRONMENTS", "Production", "Staging", "Local", "COLLECTIONS", "Shop", "Blog"], Nav());
             tab.Query = "currency"; // a variable's name finds the set that has it
             Assert.Equal(["COLLECTIONS", "Shop"], Nav());
@@ -138,6 +140,7 @@ public sealed class VariablesTabTests
         var (window, _, ws) = await Open(root);
         try
         {
+            ws.Sidebar.ShowAllEnvironments = true;
             string[] Sidebar() => [.. ws.Sidebar.Environments.OfType<SidebarEnvironment>().Select(e => $"{e.Name} {e.Count}")];
             Assert.Equal(["Production 3", "Staging 3", "Local 3"], Sidebar());
             var tab = OpenTab(ws);
@@ -162,7 +165,7 @@ public sealed class VariablesTabTests
             Assert.NotNull(tab.Current);
 
             // An empty section says why.
-            ws.Sidebar.FilterEnvironments = true;
+            ws.Sidebar.ShowAllEnvironments = false;
             ws.Sidebar.SelectCollection(ws.Workspace.Collections.Single(c => c.Name == "Blog"));
             Assert.Equal("", ws.Sidebar.EnvironmentsHint); // Local is shared
             ws.LockEnvironment(ws.Workspace.Environments.Single(e => e.Name == "Local"), ws.Workspace.Collections.Single(c => c.Name == "Shop"));

@@ -40,8 +40,8 @@ public sealed class AppSettings
     /// <summary>Opening or switching to a tab from another collection switches the sidebar to that collection.</summary>
     public bool SidebarFollowsTab { get; set; } = true;
 
-    /// <summary>The sidebar's Environments section lists only those that apply to the selected collection.</summary>
-    public bool SidebarFilterEnvironments { get; set; }
+    /// <summary>The sidebar's Environments section and the Variables tab list every collection's, not only the selected one's.</summary>
+    public bool ShowAllEnvironments { get; set; }
 
     /// <summary>Request tabs: "Stacked" (response below) or "SideBySide" (response right).</summary>
     public string RequestLayout { get; set; } = ViewModels.RequestLayout.Stacked;
@@ -202,7 +202,7 @@ public sealed class Preferences
     /// <summary>Sent requests listed in the sidebar's History section.</summary>
     public int SidebarHistoryLimit { get; set => field = Math.Clamp(value, 10, 200); } = 50;
 
-    // General → Git
+    // Git
     /// <summary>On: every saved change is committed a moment later. Off: changes stay uncommitted until committed from Uncommitted changes.</summary>
     public bool AutoCommit { get; set; } = true;
     /// <summary>Quiet time after the last change before it is committed.</summary>
@@ -210,7 +210,7 @@ public sealed class Preferences
     /// <summary>Time between automatic syncs with the server; 0 = never.</summary>
     public int AutoSyncSeconds { get; set => field = value <= 0 ? 0 : Math.Clamp(value, 15, 86_400); } = 60;
 
-    // General → Font, Editor
+    // Fonts and editor, Editor
     /// <summary>Empty = the bundled JetBrains Mono; a font that isn't installed falls back to it.</summary>
     public string InterfaceFont { get; set; } = "";
     /// <summary>0 = the density's size (13 compact, 14 comfortable).</summary>
@@ -227,7 +227,7 @@ public sealed class Preferences
     /// <summary>Typing an opening bracket or quote in a JSON or JavaScript editor adds the closing one.</summary>
     public bool AutoCloseBrackets { get; set; } = true;
 
-    // General → Request/Response, Proxy
+    // Requests, Proxy
     public Core.Http.HttpOptions Http { get; set; } = new();
     public int ResponseHistoryLimit { get; set; } = Core.Storage.ResponseHistory.MaxEntries;
     /// <summary>Larger response bodies are shown raw until "Format anyway".</summary>
@@ -240,7 +240,7 @@ public sealed class Preferences
     // SQL (a property grid page)
     public Core.Sql.SqlClientOptions Sql { get; set; } = new();
 
-    // General → MCP server (Mcp.cs): off by default; the token is generated when it is first turned on.
+    // MCP server (Mcp.cs): off by default; the token is generated when it is first turned on.
     public bool McpEnabled { get; set; }
     public int McpPort { get; set; } = 47615;
     /// <summary>Also edit, delete and import, set variables and query databases.</summary>

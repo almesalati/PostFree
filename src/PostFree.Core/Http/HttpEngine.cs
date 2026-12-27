@@ -128,7 +128,7 @@ public sealed partial class HttpEngine(CookieContainer cookies, HttpMessageHandl
         try { return await SendAsync(request, vars, options, timeout, beforeSend, ct).ConfigureAwait(false); }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included ({(request.Settings?.TimeoutMs is null ? "Preferences → General → Request timeout" : "the request's Settings tab")}).",
+            throw new HttpRequestException($"Request timed out after {options.TimeoutMs / 1000.0:0.###} s, body download included ({(request.Settings?.TimeoutMs is null ? "Preferences → Requests → Request timeout" : "the request's Settings tab")}).",
                 new TimeoutException(ex.Message, ex));
         }
         catch (HttpRequestException ex) when (ex.InnerException is { } inner && ex.Message.Contains("see inner exception", StringComparison.Ordinal))
