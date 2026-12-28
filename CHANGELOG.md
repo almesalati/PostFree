@@ -22,8 +22,12 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - MCP server: pick your client under **Add to a client** in Preferences and copy the ready command or config entry that adds PostFree to it, with the URL and token filled in.
 - MCP server: **New token…** in Preferences replaces the access token, so a client that has the old one is refused.
 - MCP server: `call_grpc` and `send_websocket` call gRPC methods and exchange WebSocket messages.
+- Insomnia import: Socket.IO requests, path parameters, examples, WebSocket messages of v5 files, and the headers, auth, scripts and descriptions set on a collection or folder.
 
 ### Changed
+- Import: environments that come with a collection are locked to it, also when a Postman environment file is picked together with one collection. The sidebar selects the imported collection, so its environments show right away.
+- Import: the summary is now a report per file: its detected format, what was added, which collection its environments belong to, where secret values are kept, and a note when you already had a collection with that name. Failed files come first.
+- Import: a file with nothing to import is refused with the reason, and unsupported Postman auth types are named in a warning.
 - Environments: the sidebar's **Environments** section and the **Variables** tab list only what belongs to the selected collection: its own environments and the shared ones. A **Show all** button in both, off by default, lists every collection's.
 - The settings folder is now named `PostFree` instead of `PostFree.Avalonia`. PostFree renames it on the first start, so your settings, sign-in and plugins carry over.
 - Preferences: the long General page is now five pages: General, Fonts and editor, Requests, Git and MCP server.
@@ -41,6 +45,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SQL client: the connection and database pickers are locked while a query runs or a transaction is open.
 
 ### Fixed
+- Insomnia import: a collection whose only environment is the base environment gets it as an environment, active for its requests. It was turned into collection variables, so no environment showed.
+- Insomnia import: secret and confidential values keep their value on this computer and stay out of the committed files, and a folder's variable no longer hides the base environment's.
+- Insomnia import: compact YAML exports, `{{ _['name'] }}` references and environments with an empty table are read, and requests a file does not link to any collection are reported instead of left out silently.
+- Postman import: secret collection variables stay out of the committed files, and files as returned by Postman's API are read.
 - Sidebar: the **Monitors** section shows monitors created, edited or deleted in the Monitors window right away, and an open Monitors window shows changes made by teammates.
 - Sidebar: the **Monitors** section shows the last run's result after a workspace opens, instead of "never run", and updates after each run.
 - Toolbar: the failing monitors badge counts failures from earlier sessions when a workspace opens, and no longer counts deleted or disabled monitors.

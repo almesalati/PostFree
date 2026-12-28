@@ -86,7 +86,8 @@ public sealed class PluginImportersTests : IDisposable
 
         var summary = await Import(ws, File_("good"));
 
-        Assert.Contains("Added 1 collection(s), 2 request(s)", summary);
+        Assert.Contains("input.modes (Test plugin)", summary);
+        Assert.Contains("Collection \"Imported\": 2 requests in 1 folder", summary);
         Assert.Contains("skipped a part", summary);
         Assert.Contains("with  control", summary);
         Assert.Equal("Imported", ws.Workspace.Collections.Single().Name);
@@ -136,7 +137,7 @@ public sealed class PluginImportersTests : IDisposable
         Assert.Contains("Could not import \"input.modes\"", summary);
         Assert.Contains("Test plugin", summary);
         Assert.Contains(message, summary);
-        Assert.Contains("Added 0 collection(s)", summary);
+        Assert.DoesNotContain("Collection \"", summary);
         Assert.Empty(ws.Workspace.Collections);
         Assert.Equal(before, Tree());
         await ws.FlushOnExit();
@@ -215,7 +216,7 @@ public sealed class PluginImportersTests : IDisposable
         var ws = await OpenWorkspace();
         var postman = Path.Combine(_folder.Path, "postman.json");
         File.WriteAllText(postman, """{ "info": { "name": "P1" }, "item": [] }""");
-        Assert.Contains("Added 1 collection(s)", await Import(ws, postman));
+        Assert.Contains("Collection \"P1\": 0 requests", await Import(ws, postman));
 
         var unknown = File_("anything");
         Assert.Contains("Could not import", await Import(ws, unknown));

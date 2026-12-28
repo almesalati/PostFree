@@ -48,7 +48,12 @@ public static partial class PostmanConverter
         var info = root["info"] as JsonObject;
         var col = store.CreateCollection(ws, Str(info?["name"]) ?? "Imported");
         col.Description = Description(info?["description"]);
-        col.Variables = [.. Arr(root["variable"]).Select(KeyValueOf)];
+        col.Variables = [.. Arr(root["variable"]).Select(v =>
+        {
+            var variable = KeyValueOf(v);
+            if (variable.Key.Length == 0) variable.Key = Str(v["id"]) ?? ""; // older files name a variable by its id
+            return variable;
+        })];
         ApplyCommon(col, root);
         store.Save(col);
         ImportItems(store, col, root);
@@ -190,6 +195,15 @@ public static partial class PostmanConverter
             if (map.Keys.FirstOrDefault(k => k.P == key).O is { } ours && value is not null)
                 auth.Values[ours] = ours == AuthKeys.GrantType && value == "password_credentials" ? "password" : value;
         return auth;
+    }
+
+    /// <summary>The auth types under <paramref name="node"/> (a collection, folder or request item) that <see cref="ReadAuth"/> can't read.</summary>
+    internal static IEnumerable<string> UnsupportedAuth(JsonObject node)
+    {
+        foreach (var auth in new[] { node["auth"], (node["request"] as JsonObject)?["auth"] })
+            if (auth is JsonObject o && Str(o["type"]) is { } type && type != "inherit" && !Auths.Any(a => a.Postman == type)) yield return type;
+        foreach (var child in Arr(node["item"]))
+            foreach (var type in UnsupportedAuth(child)) yield return type;
     }
 
     static ScriptSet ReadScripts(JsonNode? events)

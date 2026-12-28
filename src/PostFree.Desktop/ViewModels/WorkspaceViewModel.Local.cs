@@ -266,19 +266,23 @@ public sealed partial class WorkspaceViewModel
         var t = Perf.Now;
         foreach (var node in nodes) AdoptCollection(node, $"Import {name}");
         Perf.Log("import adopt (UI thread)", t);
+        foreach (var (owner, secrets) in result.Secrets)
+            foreach (var (key, value) in secrets) State.Set(owner, key, value, secret: true);
+        // A collection that came with one environment starts on it; among several, which one is the user's pick.
+        var only = result.Environments.Where(e => e.CollectionId is not null).GroupBy(e => e.CollectionId!.Value).Where(g => g.Count() == 1).ToList();
+        foreach (var g in only) State.Set(LocalState.EnvironmentChoiceScope, g.Key.ToString(), g.Single().Id.ToString());
+        if (result.Secrets.Count > 0 || only.Count > 0) SaveState();
         foreach (var env in result.Environments)
         {
             Workspace.Environments.Add(env);
-            foreach (var (key, value) in result.Secrets.GetValueOrDefault(env.Id) ?? []) State.Set(env.Id, key, value, secret: true);
             Publish(env, ChangeKind.Created, remote: false);
         }
-        if (result.Secrets.Count > 0) SaveState();
         if (result.Environments.Count == 0) return;
         RefreshEnvironments();
         Changed($"Import {name}");
     }
 
-    /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one summary.</summary>
+    /// <summary>Detects each file's format, imports it on the pool and adopts the new items here; then shows one <see cref="ImportReport"/>.</summary>
     internal async Task ImportFilesAsync(IEnumerable<string> files)
     {
         var list = files.ToList();
@@ -303,11 +307,17 @@ public sealed partial class WorkspaceViewModel
     async Task ImportAsync(IEnumerable<(string Name, Func<Task<string>> Read, string? Path)> sources, bool summary)
     {
         Perf.Command("import");
-        TreeItem? reveal = null;
-        int collections = 0, requests = 0, environments = 0;
-        List<string> problems = [];
+        List<Folder> added = [];
+        List<EnvironmentModel> loose = []; // from files without a collection
+        List<ImportedFile> report = [];
+        var cancelled = false;
         foreach (var (fileName, read, path) in sources)
         {
+            if (cancelled)
+            {
+                report.Add(new(fileName, null, $"\"{fileName}\" was not read, because the import was cancelled before it."));
+                continue;
+            }
             var plugins = path is null ? null : PluginService.Current;
             var importer = plugins?.ImporterFor(path!);
             using var cancel = importer is null ? null : new CancellationTokenSource();
@@ -325,27 +335,27 @@ public sealed partial class WorkspaceViewModel
                 });
                 if (importer is not null) await Ui.OfferCancelAsync("Import", $"\"{importer.PluginName}\" is reading {fileName}.", work, cancel!.Cancel);
                 var (result, nodes) = await work;
+                var copies = result.Collections.Select(c => c.Name).Where(n => Workspace.Collections.Any(c => c.Name == n)).Distinct().ToList();
                 Adopt(result, nodes, fileName);
-                reveal ??= nodes.FirstOrDefault()?.Item;
-                (collections, requests, environments) = (collections + result.Collections.Count, requests + result.RequestCount, environments + result.Environments.Count);
-                problems.AddRange(result.Warnings.Select(w => $"{fileName}: {w}"));
+                added.AddRange(result.Collections);
+                if (result.Collections.Count == 0) loose.AddRange(result.Environments);
+                report.Add(new(fileName, result, Plugin: result.Format == ImportFormat.Unknown ? importer?.PluginName : null, Copies: copies));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                problems.Add($"Could not import \"{fileName}\": {ex.Message}");
+                report.Add(new(fileName, null, $"Could not import \"{fileName}\": {ex.Message}"));
             }
             catch (OperationCanceledException)
             {
-                problems.Add($"Import of \"{fileName}\" was cancelled. Nothing was added from it.");
-                break;
+                report.Add(new(fileName, null, $"Import of \"{fileName}\" was cancelled. Nothing was added from it."));
+                cancelled = true;
             }
         }
-        if (reveal is not null) Reveal(reveal);
-        if (!summary && problems.Count == 0) return;
-        var text =$"Added {collections} collection(s), {requests} request(s) and {environments} environment(s).";
-        // NOTE: long warning lists are cut to the first 20 lines. Upgrade path: a scrollable import report dialog.
-        if (problems.Count > 0)
-            text += "\n\n" + string.Join("\n", problems.Take(20)) + (problems.Count > 20 ? $"\n… and {problems.Count - 20} more" : "");
-        await Ui.AlertAsync("Import", text);
+        // Environment files picked together with one collection are that collection's; on their own they stay shared.
+        if (added.Count == 1) foreach (var env in loose) LockEnvironment(env, added[0]);
+        // The sidebar lists the selected collection's requests and environments: select the new one, so what was imported shows.
+        if (added.Count > 0 && !Sidebar.ShowAll) Sidebar.SelectCollection(added[0]);
+        if (!summary && report.All(f => f.Result is { Warnings.Count: 0 })) return;
+        await Ui.AlertAsync(ImportReport.Title(report), ImportReport.Text(report));
     }
 }

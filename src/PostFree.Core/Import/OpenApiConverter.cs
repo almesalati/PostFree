@@ -65,6 +65,7 @@ sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
             {
                 var env = store.CreateEnvironment(ws, name ?? url);
                 result.Environments.Add(env);
+                env.CollectionId = col.Id;
                 env.Variables.Add(new EnvVariable { Key = BaseUrl, Value = url });
                 store.Save(env);
             }

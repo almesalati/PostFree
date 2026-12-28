@@ -11,7 +11,7 @@ namespace PostFree.Core.Import;
 
 public enum ImportFormat { Unknown, PostmanCollection, PostmanEnvironment, InsomniaV4, InsomniaV5, OpenApi, Swagger, Curl }
 
-/// <summary>What an import added to the workspace. <see cref="Secrets"/> (by environment id) belong in local state only.</summary>
+/// <summary>What an import added to the workspace. <see cref="Secrets"/> (by environment or collection id) belong in local state only.</summary>
 public sealed class ImportResult
 {
     public ImportFormat Format { get; init; }
@@ -23,6 +23,13 @@ public sealed class ImportResult
     public int RequestCount => Collections.Sum(Count);
 
     static int Count(Folder f) => f.Requests.Count + f.Folders.Sum(Count);
+
+    internal void Secret(Guid owner, string key, string value)
+    {
+        if (value.Length == 0) return;
+        if (!Secrets.TryGetValue(owner, out var values)) Secrets[owner] = values = [];
+        values[key] = value;
+    }
 
     internal void Warn(string warning)
     {
@@ -39,8 +46,9 @@ public static class ImportDetector
     /// <summary>The format of <paramref name="text"/>; <see cref="ImportFormat.Unknown"/> for anything unreadable. Detection is by content.</summary>
     public static ImportFormat Detect(string text, string? fileName = null)
     {
+        text = text.TrimStart('\uFEFF');
         if (CurlConverter.LooksLikeCurl(text.TrimStart())) return ImportFormat.Curl;
-        try { return Detect(Parse(text)); }
+        try { return Detect(Unwrap(Parse(text))); }
         catch (InvalidDataException) { return ImportFormat.Unknown; }
     }
 
@@ -52,9 +60,13 @@ public static class ImportDetector
         if (Str(o["openapi"]) is { } openapi && openapi.StartsWith('3')) return ImportFormat.OpenApi;
         if (Str(o["swagger"]) is { } swagger && swagger.StartsWith('2')) return ImportFormat.Swagger;
         if (o["info"] is JsonObject && o["item"] is JsonArray) return ImportFormat.PostmanCollection;
-        if (o["values"] is JsonArray) return ImportFormat.PostmanEnvironment;
+        if (o["values"] is JsonArray values && values.All(v => v is JsonObject row && row.ContainsKey("key"))) return ImportFormat.PostmanEnvironment;
         return ImportFormat.Unknown;
     }
+
+    /// <summary>Postman's API answers with the file inside <c>{"collection": …}</c> or <c>{"environment": …}</c>.</summary>
+    static JsonNode Unwrap(JsonNode root) =>
+        root is JsonObject { Count: 1 } o && (o["collection"] ?? o["environment"]) is JsonObject inner ? inner : root;
 
     /// <summary>
     /// Detects the format of <paramref name="text"/> and imports it into <paramref name="ws"/>, writing through <paramref name="store"/>.
@@ -64,8 +76,9 @@ public static class ImportDetector
     public static ImportResult Import(WorkspaceStore store, Workspace ws, string text, string? fileName = null)
     {
         var name = Path.GetFileNameWithoutExtension(fileName) is { Length: > 0 } n ? n : "Imported";
+        text = text.TrimStart('\uFEFF');
         var curl = CurlConverter.LooksLikeCurl(text.TrimStart());
-        var root = curl ? null : Parse(text);
+        var root = curl ? null : Unwrap(Parse(text));
         var result = new ImportResult { Format = curl ? ImportFormat.Curl : Detect(root) };
         List<Folder> collectionsBefore = [.. ws.Collections];
         List<EnvironmentModel> environmentsBefore = [.. ws.Environments];
@@ -77,7 +90,7 @@ public static class ImportDetector
                 switch (result.Format)
                 {
                     case ImportFormat.Curl: ImportCurl(store, ws, text, name, result); break;
-                    case ImportFormat.PostmanCollection: result.Collections.Add(PostmanConverter.ImportCollection(store, ws, (JsonObject)root!)); break;
+                    case ImportFormat.PostmanCollection: ImportPostman(store, ws, (JsonObject)root!, result); break;
                     case ImportFormat.PostmanEnvironment:
                         var (env, secrets) = PostmanConverter.ImportEnvironment(store, ws, (JsonObject)root!);
                         result.Environments.Add(env);
@@ -85,19 +98,46 @@ public static class ImportDetector
                         break;
                     case ImportFormat.InsomniaV4 or ImportFormat.InsomniaV5: InsomniaConverter.Import(store, ws, (JsonObject)root!, result); break;
                     case ImportFormat.OpenApi or ImportFormat.Swagger: OpenApiConverter.Import(store, ws, (JsonObject)root!, result); break;
-                    default: throw new InvalidDataException("Not a Postman, Insomnia, OpenAPI/Swagger or cURL file.");
+                    default:
+                        throw new InvalidDataException(root is JsonObject old && old["requests"] is JsonArray && old["order"] is JsonArray
+                            ? "This is a Postman Collection v1 file. Export the collection from Postman as v2.1."
+                            : "Not a Postman, Insomnia, OpenAPI/Swagger or cURL file.");
                 }
+                if (result.Collections.Count == 0 && result.Environments.Count == 0)
+                    throw new InvalidDataException(string.Join(" ", ["The file has no requests or environments to import.", .. result.Warnings]));
             });
             return result;
         }
         catch (Exception ex)
         {
-            foreach (var c in ws.Collections.Except(collectionsBefore).ToList()) store.Delete(ws, c);
-            foreach (var e in ws.Environments.Except(environmentsBefore).ToList()) store.Delete(ws, e);
+            foreach (var c in ws.Collections.Except(collectionsBefore).ToList()) Undo(() => store.Delete(ws, c));
+            foreach (var e in ws.Environments.Except(environmentsBefore).ToList()) Undo(() => store.Delete(ws, e));
             if (ex is InvalidDataException or IOException or UnauthorizedAccessException) throw;
             // A converter tripped over an unexpected shape (wrong node kind, bad cast, …): report it as bad input.
             throw new InvalidDataException($"Malformed {result.Format} file: {ex.Message}", ex);
         }
+
+        // One file that can't be removed must not keep the others, nor hide why the import failed.
+        static void Undo(Action delete)
+        {
+            try { delete(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    static void ImportPostman(WorkspaceStore store, Workspace ws, JsonObject root, ImportResult result)
+    {
+        var col = PostmanConverter.ImportCollection(store, ws, root);
+        result.Collections.Add(col);
+        // Collection variables are committed: a secret's value goes to local state instead.
+        foreach (var (row, variable) in Arr(root["variable"]).Zip(col.Variables).Where(v => Str(v.First["type"]) == "secret"))
+        {
+            result.Secret(col.Id, variable.Key, variable.Value);
+            variable.Value = "";
+        }
+        store.Save(col);
+        foreach (var type in PostmanConverter.UnsupportedAuth(root).Distinct())
+            result.Warn($"Auth type \"{type}\" is not supported; the requests and folders that use it inherit instead.");
     }
 
     static void ImportCurl(WorkspaceStore store, Workspace ws, string text, string name, ImportResult result)
@@ -125,7 +165,13 @@ public static class ImportDetector
                 return JsonNode.Parse(text, documentOptions: new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, MaxDepth = Yaml.MaxDepth })
                     ?? throw new InvalidDataException("The file is empty.");
             }
-            catch (JsonException ex) { throw new InvalidDataException($"Invalid JSON: {ex.Message}", ex); }
+            catch (JsonException ex)
+            {
+                // YAML can start with a brace too: {_type: export, …}. If it isn't that either, the JSON error is the useful one.
+                try { if (Yaml.ToJson(text) is { } yaml) return yaml; }
+                catch (YamlException) { }
+                throw new InvalidDataException($"Invalid JSON: {ex.Message}", ex);
+            }
         }
         try { return Yaml.ToJson(text) ?? throw new InvalidDataException("The YAML document is empty."); }
         catch (YamlException ex) { throw new InvalidDataException($"Invalid YAML (line {ex.Start.Line}): {ex.Message}", ex); }

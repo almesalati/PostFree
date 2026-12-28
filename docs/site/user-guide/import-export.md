@@ -18,15 +18,28 @@ The file picker offers `*.json`, `*.yaml`, `*.yml` and `*.txt`, or all files. Th
 
 ### What happens
 
-Each file is detected, converted and written to the workspace in the background, then added to the sidebar, which reveals the first new collection. An import always adds new collections and environments; it never changes existing ones. Each imported file is committed like any other change.
+Each file is detected, converted and written to the workspace in the background, then added to the sidebar, which selects the first new collection. An import always adds new collections and environments; it never changes existing ones. Each imported file is committed like any other change.
 
-When all files are done, a summary appears:
+Environments that come with a collection are locked to it: they are offered only for its requests, and the sidebar lists them while that collection is selected (see [Variables](variables.md)). If there is only one, it is active when you open the collection's requests. Environment files picked together with a single collection are locked to it as well. An environment file imported on its own, or with several collections, stays shared by every collection; lock it from its menu if you want.
+
+When all files are done, a report lists every file with its detected format, what was added and where it went:
 
 ```text
-Added 2 collection(s), 57 request(s) and 3 environment(s).
+Added 1 collection, 57 requests and 3 environments from 2 of 3 files.
+
+Could not import "notes.txt": Not a Postman, Insomnia, OpenAPI/Swagger or cURL file.
+
+shop.yaml (Insomnia v5 file)
+• Collection "Shop": 57 requests in 6 folders, 12 variables (Variables in its menu)
+• Environments "Dev", "Production": only for "Shop", pick one in the toolbar
+• 2 secret values kept on this computer only, not in the workspace files
+! You already had a collection named "Shop". It was not changed; this is a second one.
+
+staging.json (Postman environment)
+• Environment "Staging": only for "Shop"
 ```
 
-followed by any warnings, prefixed with the file name (at most 20 lines are listed). A file that can't be imported is reported as `Could not import "<file>": <reason>` and leaves nothing behind: anything it had already written is removed.
+Lines that start with `!` need your attention: something was not imported as it was, or the collection was already there (at most 100 warnings are listed per file). Files that could not be imported come first, with the reason, and leave nothing behind: anything already written is removed. If you cancel an import, the files after it are listed as not read.
 
 ### Format detection
 
@@ -38,11 +51,13 @@ followed by any warnings, prefixed with the file name (at most 20 lines are list
 | `openapi` starting with `3` | OpenAPI 3.x |
 | `swagger` starting with `2` | Swagger 2.0 |
 | `info` object and an `item` list | Postman collection |
-| A `values` list | Postman environment |
+| A `values` list of `key` rows | Postman environment |
+
+A Postman collection or environment wrapped in `{"collection": …}` or `{"environment": …}`, as Postman's API returns it, is read too.
 
 Everything except cURL may be JSON or YAML. JSON may contain comments and trailing commas. For YAML, only the first document of a multi-document file is read; anchors, aliases and merge keys (`<<`) are supported.
 
-Anything else fails with "Not a Postman, Insomnia, OpenAPI/Swagger or cURL file."
+Anything else fails with "Not a Postman, Insomnia, OpenAPI/Swagger or cURL file." A Postman Collection v1 file has to be exported again as v2.1. A file without any request or environment is refused.
 
 ### Postman collection (v2.1 and v2.0)
 
@@ -51,7 +66,7 @@ The collection becomes a new collection. Folders become folders, requests become
 | Postman | PostFree |
 | --- | --- |
 | Name, description | Collection, folder and request name and description. |
-| `variable` | Collection variables. |
+| `variable` | Collection variables. Values of type `secret` go to your local state and are left empty in the committed file. |
 | Method, URL | Method and URL. A URL given only as parts (protocol, host, port, path, query) is assembled. |
 | Disabled query parameters | Kept as disabled parameters. |
 | Headers | Headers, with enabled state and descriptions. |
@@ -63,7 +78,7 @@ The collection becomes a new collection. Folders become folders, requests become
 | `prerequest` and `test` scripts on the collection, folders and requests | Pre-request and post-response scripts. |
 | Saved responses | Examples (name, status code, headers, body). |
 
-Auth types not in the list become Inherit. Other Postman fields are ignored. Scripts are imported with `pm.` calls renamed to `pf.` (export renames them back); PostFree implements the API only in part (see the [pf API reference](pf-api.md)).
+Auth types not in the list become Inherit, with a warning. Other Postman fields are ignored. Scripts are imported with `pm.` calls renamed to `pf.` (export renames them back); PostFree implements the API only in part (see the [pf API reference](pf-api.md)).
 
 ### Postman environment
 
@@ -76,15 +91,20 @@ Insomnia v4 exports (JSON or YAML) and v5 YAML files (collections and environmen
 | Insomnia | PostFree |
 | --- | --- |
 | Workspace / collection | A collection. A v4 export with several workspaces gives one collection each; resources without their workspace go into a collection named `Insomnia`. |
+| Description, auth and scripts of the collection | The collection's own. |
+| Headers of the collection and of folders | Added to each request inside that doesn't set them itself. |
 | Request folder | A folder (with its description and auth). |
-| HTTP request | An HTTP request with method, URL, query parameters (disabled ones kept), headers, body, auth and description. |
+| HTTP request | An HTTP request with method, URL, query parameters (disabled ones kept), path parameters, headers, body, auth, description and examples. |
 | Request with an `application/graphql` body | A GraphQL request with query and variables. |
 | WebSocket request | A WebSocket request with URL, headers, auth and its saved messages. |
+| Socket.IO request | A Socket.IO request with URL, path, headers, auth, event listeners and message. |
 | gRPC request | A gRPC request: host, service and method, metadata and message. TLS comes from a `grpcs://` or `https://` URL. |
-| Base environment | Collection variables of the new collection; an environment when the file has no requests. |
-| Sub-environments | Environments. Secret values go to local state. Nested objects become dotted names (`auth.user`). |
-| Folder environment | Merged into the collection variables (with a warning). |
-| Pre-request and after-response scripts of requests and folders | Pre-request and post-response scripts, with `insomnia.` calls renamed to `pf.` and `insomnia.baseEnvironment` to `pf.collectionVariables` (the base environment becomes the collection variables). |
+| Base environment | With sub-environments: collection variables of the new collection, which apply whichever environment is active. On its own: an environment locked to the collection. |
+| Sub-environments | Environments locked to the collection. Nested objects become dotted names (`auth.user`). |
+| Global environment file | Shared environments. Each sub-environment also gets the base values it doesn't set. |
+| Secret and confidential values | Kept in local state on this machine and left empty in the committed file. |
+| Folder environment | Merged into the collection variables (with a warning, which names the variables that have another value there). |
+| Pre-request and after-response scripts of requests and folders | Pre-request and post-response scripts, with `insomnia.` calls renamed to `pf.` and `insomnia.baseEnvironment` to `pf.collectionVariables` (`pf.environment` when the base environment is the only one). |
 | Embedded API spec | Imported as OpenAPI (see below). |
 
 Items are ordered by Insomnia's sort key. Bodies map by MIME type: URL-encoded and multipart forms (file fields keep the file name), `application/json` as a JSON body, `application/octet-stream` as a binary body, anything else as raw with its content type.
@@ -95,7 +115,7 @@ Template syntax is converted:
 
 | Insomnia | PostFree |
 | --- | --- |
-| `{{ _.name }}`, `{{ name }}` | `{{name}}` |
+| `{{ _.name }}`, `{{ _['name'] }}`, `{{ name }}` | `{{name}}` |
 | `{% faker 'randomEmail' %}` | `{{$randomEmail}}` |
 | `{% uuid 'v4' %}` (also v1) | `{{$uuid}}` |
 | `{% now 'iso-8601' %}`, `'millis'`, `'unix'` | `{{$now iso}}`, `{{$now unixms}}`, `{{$now unix}}` |
@@ -106,12 +126,12 @@ See [Dynamic variables](dynamic-variables.md) for these variables.
 
 Not imported, each reported as a warning:
 
-- Other template tags (`{% … %}`) are kept as text.
+- Other template tags (`{% … %}`) and filters (`{{ name | upper }}`) are kept as text.
 - Script lines that use Insomnia-only APIs (`insomnia.parentFolders`, `insomnia.cookies`, `insomnia.vault`) are imported as written and fail when they run, until rewritten.
 - gRPC proto files: those requests are set to server reflection. A gRPC request without a selected method is skipped.
 - API key auth sent as a cookie becomes a header; other OAuth 2.0 grants keep their URLs and client but need a grant type; unsupported auth types inherit.
-- Secrets of the base environment, when it becomes collection variables (collection variables are committed, so the value is left empty).
-- Unknown v4 resource types are skipped with a count. Cookie jars are not imported.
+- Vault secrets: an export doesn't have their values, so `vault.…` variables are imported empty.
+- Unknown v4 resource types and test suites are skipped with a count, and so are requests the file doesn't link to any collection. Cookie jars are not imported.
 
 ### OpenAPI 3.x and Swagger 2.0
 
