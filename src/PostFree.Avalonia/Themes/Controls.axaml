@@ -1251,6 +1251,11 @@
         <Setter Property="Padding" Value="{DynamicResource ComboBoxPadding}" />
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
     </Style>
+    <!-- The template stretches the selected item, so its text sat at the top. VerticalContentAlignment can't centre it: the padding is a
+         margin on this part, and that uses up the room. -->
+    <Style Selector="ComboBox /template/ ContentPresenter#ContentPresenter">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style Selector="ComboBoxItem">
         <Setter Property="Padding" Value="{DynamicResource ComboBoxItemThemePadding}" />
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />

@@ -59,6 +59,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SQL client: **Format SQL** and picking a history entry can be undone, text typed during a save stays marked unsaved, and Windows line endings no longer count as an edit.
 - SQL client: a transaction lost with its connection is no longer shown as open.
 - Restoring a workspace brings the tab that was in front to the front again when script tabs are open.
+- Dropdowns: the text is centred in the box instead of sitting too high. In the Variables tab, the dropdown that sets an environment's collection is labelled **Applies to**.
 - MCP server: a client that closes PostFree's question without showing it no longer counts as you refusing. The notification stays open for your answer.
 - MCP server: the notification that asks you to allow something is at the top of the screen instead of the corner, and on Windows it plays a sound and flashes in the taskbar, so you don't miss it.
 - MCP server: the dialog that asks for a secret closes when the client cancels its call.

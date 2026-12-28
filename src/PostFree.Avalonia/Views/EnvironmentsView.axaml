@@ -123,8 +123,11 @@
                                 <DataTemplate x:DataType="vm:EnvironmentViewModel">
                                     <WrapPanel ItemSpacing="8" LineSpacing="6">
                                         <TextBox x:Name="NameBox" PlaceholderText="Environment name" Text="{Binding Name}" Width="220" AutomationProperties.Name="Environment name" />
-                                        <ComboBox ItemsSource="{Binding $parent[UserControl].((vm:EnvironmentsTabViewModel)DataContext).CollectionChoices}" SelectedItem="{Binding Lock}" Width="180"
-                                                  AutomationProperties.Name="Collection" ToolTip.Tip="Lock it to a collection: it then applies only to that collection's requests, and the picker offers it only there" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Text="Applies to" />
+                                            <ComboBox ItemsSource="{Binding $parent[UserControl].((vm:EnvironmentsTabViewModel)DataContext).CollectionChoices}" SelectedItem="{Binding Lock}" MinWidth="180" MaxWidth="280"
+                                                      VerticalAlignment="Center" AutomationProperties.Name="Applies to collection" ToolTip.Tip="The collection whose requests can use this environment, or all of them" />
+                                        </StackPanel>
                                         <Button Command="{Binding $parent[UserControl].((vm:EnvironmentsTabViewModel)DataContext).UseCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsActive}"
                                                 Content="Set active" ToolTip.Tip="Requests use this environment" />
                                         <Border Theme="{StaticResource AccentBadgeTheme}" VerticalAlignment="Center" IsVisible="{Binding IsActive}" ToolTip.Tip="Requests use this environment">
