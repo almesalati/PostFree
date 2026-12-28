@@ -399,6 +399,29 @@ public sealed class PluginHooksTests : IDisposable
     });
 
     [Fact]
+    public Task An_unattended_hook_also_runs_in_collection_runs_and_monitors_and_its_failure_is_an_error() => Sta.Run(async () =>
+    {
+        await InstallAndStart(contributions: """{ "requestHooks": [{ "id": "hook", "title": "Test hook", "unattended": true }] }""");
+        var (ws, _, saved) = await Open(null);
+        var run = await ws.RunFolderAsync(saved.Parent!, null, new(), CancellationToken.None);
+        Assert.Equal((0, "t"), (run.Errors, Assert.Single(_server.Requests).Headers["X-Order"]));
+
+        var monitor = ws.Store.CreateMonitor(ws.Workspace, "M", saved.Collection!.Id);
+        monitor.Enabled = false; // run by hand only
+        using var scheduler = MonitorScheduler.Start(ws, null, () => null);
+        Assert.Equal(0, (await scheduler.RunNowAsync(monitor))!.Errors);
+        Assert.Equal((2, "t"), (_server.Requests.Count, _server.Requests[1].Headers["X-Order"]));
+
+        saved.Headers.Add(new() { Key = "X-Hook-Mode", Value = "throw" });
+        ws.Store.Save(saved);
+        var failed = (await scheduler.RunNowAsync(monitor))!;
+        Assert.Equal((1, 200), (failed.Errors, failed.Results[0].Status));
+        Assert.Contains("went without its change", failed.Results[0].Error);
+        Assert.DoesNotContain(Secret, failed.Results[0].Error);
+        await ws.FlushOnExit();
+    });
+
+    [Fact]
     public Task After_response_hears_what_was_sent_and_what_came_back_without_holding_the_send() => Sta.Run(async () =>
     {
         var id = NewId();

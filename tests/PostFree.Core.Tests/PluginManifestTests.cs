@@ -195,6 +195,8 @@ public sealed class PluginManifestTests
     [InlineData("1.1", "[]", """{ "mcpTools": [{ "id": "t", "title": "T" }] }""", "contributions.mcpTools[0].description")]
     [InlineData("1.1", "[]", """{ "mcpTools": [{ "id": "t", "title": "T", "description": "d", "inputSchema": { "type": "string" } }] }""", "contributions.mcpTools[0].inputSchema")]
     [InlineData("1.1", "[]", """{ "mcpTools": [{ "id": "t", "title": "T", "description": "d", "inputSchema": { "type": "object" } }] }""", null)]
+    [InlineData("1.1", "[]", """{ "requestHooks": [{ "id": "h", "title": "H", "unattended": true }] }""", "apiVersion")]
+    [InlineData("1.2", "[]", """{ "requestHooks": [{ "id": "h", "title": "H", "unattended": true }] }""", null)]
     public void Permissions_and_mcp_tools_are_checked(string apiVersion, string permissions, string contributions, string? field)
     {
         var errors = Parse(PluginTestKit.Manifest(apiVersion: apiVersion, permissions: permissions, contributions: contributions)).Errors;

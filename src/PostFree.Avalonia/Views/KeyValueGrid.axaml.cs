@@ -438,6 +438,12 @@ public partial class KeyValueGrid : UserControl
         if ((sender as Control)?.DataContext is IKeyValueRow row) _rows?.Remove(row);
     }
 
+    /// <summary>The conflict sign: takes the value saved elsewhere in place of the edit.</summary>
+    void TakeTheirs_Click(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is IKeyValueRow { Theirs: { } theirs } row) row.Value = theirs;
+    }
+
     /// <summary>The description editor's flyout, once opened.</summary>
     internal Flyout? DescriptionFlyout { get; private set; }
 

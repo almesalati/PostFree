@@ -41,8 +41,8 @@
                               Title="{x:Static vm:PluginConsentViewModel.RefusalTitle}" Message="{Binding Refusal}"
                               AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.RefusalTitle}" AutomationProperties.HelpText="{Binding Refusal}" />
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding ShowsHooksWarning}"
-                              Title="{x:Static vm:PluginConsentViewModel.HooksTitle}" Message="{Binding HooksMessage}"
-                              AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.HooksTitle}" AutomationProperties.HelpText="{Binding HooksMessage}" />
+                              Title="{Binding HooksHeading}" Message="{Binding HooksMessage}"
+                              AutomationProperties.Name="{Binding HooksHeading}" AutomationProperties.HelpText="{Binding HooksMessage}" />
                 <ui:FAInfoBar Severity="Error" IsClosable="False" IsOpen="True" IsVisible="{Binding AccessWarning, Converter={StaticResource NullToBool}}"
                               Title="{x:Static vm:PluginConsentViewModel.AccessTitle}" Message="{Binding AccessWarning}"
                               AutomationProperties.Name="{x:Static vm:PluginConsentViewModel.AccessTitle}" AutomationProperties.HelpText="{Binding AccessWarning}" />

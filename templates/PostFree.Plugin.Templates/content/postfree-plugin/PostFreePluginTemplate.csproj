@@ -11,7 +11,7 @@
 
   <ItemGroup>
     <!-- The app supplies these at run time, so compile against them and ship no copy. The contract comes from contract-package, see nuget.config. -->
-    <PackageReference Include="PostFree.Plugins.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
+    <PackageReference Include="PostFree.Plugins.Abstractions" Version="1.2.0" ExcludeAssets="runtime" />
     <PackageReference Include="Avalonia" Version="12.1.4" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

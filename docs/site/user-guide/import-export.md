@@ -45,7 +45,7 @@ Lines that start with `!` need your attention: something was not imported as it 
 
 | Content | Format |
 | --- | --- |
-| Starts with `curl` or `curl.exe` | cURL command |
+| Starts with `curl` or `curl.exe`, after any `#` comment lines | cURL commands |
 | `_type: "export"` with a `resources` list | Insomnia v4 export |
 | `type` containing `.insomnia.rest/5` | Insomnia v5 |
 | `openapi` starting with `3` | OpenAPI 3.x |
@@ -128,7 +128,7 @@ Not imported, each reported as a warning:
 
 - Other template tags (`{% … %}`) and filters (`{{ name | upper }}`) are kept as text.
 - Script lines that use Insomnia-only APIs (`insomnia.parentFolders`, `insomnia.cookies`, `insomnia.vault`) are imported as written and fail when they run, until rewritten.
-- gRPC proto files: those requests are set to server reflection. A gRPC request without a selected method is skipped.
+- gRPC proto files the export doesn't hold: those requests are set to server reflection. The ones it holds are written to `protos/<name>/` in the workspace and the requests use them. A gRPC request without a selected method is skipped.
 - API key auth sent as a cookie becomes a header; other OAuth 2.0 grants keep their URLs and client but need a grant type; unsupported auth types inherit.
 - Vault secrets: an export doesn't have their values, so `vault.…` variables are imported empty.
 - Unknown v4 resource types and test suites are skipped with a count, and so are requests the file doesn't link to any collection. Cookie jars are not imported.
@@ -151,7 +151,7 @@ The definition becomes one collection named after `info.title` (default `API`), 
 | Swagger `body` and `formData` parameters | A body of the first `consumes` media type (JSON when there is none), or a form: multipart when it has file fields or `consumes` says so, else URL-encoded. |
 | Security | Root `security` sets the collection auth; an operation's `security` sets the request auth; an empty list means No auth. |
 
-Parameters declared on the path apply to all its operations unless the operation redefines them. `$ref`s inside the file are followed.
+Parameters declared on the path apply to all its operations unless the operation redefines them. `$ref`s inside the file are followed, and so are relative ones to `.json`, `.yaml` and `.yml` files on this computer (`paths/pets.yaml`, `../shared/schemas.json#/Pet`), so a definition split over several files imports whole: pick its main file.
 
 Request bodies come from the media type's `example`, else its first `examples` entry, else a sample generated from the schema: `example`, `default`, `const` or the first `enum` value when present, otherwise a placeholder by type (`"string"`, `0`, `false`, dates like `2024-01-01`, `user@example.com` for emails). `allOf` is merged, `oneOf` and `anyOf` use the first choice, and generation stops 8 levels deep or after 2,000 nodes.
 
@@ -165,11 +165,11 @@ Security schemes:
 | API key in a header or query | API key, `{{apiKey}}` |
 | OAuth 2.0 authorization code, client credentials, password | OAuth 2.0 with the URLs and scopes, `{{clientId}}` / `{{clientSecret}}` |
 
-Fill the placeholders in an environment. Other schemes, implicit OAuth 2.0 flows and references to other files or URLs are not imported and are listed as warnings. Response definitions are not imported as examples.
+Fill the placeholders in an environment. Other schemes, implicit OAuth 2.0 flows, and references to URLs, absolute paths or files that can't be read are not imported and are listed as warnings. Response definitions are not imported as examples.
 
 ### cURL
 
-A file whose content starts with `curl` becomes a collection named after the file, with one request named `METHOD URL`. Only one command per file is read. See [cURL parsing](#curl-parsing) for what is understood.
+A file whose content starts with `curl` becomes a collection named after the file, with a request for each command: a script, a browser's "Copy all as cURL" or PostFree's own cURL export. A command starts on a line of its own. Its request is named after the comment line right above it (`# List users`), else `METHOD URL`. Commands that can't be read are left out and listed as warnings. See [cURL parsing](#curl-parsing) for what is understood.
 
 ### Pasting a cURL command
 
@@ -237,7 +237,7 @@ The export uses the saved workspace, not unsaved edits. Pick what to export: a c
 
 **Variables.** By default `{{name}}` placeholders are kept. With variables resolved, they are replaced through the globals, the collection variables and the active environment (including its local current values). Dynamic variables such as `{{$guid}}` get one generated value each.
 
-**Secrets.** Unless you include secrets, no secret value is written: secret variables of the active environment stay `{{name}}` when resolving, secret environment variables are exported empty, and auth passwords, tokens, API key values and client secrets are written empty unless they are a `{{placeholder}}`, which is kept. With secrets included, secret environment values come from your local state for the active environment only; other environments still export them empty. Values typed directly into headers (such as an `Authorization` header) are not treated as secrets.
+**Secrets.** Unless you include secrets, no secret value is written: secret variables of the active environment stay `{{name}}` when resolving, secret environment variables are exported empty, and auth passwords, tokens, API key values and client secrets are written empty unless they are a `{{placeholder}}`, which is kept. With secrets included, secret environment values come from your local state, for every environment you export; one with no value on this computer is exported empty. Values typed directly into headers (such as an `Authorization` header) are not treated as secrets.
 
 #### Using the dialog
 

@@ -330,7 +330,7 @@ public sealed partial class WorkspaceViewModel
                 var work = Task.Run(async () =>
                 {
                     var imported = (importer is null ? null : await plugins!.ImportAsync(importer, Store, scratch, path!, cancel!.Token))
-                        ?? ImportDetector.Import(Store, scratch, await read(), fileName);
+                        ?? ImportDetector.Import(Store, scratch, await read(), fileName, path);
                     return (imported, imported.Collections.Select(BuildNode).ToList()); // thousands of row view-models: built here too
                 });
                 if (importer is not null) await Ui.OfferCancelAsync("Import", $"\"{importer.PluginName}\" is reading {fileName}.", work, cancel!.Cancel);

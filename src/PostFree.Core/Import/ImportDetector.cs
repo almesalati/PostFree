@@ -19,6 +19,8 @@ public sealed class ImportResult
     public List<EnvironmentModel> Environments { get; } = [];
     public Dictionary<Guid, Dictionary<string, string>> Secrets { get; } = [];
     public List<string> Warnings { get; } = [];
+    /// <summary>Folders made for the file's .proto files (full paths), to remove when the import fails.</summary>
+    internal List<string> ProtoFolders { get; } = [];
 
     public int RequestCount => Collections.Sum(Count);
 
@@ -47,7 +49,7 @@ public static class ImportDetector
     public static ImportFormat Detect(string text, string? fileName = null)
     {
         text = text.TrimStart('\uFEFF');
-        if (CurlConverter.LooksLikeCurl(text.TrimStart())) return ImportFormat.Curl;
+        if (CurlConverter.LooksLikeScript(text)) return ImportFormat.Curl;
         try { return Detect(Unwrap(Parse(text))); }
         catch (InvalidDataException) { return ImportFormat.Unknown; }
     }
@@ -73,11 +75,12 @@ public static class ImportDetector
     /// Malformed or unsupported input throws <see cref="InvalidDataException"/> with a readable message, after removing anything
     /// it had written. CPU and disk bound: call it off the UI thread.
     /// </summary>
-    public static ImportResult Import(WorkspaceStore store, Workspace ws, string text, string? fileName = null)
+    /// <param name="path">Where the file is on disk: an OpenAPI file's references to files beside it are read from there. Null: they are reported.</param>
+    public static ImportResult Import(WorkspaceStore store, Workspace ws, string text, string? fileName = null, string? path = null)
     {
         var name = Path.GetFileNameWithoutExtension(fileName) is { Length: > 0 } n ? n : "Imported";
         text = text.TrimStart('\uFEFF');
-        var curl = CurlConverter.LooksLikeCurl(text.TrimStart());
+        var curl = CurlConverter.LooksLikeScript(text);
         var root = curl ? null : Unwrap(Parse(text));
         var result = new ImportResult { Format = curl ? ImportFormat.Curl : Detect(root) };
         List<Folder> collectionsBefore = [.. ws.Collections];
@@ -97,7 +100,7 @@ public static class ImportDetector
                         if (secrets.Count > 0) result.Secrets[env.Id] = secrets;
                         break;
                     case ImportFormat.InsomniaV4 or ImportFormat.InsomniaV5: InsomniaConverter.Import(store, ws, (JsonObject)root!, result); break;
-                    case ImportFormat.OpenApi or ImportFormat.Swagger: OpenApiConverter.Import(store, ws, (JsonObject)root!, result); break;
+                    case ImportFormat.OpenApi or ImportFormat.Swagger: OpenApiConverter.Import(store, ws, (JsonObject)root!, result, path); break;
                     default:
                         throw new InvalidDataException(root is JsonObject old && old["requests"] is JsonArray && old["order"] is JsonArray
                             ? "This is a Postman Collection v1 file. Export the collection from Postman as v2.1."
@@ -112,6 +115,7 @@ public static class ImportDetector
         {
             foreach (var c in ws.Collections.Except(collectionsBefore).ToList()) Undo(() => store.Delete(ws, c));
             foreach (var e in ws.Environments.Except(environmentsBefore).ToList()) Undo(() => store.Delete(ws, e));
+            foreach (var dir in result.ProtoFolders) Undo(() => Directory.Delete(dir, recursive: true));
             if (ex is InvalidDataException or IOException or UnauthorizedAccessException) throw;
             // A converter tripped over an unexpected shape (wrong node kind, bad cast, …): report it as bad input.
             throw new InvalidDataException($"Malformed {result.Format} file: {ex.Message}", ex);
@@ -142,15 +146,23 @@ public static class ImportDetector
 
     static void ImportCurl(WorkspaceStore store, Workspace ws, string text, string name, ImportResult result)
     {
-        RequestItem parsed;
-        try { parsed = CurlConverter.Parse(text.Trim()); }
-        catch (FormatException ex) { throw new InvalidDataException($"Could not read the cURL command: {ex.Message}", ex); }
+        List<(string? Name, RequestItem Request)> requests = [];
+        var commands = CurlConverter.ParseScript(text);
+        foreach (var (at, (title, args)) in commands.Index())
+        {
+            try { requests.Add((title, CurlConverter.Parse(args))); }
+            catch (FormatException ex) when (commands.Count > 1) { result.Warn($"cURL command {at + 1} was left out: {ex.Message}"); }
+            catch (FormatException ex) { throw new InvalidDataException($"Could not read the cURL command: {ex.Message}", ex); }
+        }
+        if (requests.Count == 0) return; // refused with the warnings
         var col = store.CreateCollection(ws, name);
         result.Collections.Add(col);
-        // NOTE: one command per file. Upgrade path: split on lines that start a new curl invocation.
-        var req = store.CreateRequest(col, parsed.Url.Length > 0 ? $"{parsed.Method} {parsed.Url}" : name);
-        (req.Method, req.Url, req.Headers, req.Body, req.Auth) = (parsed.Method, parsed.Url, parsed.Headers, parsed.Body, parsed.Auth);
-        store.Save(req);
+        foreach (var (title, parsed) in requests)
+        {
+            var req = store.CreateRequest(col, title ?? $"{parsed.Method} {parsed.Url}");
+            (req.Method, req.Url, req.Headers, req.Body, req.Auth) = (parsed.Method, parsed.Url, parsed.Headers, parsed.Body, parsed.Auth);
+            store.Save(req);
+        }
     }
 
     /// <summary>JSON (when it starts with <c>{</c> or <c>[</c>) or YAML text as a node tree.</summary>

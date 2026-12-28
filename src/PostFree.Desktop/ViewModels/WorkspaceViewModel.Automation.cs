@@ -34,7 +34,7 @@ public sealed partial class WorkspaceViewModel
     internal Task<CollectionRunSummary> RunFolderAsync(Folder folder, EnvironmentModel? env, CollectionRunOptions options, CancellationToken ct) =>
         WithVariablesAsync(folder, env, async vars =>
         {
-            var summary = await new CollectionRunner(Runner).RunAsync(folder, vars, options, ct: ct);
+            var summary = await new CollectionRunner(Runner, PluginService.SendInRunAsync).RunAsync(folder, vars, options, ct: ct);
             Ui.Post(() => Console.Add([.. summary.Results.SelectMany(r => ConsoleEntry.FromRun(r))]));
             return summary;
         });

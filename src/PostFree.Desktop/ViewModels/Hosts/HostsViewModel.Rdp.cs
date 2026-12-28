@@ -62,7 +62,11 @@ public sealed partial class HostsViewModel
             {
                 var (tunnel, port) = await StartRdpTunnel(via, active.Spec, active.Cancel.Token);
                 active.Started(tunnel, port);
-                if (tunnel is SshTunnel ssh) ssh.Failed += ex => Ui.Post(() => active.Fail(SshConnections.Describe(ex)));
+                if (tunnel is SshTunnel ssh)
+                {
+                    ssh.Failed += ex => Ui.Post(() => active.Fail(SshConnections.Describe(ex)));
+                    ssh.ForwardFailed += ex => Ui.Post(() => active.Note(SshConnections.Describe(ex)));
+                }
                 settings = RdpHost.ThroughTunnel(settings, port);
             }
             catch (Exception ex) when (SshConnections.IsConnectError(ex))

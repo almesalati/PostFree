@@ -21,8 +21,12 @@ public sealed record CollectionRunSummary(IReadOnlyList<RunResult> Results, Time
     public int Errors => Results.Count(r => r.Error is not null);
 }
 
+/// <summary>Sends one request of a run through <paramref name="runner"/>: how the app puts plugin hooks around it.</summary>
+public delegate Task<RunResult> RunSend(RequestRunner runner, RequestItem request, VariableContext vars, CancellationToken ct);
+
 /// <summary>Runs a collection or folder like Postman's runner. One <see cref="VariableContext"/> spans the whole run, so script changes persist across requests.</summary>
-public sealed class CollectionRunner(RequestRunner runner)
+/// <param name="send">Null sends each request with the runner alone.</param>
+public sealed class CollectionRunner(RequestRunner runner, RunSend? send = null)
 {
     public async Task<CollectionRunSummary> RunAsync(Folder folder, VariableContext vars, CollectionRunOptions? options = null,
         IProgress<RunResult>? progress = null, CancellationToken ct = default)
@@ -45,7 +49,7 @@ public sealed class CollectionRunner(RequestRunner runner)
             {
                 ct.ThrowIfCancellationRequested();
                 if (results.Count > 0 && options.DelayMs > 0) await Task.Delay(options.DelayMs, ct).ConfigureAwait(false);
-                var r = await runner.RunAsync(order[i], vars, ct).ConfigureAwait(false) with { Iteration = it };
+                var r = await (send is null ? runner.RunAsync(order[i], vars, ct) : send(runner, order[i], vars, ct)).ConfigureAwait(false) with { Iteration = it };
                 results.Add(r);
                 progress?.Report(r);
                 if (options.StopOnError && r.Error is not null && !r.Skipped) return new(results, sw.Elapsed);
@@ -121,9 +125,10 @@ public static class MonitorRunner
 {
     /// <param name="envValues">Local current values (incl. secrets) for an environment id, or null.</param>
     /// <param name="storedTokens">Locally stored OAuth2 tokens (<see cref="VariableContext.StoredTokens"/>); the server has none.</param>
+    /// <param name="send">See <see cref="CollectionRunner"/>; the server passes none.</param>
     public static async Task<CollectionRunSummary> RunAsync(Workspace ws, MonitorModel monitor,
         Func<Guid, IReadOnlyDictionary<string, string>?> envValues, HttpEngine http, CancellationToken ct = default,
-        Func<Guid, OAuth2Token?>? storedTokens = null)
+        Func<Guid, OAuth2Token?>? storedTokens = null, RunSend? send = null)
     {
         var collection = ws.Collections.FirstOrDefault(c => c.Id == monitor.CollectionId)
             ?? throw new InvalidOperationException($"Monitor '{monitor.Name}': collection {monitor.CollectionId} not found.");
@@ -133,6 +138,6 @@ public static class MonitorRunner
         var env = ws.Environments.FirstOrDefault(e => e.Id == monitor.EnvironmentId);
         var vars = VariableContext.For(ws, folder, env, env is null ? null : envValues(env.Id));
         vars.StoredTokens = storedTokens;
-        return await new CollectionRunner(new RequestRunner(http)).RunAsync(folder, vars, ct: ct).ConfigureAwait(false);
+        return await new CollectionRunner(new RequestRunner(http), send).RunAsync(folder, vars, ct: ct).ConfigureAwait(false);
     }
 }

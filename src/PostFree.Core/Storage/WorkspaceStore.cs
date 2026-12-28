@@ -446,7 +446,25 @@ public sealed partial class WorkspaceStore(string root)
 
     void Write<T>(string path, T value)
     {
-        byte[] bytes = [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n'];
+        WriteBytes(path, [.. JsonSerializer.SerializeToUtf8Bytes(value, Json), (byte)'\n']);
+    }
+
+    /// <summary>A new folder under <c>protos/</c> for imported .proto files.</summary>
+    internal string CreateProtoFolder(string name)
+    {
+        var dir = UniquePath(System.IO.Path.Combine(Root, "protos"), name, "");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    internal void SaveProto(string path, string text)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));
+    }
+
+    void WriteBytes(string path, byte[] bytes)
+    {
         if (Pending.Value is { } batch) batch[path] = bytes; // the last write of a path wins: each file hits the disk once
         else if (WriteAtomic(path, bytes)) Mutated?.Invoke(StoreMutation.Written, path, null);
     }

@@ -34,6 +34,11 @@ What stays additive:
 - `IPlugin`, `IRequestHook` and `IImporter` are implemented by plugins, so a new member needs a default implementation.
 - DTOs use `init` properties, not positional records, so adding a property is not a binary break.
 
+### Unattended request hooks (1.2)
+
+- `unattended` on a request hook also runs it in collection runs and local monitors. An app with an older contract would ignore it and send without the hook, so it requires `apiVersion` 1.2.
+- An update that adds it lists it under what is new, like any other gain.
+
 ### Workspace access and MCP tools (1.1)
 
 - `IPluginHost.Workspace` lists, sends and adds requests (`requests`) and reads and sets variables (`variables`). `permissions` in the manifest names what a plugin uses. `PluginContext` enforces it in one place, before the bridge is called, and the consent dialog shows it with the severity of request hooks.
@@ -257,11 +262,11 @@ Both are done. The app side is `PluginService.Hooks.cs` and `PluginService.Impor
 
 **The send seam.** `RequestTabViewModel.SendCoreAsync` calls `PluginService.Current?.BeginSend(name)` and passes the result's `BeforeSend` to `RequestRunner.RunAsync`, which passes it to `HttpEngine.SendAsync`. The engine calls it once, after URL, headers, auth and body are resolved onto the outgoing `HttpRequestMessage`, before the timeout starts and the client is chosen.
 
-- **Off by default, and only ever an argument.** Core has a `BeforeSendHook` delegate and no plugin knowledge on this path. No field or property holds one, so an engine can't be switched on for everyone. Nothing in Core passes one, and the server calls `MonitorRunner`, which has no such parameter. A test pins this.
+- **Off by default, and only ever an argument.** Core has a `BeforeSendHook` delegate and no plugin knowledge on this path. No field or property holds one, so an engine can't be switched on for everyone. Nothing in Core passes one, and the server calls `MonitorRunner` without a `RunSend`. A test pins this.
 - **Can't reach a saved request.** Hooks get a `PluginRequest` mapped from the message, and the result is written back onto the message, which exists only for this send. A plugin never gets the `RequestItem`, so the tab's editors, the saved model and the workspace file are out of reach. A post-response script's `pf.request` does not see a hook's change either.
 - **No hook, no cost.** `BeginSend` caches the list from the manifests once. With none it returns null, allocating nothing, and no plugin activates. See Measurements.
 
-**Scope.** A request tab's own HTTP or GraphQL send, including Send and download and sending through the local automation endpoint, which use the tab. Not collection runs, monitors, a script's `pf.sendRequest`, OAuth2 token requests, or WebSocket, gRPC, SSE, Socket.IO and MQTT sessions. A run or a script may send thousands of requests with a budget each, and the contract says request tabs.
+**Scope.** A request tab's own HTTP or GraphQL send, including Send and download and sending through the local automation endpoint, which use the tab. Not a script's `pf.sendRequest`, OAuth2 token requests, or WebSocket, gRPC, SSE, Socket.IO and MQTT sessions. Collection runs and local monitors run only the hooks that declare `unattended` (contract 1.2), through `PluginService.SendInRunAsync`, which the app passes to `CollectionRunner` and `MonitorRunner` as a `RunSend`. There a failed hook is the request's error, and the run waits for the after-response hooks, so they can't pile up.
 
 **First send.** It waits for activation, off the UI thread, and Cancel works during the wait. A signing hook skipped on the first send would send the wrong request without saying so. The wait happens once per run, only with a hook plugin enabled, and plugins activate concurrently, so the longest it can be is one activation budget (10 s). If activation fails or overruns, the request goes out without that hook and the console says so.
 
@@ -366,7 +371,7 @@ Each is marked with a `// NOTE:` in the code, with its upgrade path.
 - Installing the version already installed is refused, and the consent dialog says so first. Uninstall and restart first, or bump the version.
 - Every package gets the unsigned warning. There is no signing.
 - A hook can't read a file or multipart body, so it can't sign one. A contract method to open the body as a stream would add that without changing what hooks see by default.
-- Hooks run on a request tab's own send only, so a request a hook signs there goes out unsigned in a collection run or monitor. The Extensions window and the install prompt say so. Running plugin code unattended is a bigger decision; a per-hook opt-in in the manifest would add it.
+- A hook without `unattended` runs on a request tab's own send only, so a request it signs there goes out unsigned in a collection run or monitor. The Extensions window and the install prompt say so.
 - A hook that always hangs adds its 2 s budget to every send, and is never switched off, because silently skipping a signing hook is worse than a slow send. A way to turn it off for the session, reported in the console, would address it.
 - A pane of a disabled plugin leaves the saved layout, so enabling it again brings it back beside the sidebar rather than where it was. A side list of gone panes' places would keep it.
 - The status bar shows that a command is running, not how far along it is, because the contract has no way to report progress. An `IProgress` passed to a handler would add it.

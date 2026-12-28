@@ -450,8 +450,7 @@ public sealed partial class ExportViewModel : ObservableObject
         var active = _ws.ActiveEnvironment;
         return new ExportOptions(format.Format, SelectedIds(),
             format.SupportsEnvironments ? [.. Environments.Where(e => e.IsChecked).Select(e => e.Model)] : [],
-            ResolveVariables && active is not null, IncludeSecrets, active,
-            active is null ? null : _ws.State.CurrentValues(active.Id));
+            ResolveVariables && active is not null, IncludeSecrets, active, _ws.State.CurrentValues);
     }
 
     /// <summary>Same selection, format and settings as <paramref name="b"/> (the preview's files can be written as they are).</summary>
@@ -516,8 +515,7 @@ public sealed partial class ExportViewModel : ObservableObject
         var known = ws.Workspace.AllItems().Select(i => i.Id).ToHashSet();
         var active = ws.ActiveEnvironment;
         var options = new ExportOptions(preset.Format, preset.Items.Where(known.Contains).ToHashSet(),
-            [.. ws.Workspace.Environments.Where(e => preset.Environments.Contains(e.Id))], preset.ResolveVariables && active is not null, false, active,
-            active is null ? null : ws.State.CurrentValues(active.Id));
+            [.. ws.Workspace.Environments.Where(e => preset.Environments.Contains(e.Id))], preset.ResolveVariables && active is not null, false, active, ws.State.CurrentValues);
         try
         {
             var workspace = ws.Workspace;

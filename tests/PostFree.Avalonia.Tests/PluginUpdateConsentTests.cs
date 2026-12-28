@@ -138,6 +138,11 @@ public sealed class PluginUpdateConsentTests : IDisposable
         Assert.True(second.GainsRequestHooks);
         Assert.Contains("Read everything", second.NewWarning);
 
+        var runs = await Consent("1.1.0", """{ "requestHooks": [{ "id": "h", "title": "H", "unattended": true }] }""", "1.0.0", """{ "requestHooks": [{ "id": "h", "title": "H" }] }""");
+        Assert.Contains("collection runs and monitors", Assert.Single(runs.NewContributions)); // the same hook, reaching further
+        Assert.Equal(PluginConsentViewModel.UnattendedHooksTitle, runs.HooksHeading);
+        Assert.EndsWith(PluginConsentViewModel.UnattendedHooksScope, runs.HooksMessage);
+
         var pane = await Consent("1.1.0", WithPane, "1.0.0", OneCommand);
         Assert.False(pane.GainsRequestHooks);
         Assert.Contains("Hello pane", pane.NewWarning);

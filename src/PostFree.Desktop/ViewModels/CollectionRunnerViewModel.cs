@@ -131,7 +131,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         var flush = Ui.StartTimer(TimeSpan.FromMilliseconds(16), () => Flush(pending, console, null));
         try
         {
-            var summary = await Task.Run(() => new CollectionRunner(owner.Runner).RunAsync(folder, vars, options, new QueueProgress(pending, console), cts.Token), cts.Token);
+            var summary = await Task.Run(() => new CollectionRunner(owner.Runner, PluginService.SendInRunAsync).RunAsync(folder, vars, options, new QueueProgress(pending, console), cts.Token), cts.Token);
             Flush(pending, console, $"Finished in {Ms(summary.Duration)}");
         }
         catch (OperationCanceledException)

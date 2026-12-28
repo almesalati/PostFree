@@ -45,7 +45,8 @@ A local run:
 
 - uses the workspace files as saved on disk, not unsaved edits in open tabs;
 - uses your local current values of the chosen environment, secrets included;
-- runs due monitors one after another;
+- runs due monitors side by side, up to four at a time, so a slow one doesn't delay the rest;
+- runs the request hooks of plugins that ask for it (see [Request hooks](plugins.md#request-hooks)); one that fails is an error of the run;
 - stops after 10 minutes and records the timeout as an error;
 - can't answer `{{$prompt}}` variables: a request that needs one fails with "This request needs user input".
 

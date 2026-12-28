@@ -330,7 +330,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         var target = Owner.EnvironmentFor(request, env);
         var vars = Owner.CreateVariableContext(request, target);
         var before = ScopeSnapshot.Of(vars);
-        var hooks = PluginService.Current?.BeginSend(request.Name); // only a request tab's send, and null with no hook plugin
+        var hooks = PluginService.Current?.BeginSend(request.Name); // null with no hook plugin
         using var cts = _cts = new CancellationTokenSource();
         IsSending = true;
         try
@@ -344,7 +344,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
                 if (hooks is not null)
                 {
                     result = hooks.WithNotes(result);
-                    hooks.AfterResponse(result.OriginalResponse ?? result.Response, line =>
+                    _ = hooks.AfterResponse(result.OriginalResponse ?? result.Response, line =>
                         Ui.Post(() => Owner.Console.Add([ConsoleEntry.Log(Owner.MaskSecrets(line), Title, DateTime.Now)])));
                 }
                 // Secret {{$prompt}} answers never reach the console panel, the shown URL and request, the visualizer or the history.

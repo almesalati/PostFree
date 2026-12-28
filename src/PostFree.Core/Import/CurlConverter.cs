@@ -16,10 +16,79 @@ public static partial class CurlConverter
     /// <summary>True when <paramref name="text"/> starts with a curl invocation (for "paste a cURL command into the URL box").</summary>
     public static bool LooksLikeCurl(string? text) => text is not null && CurlStart().IsMatch(text);
 
-    /// <summary>The request a curl command would send. Throws <see cref="FormatException"/> when there is no URL.</summary>
-    public static RequestItem Parse(string command)
+    /// <summary>True when the first line that isn't blank or a comment starts a curl command (a script of them).</summary>
+    internal static bool LooksLikeScript(string text)
     {
-        var args = Tokenize(command);
+        foreach (var line in text.AsSpan().EnumerateLines())
+            if (line.Trim() is { IsEmpty: false } t && t[0] != '#') return CurlStart().IsMatch(t);
+        return false;
+    }
+
+    /// <summary>
+    /// The curl commands of a script, each starting on a line of its own (never one inside quotes), with the comment line right above
+    /// it as its name.
+    /// </summary>
+    internal static List<(string? Name, List<string> Args)> ParseScript(string script)
+    {
+        var text = Unwrap(script);
+        List<(string? Name, List<string> Args)> commands = [];
+        var command = new StringBuilder();
+        string? name = null, comment = null;
+        void End()
+        {
+            if (command.Length > 0) commands.Add((name, Split(command.ToString())));
+            command.Clear();
+        }
+        var lineStart = true;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (lineStart)
+            {
+                lineStart = false;
+                var end = text.IndexOf('\n', i);
+                var line = text.AsSpan(i, (end < 0 ? text.Length : end) - i).Trim();
+                if (line is ['#', ..])
+                {
+                    End();
+                    comment = line.StartsWith("#!") ? null : NonBlank(line.TrimStart('#').Trim().ToString());
+                    if (end < 0) break;
+                    (i, lineStart) = (end, true);
+                    continue;
+                }
+                if (CurlStart().IsMatch(line))
+                {
+                    End();
+                    name = comment;
+                    command.Append(' ');
+                }
+                comment = null;
+            }
+            var from = i;
+            switch (text[i])
+            {
+                case '\\' when i + 1 < text.Length: i++; break;
+                case '\'':
+                    var ansi = i > 0 && text[i - 1] == '$';
+                    for (i++; i < text.Length && text[i] != '\''; i++) if (ansi && text[i] == '\\') i++;
+                    break;
+                case '"':
+                    for (i++; i < text.Length && text[i] != '"'; i++) if (text[i] == '\\') i++;
+                    break;
+                case '\n': lineStart = true; break;
+            }
+            if (command.Length > 0) command.Append(text, from, Math.Min(i + 1, text.Length) - from); // lines before the first command are left out
+        }
+        End();
+        return commands;
+
+        static string? NonBlank(string s) => s.Length is > 0 and <= 120 ? s : null;
+    }
+
+    /// <summary>The request a curl command would send. Throws <see cref="FormatException"/> when there is no URL.</summary>
+    public static RequestItem Parse(string command) => Parse(Tokenize(command));
+
+    internal static RequestItem Parse(List<string> args)
+    {
         if (args.Count == 0 || !CurlStart().IsMatch(args[0])) throw new FormatException("Not a curl command.");
 
         string? method = null, url = null, user = null;
@@ -137,7 +206,10 @@ public static partial class CurlConverter
     // ---- Tokenizing ----
 
     /// <summary>Splits a shell command into arguments: quotes, backslash escapes and line continuations (<c>\</c>, <c>^</c>, <c>`</c>).</summary>
-    internal static List<string> Tokenize(string command)
+    internal static List<string> Tokenize(string command) => Split(Unwrap(command));
+
+    /// <summary>The text with cmd's and PowerShell's own escapes and line continuations undone.</summary>
+    static string Unwrap(string command)
     {
         var text = command.Replace("\r\n", "\n");
         // cmd.exe: ^ escapes the next character (a browser's "Copy as cURL (cmd)" wraps everything in ^"...^").
@@ -146,7 +218,11 @@ public static partial class CurlConverter
         // PowerShell: backtick line continuations, and `" inside double quotes.
         if (text.Contains("`\n", StringComparison.Ordinal))
             text = text.Replace("`\n", " ", StringComparison.Ordinal).Replace("`\"", "\\\"", StringComparison.Ordinal);
+        return text;
+    }
 
+    static List<string> Split(string text)
+    {
         List<string> args = [];
         var sb = new StringBuilder();
         var inArg = false;

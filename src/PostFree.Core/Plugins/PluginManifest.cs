@@ -57,7 +57,7 @@ public sealed record PluginContributions
     public IReadOnlyList<PluginContribution> Documents { get; set; } = [];
     public IReadOnlyList<PluginContribution> OptionsPages { get; set; } = [];
     public IReadOnlyList<PluginContribution> HostActions { get; set; } = [];
-    public IReadOnlyList<PluginContribution> RequestHooks { get; set; } = [];
+    public IReadOnlyList<PluginRequestHookContribution> RequestHooks { get; set; } = [];
     public IReadOnlyList<PluginImporterContribution> Importers { get; set; } = [];
     public IReadOnlyList<PluginStatusBarContribution> StatusBarItems { get; set; } = [];
     public IReadOnlyList<PluginContribution> RequestMenuItems { get; set; } = [];
@@ -99,6 +99,12 @@ public sealed record PluginCommandContribution : PluginContribution
     public string? Shortcut { get; set; }
     /// <summary>A command's <see cref="PluginContribution.Title"/> is a menu path, such as <c>Tools/Hello/Say hello</c>; the last segment is its label.</summary>
     [JsonIgnore] public IReadOnlyList<string> TitlePath => Title.Split('/');
+}
+
+public sealed record PluginRequestHookContribution : PluginContribution
+{
+    /// <summary>Also runs on the requests of collection runs and monitors on this computer. Since contract 1.2.</summary>
+    public bool Unattended { get; set; }
 }
 
 public sealed record PluginImporterContribution : PluginContribution
@@ -296,6 +302,9 @@ internal static partial class PluginManifestValidator
             // An app with contract 1.0 would ignore both and run the plugin without them.
             if (api is { Major: 1, Minor: < 1 } && (m.Permissions.Count > 0 || c.McpTools is { Count: > 0 }))
                 Add("apiVersion", "permissions and mcpTools need contract version 1.1.");
+            // An older app would ignore it and send those requests without the hook, saying nothing.
+            if (api is { Major: 1, Minor: < 2 } && c.RequestHooks?.Any(h => h?.Unattended == true) == true)
+                Add("apiVersion", "unattended request hooks need contract version 1.2.");
         }
         return errors;
     }

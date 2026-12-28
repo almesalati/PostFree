@@ -47,7 +47,7 @@
     },
     "apiVersion": {
       "type": "string",
-      "description": "The contract version it was built against, major.minor. permissions and mcpTools need 1.1.",
+      "description": "The contract version it was built against, major.minor. permissions and mcpTools need 1.1, unattended request hooks 1.2.",
       "pattern": "^\\d+\\.\\d+$"
     },
     "entryAssembly": {
@@ -134,7 +134,27 @@
           "type": "array",
           "description": "Hooks that see and change requests sent from a tab.",
           "items": {
-            "$ref": "#/$defs/contribution"
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "$ref": "#/$defs/title"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "unattended": {
+                "type": "boolean",
+                "description": "Also run on the requests of collection runs and monitors on this computer. Needs apiVersion 1.2."
+              }
+            }
           }
         },
         "importers": {

@@ -9,7 +9,7 @@ Start from the [template](#start-from-the-template): `dotnet build` checks the p
 Download `PostFree.Plugin.Templates.<version>.nupkg` from the [latest release](https://github.com/almesalati/PostFree/releases/latest) that has it, and install it once:
 
 ```shell
-dotnet new install PostFree.Plugin.Templates.1.1.0.nupkg
+dotnet new install PostFree.Plugin.Templates.1.2.0.nupkg
 ```
 
 Then, in any folder:
@@ -151,7 +151,7 @@ Then reference it in your project. Everything the app supplies at run time is re
     <AssemblyName>Example.Hello</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="PostFree.Plugins.Abstractions" Version="1.1.0" ExcludeAssets="runtime" />
+    <PackageReference Include="PostFree.Plugins.Abstractions" Version="1.2.0" ExcludeAssets="runtime" />
     <PackageReference Include="Avalonia" Version="12.1.4" ExcludeAssets="runtime" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" ExcludeAssets="runtime" />
   </ItemGroup>
@@ -219,7 +219,7 @@ To start from it rather than the template: copy the folder, reference the contra
   "version": "1.2.0",
   "publisher": "Example",
   "description": "Says hello.",
-  "apiVersion": "1.1",
+  "apiVersion": "1.2",
   "entryAssembly": "Example.Hello.dll",
   "entryType": "Example.Hello.HelloPlugin",
   "permissions": ["requests"],
@@ -253,6 +253,7 @@ To start from it rather than the template: copy the folder, reference the contra
 | contribution `title` | Required. For a command it is a menu path, `Tools/Hello/Say hello`, where the last segment is the label. A title with no `/` goes under **Tools > *plugin name***. |
 | `icon` | Optional. A [FluentIcons](https://github.com/davidxuang/FluentIcons) symbol name. The default is a puzzle piece. |
 | `shortcut` | Optional, on commands. A key gesture such as `Ctrl+Alt+Shift+H`. See [Contribution kinds](#contribution-kinds). |
+| `unattended` | Optional, on request hooks. `true` also runs the hook in collection runs and in monitors on the user's computer. Needs `apiVersion` 1.2. |
 | `fileExtensions` | Required on importers. At least one, each starting with a dot. |
 | `command` | Optional, on status bar items. The id of a command in the same manifest, run on click. |
 | `contentTypes` | Required on response viewers. At least one, `type/subtype` or `type/*`. `*/*` is rejected. |
@@ -320,7 +321,7 @@ context.RegisterMcpTool("count", async (arguments, ct) => $"{(await context.Host
 
 **Running commands.** A command, host action or menu entry still going after 300 ms shows in the status bar with **Cancel**, which cancels your token. There is no way to report progress yet.
 
-**Request hooks** get the request resolved, including secrets, and return a changed copy made with `with`, or null to leave it unchanged. A change affects that one send, and the saved request is out of reach. Hooks run only on a request tab's own HTTP or GraphQL send, not in collection runs, monitors, `pf.sendRequest`, OAuth2 token requests or other session types. If your hook signs requests, tell your users that the same request goes out unsigned from those.
+**Request hooks** get the request resolved, including secrets, and return a changed copy made with `with`, or null to leave it unchanged. A change affects that one send, and the saved request is out of reach. Hooks run on a request tab's own HTTP or GraphQL send. With `"unattended": true` in the manifest, a hook also runs on each request of collection runs and of monitors on the user's computer, where a failure of the hook is that request's error; the install prompt says so. Hooks never run on the server's monitors, `pf.sendRequest`, OAuth2 token requests or other session types. If your hook signs requests, tell your users where the same request goes out unsigned.
 
 - The result is checked. A URL that isn't absolute http or https, an invalid method or header name, or a line break in a header value counts as a failure, and the request goes out unchanged with an error in the console. `Content-Length` from a hook is ignored and computed from the body.
 - `Body` is empty for file and multipart bodies, which stream from disk. `StreamedBody` describes them. You can leave one alone, replace it by setting `Body`, or remove it by clearing `StreamedBody`, but you can't read it, so you can't sign it.
@@ -355,7 +356,7 @@ Plugins are unsigned, so every package gets the unverified publisher warning.
 ## Versioning
 
 - **Your plugin's `version`** names its folder. Installing another version replaces the old one at the next start and keeps its enabled state and data. Installing the version already installed is refused, so bump it on every package you hand out.
-- **`apiVersion`** is the contract version you built against, which is `PluginApi.Version`, currently `1.1`. A plugin runs when the major matches and its minor isn't above the app's. A plugin that uses nothing from 1.1 can keep saying `1.0`, if it is also built against that contract, and run on older apps. Additive changes bump the minor; breaking changes bump the major. The package's version starts with the same two numbers.
+- **`apiVersion`** is the contract version you built against, which is `PluginApi.Version`, currently `1.2`. A plugin runs when the major matches and its minor isn't above the app's. A plugin that uses nothing from 1.2 can keep saying `1.1`, if it is also built against that contract, and run on older apps. Additive changes bump the minor; breaking changes bump the major. The package's version starts with the same two numbers.
 
 ## Budgets
 

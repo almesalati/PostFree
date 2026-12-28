@@ -12,16 +12,26 @@ public interface IKeyValueRow : INotifyPropertyChanged
     bool Enabled { get; set; }
     string Key { get; set; }
     string Value { get; set; }
+
+    /// <summary>The value saved elsewhere (a teammate, another tab) while this row had an unsaved edit; null when there is none.</summary>
+    string? Theirs { get; set; }
+    bool HasConflict { get; }
+    static string TipFor(string? theirs) =>
+        $"Changed elsewhere to {(string.IsNullOrEmpty(theirs) ? "an empty value" : $"\"{(theirs.Length > 200 ? theirs[..200] + "…" : theirs)}\"")} while you were editing. Click to use that value; saving keeps yours.";
 }
 
 public sealed partial class KeyValueViewModel : ObservableObject, IKeyValueRow, IEditTracked
 {
     /// <summary>FileMissing and FileHasVariables are checked after load: they never mark the tab dirty.</summary>
-    public bool IsEdit(string? propertyName) => propertyName is not (nameof(FileMissing) or nameof(FileHasVariables) or nameof(HasLongDescription));
+    public bool IsEdit(string? propertyName) => propertyName is not (nameof(FileMissing) or nameof(FileHasVariables) or nameof(HasLongDescription)
+        or nameof(Theirs) or nameof(HasConflict) or nameof(ConflictTip));
 
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty] public partial string Key { get; set; } = "";
-    [ObservableProperty] public partial string Value { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConflict))] public partial string Value { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConflict), nameof(ConflictTip))] public partial string? Theirs { get; set; }
+    public bool HasConflict => Theirs is not null && Theirs != Value;
+    public string ConflictTip => IKeyValueRow.TipFor(Theirs);
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLongDescription))] public partial string? Description { get; set; }
     /// <summary>More than one line: the grid cell shows the first, the description editor all of it.</summary>
     public bool HasLongDescription => Description?.Contains('\n') == true;

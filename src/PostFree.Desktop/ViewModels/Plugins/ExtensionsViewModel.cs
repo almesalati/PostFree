@@ -222,7 +222,7 @@ public sealed partial class PluginRowViewModel(ExtensionsViewModel owner, Plugin
     public bool HasContributions => Contributions.Count > 0;
 
     /// <summary>Where this plugin's request hooks run; null when it declares none.</summary>
-    public string? HooksScope => entry.Manifest?.Contributions.RequestHooks.Count > 0 ? PluginConsentViewModel.HooksScope : null;
+    public string? HooksScope => PluginConsentViewModel.ScopeOf(entry.Manifest);
 
     /// <summary>Activation failed in this run, though the plugin stays enabled and the next start tries again.</summary>
     bool FailedThisRun => entry.State == PluginState.Enabled && running?.State == PluginState.Faulted;

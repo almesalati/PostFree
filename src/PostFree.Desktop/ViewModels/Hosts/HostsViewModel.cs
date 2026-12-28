@@ -498,19 +498,82 @@ public sealed partial class HostsViewModel : ObservableObject, IRecipient<Worksp
         HasTunnels = true;
         try
         {
-            var tunnel = await Connections.StartTunnelAsync(Target(host), spec, active.Cancel.Token);
-            if (active.Cancel.IsCancellationRequested)
-            {
-                _ = Task.Run(tunnel.Dispose);
-                return;
-            }
-            active.Started(tunnel, tunnel.BoundPort);
-            tunnel.Failed += ex => Ui.Post(() => active.Fail(SshConnections.Describe(ex)));
+            await RunTunnelAsync(active, Target(host));
             MarkUsed(host);
         }
         catch (Exception ex) when (SshConnections.IsConnectError(ex))
         {
             if (!active.Cancel.IsCancellationRequested) active.Fail(SshConnections.Describe(ex));
+        }
+    }
+
+    /// <summary>Starts a forward: its handle (disposing it stops it) and the port it listens on. "lost" is called (any thread) when it
+    /// ends by itself, "note" when one connection through it fails. Tests replace it.</summary>
+    internal Func<SshTarget, HostTunnel, Action<Exception>, Action<Exception>, CancellationToken, Task<(IDisposable Tunnel, int Port)>> OpenTunnel
+    {
+        get => field ??= async (target, spec, lost, note, ct) =>
+        {
+            var tunnel = await Connections.StartTunnelAsync(target, spec, ct);
+            tunnel.Failed += lost;
+            tunnel.ForwardFailed += note;
+            if (!tunnel.IsRunning) lost(new IOException("The connection dropped.")); // before the events were heard
+            return (tunnel, tunnel.BoundPort);
+        };
+        set;
+    }
+
+    /// <summary>The wait before the first try to reconnect a tunnel; it doubles up to <see cref="MaxReconnectDelay"/>.</summary>
+    internal TimeSpan ReconnectDelay { get; set; } = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(30);
+
+    async Task RunTunnelAsync(ActiveTunnel active, SshTarget target)
+    {
+        IDisposable? tunnel = null;
+        Exception? early = null;
+        void Lost(Exception ex)
+        {
+            if (tunnel is null) early = ex; // reported before the start returned
+            else _ = ReconnectAsync(active, tunnel, target, ex);
+        }
+        var (opened, port) = await OpenTunnel(target, active.Spec, ex => Ui.Post(() => Lost(ex)),
+            ex => Ui.Post(() => { if (active.Tunnel == tunnel) active.Note(SshConnections.Describe(ex)); }), active.Cancel.Token);
+        if (active.Cancel.IsCancellationRequested)
+        {
+            _ = Task.Run(opened.Dispose);
+            return;
+        }
+        tunnel = opened;
+        active.Started(tunnel, port);
+        if (early is not null) Lost(early);
+    }
+
+    /// <summary>The connection of a running tunnel dropped: tries again until it is back or stopped. A refused sign-in, a dismissed passphrase or a host key ends
+    /// it, as trying again would only ask (or lock the account).</summary>
+    async Task ReconnectAsync(ActiveTunnel active, IDisposable lost, SshTarget target, Exception why)
+    {
+        if (active.Tunnel != lost) return; // stopped, or this loss is already handled
+        active.Lost();
+        await Task.Run(lost.Dispose); // frees the local port
+        for (var wait = ReconnectDelay; ; wait = wait * 2 < MaxReconnectDelay ? wait * 2 : MaxReconnectDelay)
+        {
+            if (active.Cancel.IsCancellationRequested) return;
+            active.Reconnecting(SshConnections.Describe(why), wait);
+            try
+            {
+                await Task.Delay(wait, active.Cancel.Token);
+                await RunTunnelAsync(active, target);
+                return;
+            }
+            catch (Exception ex) when (SshConnections.IsConnectError(ex))
+            {
+                if (active.Cancel.IsCancellationRequested) return;
+                if (ex is Renci.SshNet.Common.SshAuthenticationException or Renci.SshNet.Common.SshPassPhraseNullOrEmptyException or SshHostKeyException)
+                {
+                    active.Fail(SshConnections.Describe(ex));
+                    return;
+                }
+                why = ex;
+            }
         }
     }
 
@@ -557,7 +620,7 @@ public sealed partial class ActiveTunnel(HostModel host, HostTunnel spec) : Obse
     internal void Started(IDisposable tunnel, int boundPort)
     {
         Tunnel = tunnel;
-        IsRunning = true;
+        (IsRunning, IsFailed) = (true, false);
         var bind = Spec.BindAddress ?? "127.0.0.1";
         Status = Spec.Kind switch
         {
@@ -566,6 +629,19 @@ public sealed partial class ActiveTunnel(HostModel host, HostTunnel spec) : Obse
             _ => $"server {bind}:{boundPort} → {Spec.TargetHost ?? "127.0.0.1"}:{Spec.TargetPort}",
         };
     }
+
+    /// <summary>One connection through it failed; it still listens.</summary>
+    internal void Note(string why)
+    {
+        if (IsRunning) Status = $"{Status.Split(NoteMark)[0]}{NoteMark}last connection failed: {why}";
+    }
+
+    const string NoteMark = " · ";
+
+    /// <summary>Its connection dropped: the handle is the caller's to dispose.</summary>
+    internal void Lost() => (Tunnel, IsRunning) = (null, false);
+
+    internal void Reconnecting(string why, TimeSpan wait) => Status = $"Connection lost ({why.TrimEnd('.')}). Reconnecting in {Math.Max(1, wait.TotalSeconds):0} s…";
 
     internal void Fail(string why)
     {

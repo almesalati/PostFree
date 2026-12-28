@@ -25,6 +25,8 @@ public sealed class MonitorScheduler : IDisposable
     readonly Func<Guid?> _serverWorkspaceId;
     readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     readonly CancellationTokenSource _stop = new();
+    /// <summary>Due monitors run side by side, this many at most: each reads the whole workspace. "Run now" doesn't wait for a slot.</summary>
+    readonly SemaphoreSlim _slots = new(4, 4);
     readonly Lock _lock = new(), _fileLock = new();
     readonly HashSet<Guid> _running = [];
     readonly string _runsPath, _prefsPath;
@@ -133,8 +135,8 @@ public sealed class MonitorScheduler : IDisposable
             {
                 // Pick due monitors and snapshot their env values on the UI thread, which owns the workspace model.
                 var due = await OnUiAsync(DueMonitors);
-                // NOTE: due monitors run one after another; a slow monitor delays the rest until the next tick.
-                foreach (var (monitor, values) in due) await RunAsync(monitor, values, _stop.Token);
+                // Not awaited: a slow monitor holds up neither the others nor the next tick, which skips it while it runs.
+                foreach (var (monitor, values) in due) _ = RunAsync(monitor, values, _stop.Token, _slots);
             }
             while (await timer.WaitForNextTickAsync(_stop.Token));
         }
@@ -145,7 +147,7 @@ public sealed class MonitorScheduler : IDisposable
     {
         var now = DateTimeOffset.Now;
         return [.. _ws.Workspace.Monitors
-            .Where(m => m.Enabled && !SkipsLocal(m.Id)
+            .Where(m => m.Enabled && !SkipsLocal(m.Id) && !IsRunning(m.Id)
                         && (LastRun(m.Id) is not { } last || last.StartedAt.AddMinutes(Math.Max(1, m.IntervalMinutes)) <= now))
             .Select(m => (m, EnvValues(m)))];
     }
@@ -155,12 +157,18 @@ public sealed class MonitorScheduler : IDisposable
     /// <summary>"Run now" (local). Call on the UI thread. Null when the monitor is already running or the scheduler stopped.</summary>
     public Task<MonitorRunDto?> RunNowAsync(MonitorModel monitor) => RunAsync(monitor, EnvValues(monitor), _stop.Token);
 
-    async Task<MonitorRunDto?> RunAsync(MonitorModel monitor, IReadOnlyDictionary<string, string>? values, CancellationToken ct)
+    async Task<MonitorRunDto?> RunAsync(MonitorModel monitor, IReadOnlyDictionary<string, string>? values, CancellationToken ct, SemaphoreSlim? slots = null)
     {
         lock (_lock)
             if (!_running.Add(monitor.Id)) return null;
+        var entered = false;
         try
         {
+            if (slots is not null)
+            {
+                await slots.WaitAsync(ct);
+                entered = true;
+            }
             // Run and record (serialize + write the history) on the pool; only the event comes back to the UI thread.
             var run = await Task.Run(async () =>
             {
@@ -178,6 +186,7 @@ public sealed class MonitorScheduler : IDisposable
         }
         finally
         {
+            if (entered) slots!.Release();
             lock (_lock) _running.Remove(monitor.Id);
         }
     }
@@ -198,7 +207,7 @@ public sealed class MonitorScheduler : IDisposable
         try
         {
             var snapshot = new WorkspaceStore(_ws.Workspace.Root).Load();
-            var s = await MonitorRunner.RunAsync(snapshot, monitor, _ => values, _ws.Engine, timeout.Token, _ws.State.GetToken);
+            var s = await MonitorRunner.RunAsync(snapshot, monitor, _ => values, _ws.Engine, timeout.Token, _ws.State.GetToken, PluginService.SendInRunAsync);
             return new(Guid.NewGuid(), wsId, monitor.Id, started, s.Duration, s.TotalTests, s.PassedTests, s.FailedTests, s.Errors,
                 [.. s.Results.Select(r => new MonitorRequestResult(r.Request.Name, r.Response?.StatusCode,
                     (long)(r.Response?.Elapsed.TotalMilliseconds ?? 0), [.. r.Tests.Where(t => !t.Passed).Select(t => t.Name)], r.Error))]);
@@ -215,15 +224,18 @@ public sealed class MonitorScheduler : IDisposable
     // NOTE: runs of deleted monitors stay in monitor-runs.json (at most MaxRuns each).
     void Record(Guid monitorId, MonitorRunDto run)
     {
-        string json;
-        lock (_lock)
+        lock (_fileLock) // written in the order made, so a run that ends beside another isn't lost from the file
         {
-            if (!_runs.TryGetValue(monitorId, out var list)) _runs[monitorId] = list = [];
-            list.Insert(0, run);
-            if (list.Count > MaxRuns) list.RemoveRange(MaxRuns, list.Count - MaxRuns);
-            json = JsonSerializer.Serialize(_runs, WorkspaceStore.Json);
+            string json;
+            lock (_lock)
+            {
+                if (!_runs.TryGetValue(monitorId, out var list)) _runs[monitorId] = list = [];
+                list.Insert(0, run);
+                if (list.Count > MaxRuns) list.RemoveRange(MaxRuns, list.Count - MaxRuns);
+                json = JsonSerializer.Serialize(_runs, WorkspaceStore.Json);
+            }
+            WriteAtomic(_runsPath, json);
         }
-        WriteAtomic(_runsPath, json);
     }
 
     // ---- Plumbing ----

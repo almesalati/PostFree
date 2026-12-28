@@ -101,6 +101,8 @@ The variables grid has these columns:
 
 Creating and deleting environments take effect at once. Names, collection locks and variables are saved with Ctrl+S or **Save**, which writes only what you edited.
 
+If a value you are editing is changed elsewhere before you save (by a teammate's sync, or from a request), your edit stays and the row and its set show a warning sign. Its tip shows the other value: click the sign to use that one, or save to keep yours.
+
 ### Searching and editing variables
 
 The environment, globals and collection variable editors share these tools:

@@ -22,7 +22,7 @@ public static class PluginContributionText
         .. c.Documents.Select(x => $"Can open the tab \"{x.Title}\""),
         .. c.OptionsPages.Select(x => $"Adds the Preferences page \"{x.Title}\""),
         .. c.HostActions.Select(x => $"Adds the Remote hosts action \"{x.Title}\", which gets a host's name and address but no credentials"),
-        .. c.RequestHooks.Select(x => $"Runs on the HTTP and GraphQL requests you send from a tab: \"{x.Title}\""),
+        .. c.RequestHooks.Select(x => $"Runs on the HTTP and GraphQL requests you send from a tab{(x.Unattended ? ", and on those of collection runs and monitors on this computer" : "")}: \"{x.Title}\""),
         .. c.Importers.Select(x => $"Imports {string.Join(", ", x.FileExtensions)} files: \"{x.Title}\""),
         .. c.StatusBarItems.Select(x => $"Adds the status bar item \"{x.Title}\""),
         .. c.RequestMenuItems.Select(x => $"Adds \"{x.Title}\" to a request's right-click menu, which gets the request's name, method and URL but not its headers, body or secrets"),
@@ -39,9 +39,21 @@ public sealed class PluginConsentViewModel(PluginInspection inspection, PluginEn
     public const string TrustTitle = "This is a warning, not a sandbox";
     public const string TrustWarning = "Plugins run inside PostFree with your full permissions. This one will be able to read any file you can, use the network and reach into the app itself. Install it only if you trust where it came from.";
     public const string HooksTitle = "It can read and change every request you send from a tab";
-    public const string HooksWarning = "It declares request hooks. They see each request as it is sent, including Authorization headers, tokens and other secrets, and they can change it. " + HooksScope;
+    public const string UnattendedHooksTitle = "It can read and change every request you send from a tab, and those of collection runs and monitors";
+    const string HooksAccess = "It declares request hooks. They see each request as it is sent, including Authorization headers, tokens and other secrets, and they can change it. ";
+    public const string HooksWarning = HooksAccess + HooksScope;
     /// <summary>Where hooks run, in both the consent dialog and the Extensions window: a request signed in one place and not another is a surprise otherwise.</summary>
     public const string HooksScope = "They run only when you send an HTTP or GraphQL request from its tab. Collection runs, monitors, scripts, OAuth2 token requests and WebSocket, gRPC, SSE, Socket.IO and MQTT sessions send without them, so a request they sign or change from its tab goes out unchanged from those.";
+    /// <summary><see cref="HooksScope"/> for a plugin with a hook that declares <c>unattended</c>; its list of contributions says which.</summary>
+    public const string UnattendedHooksScope = "They run when you send an HTTP or GraphQL request from its tab, and those listed with collection runs and monitors also run there, on this computer, with nobody asked. Monitors on the server, scripts, OAuth2 token requests and WebSocket, gRPC, SSE, Socket.IO and MQTT sessions send without them.";
+
+    static bool RunsUnattended(PluginManifest? m) => m?.Contributions.RequestHooks.Any(h => h.Unattended) == true;
+
+    /// <summary>Where the request hooks of <paramref name="m"/> run; null when it declares none.</summary>
+    public static string? ScopeOf(PluginManifest? m) => m?.Contributions.RequestHooks.Count > 0 ? RunsUnattended(m) ? UnattendedHooksScope : HooksScope : null;
+
+    public string HooksHeading => RunsUnattended(Manifest) ? UnattendedHooksTitle : HooksTitle;
+    string Hooks => HooksAccess + ScopeOf(Manifest);
 
     public const string NewTitle = "New in this version";
     public const string DowngradeTitle = "This is an older version";
@@ -97,7 +109,7 @@ public sealed class PluginConsentViewModel(PluginInspection inspection, PluginEn
     public bool GainsRequestHooks => ChangesVersion && Manifest!.Contributions.RequestHooks.Any(h => installed?.Manifest?.Contributions.RequestHooks.Any(old => old.Id == h.Id) != true);
 
     /// <summary>The same warning a fresh install gets; for an update that gains hooks, it starts by saying they are new.</summary>
-    public string HooksMessage => GainsRequestHooks ? $"New in this version: {From} has no such access. {HooksWarning}" : HooksWarning;
+    public string HooksMessage => GainsRequestHooks ? $"New in this version: {From} has no such access. {Hooks}" : Hooks;
 
     public const string AccessTitle = "It can use your workspace";
 

@@ -65,14 +65,28 @@ public sealed record VncTarget
     /// <summary>The address without the password, a ticket or query string.</summary>
     public override string ToString() => WebSocketUri is { } u ? u.GetLeftPart(UriPartial.Path) : Host.Contains(':', StringComparison.Ordinal) ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 
+    /// <summary>
+    /// A connection that dies silently (a cable, a VPN, a machine that lost power) ends after about 30 seconds: an idle screen sends
+    /// nothing, so only the system's own probes tell. They are TCP's: every peer answers those, unlike a WebSocket ping.
+    /// </summary>
+    static void KeepAlive(Socket socket)
+    {
+        socket.NoDelay = true;
+        socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 15);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 5);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+    }
+
     /// <summary>Opens the byte stream the RFB protocol runs over.</summary>
     internal async Task<Stream> OpenAsync(CancellationToken ct)
     {
         if (WebSocketUri is null)
         {
-            var tcp = new TcpClient { NoDelay = true };
+            var tcp = new TcpClient();
             try
             {
+                KeepAlive(tcp.Client);
                 await tcp.ConnectAsync(Host, Port, ct).ConfigureAwait(false);
                 return tcp.GetStream(); // owns the socket: disposing the stream closes it
             }
@@ -87,10 +101,29 @@ public sealed record VncTarget
         {
             ws.Options.AddSubProtocol("binary");
             foreach (var (name, value) in Headers) ws.Options.SetRequestHeader(name, value);
+            using var handler = new SocketsHttpHandler
+            {
+                ConnectCallback = async (to, token) =>
+                {
+                    var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+                    try
+                    {
+                        KeepAlive(socket);
+                        await socket.ConnectAsync(to.DnsEndPoint, token).ConfigureAwait(false);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        socket.Dispose();
+                        throw;
+                    }
+                },
+            };
             if (ValidateCertificate is { } validate)
-                ws.Options.RemoteCertificateValidationCallback = (_, cert, _, errors) =>
+                handler.SslOptions.RemoteCertificateValidationCallback = (_, cert, _, errors) =>
                     errors == SslPolicyErrors.None || validate(cert as X509Certificate2 ?? (cert is null ? null : X509CertificateLoader.LoadCertificate(cert.GetRawCertData())));
-            await ws.ConnectAsync(WebSocketUri, ct).ConfigureAwait(false);
+            using var invoker = new HttpMessageInvoker(handler);
+            await ws.ConnectAsync(WebSocketUri, invoker, ct).ConfigureAwait(false); // the connection is the socket's from here on
             return WebSocketStream.Create(ws, WebSocketMessageType.Binary, ownsWebSocket: true);
         }
         catch

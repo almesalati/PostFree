@@ -52,7 +52,7 @@ public sealed class RequestRunner(HttpEngine engine, ScriptEngine? scripts = nul
 
     /// <summary>Scripts run against a clone of <paramref name="request"/>; the saved model is never mutated. Variable changes land in <paramref name="vars"/>.
     /// <c>{{$prompt}}</c> values are asked first (<see cref="Prompt"/>) and answered for this send only, so a collection run asks each time.</summary>
-    /// <param name="beforeSend">Applies to the main request only, not a script's <c>pf.sendRequest</c>. Only a request tab passes one; collection runs and monitors don't.</param>
+    /// <param name="beforeSend">Applies to the main request only, not a script's <c>pf.sendRequest</c>. A request tab passes one; collection runs and monitors only for the plugin hooks that declare <c>unattended</c>.</param>
     public Task<RunResult> RunAsync(RequestItem request, VariableContext vars, CancellationToken ct = default, BeforeSendHook? beforeSend = null)
     {
         if (request.Kind is not (RequestKind.Http or RequestKind.GraphQL))

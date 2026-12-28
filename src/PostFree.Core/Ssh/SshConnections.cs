@@ -292,22 +292,46 @@ public sealed class SshConnections(KnownHosts knownHosts) : IDisposable
                 break;
             case SshAuthKind.PrivateKey:
                 if (t.KeyPath is null) throw new InvalidOperationException($"{t.Name}: no private key file is set.");
-                methods.Add(new PrivateKeyAuthenticationMethod(t.User,
+                methods.Add(new PrivateKeyAuthenticationMethod(t.User, await FromAgentAsync(t, t.KeyPath, ct).ConfigureAwait(false) ??
                     await OpenKeyAsync(t, t.KeyPath, ct).ConfigureAwait(false) ?? throw new SshPassPhraseNullOrEmptyException("The private key is encrypted: enter its passphrase.")));
                 break;
             default:
                 List<IPrivateKeySource> keys = [];
+                var agent = await SshAgent.KeysAsync(Agents(), ct).ConfigureAwait(false);
                 foreach (var file in DefaultKeyFiles())
                 {
+                    if (agent.FirstOrDefault(k => k.IsKeyOf(file)) is { } held)
+                    {
+                        keys.Add(held);
+                        continue;
+                    }
                     // A key the user didn't unlock, or can't be read, is skipped, as ssh does.
                     try { if (await OpenKeyAsync(t, file, ct).ConfigureAwait(false) is { } key) keys.Add(key); }
                     catch (Exception ex) when (ex is SshException or IOException or UnauthorizedAccessException) { }
                 }
+                // A server hangs up after a few refused keys (OpenSSH: 6 tries), before a password could be asked: the agent's others
+                // only as far as they fit.
+                foreach (var key in agent.Except(keys).ToList())
+                    if (keys.Append(key).Sum(k => k.HostKeyAlgorithms.Count) <= MaxKeyTries) keys.Add(key);
                 if (keys.Count > 0) methods.Add(new PrivateKeyAuthenticationMethod(t.User, [.. keys]));
                 methods.Add(Interactive(t, t.Password, prompted));
                 break;
         }
         return new ConnectionInfo(host, port, t.User, [.. methods]) { Timeout = Timeout };
+    }
+
+    const int MaxKeyTries = 5;
+
+    /// <summary>The SSH agents to ask for keys (tests use their own).</summary>
+    internal Func<IReadOnlyList<SshAgent>> Agents { get; set; } = SshAgent.Running;
+
+    /// <summary>The agent's copy of an encrypted key file whose passphrase isn't known, so it isn't asked for; null when it has none.</summary>
+    async Task<IPrivateKeySource?> FromAgentAsync(SshTarget t, string path, CancellationToken ct)
+    {
+        var full = Path.GetFullPath(path);
+        if (!string.IsNullOrEmpty(t.Passphrase) || _passphrases.ContainsKey(full) || !File.Exists(full + ".pub") || !File.Exists(full)
+            || !IsEncryptedKey(await File.ReadAllTextAsync(full, ct).ConfigureAwait(false))) return null;
+        return (await SshAgent.KeysAsync(Agents(), ct).ConfigureAwait(false)).FirstOrDefault(k => k.IsKeyOf(full));
     }
 
     /// <summary>~/.ssh/id_ed25519, id_ecdsa and id_rsa that exist.</summary>
@@ -529,7 +553,8 @@ public sealed class SftpLease(SftpClient client, Action close) : IDisposable
     }
 }
 
-/// <summary>A running port forward. <see cref="Failed"/> fires (any thread) when its connection drops or a forward breaks.</summary>
+/// <summary>A running port forward. <see cref="Failed"/> fires (any thread) when its connection drops or it stops listening,
+/// <see cref="ForwardFailed"/> when one connection through it fails (its target refused, say) and it goes on.</summary>
 public sealed class SshTunnel : IDisposable
 {
     readonly SshLease _lease;
@@ -539,7 +564,7 @@ public sealed class SshTunnel : IDisposable
     internal SshTunnel(SshLease lease, ForwardedPort port, HostTunnel spec)
     {
         (_lease, _port, Spec) = (lease, port, spec);
-        port.Exception += (_, e) => Failed?.Invoke(e.Exception);
+        port.Exception += (_, e) => (IsRunning ? ForwardFailed : Failed)?.Invoke(e.Exception);
         lease.Client.ErrorOccurred += (_, e) => Failed?.Invoke(e.Exception);
     }
 
@@ -557,6 +582,7 @@ public sealed class SshTunnel : IDisposable
     };
 
     public event Action<Exception>? Failed;
+    public event Action<Exception>? ForwardFailed;
 
     /// <summary>Stops listening and waits for open forwarded channels to close (up to the connection's channel timeout): call off the UI thread.</summary>
     public void Dispose()

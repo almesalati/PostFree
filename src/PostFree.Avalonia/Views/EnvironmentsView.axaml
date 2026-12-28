@@ -68,7 +68,7 @@
                         <TextBlock Theme="{StaticResource ColumnHeaderTheme}" Text="{Binding Title}" Margin="0,8,0,0" />
                     </DataTemplate>
                     <DataTemplate x:DataType="vm:EnvironmentViewModel">
-                        <Grid ColumnDefinitions="28,*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Model.Display}">
+                        <Grid ColumnDefinitions="28,*,Auto,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Model.Display}">
                             <!-- Makes it active without opening it, as in the sidebar. -->
                             <Button Theme="{StaticResource RowIconButtonTheme}" HorizontalAlignment="Left" IsVisible="{Binding !IsActive}" ToolTip.Tip="Set active" AutomationProperties.Name="Set active"
                                     Command="{Binding $parent[ListBox].((vm:EnvironmentsTabViewModel)DataContext).UseCommand}" CommandParameter="{Binding}">
@@ -83,16 +83,20 @@
                                 <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" IsVisible="{Binding HasCaption}" />
                             </StackPanel>
                             <Ellipse Grid.Column="2" Theme="{StaticResource DirtyDotTheme}" Margin="6,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" AutomationProperties.Name="Unsaved changes" />
-                            <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding Count}" />
+                            <ic:SymbolIcon Grid.Column="3" Symbol="Warning" Theme="{StaticResource CautionIconTheme}" Margin="6,0,0,0" IsVisible="{Binding HasConflicts}"
+                                           ToolTip.Tip="A value you edited was also changed elsewhere" AutomationProperties.Name="A value you edited was also changed elsewhere" />
+                            <TextBlock Grid.Column="4" Theme="{StaticResource CountTextTheme}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding Count}" />
                         </Grid>
                     </DataTemplate>
                     <DataTemplate x:DataType="vm:PlainVariablesViewModel">
-                        <Grid ColumnDefinitions="28,*,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Kind}">
+                        <Grid ColumnDefinitions="28,*,Auto,Auto,Auto" Background="Transparent" ToolTip.Tip="{Binding Kind}">
                             <ic:SymbolIcon Symbol="Earth" Theme="{StaticResource InlineIconTheme}" HorizontalAlignment="Left" Margin="3,0,0,0" IsVisible="{Binding IsGlobals}" />
                             <ic:SymbolIcon Symbol="Box" Theme="{StaticResource InlineIconTheme}" HorizontalAlignment="Left" Margin="3,0,0,0" IsVisible="{Binding !IsGlobals}" />
                             <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                             <Ellipse Grid.Column="2" Theme="{StaticResource DirtyDotTheme}" Margin="6,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsDirty}" ToolTip.Tip="Unsaved changes" AutomationProperties.Name="Unsaved changes" />
-                            <TextBlock Grid.Column="3" Theme="{StaticResource CountTextTheme}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding Count}" />
+                            <ic:SymbolIcon Grid.Column="3" Symbol="Warning" Theme="{StaticResource CautionIconTheme}" Margin="6,0,0,0" IsVisible="{Binding HasConflicts}"
+                                           ToolTip.Tip="A value you edited was also changed elsewhere" AutomationProperties.Name="A value you edited was also changed elsewhere" />
+                            <TextBlock Grid.Column="4" Theme="{StaticResource CountTextTheme}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding Count}" />
                         </Grid>
                     </DataTemplate>
                 </ListBox.DataTemplates>

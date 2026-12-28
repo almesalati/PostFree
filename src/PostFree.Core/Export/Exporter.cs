@@ -19,12 +19,12 @@ public enum ExportFormat { Postman, OpenApi, Insomnia, Har, Http, Curl }
 /// <param name="Items">Ids of the selected tree items: a folder or collection id means its whole subtree; a request id alone keeps its ancestor folders as structure.</param>
 /// <param name="Environments">Environments to export (formats with <see cref="ExportFormatInfo.SupportsEnvironments"/> only).</param>
 /// <param name="ResolveVariables">Replace <c>{{name}}</c> through the collection variables, globals and <paramref name="ActiveEnvironment"/>; otherwise placeholders are kept.</param>
-/// <param name="IncludeSecrets">Write secret values: secret environment variables (of the active environment, from <paramref name="EnvironmentValues"/>) and auth passwords, tokens, keys and client secrets.
+/// <param name="IncludeSecrets">Write secret values: secret environment variables (from <paramref name="EnvironmentValues"/>) and auth passwords, tokens, keys and client secrets.
 /// Without it a literal secret is written empty and a <c>{{placeholder}}</c> is kept as it is.</param>
-/// <param name="EnvironmentValues">Local current values of <paramref name="ActiveEnvironment"/>, secrets included.</param>
+/// <param name="EnvironmentValues">An environment's local current values by its id, secrets included. Called on the exporting thread.</param>
 public sealed record ExportOptions(ExportFormat Format, IReadOnlySet<Guid> Items, IReadOnlyList<EnvironmentModel> Environments,
     bool ResolveVariables = false, bool IncludeSecrets = false, EnvironmentModel? ActiveEnvironment = null,
-    IReadOnlyDictionary<string, string>? EnvironmentValues = null);
+    Func<Guid, IReadOnlyDictionary<string, string>>? EnvironmentValues = null);
 
 /// <param name="Name">Suggested file name, without a directory.</param>
 public sealed record ExportFile(string Name, string Content);
@@ -85,12 +85,17 @@ public static partial class Exporter
 
     sealed class Job(Workspace ws, ExportOptions o)
     {
+        readonly Dictionary<Guid, IReadOnlyDictionary<string, string>?> _values = [];
+
         public ExportOptions Options => o;
+
+        IReadOnlyDictionary<string, string>? Values(Guid env) =>
+            _values.TryGetValue(env, out var values) ? values : _values[env] = o.EnvironmentValues?.Invoke(env);
 
         /// <summary>Variables for a collection; without secrets, the active environment's secret variables stay <c>{{placeholders}}</c>.</summary>
         public VariableContext Context(Folder collection)
         {
-            var ctx = VariableContext.For(ws, collection, o.ActiveEnvironment, o.EnvironmentValues);
+            var ctx = VariableContext.For(ws, collection, o.ActiveEnvironment, o.ActiveEnvironment is { } active ? Values(active.Id) : null);
             if (!o.IncludeSecrets && o.ActiveEnvironment is { } env)
                 foreach (var v in env.Variables.Where(v => v.Secret)) ctx.Environment.Remove(v.Key);
             return ctx;
@@ -125,12 +130,10 @@ public static partial class Exporter
             return copy;
         }
 
-        /// <summary>An exported environment value: the shared value, or for a secret its local value (active environment, with secrets) or "".</summary>
-        // NOTE: only the active environment's local values are passed in, so other environments export their secrets empty.
-        // Upgrade path: pass every selected environment's local values.
+        /// <summary>An exported environment value: the shared value, or for a secret its local value (with secrets) or "".</summary>
         public string EnvValue(EnvironmentModel env, EnvVariable v) =>
             !v.Secret ? v.Value
-            : o.IncludeSecrets && env.Id == o.ActiveEnvironment?.Id && o.EnvironmentValues?.GetValueOrDefault(v.Key) is { } s ? s : "";
+            : o.IncludeSecrets && Values(env.Id)?.GetValueOrDefault(v.Key) is { } s ? s : "";
     }
 
     static void Link(Folder f)

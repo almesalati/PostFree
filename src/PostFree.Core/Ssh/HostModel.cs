@@ -10,9 +10,7 @@ namespace PostFree.Core.Ssh;
 // Property order is the on-disk key order and is pinned by a test: append new properties, never reorder.
 
 /// <summary>How the SSH login authenticates. Passwords and passphrases are local state, never in the host file.</summary>
-/// <remarks><see cref="DefaultKeys"/> tries the usual key files in ~/.ssh (id_ed25519, id_ecdsa, id_rsa), as ssh does without an agent.</remarks>
-// NOTE: no ssh-agent: SSH.NET has no agent client. DefaultKeys covers the unencrypted default keys; the upgrade path is an
-// IPrivateKeySource that talks to the agent socket (Unix) or named pipe (Windows OpenSSH, Pageant), appended here as Agent.
+/// <remarks><see cref="DefaultKeys"/> tries the usual key files in ~/.ssh (id_ed25519, id_ecdsa, id_rsa), then the keys of the SSH agent.</remarks>
 public enum SshAuthKind { Password, PrivateKey, KeyboardInteractive, DefaultKeys }
 
 /// <summary>A hint for icons and for the features that open a session (shell, remote desktop).</summary>

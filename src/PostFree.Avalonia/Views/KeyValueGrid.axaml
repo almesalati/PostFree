@@ -139,7 +139,7 @@
                                        PointerCaptureLost="Grip_CaptureLost" />
                             <CheckBox Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
                             <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Variable" />
-                            <Panel Grid.Column="3">
+                            <Grid Grid.Column="3" ColumnDefinitions="*,Auto">
                                 <TextBox x:Name="ValueBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ValueMask.IsVisible}" Text="{Binding Value}"
                                          AutomationProperties.Name="Initial value" />
                                 <TextBlock x:Name="ValueMask">
@@ -151,7 +151,11 @@
                                         </MultiBinding>
                                     </TextBlock.IsVisible>
                                 </TextBlock>
-                            </Panel>
+                                <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" IsVisible="{Binding HasConflict}" ToolTip.Tip="{Binding ConflictTip}"
+                                        AutomationProperties.Name="Use the value changed elsewhere" Click="TakeTheirs_Click">
+                                    <ic:SymbolIcon Symbol="Warning" Theme="{StaticResource CautionIconTheme}" />
+                                </Button>
+                            </Grid>
                             <Panel Grid.Column="4">
                                 <TextBox x:Name="ExtraBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Classes.masked="{Binding #ExtraMask.IsVisible}" Text="{Binding Current}"
                                          PlaceholderText="{Binding DisplayValue}"
@@ -195,8 +199,14 @@
                             <CheckBox Grid.Column="1" Theme="{StaticResource RowCheckTheme}" IsChecked="{Binding Enabled}" ToolTip.Tip="Enabled" AutomationProperties.Name="Enabled" />
                             <TextBox x:Name="KeyBox" Grid.Column="2" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Key}" AutomationProperties.Name="Key"
                                      views:Suggest.Source="{Binding $parent[views:KeyValueGrid].HeaderNames}" />
-                            <TextBox x:Name="ValueBox" Grid.Column="3" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}" AutomationProperties.Name="Value"
-                                     views:Suggest.Source="{Binding Key, Converter={x:Static views:HttpHeaders.ValuesConverter}}" />
+                            <Grid Grid.Column="3" ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="ValueBox" Theme="{StaticResource KeyValueCellTheme}" Classes="cell" views:VariableHighlight.IsEnabled="True" Text="{Binding Value}" AutomationProperties.Name="Value"
+                                         views:Suggest.Source="{Binding Key, Converter={x:Static views:HttpHeaders.ValuesConverter}}" />
+                                <Button Grid.Column="1" Theme="{StaticResource RowIconButtonTheme}" IsVisible="{Binding HasConflict}" ToolTip.Tip="{Binding ConflictTip}"
+                                        AutomationProperties.Name="Use the value changed elsewhere" Click="TakeTheirs_Click">
+                                    <ic:SymbolIcon Symbol="Warning" Theme="{StaticResource CautionIconTheme}" />
+                                </Button>
+                            </Grid>
                             <!-- One line here, as tall as the key cell (Fluent's TextBox template ignores MaxLines); a longer description scrolls
                                  in the cell, and the expand button edits all of it as Markdown. -->
                             <Grid Grid.Column="4" ColumnDefinitions="*,Auto">

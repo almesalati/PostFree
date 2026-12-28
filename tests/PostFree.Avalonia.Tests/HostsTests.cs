@@ -162,6 +162,59 @@ public sealed class HostsTests
             hosts.StopCommand.Execute(failed);
             Assert.False(hosts.HasTunnels);
 
+            // One whose connection drops comes back by itself, however often it takes; a refused sign-in ends it.
+            var (opens, stopped, down) = (0, 0, 2);
+            Exception? refuse = null;
+            Action<Exception>? drop = null, note = null;
+            hosts.ReconnectDelay = TimeSpan.FromMilliseconds(5);
+            hosts.OpenTunnel = (_, _, lost, noted, _) =>
+            {
+                opens++;
+                if (refuse is not null) throw refuse;
+                if (opens > 1 && down-- > 0) throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused);
+                (drop, note) = (lost, noted);
+                return Task.FromResult<(IDisposable, int)>((new Stopper(() => Interlocked.Increment(ref stopped)), 5433));
+            };
+            async Task Eventually(Func<bool> done)
+            {
+                for (var i = 0; i < 400 && !done(); i++) await Task.Delay(10);
+                Assert.True(done());
+            }
+            await hosts.StartTunnelAsync(db, db.Tunnels[0]);
+            var kept = Assert.Single(hosts.Tunnels);
+            note!(new IOException("target refused"));
+            await Settle();
+            Assert.True(kept.IsRunning);
+            Assert.EndsWith("last connection failed: target refused", kept.Status, StringComparison.Ordinal);
+            var first = drop!;
+            first(new IOException("gone"));
+            first(new IOException("gone")); // told twice: one reconnect
+            await Eventually(() => opens == 4 && kept.IsRunning);
+            Assert.Equal((1, "127.0.0.1:5433 → 127.0.0.1:5432"), (stopped, kept.Status));
+            refuse = new Renci.SshNet.Common.SshAuthenticationException("no");
+            drop!(new IOException("gone"));
+            await Eventually(() => kept.IsFailed);
+            Assert.Equal(5, opens);
+            hosts.StopCommand.Execute(kept);
+
+            // A passphrase prompt dismissed while reconnecting ends it too, rather than asking again and again.
+            refuse = null;
+            await hosts.StartTunnelAsync(db, db.Tunnels[0]);
+            refuse = new Renci.SshNet.Common.SshPassPhraseNullOrEmptyException("locked");
+            drop!(new IOException("gone"));
+            await Eventually(() => hosts.Tunnels[0].IsFailed);
+            Assert.Equal(7, opens);
+            hosts.StopCommand.Execute(hosts.Tunnels[0]);
+
+            // Stopped while it waits to reconnect: it stays stopped.
+            (refuse, hosts.ReconnectDelay) = (null, TimeSpan.FromMilliseconds(100));
+            await hosts.StartTunnelAsync(db, db.Tunnels[0]);
+            drop!(new IOException("gone"));
+            await Eventually(() => hosts.Tunnels[0].Status.Contains("Reconnecting", StringComparison.Ordinal));
+            hosts.StopCommand.Execute(hosts.Tunnels[0]);
+            await Task.Delay(250);
+            Assert.Equal((8, false), (opens, hosts.HasTunnels));
+
             // A registered action is what double-click / Enter runs, and its menu entry's icon exists.
             HostModel? opened = null;
             var action = new HostAction(HostActions.Terminal, "Open terminal", "WindowConsole", h => h.Protocols.Ssh, (_, h) => { opened = h; return Task.CompletedTask; });
@@ -186,4 +239,9 @@ public sealed class HostsTests
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     });
+
+    sealed class Stopper(Action stop) : IDisposable
+    {
+        public void Dispose() => stop();
+    }
 }

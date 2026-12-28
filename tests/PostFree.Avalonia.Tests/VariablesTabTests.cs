@@ -134,6 +134,45 @@ public sealed class VariablesTabTests
     });
 
     [Fact]
+    public Task A_value_edited_here_and_changed_elsewhere_is_marked() => Sta.Run(async () =>
+    {
+        var root = Generate();
+        var (window, _, ws) = await Open(root);
+        try
+        {
+            var tab = OpenTab(ws);
+            var (shop, local) = (tab.Collections.Single(c => c.Name == "Shop"), tab.Environments.Single(e => e.Name == "Local"));
+            Row(shop, "currency").Value = "USD";
+            var url = local.Variables.Single(v => v.Key == "base_url");
+            url.Value = "http://mine";
+
+            ws.SetVariable(VariableScope.Collection, shop.Collection!.Requests.Single(), "page_size", "50"); // another row: no conflict
+            Assert.False(shop.HasConflicts);
+            ws.SetVariable(VariableScope.Collection, shop.Collection!.Requests.Single(), "currency", "GBP");
+            ws.SetVariable(VariableScope.Environment, null, "base_url", "http://theirs", false, local.Model);
+            Assert.Equal(("USD", "GBP", true), (Row(shop, "currency").Value, Row(shop, "currency").Theirs, shop.HasConflicts));
+            Assert.Equal(("http://mine", "http://theirs", true), (url.Value, url.Theirs, local.HasConflicts));
+
+            // A later unrelated change keeps the mark; the sign takes the other value.
+            ws.SetVariable(VariableScope.Globals, null, "tenant", "globex");
+            Assert.True(url.HasConflict);
+            tab.Edit(local);
+            await Settle(4);
+            var sign = window.GetVisualDescendants().OfType<Button>().Single(b => b.IsVisible && b.DataContext == url
+                && Avalonia.Automation.AutomationProperties.GetName(b) == "Use the value changed elsewhere");
+            sign.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(("http://theirs", false), (url.Value, local.HasConflicts));
+
+            tab.Save(); // the other set keeps this tab's edit
+            Assert.False(shop.HasConflicts || tab.IsDirty);
+            var disk = new WorkspaceStore(root).Load();
+            Assert.Equal("USD", disk.Collections.Single(c => c.Name == "Shop").Variables.Single(v => v.Key == "currency").Value);
+            Assert.Equal("http://theirs", disk.Environments.Single(e => e.Name == "Local").Variables.Single(v => v.Key == "base_url").Value);
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
     public Task Changes_on_the_tab_reach_the_sidebar_and_a_new_environment_is_named_at_once() => Sta.Run(async () =>
     {
         var root = Generate();

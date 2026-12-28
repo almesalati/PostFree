@@ -151,7 +151,7 @@ public sealed partial class HostDialogViewModel : ObservableObject
     [
         new(SshAuthKind.Password, "Password"),
         new(SshAuthKind.PrivateKey, "Private key file"),
-        new(SshAuthKind.DefaultKeys, "My default keys (~/.ssh)"),
+        new(SshAuthKind.DefaultKeys, "My SSH agent and default keys (~/.ssh)"),
         new(SshAuthKind.KeyboardInteractive, "The server asks (one-time codes)"),
     ];
 

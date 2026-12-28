@@ -27,7 +27,7 @@ Every entry is also in the [command palette](command-palette.md): type `hosts`.
 | Folder | Where it goes (folders nest). |
 | Address, SSH port | Host name or IP; the port defaults to 22. Both may hold `{{variables}}` of the active environment. |
 | User | The SSH user; empty is your local user name. |
-| Sign in with | **Password**, **Private key file** (`~/` for your home folder, with its passphrase if it is encrypted), **My default keys** (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`, then a password prompt if the server offers one) or **The server asks** (keyboard-interactive; one-time codes are asked in a dialog). |
+| Sign in with | **Password**, **Private key file** (`~/` for your home folder, with its passphrase if it is encrypted), **My SSH agent and default keys** (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa` and the keys in your [SSH agent](#ssh-agent), then a password prompt if the server offers one) or **The server asks** (keyboard-interactive; one-time codes are asked in a dialog). |
 | Password, key passphrase | Stored in `.postfree/`, protected by the OS keyring. Never in the workspace files. Left empty, they are asked when connecting (once per session); tick **Remember it on this computer** in the passphrase prompt to store it. |
 | Jump hosts | Other hosts to go through, first one first (OpenSSH's `ProxyJump`). The first hop uses its own jump hosts too. |
 | Labels | Comma-separated; each gets a colour. The box completes the labels other hosts use, so one label keeps one spelling. |
@@ -92,7 +92,7 @@ Each host can keep port forwards:
 | Remote (`-R`) | On the server, on the listen address and port. | The target host and port, as seen from this computer. |
 | Dynamic (`-D`) | Here: a SOCKS proxy. | Wherever each client asks, through the server. |
 
-Start or stop them from the host's right-click menu (**Tunnels**). A remote desktop session to a host behind jump hosts adds its own tunnel here while it runs. Running tunnels are listed at the bottom of the pane with where they listen; a tunnel that can't start, or whose connection drops, stays there with the reason until you dismiss it. Tunnels end when the workspace closes or the app exits.
+Start or stop them from the host's right-click menu (**Tunnels**). A remote desktop session to a host behind jump hosts adds its own tunnel here while it runs. Running tunnels are listed at the bottom of the pane with where they listen; a tunnel that can't start stays there with the reason until you dismiss it. When the connection of a running one drops, PostFree reconnects it, waiting from 1 up to 30 seconds between tries, until it is back or you stop it; a refused sign-in or a changed host key ends it. If only one connection through a tunnel fails (nothing listens at its target, say), the tunnel goes on and shows why. Tunnels end when the workspace closes or the app exits.
 
 ## Server management and logs
 
@@ -126,11 +126,18 @@ hosts/
 
 A host file holds no secrets (SSH and remote desktop passwords, key passphrases); a teammate who pulls it enters their own. A host made by a sync has a `source` field saying what made it (`pve:<connection id>:<vmid>` for a [Proxmox VE](proxmox.md#guests-as-hosts) guest), so the next sync updates it; hosts without one are never touched by a sync.
 
+## SSH agent
+
+PostFree signs in with the keys of a running SSH agent: the one `SSH_AUTH_SOCK` points to on Linux and macOS, the **OpenSSH Authentication Agent** service and Pageant on Windows. The keys never leave the agent.
+
+- **My SSH agent and default keys** tries the key files in `~/.ssh` first, then the agent's other keys. Servers give up after a few refused keys, so with many in the agent only the first ones are tried.
+- An encrypted key file, chosen or default, whose key is in the agent doesn't ask for its passphrase. PostFree recognizes it by the `.pub` file beside it.
+
 ## Ansible
 
 The saved hosts are an Ansible inventory too: pick **Saved hosts (Remote hosts)** as the inventory of a run, or **Import hosts > Remote hosts** in an inventory editor. Any saved SSH host with Ansible installed can be the control host a playbook runs on. See [Ansible](ansible.md#the-saved-hosts-as-an-inventory).
 
 ## Limits
 
-- No ssh-agent: use a key file, or **My default keys** for the keys in `~/.ssh` (an encrypted key asks for its passphrase once per session).
+- Agent forwarding (`ssh -A`) and certificates held by an SSH agent are not supported.
 - `@cert-authority` and `@revoked` lines and wildcard patterns in `~/.ssh/known_hosts` are skipped.

@@ -161,7 +161,7 @@ public sealed class HttpEngineBeforeSendTests
     }
 
     [Fact]
-    public void Monitors_and_collection_runs_cannot_pass_one()
+    public void Monitors_and_collection_runs_take_no_hook_themselves()
     {
         Assert.DoesNotContain(typeof(MonitorRunner).GetMethods(), m => m.GetParameters().Any(p => p.ParameterType == typeof(BeforeSendHook)));
         Assert.DoesNotContain(typeof(CollectionRunner).GetMethods(), m => m.GetParameters().Any(p => p.ParameterType == typeof(BeforeSendHook)));

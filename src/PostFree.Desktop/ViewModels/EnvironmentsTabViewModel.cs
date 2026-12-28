@@ -169,10 +169,10 @@ public sealed partial class EnvironmentsTabViewModel : TabViewModel
 
     /// <summary>
     /// Brings every set up to date with the workspace, in place (the selection, scroll position and focus stay): an unedited one takes
-    /// the saved state, an edited one only the rows the user hasn't touched, so a later save doesn't write stale values back.
+    /// the saved state, an edited one only the rows the user hasn't touched, so a later save doesn't write stale values back. A row
+    /// edited here and changed elsewhere keeps the edit and is marked (<see cref="IKeyValueRow.Theirs"/>).
     /// </summary>
-    // NOTE: no conflict bar: a remote change to a row the user edited is overwritten on save (last writer wins). A per-row
-    // conflict marker is the upgrade.
+    // NOTE: values only: a name, lock, enabled or secret change made elsewhere to something also edited here is overwritten on save.
     void Sync()
     {
         var ws = Owner.Workspace;
@@ -422,6 +422,9 @@ public abstract partial class VariableSetViewModel : ObservableObject, IEditTrac
     public abstract object Rows { get; }
     public abstract int Count { get; }
     public abstract IEnumerable<string> Keys { get; }
+
+    /// <summary>A row edited here was also changed elsewhere (<see cref="IKeyValueRow.Theirs"/>).</summary>
+    public bool HasConflicts => ((IEnumerable<IKeyValueRow>)Rows).Any(r => r.HasConflict);
     public abstract string Name { get; set; }
 
     /// <summary>The list row's second line ("Shop · staging/eu"); "" for none.</summary>
@@ -455,6 +458,7 @@ public sealed partial class PlainVariablesViewModel : VariableSetViewModel
         {
             OnPropertyChanged(nameof(Variables));
             OnPropertyChanged(nameof(Count));
+            OnPropertyChanged(nameof(HasConflicts));
         };
     }
 
@@ -486,6 +490,7 @@ public sealed partial class PlainVariablesViewModel : VariableSetViewModel
             List<KeyValue> fresh = [.. model.Select(k => KeyValueViewModel.From(k).ToModel())]; // a copy: the model changes under us
             if (!IsDirty)
             {
+                foreach (var row in Variables) row.Theirs = null;
                 if (!Same(KeyValues.ToModel(Variables), fresh)) Variables.ReplaceAll(fresh.Select(KeyValueViewModel.From));
             }
             else
@@ -493,11 +498,13 @@ public sealed partial class PlainVariablesViewModel : VariableSetViewModel
                 {
                     var (before, row) = (_saved.FirstOrDefault(s => s.Key == k.Key), Variables.FirstOrDefault(v => v.Key == k.Key));
                     if (before is null && row is null) Variables.Add(KeyValueViewModel.From(k));
-                    else if (before is not null && row is not null && row.Value == before.Value && row.Enabled == before.Enabled) (row.Value, row.Enabled) = (k.Value, k.Enabled);
+                    else if (before is not null && row is not null && row.Value == before.Value && row.Enabled == before.Enabled) (row.Value, row.Enabled, row.Theirs) = (k.Value, k.Enabled, null);
+                    else if (row is not null && k.Value != before?.Value) row.Theirs = k.Value;
                 }
             _saved = fresh;
         }
         finally { Loading = false; }
+        OnPropertyChanged(nameof(HasConflicts));
     }
 
     /// <summary>Keys whose value differs from the saved one.</summary>
@@ -519,6 +526,7 @@ public sealed partial class EnvironmentViewModel : VariableSetViewModel
         {
             OnPropertyChanged(nameof(Variables));
             OnPropertyChanged(nameof(Count));
+            OnPropertyChanged(nameof(HasConflicts));
         };
     }
 
@@ -547,12 +555,13 @@ public sealed partial class EnvironmentViewModel : VariableSetViewModel
             List<EnvVarViewModel> rows = [.. model.Variables.Select(v => Row(v, current.GetValueOrDefault(v.Key))),
                 .. current.Where(kv => model.Variables.All(v => v.Key != kv.Key)).Select(kv => Row(null, kv.Value, kv.Key))];
             if (rows.Count == Variables.Count && rows.Zip(Variables).All(p => p.First.SameAs(p.Second)))
-                foreach (var row in Variables) (row.LoadedValue, row.LoadedCurrent) = (row.Value, row.Current);
+                foreach (var row in Variables) (row.LoadedValue, row.LoadedCurrent, row.Theirs) = (row.Value, row.Current, null);
             else Variables.ReplaceAll(rows);
             _loadedKeys.Clear();
             _loadedKeys.UnionWith(Variables.Select(v => v.Key));
         }
         finally { Loading = false; }
+        OnPropertyChanged(nameof(HasConflicts));
     }
 
     void Take(EnvironmentModel model, CollectionChoice collection)
@@ -580,13 +589,18 @@ public sealed partial class EnvironmentViewModel : VariableSetViewModel
             foreach (var row in Variables)
             {
                 if (row.Current == row.LoadedCurrent) row.Current = row.LoadedCurrent = current.GetValueOrDefault(row.Key) ?? "";
-                if (!row.Secret && row.Value == row.LoadedValue && model.Variables.FirstOrDefault(v => v.Key == row.Key) is { Secret: false } saved)
-                    row.Value = row.LoadedValue = saved.Value;
+                if (row.Secret || model.Variables.FirstOrDefault(v => v.Key == row.Key) is not { Secret: false } saved || saved.Value == row.LoadedValue) continue;
+                if (row.Value == row.LoadedValue) (row.Value, row.Theirs) = (saved.Value, null);
+                else row.Theirs = saved.Value;
+                row.LoadedValue = saved.Value;
             }
-            foreach (var v in model.Variables.Where(v => _loadedKeys.Add(v.Key))) Variables.Add(Row(v, current.GetValueOrDefault(v.Key)));
-            foreach (var (key, value) in current.Where(kv => _loadedKeys.Add(kv.Key))) Variables.Add(Row(null, value, key));
+            // A key added here and elsewhere has its row already.
+            bool Missing(string key) => _loadedKeys.Add(key) && Variables.All(r => r.Key != key);
+            foreach (var v in model.Variables.Where(v => Missing(v.Key))) Variables.Add(Row(v, current.GetValueOrDefault(v.Key)));
+            foreach (var (key, value) in current.Where(kv => Missing(kv.Key))) Variables.Add(Row(null, value, key));
         }
         finally { Loading = false; }
+        OnPropertyChanged(nameof(HasConflicts));
     }
 
     public EnvironmentModel Model { get; set; }
@@ -639,15 +653,21 @@ public sealed partial class EnvironmentViewModel : VariableSetViewModel
     }
 }
 
-public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow
+public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow, IEditTracked
 {
+    public bool IsEdit(string? propertyName) => propertyName is not (nameof(Theirs) or nameof(HasConflict) or nameof(ConflictTip));
+
     [ObservableProperty] public partial bool Enabled { get; set; } = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(LooksSecret))] public partial string Key { get; set; } = "";
 
     /// <summary>Initial value: shared through the workspace files.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(LooksSecret))]
+    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(LooksSecret), nameof(HasConflict))]
     public partial string Value { get; set; } = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasConflict), nameof(ConflictTip))] public partial string? Theirs { get; set; }
+    public bool HasConflict => !Secret && Theirs is not null && Theirs != Value;
+    public string ConflictTip => IKeyValueRow.TipFor(Theirs);
 
     /// <summary>Not a secret, but named like one (password, token, key…) with an initial value: that value goes to the shared file
     /// and git. The lock toggle shows a warning.</summary>
@@ -659,7 +679,7 @@ public sealed partial class EnvVarViewModel : ObservableObject, IKeyValueRow
     public partial string Current { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(DisplayCurrent), nameof(LooksSecret))]
+    [NotifyPropertyChangedFor(nameof(DisplayValue), nameof(DisplayCurrent), nameof(LooksSecret), nameof(HasConflict))]
     public partial bool Secret { get; set; }
 
     /// <summary>Values as loaded (or last merged): a row still holding them has no edit, so <see cref="EnvironmentViewModel.Merge"/> may refresh it.</summary>

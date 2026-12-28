@@ -1,5 +1,6 @@
 using System.Net.Http;
 using PostFree.Core.Http;
+using PostFree.Core.Model;
 using PostFree.Core.Plugins;
 using PostFree.Core.Scripting;
 using PostFree.Plugins;
@@ -8,7 +9,7 @@ namespace PostFree.Desktop.ViewModels;
 
 public sealed partial class PluginService
 {
-    DeclaredHook[]? _hooks;
+    DeclaredHook[]? _hooks, _unattendedHooks;
 
     /// <summary>The hooks for one send from a request tab, or null when no active plugin declares one. Null costs one field read once the list is cached, and allocates nothing.
     /// Reads manifests only, so a plugin that has no hook is never activated by a send.</summary>
@@ -19,21 +20,35 @@ public sealed partial class PluginService
         return hooks.Length == 0 ? null : new RequestHookSend(Runtime, hooks, requestName);
     }
 
+    /// <summary>One request of a collection run or a monitor, through the hooks that declare <c>unattended</c>. One that fails is the request's error: nobody watches a run
+    /// go out unsigned.</summary>
+    public static async Task<RunResult> SendInRunAsync(RequestRunner runner, RequestItem request, VariableContext vars, CancellationToken ct)
+    {
+        if (Current is not { } service || (service._unattendedHooks ??= [.. (service._hooks ??= service.FindHooks()).Where(h => h.Unattended)]) is not { Length: > 0 } declared)
+            return await runner.RunAsync(request, vars, ct).ConfigureAwait(false);
+        var hooks = new RequestHookSend(service.Runtime, declared, request.Name);
+        var result = hooks.WithNotes(await runner.RunAsync(request, vars, ct, hooks.BeforeSend).ConfigureAwait(false));
+        // Waited for, unlike in a tab: a long run would pile them up.
+        List<string> late = [];
+        await hooks.AfterResponse(result.OriginalResponse ?? result.Response, late.Add).ConfigureAwait(false);
+        return result with { Console = late.Count == 0 ? result.Console : [.. result.Console, .. late], Error = result.Error ?? hooks.Failure };
+    }
+
     /// <summary>In plugin id order, then manifest order, so the order a request passes through them is stable.</summary>
     DeclaredHook[] FindHooks() =>
     [
         .. Active.OrderBy(e => e.Id, StringComparer.Ordinal)
-            .SelectMany(e => e.Manifest!.Contributions.RequestHooks.Select(h => new DeclaredHook(e.Id, e.Manifest.Name, h.Id, h.Title))),
+            .SelectMany(e => e.Manifest!.Contributions.RequestHooks.Select(h => new DeclaredHook(e.Id, e.Manifest.Name, h.Id, h.Title, h.Unattended))),
     ];
 }
 
 /// <summary>A declared hook, from the manifest.</summary>
-public sealed record DeclaredHook(string PluginId, string PluginName, string Id, string Title)
+public sealed record DeclaredHook(string PluginId, string PluginName, string Id, string Title, bool Unattended = false)
 {
     public string Label => $"Plugin \"{PluginName}\", hook \"{Title}\"";
 }
 
-/// <summary>One request tab send passing through the active hooks. Everything a plugin returns stops at the outgoing <see cref="HttpRequestMessage"/>, which exists only for this send:
+/// <summary>One send passing through the active hooks. Everything a plugin returns stops at the outgoing <see cref="HttpRequestMessage"/>, which exists only for this send:
 /// no Core type reaches a plugin and nothing a plugin returns reaches the saved request, the tab's editors or the workspace file.</summary>
 public sealed class RequestHookSend
 {
@@ -41,9 +56,6 @@ public sealed class RequestHookSend
     // NOTE: a hook that always hangs adds its budget to every send: it is never switched off, because silently skipping a signing hook is worse
     // than a slow send. If that proves a problem, the upgrade path is to offer the user a way to turn it off for the session, and say so in the console.
     internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
-
-    // NOTE: hooks run on a request tab's own send only, so a request a hook signs here goes out unsigned in a collection run or monitor. The Extensions window
-    // and the install prompt say so. Running plugin code unattended is a bigger decision; the upgrade path is a per-hook opt-in declared in the manifest.
 
     readonly PluginRuntime _runtime;
     readonly DeclaredHook[] _hooks;
@@ -56,6 +68,15 @@ public sealed class RequestHookSend
     {
         (_runtime, _hooks, _requestName) = (runtime, hooks, requestName);
         BeforeSend = RunAsync;
+    }
+
+    /// <summary>The first hook that didn't do its work before this send, so the request went without it.</summary>
+    public string? Failure { get; private set; }
+
+    void Fail(string why)
+    {
+        Failure ??= why;
+        _notes.Add("[error] " + why);
     }
 
     /// <summary>Goes to the send. Never fails or holds it past the budgets: the only thing it throws is the user's own cancellation.</summary>
@@ -79,7 +100,7 @@ public sealed class RequestHookSend
         catch (Exception ex)
         {
             // Only a defect of ours can land here: everything a plugin does is contained by the runtime or by Checked. The original still goes out.
-            _notes.Add($"[error] Plugin hooks were skipped for this send: {ex.Message}");
+            Fail($"Plugin hooks were skipped for this send: {ex.Message}");
         }
     }
 
@@ -88,7 +109,7 @@ public sealed class RequestHookSend
         var activation = _activations![hook.PluginId];
         if (!activation.Succeeded || !activation.RequestHooks.TryGetValue(hook.Id, out var code))
         {
-            _notes.Add($"[error] {hook.Label} did not run, so this request went without it: {activation.Fault ?? "the plugin did not register it."}");
+            Fail($"{hook.Label} did not run, so this request went without it: {activation.Fault ?? "the plugin did not register it."}");
             return current;
         }
         var input = current;
@@ -100,7 +121,7 @@ public sealed class RequestHookSend
         ct.ThrowIfCancellationRequested();
         if (!call.Succeeded)
         {
-            _notes.Add($"[error] {hook.Label}: {call.Error} The request went without its change.");
+            Fail($"{hook.Label}: {call.Error} The request went without its change.");
             return current;
         }
         if (call.Value is not { } changed) return current;
@@ -210,11 +231,12 @@ public sealed class RequestHookSend
     /// <summary>Tells the hooks that ran what came back, in the background: a response is on screen without waiting for them.</summary>
     /// <param name="response">The response as received, before any script changed it. Null when nothing came back.</param>
     /// <param name="report">Where a failure goes; called off the UI thread, after the send has finished.</param>
-    public void AfterResponse(ResponseData? response, Action<string> report)
+    /// <returns>Ends when every hook has heard it, or used up its budget. Never fails.</returns>
+    public Task AfterResponse(ResponseData? response, Action<string> report)
     {
-        if (response is null || _sent is not { } sent || _activations is not { } activations) return;
+        if (response is null || _sent is not { } sent || _activations is not { } activations) return Task.CompletedTask;
         var seen = PluginService.ToPluginResponse(response);
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             foreach (var hook in _hooks)
             {

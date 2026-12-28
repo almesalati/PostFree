@@ -25,7 +25,7 @@ Other panes open consoles directly in a VNC tab, asking their API for a fresh on
 - **Screenshot**: copy the screen to the clipboard or save it as a PNG.
 - **Reconnect** closes the connection and opens a new one.
 
-While the tab connects, after a refused password, or when the connection drops, a card over the last picture says so, with **Reconnect**. Closing the tab closes the connection.
+A connection that dies silently (a cable, a VPN) is noticed within about 30 seconds. While the tab connects, after a refused password, or when the connection drops, a card over the last picture says so, with **Reconnect**. Closing the tab closes the connection.
 
 ## Security and encodings
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -11,7 +12,7 @@ namespace PostFree.Core.Import;
 /// OpenAPI 3.0/3.1 and Swagger 2.0 → one collection: a folder per first tag (untagged operations at the root), a request per
 /// operation against <c>{{baseUrl}}</c>, request bodies from examples or generated from the schema.
 /// </summary>
-sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
+sealed partial class OpenApiConverter(JsonObject root, ImportResult result, string? path)
 {
     const string BaseUrl = "baseUrl";
     const int MaxDepth = 8, MaxSampleNodes = 2_000;
@@ -21,8 +22,8 @@ sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
     readonly bool _swagger = root["swagger"] is not null;
     int _budget;
 
-    internal static Folder Import(WorkspaceStore store, Workspace ws, JsonObject root, ImportResult result) =>
-        new OpenApiConverter(root, result).Run(store, ws);
+    internal static Folder Import(WorkspaceStore store, Workspace ws, JsonObject root, ImportResult result, string? path = null) =>
+        new OpenApiConverter(root, result, path).Run(store, ws);
 
     Folder Run(WorkspaceStore store, Workspace ws)
     {
@@ -38,7 +39,7 @@ sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
         foreach (var t in Arr(root["tags"])) if (NonEmpty(t["name"]) is { } tn) tagDocs.TryAdd(tn, NonEmpty(t["description"]));
         Dictionary<string, Folder> folders = [];
 
-        foreach (var (path, pathNode) in root["paths"] as JsonObject ?? [])
+        foreach (var (path, pathNode) in Deref(root["paths"]) ?? [])
         {
             if (Deref(pathNode) is not { } pathItem) continue;
             var shared = Arr(pathItem["parameters"]).Select(Deref).OfType<JsonObject>().ToList();
@@ -161,7 +162,7 @@ sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
         return Sample(schema, 0, []);
     }
 
-    /// <summary>An example value for a schema: its example/default/enum, else a placeholder by type. Local <c>$ref</c>s only, cycles cut off.</summary>
+    /// <summary>An example value for a schema: its example/default/enum, else a placeholder by type. Cycles are cut off.</summary>
     JsonNode? Sample(JsonNode? node, int depth, HashSet<string> refs)
     {
         if (depth > MaxDepth || --_budget < 0 || node is not JsonObject s) return null;
@@ -227,7 +228,7 @@ sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
 
     // ---------- refs ----------
 
-    /// <summary>Follows <c>$ref</c>s (local only, a bounded number of hops) to the object they point at.</summary>
+    /// <summary>Follows <c>$ref</c>s (a bounded number of hops) to the object they point at.</summary>
     JsonObject? Deref(JsonNode? node)
     {
         for (var hops = 0; hops < 16 && node is JsonObject o; hops++)
@@ -238,19 +239,95 @@ sealed partial class OpenApiConverter(JsonObject root, ImportResult result)
         return null;
     }
 
-    /// <summary>A local JSON pointer (<c>#/components/schemas/Pet</c>); external refs are reported and resolve to null.</summary>
+    /// <summary>
+    /// A JSON pointer in this file (<c>#/components/schemas/Pet</c>) or in one beside it (<c>schemas/pet.yaml#/Pet</c>, or all of it).
+    /// What can't be read is reported and resolves to null.
+    /// </summary>
     JsonNode? Resolve(string reference)
     {
-        if (!reference.StartsWith("#/", StringComparison.Ordinal))
+        var hash = reference.IndexOf('#');
+        var (file, pointer) = hash < 0 ? (reference, "") : (reference[..hash], reference[(hash + 1)..]);
+        JsonNode? node = root;
+        if (file.Length > 0)
         {
-            // NOTE: external $refs (other files, URLs) are not followed. Upgrade path: resolve them relative to the imported file.
-            result.Warn($"External reference \"{reference}\" was not resolved.");
+            var at = file[0] != FileMark ? _files.Count == 0 ? -1 : FileIndex(_files[0].Path, file)
+                : int.TryParse(file.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n < _files.Count ? n : -1;
+            if (at < 0)
+            {
+                result.Warn($"External reference \"{reference}\" was not resolved.");
+                return null;
+            }
+            node = Read(_files[at]);
+        }
+        if (pointer.Length == 0) return node;
+        if (pointer[0] != '/')
+        {
+            result.Warn($"Reference \"#{pointer}\" was not resolved.");
             return null;
         }
-        JsonNode? node = root;
-        foreach (var part in reference[2..].Split('/'))
+        foreach (var part in pointer[1..].Split('/'))
             node = node is JsonObject o ? o[Uri.UnescapeDataString(part).Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal)] : null;
         return node;
+    }
+
+    sealed class SpecFile(string path)
+    {
+        public string Path => path;
+        public bool Loaded { get; set; }
+        public JsonNode? Root { get; set; }
+    }
+
+    /// <summary>Starts a <c>$ref</c> rewritten to a file's number in <see cref="_files"/>, so it means the same wherever it is followed from.</summary>
+    const char FileMark = '\u0001';
+
+    /// <summary>The imported file, then those its references reach; empty when it has no place on disk.</summary>
+    readonly List<SpecFile> _files = path is null ? [] : [new(Path.GetFullPath(path)) { Loaded = true, Root = root }];
+
+    /// <summary>
+    /// The number of the file <paramref name="reference"/> names, relative to the file <paramref name="from"/>; -1 for one that isn't
+    /// followed. The definition may come from anyone: only relative paths to .json and .yaml files, so it can't reach a URL, a
+    /// network share or a file of another kind.
+    /// </summary>
+    int FileIndex(string from, string reference)
+    {
+        var name = Uri.UnescapeDataString(reference);
+        if (name.AsSpan().ContainsAny(':', '\0') || name[0] is '/' or '\\' || Path.IsPathRooted(name)
+            || Path.GetExtension(name).ToLowerInvariant() is not (".json" or ".yaml" or ".yml")) return -1;
+        var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(from)!, name));
+        var at = _files.FindIndex(f => string.Equals(f.Path, full, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase));
+        if (at >= 0) return at;
+        _files.Add(new(full));
+        return _files.Count - 1;
+    }
+
+    JsonNode? Read(SpecFile file)
+    {
+        if (file.Loaded) return file.Root;
+        file.Loaded = true;
+        try
+        {
+            file.Root = ImportDetector.Parse(File.ReadAllText(file.Path).TrimStart('\uFEFF'));
+            Rebase(file.Root, file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            result.Warn($"Referenced file \"{Path.GetRelativePath(Path.GetDirectoryName(_files[0].Path)!, file.Path)}\" could not be read: {ex.Message}");
+        }
+        return file.Root;
+    }
+
+    /// <summary>Rewrites the references in a file from "relative to it" to file numbers. One that isn't followed stays, and is reported when met.</summary>
+    void Rebase(JsonNode? node, SpecFile file)
+    {
+        if (node is JsonArray items) foreach (var item in items) Rebase(item, file);
+        if (node is not JsonObject o) return;
+        foreach (var (key, value) in o.ToList())
+        {
+            if (key != "$ref" || value is not JsonValue || Str(value) is not { Length: > 0 } reference) { Rebase(value, file); continue; }
+            var hash = reference.IndexOf('#');
+            var at = hash == 0 ? _files.IndexOf(file) : FileIndex(file.Path, hash < 0 ? reference : reference[..hash]);
+            if (at >= 0) o[key] = $"{FileMark}{at}{(hash < 0 ? "" : reference[hash..])}";
+        }
     }
 
     // ---------- servers and security ----------

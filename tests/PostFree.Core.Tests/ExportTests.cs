@@ -101,7 +101,7 @@ public sealed class ExportTests : IDisposable
         foreach (var format in Enum.GetValues<ExportFormat>())
         {
             var files = Exporter.Export(_ws, new(format, new HashSet<Guid> { _shop.Id }, [_prod], ActiveEnvironment: _prod,
-                EnvironmentValues: new Dictionary<string, string> { ["apiKey"] = EnvSecret }));
+                EnvironmentValues: _ => new Dictionary<string, string> { ["apiKey"] = EnvSecret }));
             var all = string.Concat(files.Select(f => f.Content));
             Assert.DoesNotContain(Token, all, StringComparison.Ordinal);
             Assert.DoesNotContain(Password, all, StringComparison.Ordinal);
@@ -109,12 +109,24 @@ public sealed class ExportTests : IDisposable
         }
 
         var included = Exporter.Export(_ws, new(ExportFormat.Postman, new HashSet<Guid> { _shop.Id }, [_prod], IncludeSecrets: true,
-            ActiveEnvironment: _prod, EnvironmentValues: new Dictionary<string, string> { ["apiKey"] = EnvSecret }));
+            ActiveEnvironment: _prod, EnvironmentValues: _ => new Dictionary<string, string> { ["apiKey"] = EnvSecret }));
         Assert.Equal(["Shop.postman_collection.json", "Prod.postman_environment.json"], included.Select(f => f.Name));
         Assert.Contains(Token, included[0].Content, StringComparison.Ordinal);
         Assert.Contains(EnvSecret, included[1].Content, StringComparison.Ordinal);
         // The workspace itself is untouched.
         Assert.Equal(Token, _shop.Auth.Get(AuthKeys.Token));
+    }
+
+    [Fact]
+    public void Included_secrets_come_from_every_selected_environment()
+    {
+        var staging = _store.CreateEnvironment(_ws, "Staging");
+        staging.Variables = [new() { Key = "apiKey", Secret = true }];
+        var files = Exporter.Export(_ws, new(ExportFormat.Postman, new HashSet<Guid> { _shop.Id }, [_prod, staging], IncludeSecrets: true, ActiveEnvironment: _prod,
+            EnvironmentValues: id => new Dictionary<string, string> { ["apiKey"] = id == staging.Id ? "staging-secret" : EnvSecret }));
+        string File(string name) => files.Single(f => f.Name == name).Content;
+        Assert.Contains(EnvSecret, File("Prod.postman_environment.json"), StringComparison.Ordinal);
+        Assert.Contains("staging-secret", File("Staging.postman_environment.json"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -135,7 +147,7 @@ public sealed class ExportTests : IDisposable
     public void Resolving_uses_the_active_environment_but_keeps_secret_placeholders()
     {
         var options = new ExportOptions(ExportFormat.Curl, new HashSet<Guid> { _purge.Id }, [], ResolveVariables: true, ActiveEnvironment: _prod,
-            EnvironmentValues: new Dictionary<string, string> { ["apiKey"] = EnvSecret });
+            EnvironmentValues: _ => new Dictionary<string, string> { ["apiKey"] = EnvSecret });
         var script = Single(options).Content;
         Assert.Contains("'https://prod.shop.test/purge'", script, StringComparison.Ordinal);
         Assert.Contains("X-Key: {{apiKey}}", script, StringComparison.Ordinal);
@@ -163,7 +175,7 @@ public sealed class ExportTests : IDisposable
     public void Insomnia_round_trips_through_the_importer()
     {
         var file = Single(new ExportOptions(ExportFormat.Insomnia, new HashSet<Guid> { _shop.Id }, [_prod], IncludeSecrets: true,
-            ActiveEnvironment: _prod, EnvironmentValues: new Dictionary<string, string> { ["apiKey"] = EnvSecret }));
+            ActiveEnvironment: _prod, EnvironmentValues: _ => new Dictionary<string, string> { ["apiKey"] = EnvSecret }));
         Assert.Equal("Shop.insomnia.json", file.Name);
         var root = JsonNode.Parse(file.Content)!;
         Assert.Equal(("export", 4), ((string?)root["_type"], (int?)root["__export_format"]));

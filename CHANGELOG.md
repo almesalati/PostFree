@@ -25,6 +25,15 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Insomnia import: Socket.IO requests, path parameters, examples, WebSocket messages of v5 files, and the headers, auth, scripts and descriptions set on a collection or folder.
 
 ### Changed
+- Plugins: a request hook can ask to run in collection runs and in monitors on this computer as well (`unattended`), so signed requests are signed there too. The install prompt says so, and a hook that fails there is an error of the run. The plugin contract is now 1.2; plugins made for 1.0 and 1.1 keep working.
+- Monitors: due monitors on this computer run side by side, up to four at a time, so a slow one no longer delays the rest.
+- Remote hosts: **My default keys** also signs in with the keys of your SSH agent (OpenSSH, Pageant), and an encrypted key file that the agent holds no longer asks for its passphrase.
+- Remote hosts: a tunnel whose connection drops reconnects by itself until it is back or you stop it. One failed connection through a tunnel no longer ends the tunnel.
+- VNC: a connection that dies silently is noticed within about 30 seconds, instead of showing as connected.
+- OpenAPI import: a definition split over several files imports whole. Relative references to JSON and YAML files beside it are followed.
+- cURL import: a file with several commands gives a request for each, named after the comment above it. PostFree's own cURL export can be imported again.
+- Insomnia import: the proto files in an export are written to the workspace's `protos` folder, and its gRPC requests use them instead of server reflection.
+- Variables tab: a value you are editing that is changed elsewhere before you save is marked with a warning sign, on the row and in the list. Click it to use the other value, or save to keep yours.
 - Import: environments that come with a collection are locked to it, also when a Postman environment file is picked together with one collection. The sidebar selects the imported collection, so its environments show right away.
 - Import: the summary is now a report per file: its detected format, what was added, which collection its environments belong to, where secret values are kept, and a note when you already had a collection with that name. Failed files come first.
 - Import: a file with nothing to import is refused with the reason, and unsupported Postman auth types are named in a warning.
@@ -45,6 +54,8 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SQL client: the connection and database pickers are locked while a query runs or a transaction is open.
 
 ### Fixed
+- Export: with secret values included, every exported environment has its own, not only the active one.
+- Variables tab: a variable added both here and elsewhere before a save no longer shows twice.
 - Insomnia import: a collection whose only environment is the base environment gets it as an environment, active for its requests. It was turned into collection variables, so no environment showed.
 - Insomnia import: secret and confidential values keep their value on this computer and stay out of the committed files, and a folder's variable no longer hides the base environment's.
 - Insomnia import: compact YAML exports, `{{ _['name'] }}` references and environments with an empty table are read, and requests a file does not link to any collection are reported instead of left out silently.

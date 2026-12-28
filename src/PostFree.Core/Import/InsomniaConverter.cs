@@ -23,12 +23,14 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
     // v4 resource types read here (everything else is reported as skipped).
     static readonly HashSet<string> V4Types =
         ["workspace", "request_group", "request", "websocket_request", "websocket_payload", "socketio_request", "socketio_payload", "grpc_request",
-            "example", "environment", "api_spec", "cookie_jar"];
+            "example", "environment", "api_spec", "cookie_jar", "proto_file", "proto_directory"];
 
     bool _templateTags, _filters, _vault;
     /// <summary>Insomnia-only script APIs met (insomnia.parentFolders, .cookies, .vault): kept as written, named in one warning.</summary>
     readonly SortedSet<string> _unsupportedScriptApis = new(StringComparer.Ordinal);
     int _protoFiles;
+    /// <summary>The .proto files written, by resource id: the path a request names, and the folder its imports start from (null: its own).</summary>
+    readonly Dictionary<string, (string File, string? ImportPath)> _protos = [];
     /// <summary>Items already converted: an item reached twice (duplicate ids, a parent loop) is taken once.</summary>
     readonly HashSet<JsonObject> _seen = [];
     /// <summary>The current workspace's base environment.</summary>
@@ -58,7 +60,7 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
         if (c._vault) result.Warn("Vault secrets are not readable in an Insomnia export; their variables (vault.…) were left empty.");
         if (c._unsupportedScriptApis.Count > 0)
             result.Warn($"Scripts use Insomnia-only APIs that PostFree doesn't have ({string.Join(", ", c._unsupportedScriptApis.Select(a => "insomnia." + a))}); those lines fail until rewritten.");
-        if (c._protoFiles > 0) result.Warn($"{c._protoFiles} gRPC request(s) used Insomnia proto files; they were set to server reflection.");
+        if (c._protoFiles > 0) result.Warn($"{c._protoFiles} gRPC request(s) use proto files that the export does not hold; they were set to server reflection.");
     }
 
     static string? KindV4(JsonObject r) => Str(r["_type"]) switch
@@ -106,7 +108,11 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
 
             Folder? col = null;
             var items = kids.Where(k => kindOf(k) is not null).ToList();
-            if (items.Count > 0) ImportItems(col = NewCollection(name, workspace), items, Headers([], workspace));
+            if (items.Count > 0)
+            {
+                Protos(name, kids);
+                ImportItems(col = NewCollection(name, workspace), items, Headers([], workspace));
+            }
             foreach (var spec in kids.Where(k => Str(k["_type"]) == "api_spec")) col = SpecBeside(col, spec["contents"]);
             // PostFree's own export hangs every environment off the first of its collections: they are not that one's alone.
             Environments(name, baseEnv, subs, col, locked: !ours || workspaces.Count == 1);
@@ -115,6 +121,36 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
         if (lost > 0) result.Warn($"{lost} request(s) or folder(s) were left out: the file links them in a loop or gives their folder's id twice.");
 
         static bool IsEnvironment(JsonObject r) => Str(r["_type"]) == "environment";
+    }
+
+    /// <summary>Writes a workspace's .proto files, in their folders, to <c>protos/&lt;workspace&gt;/</c>.</summary>
+    void Protos(string workspace, List<JsonObject> kids)
+    {
+        string? root = null;
+        HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
+        string Relative(string full) => Path.GetRelativePath(store.Root, full).Replace('\\', '/');
+        void Add(IEnumerable<JsonObject> nodes, string dir, string? importPath, int depth)
+        {
+            foreach (var node in nodes)
+            {
+                var type = Str(node["_type"]);
+                if (type is not ("proto_file" or "proto_directory") || depth > MaxFolderDepth || !_seen.Add(node)) continue;
+                if (root is null) result.ProtoFolders.Add(root = store.CreateProtoFolder(workspace));
+                // Names come from the file: made safe, so none leaves the folder.
+                var name = WorkspaceStore.SafeName(NonEmpty(node["name"]) ?? "service.proto");
+                if (type == "proto_file" && !name.EndsWith(".proto", StringComparison.OrdinalIgnoreCase)) name += ".proto";
+                var relative = Path.Combine(dir, name);
+                for (var n = 2; !taken.Add(relative); n++) relative = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(name)} {n}{Path.GetExtension(name)}");
+                var full = Path.Combine(root, relative);
+                if (type == "proto_directory") Add(childrenOf(node), relative, importPath ?? Relative(full), depth + 1);
+                else
+                {
+                    store.SaveProto(full, Str(node["protoText"]) ?? "");
+                    if (Str(node["_id"]) is { } id) _protos[id] = (Relative(full), importPath);
+                }
+            }
+        }
+        Add(kids, "", null, 0);
     }
 
     // ---------- v5 ----------
@@ -268,11 +304,13 @@ sealed partial class InsomniaConverter(WorkspaceStore store, Workspace ws, Impor
         var host = url.Contains("://", StringComparison.Ordinal) ? url[(url.IndexOf("://", StringComparison.Ordinal) + 3)..] : url;
         req.Url = (tls ? "https://" : "http://") + host;
         req.Headers = [.. Pairs(o["metadata"])];
-        // NOTE: Insomnia's stored proto files are not imported; requests use server reflection. Upgrade path: write the
-        // proto_file resources next to the workspace and point ProtoFiles at them.
-        if (NonEmpty(o["protoFileId"]) is not null) _protoFiles++;
         var g = req.Grpc!;
         (g.Service, g.Method, g.UseReflection, g.Plaintext) = (method.Service, method.Method, true, !tls);
+        if (NonEmpty(o["protoFileId"]) is { } protoId)
+        {
+            if (!_protos.TryGetValue(protoId, out var proto)) _protoFiles++;
+            else (g.UseReflection, g.ProtoFiles, g.ImportPaths) = (false, [proto.File], proto.ImportPath is { } from ? [from] : null);
+        }
         g.Message = Vars(NonEmpty(o["body"]?["text"]) ?? "{}");
     }
 
