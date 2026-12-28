@@ -30,6 +30,13 @@ public sealed class SendWithEnvironmentMenuTests
             await ((IAsyncRelayCommand)target.Command!).ExecuteAsync(null);
             Assert.EndsWith("/staging", Assert.Single(server.Requests).Path);
             Assert.Same(active, ws.SelectedEnvironment);
+
+            // No environment is none, not the active one.
+            ws.SetActiveEnvironment(ws.Workspace.Environments.Single(e => e.Name == "Staging"));
+            target = node.SendTargets.Single(t => t.Label.EndsWith(WorkspaceViewModel.NoEnvironment.Name, StringComparison.Ordinal));
+            await ((IAsyncRelayCommand)target.Command!).ExecuteAsync(null);
+            Assert.DoesNotContain("staging", server.Requests.Last().Path, StringComparison.Ordinal);
+            Assert.Equal(2, server.Requests.Count);
             Assert.Empty(ws.Roots.Single(r => r.Name == "Api").SendTargets);
         }
         finally { Close(window, root); }

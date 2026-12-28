@@ -84,9 +84,10 @@ internal sealed record PveGuestValues(PveResource Resource, string Name, string?
     public static PveGuestValues From(PveResource r)
     {
         var name = string.IsNullOrEmpty(r.Name) ? $"{r.VmId}" : r.Name;
-        string? detail = r.Status == "running" ? $"{Percent(r.Cpu)} · {Gib(r.Mem)}/{Gib(r.MaxMem)}" : null;
+        string? detail = r.Status == "running" ? $"{Percent(r.Cpu)} · {Percent(r.MaxMem is > 0 ? (double?)r.Mem / r.MaxMem : null)}" : null; // CPU · memory, as a node's
         var kind = r.IsTemplate ? "Template" : r.Type == "lxc" ? "Container" : "Virtual machine";
-        var tip = $"{kind} {r.VmId} on {r.Node} · {r.Status}" + (r.Status == "running" && r.Uptime is > 0 ? $" · up {Uptime(r.Uptime.Value)}" : "")
+        var tip = $"{kind} {r.VmId} on {r.Node} · {r.Status}" + (detail is null ? "" : $" · CPU {Percent(r.Cpu)} · memory {Gib(r.Mem)}/{Gib(r.MaxMem)}")
+            + (r.Status == "running" && r.Uptime is > 0 ? $" · up {Uptime(r.Uptime.Value)}" : "")
             + (r.Lock is { Length: > 0 } l ? $" · locked ({l})" : "") + (r.HaState is { Length: > 0 } ha ? $" · HA {ha}" : "");
         return new(r, name, detail, tip, r.TagList.Count == 0 ? null : string.Join(' ', r.TagList));
     }

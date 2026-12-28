@@ -254,7 +254,7 @@ public sealed partial class RequestTabViewModel
         return "response" + ext;
     }
 
-    [RelayCommand] Task SendWithEnvironment(EnvironmentModel? env) => SendCoreAsync(env == WorkspaceViewModel.NoEnvironment ? null : env);
+    [RelayCommand] Task SendWithEnvironment(EnvironmentModel? env) => SendCoreAsync(env);
 
     // ---- Save as ----
 

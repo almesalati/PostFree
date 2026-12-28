@@ -13,7 +13,7 @@ using PostFree.Core.Scripting;
 
 namespace PostFree.Desktop.ViewModels;
 
-/// <summary>Collection runner for a collection or folder, against the workspace's active environment.</summary>
+/// <summary>Collection runner for a collection or folder, against the workspace's active environment or the one picked in the window.</summary>
 public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecipient<WorkspaceChanged>
 {
     readonly WorkspaceViewModel owner;
@@ -23,6 +23,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     {
         (this.owner, this.folder) = (owner, folder);
         RequestCount = CollectionRunner.Order(folder).Count;
+        RefreshEnvironment();
         WeakReferenceMessenger.Default.Register(this);
     }
 
@@ -40,13 +41,33 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
 
     void OnOwnerChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RefreshEnvironmentName();
+        if (e.PropertyName == nameof(WorkspaceViewModel.SelectedEnvironment)) RefreshEnvironment();
     }
 
-    /// <summary>The environment the next run uses; during a run, the one it started with.</summary>
-    void RefreshEnvironmentName()
+    Guid? _pickedEnvironment;
+
+    /// <summary>What the picker offers: no environment, and those that apply to the collection.</summary>
+    public IReadOnlyList<EnvironmentModel> Environments { get; private set => SetProperty(ref field, value); } = [];
+
+    /// <summary>The environment of the next run: the workspace's active one until another is picked here (which leaves the active one alone).</summary>
+    public EnvironmentModel? Environment
     {
-        if (!IsRunning) OnPropertyChanged(nameof(EnvironmentName));
+        get => Environments.FirstOrDefault(e => e.Id == _pickedEnvironment) ?? owner.EnvironmentFor(folder) ?? WorkspaceViewModel.NoEnvironment;
+        set
+        {
+            if (value is null || value == Environment) return; // null: the picker while its list is replaced
+            _pickedEnvironment = value.Id;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Follows the workspace; during a run the picker keeps the one it started with.</summary>
+    void RefreshEnvironment()
+    {
+        if (IsRunning) return;
+        List<EnvironmentModel> now = [WorkspaceViewModel.NoEnvironment, .. owner.Workspace.Environments.Where(e => e.AppliesTo(folder.Collection))];
+        if (!now.SequenceEqual(Environments)) Environments = now;
+        OnPropertyChanged(nameof(Environment));
     }
 
     /// <summary>Keeps the header current while the window is open; a run in progress uses what it started with.</summary>
@@ -56,14 +77,13 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
         if (m.Kind == ChangeKind.Deleted && m.Item == folder) { Cancel(); return; }
         if (m.Item is TreeItem or null) RequestCount = CollectionRunner.Order(folder).Count;
         OnPropertyChanged(nameof(Title));
-        RefreshEnvironmentName();
+        RefreshEnvironment();
     }
 
     IReadOnlyList<IReadOnlyDictionary<string, string>>? _data;
     CancellationTokenSource? _cts;
 
     public string Title => $"Run \"{folder.Name}\"";
-    public string EnvironmentName => owner.EnvironmentFor(folder)?.Name ?? "No environment";
     [ObservableProperty] public partial int RequestCount { get; private set; }
 
     /// <summary>0 = one iteration per data row (or 1 without data).</summary>
@@ -116,8 +136,9 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     {
         Results.Clear();
         (_passed, _failed, _errors) = (0, 0, 0);
-        var env = owner.EnvironmentFor(folder);
-        var vars = owner.CreateVariableContext(folder, env);
+        var picked = Environment;
+        var env = owner.EnvironmentFor(folder, picked);
+        var vars = owner.CreateVariableContext(folder, picked);
         var before = ScopeSnapshot.Of(vars);
         var options = new CollectionRunOptions(Math.Max(0, Iterations), _data, Math.Max(0, DelayMs), StopOnError);
         // Rows are made on the runner's thread and queued; the UI takes them in batches at most once per frame, so a fast run
@@ -143,7 +164,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
             flush.Dispose();
             _cts = null;
             IsRunning = false;
-            RefreshEnvironmentName();
+            RefreshEnvironment();
             owner.PersistScriptChanges(vars, before, folder, env);
             owner.SaveCookies();
         }
@@ -151,6 +172,13 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Cancel() => _cts?.Cancel();
+
+    /// <summary>Opens the row's request in the main window (double-click, Enter).</summary>
+    [RelayCommand]
+    void OpenRequest(RunRow row)
+    {
+        if (owner.FindItem(row.RequestId) is { } request) owner.Open(request); // deleted meanwhile: nothing to open
+    }
 
     int _passed, _failed, _errors;
 
@@ -182,9 +210,12 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject, IRecip
     static string Ms(TimeSpan t) => ResponseViewModel.Ms(t);
 }
 
-/// <summary>One executed request in the runner list.</summary>
-public sealed record RunRow(int Iteration, string Method, string Name, int StatusCode, string Status, string Time, int Passed, int Failed, string? Error)
+/// <summary>One executed request in the runner list. <paramref name="FailedTests"/>: the tests that failed and why, a line each.</summary>
+public sealed record RunRow(int Iteration, string Method, string Name, int StatusCode, string Status, string Time, int Passed, int Failed, string? Error,
+    Guid RequestId = default, string? FailedTests = null)
 {
+    public string? Problem => Error ?? FailedTests;
+
     public static RunRow From(RunResult r) => new(
         r.Iteration + 1,
         r.Request.Method,
@@ -194,5 +225,7 @@ public sealed record RunRow(int Iteration, string Method, string Name, int Statu
         r.Response is { } t ? ResponseViewModel.Ms(t.Elapsed) : "",
         r.Tests.Count(t => t.Passed),
         r.Tests.Count(t => !t.Passed),
-        r.Error);
+        r.Error,
+        r.Request.Id,
+        r.Tests.Any(t => !t.Passed) ? string.Join("\n", r.Tests.Where(t => !t.Passed).Select(t => t.Error is { Length: > 0 } e ? $"{t.Name}: {e}" : t.Name)) : null);
 }

@@ -68,15 +68,15 @@ Params, headers, form fields, collection variables, globals and environment vari
 |---|---|---|
 | `None` | No body. | none |
 | `Raw` | The text as typed, UTF-8. | `text/plain` |
-| `Json` | The text as typed, UTF-8, edited in a JSON editor. | `application/json` |
-| `FormUrlEncoded` | The enabled rows as `key=value&…`. | `application/x-www-form-urlencoded` |
-| `FormData` | A multipart body with one part per enabled row, in row order. | `multipart/form-data` with a generated boundary |
+| `JSON` | The text as typed, UTF-8, edited in a JSON editor. | `application/json` |
+| `Form (URL-encoded)` | The enabled rows as `key=value&…`. | `application/x-www-form-urlencoded` |
+| `Form data` | A multipart body with one part per enabled row, in row order. | `multipart/form-data` with a generated boundary |
 | `Binary` | The contents of a file, streamed from disk. | `application/octet-stream` |
 | `GraphQL` | `{"query": …, "variables": …}` as JSON, sent as POST. See [GraphQL](graphql.md). | `application/json` |
 
 `{{variables}}` are resolved in every body type: in the text, in form keys and values, in file paths and in the content type.
 
-**Content-Type override**: for `Raw`, `Json` and `Binary`, a box next to the type selector sets the body's content type (for example `application/xml` for a raw XML body).
+**Content-Type override**: for `Raw`, `JSON` and `Binary`, a box next to the type selector sets the body's content type (for example `application/xml` for a raw XML body).
 
 **Json**: **Beautify** (Ctrl+Alt+F) indents the body and **Minify** removes whitespace. While you type, the body is checked for JSON errors and an error bar shows the first problem; click it to jump to the position. `{{variables}}` used as values (unquoted) don't count as errors.
 

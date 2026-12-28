@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Data.Converters;
+using PostFree.Core.Model;
+using PostFree.Core.Sql;
 
 namespace PostFree.Desktop.Converters;
 
@@ -25,6 +27,26 @@ public sealed class NullToBoolConverter : IValueConverter
         if (parameter as string == "invert") empty = !empty;
         return !empty;
     }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>An enum value's name as people write it (Json → JSON), for pickers bound to the values themselves.</summary>
+public sealed class EnumLabelConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        BodyMode.Json => "JSON",
+        BodyMode.FormUrlEncoded => "Form (URL-encoded)",
+        BodyMode.FormData => "Form data",
+        AuthType.Bearer => "Bearer token",
+        AuthType.ApiKey => "API key",
+        AuthType.Ntlm => "NTLM",
+        AuthType.OAuth2 => "OAuth 2.0",
+        DbEngine.Postgres => "PostgreSQL",
+        DbEngine.Sqlite => "SQLite",
+        _ => value?.ToString() ?? "",
+    };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

@@ -38,20 +38,21 @@
                 <ic:SymbolIcon Symbol="ArrowClockwise" FontSize="{StaticResource IconSizeSmall}" />
             </Button>
         </StackPanel>
-        <TextBox Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4" PlaceholderText="Filter guests (name, id, tag, node)"
+        <TextBox Grid.Row="1" Theme="{StaticResource SearchBoxTheme}" Text="{Binding Filter}" Margin="0,0,0,4" PlaceholderText="Filter guests" ToolTip.Tip="By name, id, tag or node"
                  AutomationProperties.Name="Filter guests" />
         <Panel Grid.Row="2">
             <ListBox x:Name="List" Theme="{StaticResource SidebarListTheme}" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Multiple"
                      AutomationProperties.Name="Proxmox VE">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:PveRow">
-                        <Grid Background="Transparent" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Spacing6}" ToolTip.Tip="{Binding Tip}"
+                        <!-- Docked in order of importance: the name gets the room it needs, usage and tags what is left. -->
+                        <DockPanel Background="Transparent" HorizontalSpacing="{StaticResource Spacing6}" ToolTip.Tip="{Binding Tip}"
                               Margin="{Binding Indent, Converter={StaticResource LeftMargin}}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Tip}">
                             <Panel Width="{StaticResource IconSizeSmall}" Background="Transparent" Tapped="Chevron_Tapped" IsVisible="{Binding CanExpand}">
                                 <ic:SymbolIcon Symbol="ChevronDown" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding IsExpanded}" />
                                 <ic:SymbolIcon Symbol="ChevronRight" FontSize="{StaticResource IconSizeSmall}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" IsVisible="{Binding !IsExpanded}" />
                             </Panel>
-                            <Panel Grid.Column="1" VerticalAlignment="Center">
+                            <Panel VerticalAlignment="Center">
                                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Folder" IsVisible="{Binding IsFolder}" />
                                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="PlugConnected" IsVisible="{Binding IsConnection}" />
                                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Server" IsVisible="{Binding IsNode}" />
@@ -59,20 +60,20 @@
                                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Box" IsVisible="{Binding IsContainer}" />
                                 <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="DocumentCopy" IsVisible="{Binding IsTemplate}" />
                             </Panel>
-                            <Panel Grid.Column="2" VerticalAlignment="Center">
+                            <Panel VerticalAlignment="Center">
                                 <Ellipse Theme="{StaticResource SetDotTheme}" IsVisible="{Binding IsRunning}" ToolTip.Tip="{Binding Status}" />
                                 <Ellipse Theme="{StaticResource SetDotTheme}" Fill="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding IsPaused}" ToolTip.Tip="{Binding Status}" />
                                 <Ellipse Theme="{StaticResource SetDotTheme}" Fill="{DynamicResource TextFillColorDisabledBrush}" IsVisible="{Binding IsDown}" ToolTip.Tip="{Binding Status}" />
                                 <Ellipse Theme="{StaticResource SetDotTheme}" Fill="{DynamicResource SystemFillColorCriticalBrush}" IsVisible="{Binding IsFailed}" ToolTip.Tip="{Binding Status}" />
                             </Panel>
-                            <TextBlock Grid.Column="3" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="4" Theme="{StaticResource CountTextTheme}" Text="{Binding Tags}" MaxWidth="90" TextTrimming="CharacterEllipsis"
-                                       IsVisible="{Binding Tags, Converter={StaticResource NullToBool}}" />
-                            <TextBlock Grid.Column="5" Theme="{StaticResource CountTextTheme}" Text="{Binding Detail}" MaxWidth="140" TextTrimming="CharacterEllipsis"
-                                       IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
-                            <ui:FAProgressRing Grid.Column="6" IsIndeterminate="{Binding IsBusy}" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
+                            <ui:FAProgressRing DockPanel.Dock="Right" IsIndeterminate="{Binding IsBusy}" Width="{StaticResource IconSizeSmall}" Height="{StaticResource IconSizeSmall}"
                                                IsVisible="{Binding IsBusy}" ToolTip.Tip="{Binding Busy}" />
-                        </Grid>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock DockPanel.Dock="Right" Theme="{StaticResource CountTextTheme}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding Detail, Converter={StaticResource NullToBool}}" />
+                            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Tags}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding Tags, Converter={StaticResource NullToBool}}" />
+                        </DockPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>

@@ -128,7 +128,7 @@
                     <DataTemplate x:DataType="sql:DbConnectionModel">
                         <StackPanel Theme="{StaticResource IconLabelTheme}" ToolTip.Tip="{Binding Summary}">
                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Engine}" />
+                            <TextBlock Theme="{StaticResource CountTextTheme}" Text="{Binding Engine, Converter={StaticResource EnumLabel}}" />
                         </StackPanel>
                     </DataTemplate>
                 </ComboBox.ItemTemplate>

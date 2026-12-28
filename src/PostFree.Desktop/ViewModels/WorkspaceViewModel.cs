@@ -92,11 +92,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         return vars;
     }
 
-    /// <summary><paramref name="env"/> (default: the active one) when it applies to <paramref name="item"/>'s collection, else none.</summary>
+    /// <summary><paramref name="env"/> (default: the active one; <see cref="NoEnvironment"/>: none) when it applies to <paramref name="item"/>'s collection, else none.</summary>
     public EnvironmentModel? EnvironmentFor(TreeItem item, EnvironmentModel? env = null)
     {
         env ??= ActiveEnvironment;
-        return env is not null && env.AppliesTo(item.Collection) ? env : null;
+        return env is not null && env != NoEnvironment && env.AppliesTo(item.Collection) ? env : null;
     }
 
     /// <summary>The collection the environment picker offers environments for: the last selected request or folder tab's (null at first: all).</summary>

@@ -11,11 +11,11 @@ Password and client-secret fields are masked, with a reveal button. **Preference
 | `Inherit` | None. Uses the auth of the nearest folder or collection above that sets one. |
 | `None` | None. Sends no auth, and stops inheritance. |
 | `Basic` | **Username**, **Password** |
-| `Bearer` | **Token** |
-| `ApiKey` | **Key**, **Value**, **Add to** (`header` or `query`) |
+| `Bearer token` | **Token** |
+| `API key` | **Key**, **Value**, **Add to** (`header` or `query`) |
 | `Digest` | **Username**, **Password** |
-| `Ntlm` | **Username**, **Password**, **Domain** |
-| `OAuth2` | **Grant type**, **Auth URL**, **Access token URL**, **Client ID**, **Client secret**, **Scope**, **Callback URL**, **Access token**, and a **Get new access token** button |
+| `NTLM` | **Username**, **Password**, **Domain** |
+| `OAuth 2.0` | **Grant type**, **Auth URL**, **Access token URL**, **Client ID**, **Client secret**, **Scope**, **Callback URL**, **Access token**, and a **Get new access token** button |
 
 New requests, folders and collections start with `Inherit`.
 

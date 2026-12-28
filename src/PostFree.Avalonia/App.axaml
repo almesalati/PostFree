@@ -46,6 +46,7 @@
                 </Setter>
             </ControlTheme>
             <conv:NullToBoolConverter x:Key="NullToBool" />
+            <conv:EnumLabelConverter x:Key="EnumLabel" />
             <conv:EqualsToBoolConverter x:Key="EqualsToBool" />
             <conv:MethodBrushConverter x:Key="MethodBrush" />
             <conv:StatusBrushConverter x:Key="StatusBrush" />

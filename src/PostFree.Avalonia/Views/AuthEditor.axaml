@@ -16,7 +16,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="520" /></Grid.ColumnDefinitions>
             <StackPanel Margin="{StaticResource Space4}">
             <TextBlock Text="Type" Theme="{StaticResource FieldLabelTheme}" />
-            <ComboBox ItemsSource="{x:Static vm:AuthViewModel.Types}" SelectedItem="{Binding Type}" Width="240" HorizontalAlignment="Left"
+            <ComboBox ItemsSource="{x:Static vm:AuthViewModel.Types}" SelectedItem="{Binding Type}" DisplayMemberBinding="{Binding ., Converter={StaticResource EnumLabel}}" Width="240" HorizontalAlignment="Left"
                       AutomationProperties.Name="Auth type" />
 
             <TextBlock Text="{Binding InheritedFrom}" Theme="{StaticResource HintTextTheme}"

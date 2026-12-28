@@ -209,7 +209,7 @@
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">
                                         <Grid RowDefinitions="Auto,*,Auto">
                                             <DockPanel Margin="0,0,0,6" LastChildFill="False">
-                                                <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" Width="150" AutomationProperties.Name="Body type"
+                                                <ComboBox ItemsSource="{x:Static vm:RequestTabViewModel.BodyModes}" SelectedItem="{Binding BodyMode}" DisplayMemberBinding="{Binding ., Converter={StaticResource EnumLabel}}" Width="150" AutomationProperties.Name="Body type"
                                                           ToolTip.Tip="Body type" />
                                                 <TextBox views:VariableHighlight.IsEnabled="True" PlaceholderText="Content-Type override" Width="220" Margin="6,0,0,0" Text="{Binding ContentType}"
                                                          IsVisible="{Binding BodyMode, Converter={StaticResource EqualsToBool}, ConverterParameter=Raw|Json|Binary}" />

@@ -42,7 +42,7 @@ public sealed partial class WorkspaceViewModel
     async Task<T> WithVariablesAsync<T>(TreeItem item, EnvironmentModel? env, Func<VariableContext, Task<T>> work)
     {
         var target = EnvironmentFor(item, env);
-        var vars = CreateVariableContext(item, target);
+        var vars = CreateVariableContext(item, env);
         var before = ScopeSnapshot.Of(vars);
         try { return await Task.Run(() => work(vars)); }
         finally

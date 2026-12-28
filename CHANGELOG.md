@@ -25,6 +25,10 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - Insomnia import: Socket.IO requests, path parameters, examples, WebSocket messages of v5 files, and the headers, auth, scripts and descriptions set on a collection or folder.
 
 ### Changed
+- Collection runner: pick the run's environment in its window, without changing the active one. Failed tests are red with the reason in the **Problem** column, and double-click or `Enter` on a row opens its request.
+- Proxmox pane: names no longer disappear in a narrow sidebar. Usage is shorter (CPU and memory in percent; the tooltip has the sizes) and gives way to the name.
+- Proxmox details tabs, network maps and Backup Server tabs come back after a restart, like other tabs.
+- Body, auth and database engine lists show proper names, such as JSON, OAuth 2.0 and PostgreSQL.
 - Plugins: a request hook can ask to run in collection runs and in monitors on this computer as well (`unattended`), so signed requests are signed there too. The install prompt says so, and a hook that fails there is an error of the run. The plugin contract is now 1.2; plugins made for 1.0 and 1.1 keep working.
 - Monitors: due monitors on this computer run side by side, up to four at a time, so a slow one no longer delays the rest.
 - Remote hosts: **My default keys** also signs in with the keys of your SSH agent (OpenSSH, Pageant), and an encrypted key file that the agent holds no longer asks for its passphrase.
@@ -54,6 +58,7 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 - SQL client: the connection and database pickers are locked while a query runs or a transaction is open.
 
 ### Fixed
+- **Send with environment > No environment** sends without an environment. It used the active one.
 - Export: with secret values included, every exported environment has its own, not only the active one.
 - Variables tab: a variable added both here and elsewhere before a save no longer shows twice.
 - Insomnia import: a collection whose only environment is the base environment gets it as an environment, active for its requests. It was turned into collection variables, so no environment showed.

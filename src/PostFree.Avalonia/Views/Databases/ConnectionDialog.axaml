@@ -28,7 +28,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock Theme="{StaticResource FieldLabelTheme}" Text="Engine" />
-                    <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" AutomationProperties.Name="Engine" />
+                    <ComboBox Margin="{StaticResource Gap8B}" HorizontalAlignment="Stretch" ItemsSource="{Binding Engines}" SelectedItem="{Binding Engine}" DisplayMemberBinding="{Binding ., Converter={StaticResource EnumLabel}}" AutomationProperties.Name="Engine" />
                 </StackPanel>
             </Grid>
 

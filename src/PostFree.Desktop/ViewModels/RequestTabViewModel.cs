@@ -313,7 +313,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
     [RelayCommand]
     Task Send() => SendCoreAsync(null);
 
-    /// <summary>Sends with the active environment, or with <paramref name="env"/> when given. Returns the run (secrets masked), or
+    /// <summary>Sends with the active environment, or with <paramref name="env"/> when given (<see cref="WorkspaceViewModel.NoEnvironment"/>: none). Returns the run (secrets masked), or
     /// null when nothing was sent (not HTTP-like, already sending); a send that failed is a result with an Error and no Response.</summary>
     internal async Task<RunResult?> SendCoreAsync(EnvironmentModel? env)
     {
@@ -328,7 +328,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
         if (!IsHttpLike || IsSending) return null;
         var request = BuildRequest();
         var target = Owner.EnvironmentFor(request, env);
-        var vars = Owner.CreateVariableContext(request, target);
+        var vars = Owner.CreateVariableContext(request, env);
         var before = ScopeSnapshot.Of(vars);
         var hooks = PluginService.Current?.BeginSend(request.Name); // null with no hook plugin
         using var cts = _cts = new CancellationTokenSource();

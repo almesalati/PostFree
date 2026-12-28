@@ -115,6 +115,7 @@ public abstract partial class PveTabBase : TabViewModel
     {
         if (Session is not { } s)
         {
+            if (!Proxmox.IsLoaded) return; // a restored tab: the connections are still being read, the next tick tries again
             Error = "This connection is no longer in the workspace.";
             return;
         }

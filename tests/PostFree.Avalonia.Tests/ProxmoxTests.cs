@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
@@ -221,7 +222,8 @@ public sealed class ProxmoxTests
             Assert.Equal(["Lab", " homelab", "  server", "   Virtual machines", "    web", "    win", "   Containers", "    db", "   Templates"], Names(pve));
             var web = pve.Rows.Single(r => r.Name == "web");
             Assert.True(web is { IsVm: true, IsRunning: true, Tags: "prod" });
-            Assert.Contains("GiB", web.Detail);
+            Assert.Equal("5% · 25%", web.Detail); // CPU · memory
+            Assert.Contains("memory 1.0 GiB/4.0 GiB", web.Tip);
             Assert.Equal("2/3", pve.Rows.Single(r => r.IsConnection).Detail); // running of guests (templates aside)
 
             // Values change: same list, same row objects, new values.
@@ -261,6 +263,56 @@ public sealed class ProxmoxTests
             // The secret is local state, never in the workspace files.
             foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => !f.Contains(".postfree", StringComparison.Ordinal) && !f.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
                 Assert.DoesNotContain("token-secret", File.ReadAllText(file));
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
+    public Task Names_keep_their_room_in_a_narrow_pane() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var (window, main, ws, pve, s) = await OpenAsync(root, Cluster());
+        var pane = new Window { Width = 240, Height = 500, Content = new ProxmoxPaneView { DataContext = pve } };
+        try
+        {
+            pane.Show();
+            await Settle(6);
+            var texts = pane.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).ToList();
+            foreach (var name in (string[])["web", "db", "win"])
+                Assert.All(texts.Single(t => t.Text == name).TextLayout.TextLines, l => Assert.False(l.HasCollapsed));
+            if (Environment.GetEnvironmentVariable("PF_SHOT") is { } shot) { using var f = pane.CaptureRenderedFrame()!; f.Save(shot, new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
+        }
+        finally
+        {
+            pane.Close();
+            Close(window, root);
+        }
+    });
+
+    [Fact]
+    public Task Details_tabs_come_back_with_the_session() => Sta.Run(async () =>
+    {
+        var (root, _) = Workspace();
+        var (window, main, ws, pve, s) = await OpenAsync(root, Cluster());
+        try
+        {
+            pve.OpenDetails(pve.Rows.Single(r => r.Name == "web"));
+            ws.SelectedTab!.SubTab = PveGuestTabViewModel.HardwareTab;
+            pve.OpenDetails(pve.Rows.Single(r => r.IsNode));
+            pve.OpenDetails(pve.Rows.Single(r => r.IsConnection));
+            pve.OpenNetworkMap(ConnectionId, null);
+            var titles = ws.Tabs.OfType<PveTabBase>().Select(t => t.Title).ToArray();
+            ws.SaveSessionNow();
+
+            var again = new WorkspaceViewModel(await Task.Run(() => WorkspaceViewModel.Load(root)));
+            var tabs = again.Tabs.OfType<PveTabBase>().ToList();
+            Assert.Equal([typeof(PveGuestTabViewModel), typeof(PveNodeTabViewModel), typeof(PveClusterTabViewModel), typeof(PveTopologyTabViewModel)], tabs.Select(t => t.GetType()));
+            Assert.Equal(titles, tabs.Select(t => t.Title));
+            Assert.Equal((100, PveGuestTabViewModel.HardwareTab), (((PveGuestTabViewModel)tabs[0]).VmId, tabs[0].SubTab));
+            Assert.Equal("server", ((PveNodeTabViewModel)tabs[1]).Node);
+            await again.Proxmox.WhenIdle;
+            Assert.All(tabs, t => Assert.NotNull(t.Session));
+            await again.CloseAsync();
         }
         finally { Close(window, root); }
     });

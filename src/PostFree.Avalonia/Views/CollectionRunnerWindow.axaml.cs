@@ -1,6 +1,8 @@
 using System.Collections.Specialized;
 using System.Globalization;
+using System.Windows.Input;
 using Avalonia;
+using Avalonia.Input;
 using Avalonia.Media;
 using PostFree.Desktop.Converters;
 using PostFree.Desktop.ViewModels;
@@ -14,7 +16,7 @@ public partial class CollectionRunnerWindow : ToolWindow
 
 /// <summary>
 /// The runner's results drawn by one control (<see cref="DrawnRowList"/>), in the header grid's columns: #, method, request, status (in
-/// the status brush), time, passed, failed, error (its full text is the tooltip). A ListBox spent ~4 ms per realized row on its container,
+/// the status brush), time, passed, failed, problem (its first line; the tooltip has it all). Double-click or Enter opens the request. A ListBox spent ~4 ms per realized row on its container,
 /// eight text blocks and their styles: the first rows of a run were a 60-180 ms UI step. Rows are only appended during a run (and the
 /// list is cleared before the next), so a row's shaped text is cached by its index.
 /// </summary>
@@ -23,11 +25,11 @@ public sealed class RunResultList : DrawnRowList
     public static readonly StyledProperty<IReadOnlyList<RunRow>?> ItemsProperty =
         AvaloniaProperty.Register<RunResultList, IReadOnlyList<RunRow>?>(nameof(Items));
 
-    // The header's ColumnDefinitions="40,80,2*,130,80,60,60,*": fixed width or star share, and the side margin of status and error.
+    // The header's ColumnDefinitions="40,80,*,130,80,60,60,*": fixed width or star share, and the side margin of status and error.
     // Status is fixed so "404 Not Found" fits at the default width; the error column gives way (its tooltip has the whole text).
     static readonly (double Width, double Star, double Margin)[] Columns =
-        [(40, 0, 0), (80, 0, 0), (0, 2, 0), (130, 0, 12), (80, 0, 0), (60, 0, 0), (60, 0, 0), (0, 1, 12)];
-    const double FixedWidth = 450, Stars = 3;
+        [(40, 0, 0), (80, 0, 0), (0, 1, 0), (130, 0, 12), (80, 0, 0), (60, 0, 0), (60, 0, 0), (0, 1, 12)];
+    const double FixedWidth = 450, Stars = 2;
 
     /// <summary>Shaped cells of the rows painted lately, by row index.</summary>
     readonly Dictionary<int, FormattedText[]> _texts = [];
@@ -38,6 +40,30 @@ public sealed class RunResultList : DrawnRowList
     {
         get => GetValue(ItemsProperty);
         set => SetValue(ItemsProperty, value);
+    }
+
+    public static readonly StyledProperty<ICommand?> OpenCommandProperty = AvaloniaProperty.Register<RunResultList, ICommand?>(nameof(OpenCommand));
+
+    /// <summary>Double-click or Enter on a row; its parameter is the <see cref="RunRow"/>.</summary>
+    public ICommand? OpenCommand
+    {
+        get => GetValue(OpenCommandProperty);
+        set => SetValue(OpenCommandProperty, value);
+    }
+
+    public RunResultList() => DoubleTapped += (_, e) => Open(RowAt(e.GetPosition(this).Y));
+
+    void Open(int index)
+    {
+        if (index >= 0 && index < Count) OpenCommand?.Execute(Items![index]);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None || _selected < 0) return;
+        Open(_selected);
+        e.Handled = true; // not the window's default button, Run
     }
 
     protected override int Count => Items?.Count ?? 0;
@@ -54,10 +80,10 @@ public sealed class RunResultList : DrawnRowList
     public override string RowName(int index)
     {
         var r = Items![index];
-        return $"{r.Iteration}, {r.Method} {r.Name}, {r.Status}, {r.Time}, {r.Passed} passed, {r.Failed} failed{(r.Error is null ? "" : ", " + r.Error)}";
+        return $"{r.Iteration}, {r.Method} {r.Name}, {r.Status}, {r.Time}, {r.Passed} passed, {r.Failed} failed{(r.Problem is null ? "" : ", " + r.Problem)}";
     }
 
-    protected override object? RowTip(int index) => Items![index].Error;
+    protected override object? RowTip(int index) => Items![index].Problem;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -90,13 +116,13 @@ public sealed class RunResultList : DrawnRowList
         if (!_texts.TryGetValue(index, out var cells))
         {
             var r = Items![index];
-            var primary = Brush("TextFillColorPrimaryBrush");
+            var (primary, critical) = (Brush("TextFillColorPrimaryBrush"), Brush("SystemFillColorCriticalBrush"));
             string[] text = [r.Iteration.ToString(CultureInfo.CurrentCulture), r.Method, r.Name, r.Status, r.Time,
-                r.Passed.ToString(CultureInfo.CurrentCulture), r.Failed.ToString(CultureInfo.CurrentCulture), r.Error ?? ""];
+                r.Passed.ToString(CultureInfo.CurrentCulture), r.Failed.ToString(CultureInfo.CurrentCulture), r.Problem?.Split('\n')[0].TrimEnd() ?? ""];
             _texts[index] = cells = new FormattedText[Columns.Length];
             for (var c = 0; c < cells.Length; c++)
             {
-                cells[c] = Text(text[c], FontSize, c == 3 ? Brush(StatusBrushConverter.Key(r.StatusCode)) : primary);
+                cells[c] = Text(text[c], FontSize, c == 3 ? Brush(StatusBrushConverter.Key(r.StatusCode)) : c == 7 || c == 6 && r.Failed > 0 ? critical : primary);
                 cells[c].Trimming = TextTrimming.CharacterEllipsis;
                 cells[c].MaxLineCount = 1;
             }

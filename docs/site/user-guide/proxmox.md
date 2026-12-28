@@ -267,7 +267,6 @@ The file format is in [Workspace files](../workspace-format/files.md#proxmox-ve)
 
 ## Limits
 
-- Details tabs don't come back with the session after a restart; open them again from the pane.
 - Connections and groups move with **Move to**; dragging them isn't supported.
 - The create dialogs list the storages, ISOs, templates and bridges of the node they were opened on.
 - Snapshot and backup lists refresh when shown and after an action, not on every poll.

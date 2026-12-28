@@ -21,7 +21,7 @@ The runner window is modeless: you can keep working while it runs. Closing the w
 | Iterations (0 = one per data row) | How many times to run the requests. Starts at 1. Choosing a data file sets it to the number of rows. `0` means one iteration per data row, or one without a data file. |
 | Delay between requests (ms) | Pause before each request except the first of the run. |
 | Data file (CSV / JSON) | **Choose…** a `.csv` or `.json` file; the file name and row count are shown. The **×** button removes it. |
-| Environment | The workspace's active environment (read-only here; switch it in the main window before running). |
+| Environment | The environment of the run: the workspace's active one until you pick another. Picking one here leaves the active environment as it is. |
 | Stop on error | Ends the whole run at the first request that has an error. |
 
 The footer shows how many HTTP and GraphQL requests run per iteration.
@@ -100,7 +100,9 @@ Each executed request adds a row:
 | Status | Status code and reason, or `Error` when no response arrived. |
 | Time | Response time in ms. |
 | Passed / Failed | Number of passed and failed tests. |
-| Error | Script or send error, if any (full text in the tooltip). |
+| Problem | The script or send error, else the tests that failed and why (full text in the tooltip). |
+
+Double-click a row, or select it and press `Enter`, to open its request in the main window.
 
 The footer summary updates while the run is going and ends with the total time, for example:
 
