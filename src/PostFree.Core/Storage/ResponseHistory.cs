@@ -2,7 +2,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Unicode;
+using PostFree.Core.Assistant;
 using PostFree.Core.Http;
+using PostFree.Core.Model;
 
 namespace PostFree.Core.Storage;
 
@@ -21,6 +23,10 @@ public sealed record ResponseHistoryEntry(
     bool BodyIsBase64,
     bool BodyTruncated)
 {
+    /// <summary>The request behind this response; null in entries from before it was recorded. After the body in the file, so
+    /// <see cref="ResponseHistory.List"/> never reads it.</summary>
+    [JsonPropertyOrder(2), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public HistoryRequest? Request { get; init; }
+
     /// <summary>Back to a <see cref="ResponseData"/> so the normal response viewer can show it.</summary>
     public ResponseData ToResponse()
     {
@@ -28,8 +34,38 @@ public sealed record ResponseHistoryEntry(
         return new ResponseData(Status, Reason, Headers, bytes, TimeSpan.FromMilliseconds(ElapsedMs), ContentType)
         {
             TimeToFirstByte = TtfbMs is { } t ? TimeSpan.FromMilliseconds(t) : null,
+            RequestUrl = Url,
+            SentMethod = Method,
+            SentHeaders = Request?.Headers,
+            SentBody = Request?.Body,
         };
     }
+}
+
+/// <summary>What produced a recorded response.</summary>
+/// <param name="Headers">Headers as sent, credentials masked (null: nothing reached the network).</param>
+/// <param name="Body">The text body as sent (<see cref="ResponseData.SentBody"/>), secrets masked.</param>
+/// <param name="Item">The request as it was in the editor, variables unresolved (workspace item JSON, without its examples, schemas
+/// and description); null when its body is over <see cref="ResponseHistory.MaxBodyBytes"/>.</param>
+public sealed record HistoryRequest(List<KeyValuePair<string, string>>? Headers, string? Body, JsonElement? Item)
+{
+    /// <summary>Resolved credentials don't go to disk: secret-named headers are masked whole, <paramref name="secrets"/> wherever they occur.</summary>
+    public static HistoryRequest From(RequestItem request, ResponseData? response, IReadOnlyCollection<string> secrets)
+    {
+        // A form body escapes spaces as '+'.
+        secrets = [.. secrets.Concat(secrets.Select(s => Uri.EscapeDataString(s).Replace("%20", "+", StringComparison.Ordinal))).Distinct()];
+        var item = JsonSerializer.SerializeToNode(request, WorkspaceStore.Json)!.AsObject();
+        foreach (var kept in (string[])["examples", "responseSchemas", "description"]) item.Remove(kept);
+        return new(
+            response?.SentHeaders is { } headers
+                ? [.. headers.Select(h => KeyValuePair.Create(h.Key, AssistantPrompts.IsSecretName(h.Key) ? Prompts.Mask : Prompts.MaskSecrets(h.Value, secrets)!))]
+                : null,
+            Prompts.MaskSecrets(response?.SentBody, secrets),
+            (request.Body.Raw?.Length ?? 0) + (request.Body.GraphQLVariables?.Length ?? 0) > ResponseHistory.MaxBodyBytes ? null : JsonSerializer.SerializeToElement(item));
+    }
+
+    /// <summary>The recorded editor state as a detached request; null when it wasn't kept.</summary>
+    public RequestItem? ToRequest() => Item?.Deserialize<RequestItem>(WorkspaceStore.Json);
 }
 
 /// <summary>
@@ -47,7 +83,7 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
 
     string Dir(Guid requestId) => Path.Combine(_root, requestId.ToString("N"));
 
-    public ResponseHistoryEntry Add(Guid requestId, string method, string url, ResponseData response)
+    public ResponseHistoryEntry Add(Guid requestId, string method, string url, ResponseData response, HistoryRequest? request = null)
     {
         var body = response.Body.AsSpan(0, Math.Min(response.Body.Length, MaxBodyBytes));
         var isText = Utf8.IsValid(body);
@@ -56,7 +92,7 @@ public sealed class ResponseHistory(string workspaceRoot, int maxEntries = Respo
             response.Elapsed.TotalMilliseconds, response.TimeToFirstByte?.TotalMilliseconds, response.Body.LongLength,
             [.. response.Headers], response.ContentType,
             isText ? Encoding.UTF8.GetString(body) : Convert.ToBase64String(body), !isText,
-            response.Body.Length > MaxBodyBytes);
+            response.Body.Length > MaxBodyBytes) { Request = request };
 
         var dir = Dir(requestId);
         Directory.CreateDirectory(dir);

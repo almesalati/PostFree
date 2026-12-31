@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using PostFree.Core.Http;
 using PostFree.Core.Model;
 using PostFree.Core.Scripting;
+using PostFree.Core.Storage;
 
 namespace PostFree.Desktop.ViewModels;
 
@@ -361,7 +362,7 @@ public sealed partial class RequestTabViewModel : TabViewModel
             Response = response;
             Owner.Console.Add(entries);
             var resolvedUrl = Owner.MaskSecrets(result.Response?.RequestUrl ?? vars.Resolve(request.Url)); // the URL as sent, not a second resolution
-            Response.OnSent(request, resolvedUrl, result);
+            Response.OnSent(request, resolvedUrl, result, Owner.SecretValues());
             MarkScriptError(result);
             _ = Perf.Rendered("response received → rendered", t);
             return result;
@@ -388,6 +389,34 @@ public sealed partial class RequestTabViewModel : TabViewModel
     }
 
     [RelayCommand(CanExecute = nameof(IsSending))] void Cancel() => _cts?.Cancel();
+
+    /// <summary>
+    /// Puts the request that got <paramref name="entry"/> (null: the history entry being viewed) back in the editor, as unsaved edits.
+    /// Name, description, examples and schemas stay the current ones.
+    /// </summary>
+    [RelayCommand]
+    async Task RestoreRequest(HistoryEntryViewModel? entry)
+    {
+        entry ??= Response?.Viewing?.HistoryEntry;
+        if (entry is null) return;
+        var (root, id) = (Owner.Workspace.Root, _item.Id);
+        RequestItem? sent;
+        try { sent = await Task.Run(() => new ResponseHistory(root).Load(id, entry.Entry)?.Request?.ToRequest()); }
+        catch (JsonException) { sent = null; }
+        if (sent is null)
+        {
+            Owner.Notice = "This response has no recorded request: it is from an older version, or the request body is over 1 MB.";
+            return;
+        }
+        if (IsDirty && !await Ui.ConfirmAsync("Restore request", $"Replace the unsaved edits in \"{Title}\" with the request sent at {entry.When}?", "Replace", danger: true)) return;
+        var current = BuildRequest();
+        (sent.Description, sent.Examples, sent.ResponseSchemas) = (current.Description, current.Examples, current.ResponseSchemas);
+        LoadFields(sent);
+        IsDirty = DraftDiffers();
+        Owner.SessionChanged();
+
+        bool DraftDiffers() => WorkspaceViewModel.ToJson(SnapshotModel()) != WorkspaceViewModel.ToJson(_item);
+    }
 
     // ---- Body ----
 

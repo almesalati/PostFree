@@ -156,12 +156,15 @@ public sealed partial class DockShell : UserControl
         {
             old.Tabs.CollectionChanged -= OnTabsChanged;
             old.PropertyChanged -= OnWorkspaceChanged;
+            old.Sidebar.ShownTabsChanged -= SyncShown;
         }
         _workspace = workspace;
+        _order.Clear();
         if (workspace is not null)
         {
             workspace.Tabs.CollectionChanged += OnTabsChanged;
             workspace.PropertyChanged += OnWorkspaceChanged;
+            workspace.Sidebar.ShownTabsChanged += SyncShown;
         }
         RebuildDocuments();
     }
@@ -175,7 +178,7 @@ public sealed partial class DockShell : UserControl
         {
             foreach (var doc in _tabs.Keys.ToList()) RemoveDocument(doc);
             foreach (var tab in _views.Keys.Concat(_cards.Keys).Where(t => _workspace?.Tabs.Contains(t) != true).ToList()) Forget(tab);
-            foreach (var tab in _workspace?.Tabs ?? []) AddDocument(tab, -1);
+            foreach (var tab in _workspace?.ShownTabs ?? []) AddDocument(tab, -1);
         }
         finally { _syncing = false; }
         AssignHints(_workspace?.Tabs ?? []);
@@ -198,7 +201,9 @@ public sealed partial class DockShell : UserControl
                 if (DocumentOf(tab) is { } doc) RemoveDocument(doc);
             }
             var index = e.NewStartingIndex;
-            foreach (TabViewModel tab in e.NewItems ?? Array.Empty<TabViewModel>()) AddDocument(tab, index < 0 ? -1 : index++);
+            var scoped = _workspace?.Sidebar.ScopeTabs == true; // tab indexes count hidden tabs: new ones go last
+            foreach (TabViewModel tab in e.NewItems ?? Array.Empty<TabViewModel>())
+                if (_workspace?.IsTabShown(tab) == true) AddDocument(tab, index < 0 || scoped ? -1 : index++);
         }
         finally { _syncing = false; }
         AssignHints(_workspace?.Tabs ?? []);
@@ -208,6 +213,45 @@ public sealed partial class DockShell : UserControl
     void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(WorkspaceViewModel.SelectedTab)) Select(_workspace?.SelectedTab);
+    }
+
+    /// <summary>Every tab, hidden ones included, in the order the user has them in the strip: where a hidden one comes back.</summary>
+    readonly List<TabViewModel> _order = [];
+
+    /// <summary>Documents for the tabs the scope shows now (<see cref="SidebarViewModel.ScopeTabs"/>) and none for the others, whose
+    /// built views stay in the window of recent ones.</summary>
+    // NOTE: a hidden tab comes back in the main dock, also from a split or a floating window; remember its dock if that is missed.
+    void SyncShown()
+    {
+        if (_syncing || Root is null || _workspace is not { } ws) return;
+        var hide = _tabs.Where(p => !ws.IsTabShown(p.Value)).ToList();
+        var show = ws.ShownTabs.Except(_tabs.Values).ToList();
+        if (hide.Count + show.Count == 0) return;
+        _syncing = true;
+        try
+        {
+            UpdateOrder(ws);
+            foreach (var (doc, _) in hide) RemoveDocument(doc);
+            foreach (var tab in show)
+            {
+                var place = _order.IndexOf(tab);
+                AddDocument(tab, Strip().Count(t => _order.IndexOf(t) < place));
+            }
+        }
+        finally { _syncing = false; }
+        Activate(ws.SelectedTab);
+    }
+
+    List<TabViewModel> Strip() => Root is { } root && Find(root, DocumentsId) is IDock { VisibleDockables: { } docs } ? [.. docs.Where(_tabs.ContainsKey).Select(d => _tabs[d])] : [];
+
+    /// <summary>Tabs dragged or pinned since: the strip's tabs take their places in its order, the hidden ones keep theirs.</summary>
+    void UpdateOrder(WorkspaceViewModel ws)
+    {
+        _order.RemoveAll(t => !ws.Tabs.Contains(t));
+        _order.AddRange(ws.Tabs.Except(_order).ToList());
+        var strip = Strip();
+        var places = strip.Select(t => _order.IndexOf(t)).Where(i => i >= 0).Order().ToList();
+        foreach (var (at, tab) in places.Zip(strip.Where(_order.Contains).ToList())) _order[at] = tab;
     }
 
     void AddDocument(TabViewModel tab, int index)
@@ -233,6 +277,12 @@ public sealed partial class DockShell : UserControl
     void Select(TabViewModel? tab)
     {
         Touch(tab);
+        if (_workspace?.Sidebar.ScopeTabs == true) SyncShown(); // it may come from outside the scope
+        Activate(tab);
+    }
+
+    void Activate(TabViewModel? tab)
+    {
         if (_syncing || DocumentOf(tab) is not { } doc) return;
         _syncing = true;
         try
@@ -589,7 +639,7 @@ public sealed partial class DockShell : UserControl
         menu.Items.Clear();
         if (_main is not { } main) return;
         var siblings = (doc.Owner as IDock)?.VisibleDockables?.Where(_tabs.ContainsKey).Select(d => _tabs[d]).ToList() ?? [tab];
-        var all = main.Workspace?.Tabs.ToList() ?? [];
+        var all = main.Workspace?.ShownTabs.ToList() ?? [];
         // What doesn't apply to this tab is left out rather than greyed (a terminal has no URL, a workspace without git no history).
         void Add(string header, Symbol icon, Shortcut? shortcut, Action action, bool enabled = true)
         {

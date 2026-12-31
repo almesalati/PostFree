@@ -145,6 +145,39 @@ public sealed class WorkspaceHomeTests
     });
 
     [Fact]
+    public Task Boxes_wrap_and_work_as_the_list_does() => Sta.Run(async () =>
+    {
+        var root = Generate(6);
+        var (window, _, ws) = await Open(root);
+        try
+        {
+            var home = (WorkspaceHomeViewModel)ws.SelectedTab!;
+            double[] Lefts() => [.. Cards(window).Select(c => c.Bounds.X).Distinct()];
+            Assert.Single(Lefts());
+            home.ShowBoxes = true;
+            await Settle();
+            Assert.True(AppSettings.Current!.CollectionsAsBoxes);
+            Assert.Equal(6, Cards(window).Count);
+            Assert.True(Lefts().Length > 1, "boxes sit side by side");
+
+            var card = Cards(window)[2];
+            var center = card.TranslatePoint(new Point(card.Bounds.Width / 2, card.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            await Settle();
+            Assert.Same(ws.Workspace.Collections[2], ws.Sidebar.ActiveCollection!.Item);
+            window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
+            await Settle();
+            Assert.Same(home.Collections[1], home.Current);
+
+            home.ShowBoxes = false;
+            await Settle();
+            Assert.Single(Lefts());
+        }
+        finally { Close(window, root); }
+    });
+
+    [Fact]
     public Task Right_click_shows_the_collection_and_opens_its_sidebar_menu() => Sta.Run(async () =>
     {
         var root = Generate(3);

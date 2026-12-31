@@ -52,6 +52,7 @@ public sealed partial class DockShell
             if (tab is RequestTabViewModel r) text.Children.Add(MethodBadge(r));
             text.Children.Add(new TextBlock { Text = tab.Title, Theme = AppThemes.Get("TabTitleTheme") });
             if (tab.TitleHint.Length > 0) text.Children.Add(new TextBlock { Text = tab.TitleHint, Theme = AppThemes.Get("TabHintTheme") });
+            if (tab.Item is TreeItem item && !_workspace!.IsTabShown(tab)) text.Children.Add(new TextBlock { Text = item.Collection.Name, Theme = AppThemes.Get("TabHintTheme") });
             if (tab.IsDirty) text.Children.Add(new TextBlock { Text = "unsaved", Theme = AppThemes.Get("TabHintTheme") });
             menu.Items.Add(new MenuItem
             {

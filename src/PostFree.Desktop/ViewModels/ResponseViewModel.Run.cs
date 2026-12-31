@@ -5,7 +5,7 @@ namespace PostFree.Desktop.ViewModels;
 /// <summary>
 /// What a send adds beyond the response: the Visualize body view (pf.visualizer.set), the original response when a post-response
 /// script changed it (shown through <see cref="Shown"/> while <see cref="ShowOriginal"/>), and the Request section (what was sent).
-/// History entries have none of them.
+/// History entries have the Request section only.
 /// </summary>
 public sealed partial class ResponseViewModel
 {
@@ -45,7 +45,7 @@ public sealed partial class ResponseViewModel
 
     // ---- Request (as sent) ----
 
-    /// <summary>The send recorded what went out (method, headers or body); history entries and restored sessions didn't.</summary>
+    /// <summary>The send recorded what went out (method, headers or body); restored sessions didn't. History entries have it with credentials masked.</summary>
     public bool HasRequest { get; }
     /// <summary>"POST https://…": the method and the URL as sent.</summary>
     public string RequestLine { get; } = "";

@@ -1,4 +1,5 @@
 using System.Text;
+using PostFree.Core.Model;
 using PostFree.Core.Http;
 using PostFree.Core.Storage;
 using PostFree.Core.Text;
@@ -60,6 +61,36 @@ public sealed class JsonToolsTests : IDisposable
         Assert.Equal("http://x/27", history.List(id)[0].Url);
         history.Clear(id);
         Assert.Empty(history.List(id));
+    }
+
+    [Fact]
+    public void Response_history_keeps_the_request_without_resolved_credentials()
+    {
+        var history = new ResponseHistory(_root);
+        var id = Guid.NewGuid();
+        var request = new RequestItem { Id = id, Method = "POST", Url = "{{base}}/pay", Description = "notes", Headers = [new() { Key = "X-Id", Value = "{{pass}}" }], Examples = [new()] };
+        request.Body.Raw = """{"p":"{{pass}}"}""";
+        var response = Response("{}"u8.ToArray()) with
+        {
+            SentMethod = "POST", SentBody = """{"p":"s3cret pass"}""",
+            SentHeaders = [new("Authorization", "Bearer abc"), new("X-Id", "s3cret pass"), new("Accept", "*/*")],
+        };
+        history.Add(id, "POST", "http://x/pay", response, HistoryRequest.From(request, response, ["s3cret pass"]));
+
+        Assert.Null(history.List(id)[0].Request); // metadata only
+        var entry = history.Load(id, history.List(id)[0])!;
+        var shown = entry.ToResponse();
+        Assert.Equal(("POST", "http://x/pay"), (shown.SentMethod, shown.RequestUrl));
+        Assert.Equal([Prompts.Mask, Prompts.Mask, "*/*"], shown.SentHeaders!.Select(h => h.Value));
+        Assert.DoesNotContain("s3cret", shown.SentBody);
+        var back = entry.Request!.ToRequest()!;
+        Assert.Equal(("{{base}}/pay", request.Body.Raw, "{{pass}}"), (back.Url, back.Body.Raw, back.Headers[0].Value));
+        Assert.Null(back.Description);
+        Assert.Empty(back.Examples);
+
+        // Over the limit: the response is still recorded, the editor state isn't.
+        request.Body.Raw = new string('x', ResponseHistory.MaxBodyBytes + 1);
+        Assert.Null(HistoryRequest.From(request, null, []).ToRequest());
     }
 
     [Fact]

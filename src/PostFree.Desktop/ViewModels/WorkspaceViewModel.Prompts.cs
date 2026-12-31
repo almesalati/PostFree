@@ -67,6 +67,19 @@ public sealed partial class WorkspaceViewModel
         return true;
     }
 
+    /// <summary>Shorter secrets aren't masked: they match unrelated text.</summary>
+    const int MinSecretLength = 4;
+
+    /// <summary>The current values of every environment's secret variables, for masking.</summary>
+    internal HashSet<string> SecretValues()
+    {
+        HashSet<string> values = [];
+        foreach (var env in Workspace.Environments)
+            foreach (var v in env.Variables.Where(v => v.Secret))
+                if (State.CurrentValue(env.Id, v.Key) is { Length: >= MinSecretLength } value && !value.StartsWith("{{", StringComparison.Ordinal)) values.Add(value);
+        return values;
+    }
+
     /// <summary>False until a secret prompt was answered: sends without one skip masking entirely.</summary>
     public bool HasSecretAnswers => Volatile.Read(ref _secretCount) > 0;
     int _secretCount;

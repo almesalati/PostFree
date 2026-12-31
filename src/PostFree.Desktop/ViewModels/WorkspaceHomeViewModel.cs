@@ -35,6 +35,21 @@ public sealed partial class WorkspaceHomeViewModel : TabViewModel
     /// <summary>"4 collections · 2000 requests".</summary>
     [ObservableProperty] public partial string Summary { get; private set; } = "";
 
+    /// <summary>Boxes instead of a list; app-wide (also in Preferences).</summary>
+    public bool ShowBoxes
+    {
+        get => AppSettings.Current?.CollectionsAsBoxes ?? false;
+        set
+        {
+            if (AppSettings.Current is not { } settings || settings.CollectionsAsBoxes == value) return;
+            settings.CollectionsAsBoxes = value;
+            settings.Save();
+            LayoutChanged();
+        }
+    }
+
+    internal void LayoutChanged() => OnPropertyChanged(nameof(ShowBoxes));
+
     /// <summary>Scopes the sidebar to the collection (the home page stays open).</summary>
     public void Select(HomeCollection card)
     {

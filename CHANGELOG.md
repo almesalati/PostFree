@@ -6,6 +6,11 @@ Add each user-visible change under **Unreleased**. To release, rename that secti
 
 ## [Unreleased]
 
+### Added
+- Response history: **Restore request** puts the request that got a past response back in the editor, as unsaved edits. A past response also shows its request in the **Request** tab, with credentials masked. Responses recorded before this version have only the method and URL.
+- Workspace home: show the collections as boxes instead of a list, with the button next to **New collection** or in Preferences > General.
+- Tabs: **Only this collection's tabs** (Preferences > General, or the Workspace menu) shows only the tabs of the collection picked in the sidebar. The other collections' tabs stay open and come back with their collection.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using PostFree.Desktop.ViewModels;
 
 namespace PostFree.Desktop.Views;
@@ -17,7 +18,13 @@ public partial class ResponseHistoryView : UserControl
         var count = Entries.SelectedItems?.Count ?? 0;
         CompareButton.IsEnabled = count == 2;
         DeleteButton.IsEnabled = count >= 1;
+        RestoreButton.IsEnabled = count == 1;
         if (count == 1) Vm?.ViewEntryCommand.Execute(Entries.SelectedItem);
+    }
+
+    void Restore_Click(object? sender, RoutedEventArgs e)
+    {
+        if (this.FindAncestorOfType<ResponseView>()?.DataContext is RequestTabViewModel tab) tab.RestoreRequestCommand.Execute(Entries.SelectedItem);
     }
 
     void Compare_Click(object? sender, RoutedEventArgs e)

@@ -152,6 +152,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         _ws.SessionChanged();
         RowsChanged();
         EnvironmentScopeChanged();
+        TabScopeChanged();
     }
 
     /// <summary>The session's choice; an unknown id falls back to the first collection.</summary>
@@ -162,6 +163,7 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         OnPropertyChanged(nameof(ActiveCollection));
         RowsChanged();
         EnvironmentScopeChanged();
+        TabScopeChanged();
     }
 
     /// <summary>For the session file: the active collection's id and whether all collections are shown.</summary>
@@ -189,9 +191,51 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
         }
     }
 
+    // ---- Tabs of the active collection ----
+
+    /// <summary>App-wide: only the active collection's requests and folders show as tabs. The others stay open, hidden, and opening
+    /// one switches the sidebar to its collection.</summary>
+    public bool ScopeTabs
+    {
+        get => AppSettings.Current?.TabsFollowCollection ?? false;
+        set
+        {
+            if (AppSettings.Current is not { } settings || settings.TabsFollowCollection == value) return;
+            settings.TabsFollowCollection = value;
+            settings.Save();
+            OnPropertyChanged();
+            if (value) FollowTab(); // the selected tab stays: its collection becomes the active one
+            TabScopeChanged();
+        }
+    }
+
+    /// <summary>Which tabs show changed.</summary>
+    public event Action? ShownTabsChanged;
+
+    /// <summary>Collection → its item whose tab was selected last (ids: a closed tab isn't kept alive).</summary>
+    readonly Dictionary<Guid, Guid> _lastItem = [];
+
+    /// <summary>Whether the tab belongs to what the sidebar shows; true for tabs of no collection and items that were deleted.</summary>
+    public bool InTabScope(TabViewModel tab) => !ScopeTabs || ShowAll || tab.Item is not TreeItem item || _ws.FindItem(item.Id) != item
+        || item.Collection.Id == ActiveCollection?.Item.Id;
+
+    void TabScopeChanged()
+    {
+        // The selected tab is out of the new scope: the collection's last used tab, else its first, else a tab of no collection.
+        if (_ws.SelectedTab is { } selected && !InTabScope(selected))
+        {
+            var shown = _ws.Tabs.Where(InTabScope).ToList();
+            var own = shown.Where(t => t.Item is TreeItem).ToList();
+            var last = ActiveCollection is { } c ? _lastItem.GetValueOrDefault(c.Item.Id) : default;
+            _ws.SelectedTab = own.FirstOrDefault(t => ((TreeItem)t.Item!).Id == last) ?? own.FirstOrDefault() ?? shown.FirstOrDefault();
+        }
+        ShownTabsChanged?.Invoke();
+    }
+
     void FollowTab()
     {
-        if (!FollowActiveTab || _ws.SelectedTab?.Item is not TreeItem item || _ws.FindItem(item.Id) != item) return;
+        if (_ws.SelectedTab?.Item is TreeItem used) _lastItem[used.Collection.Id] = used.Id;
+        if (!(FollowActiveTab || ScopeTabs) || _ws.SelectedTab?.Item is not TreeItem item || _ws.FindItem(item.Id) != item) return;
         if (!ShowAll && item.Collection is var c && c.Id != ActiveCollection?.Item.Id) SelectCollection(c);
         if (_ws.FindNode(item) is not { } node) return;
         // Folders the user collapsed stay collapsed: the row is selected when they open again.
@@ -426,11 +470,14 @@ public sealed partial class SidebarViewModel : ObservableObject, IRecipient<Work
                 RefreshEnvironments();
                 RefreshMonitors();
                 RowsChanged();
+                if (ScopeTabs) TabScopeChanged();
                 break;
             default:
                 if (m.Item is RequestItem request && m.Kind != ChangeKind.Created) RefreshHistory(request.Id);
                 RowsChanged();
                 if (m.Item is Folder { Parent: null }) EnvironmentScopeChanged(); // the selected collection may be another one now
+                if (_ws.SelectedTab is { } tab && !InTabScope(tab)) FollowTab(); // its item moved to another collection
+                if (ScopeTabs) TabScopeChanged();
                 break;
         }
     }

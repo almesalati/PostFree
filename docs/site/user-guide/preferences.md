@@ -16,6 +16,8 @@ Every change applies immediately (to the open workspace, every window and every 
 | Reveal passwords | Shows auth passwords, client secrets and secret variable values in clear. | Off |
 | Response beside the request | Request tabs show the response on the right instead of below. Same as View > Request beside response (`Ctrl+Alt+L`). | Off |
 | Sidebar follows the active tab | Switching to a tab from another collection switches the sidebar to that collection. Same as Workspace > Sidebar follows the active tab. | On |
+| Only this collection's tabs | Tabs show the requests and folders of the collection picked in the sidebar, plus tabs that belong to no collection. Other collections' tabs stay open and come back with their collection. Same as Workspace > Only this collection's tabs. | Off |
+| Collections as boxes | The workspace's Home page shows its collections as boxes instead of a list. | Off |
 | Reopen the last workspace at startup | Off: PostFree starts on the workspaces home, the list of your workspaces. A workspace folder given on the command line opens either way. | On |
 | Sidebar history entries | Sent requests listed in the sidebar's [History section](workspaces.md#environments-history-and-monitors-sections). Range 10 to 200. A lower value drops the oldest entries at once; a higher one fills up with your next sends. | 50 |
 | Autocomplete delay (ms) | How long to wait before code completion opens while typing in scripts and gRPC messages. `Ctrl+Space` opens it at once. Range 0 to 5000. | 300 |

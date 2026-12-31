@@ -16,6 +16,7 @@ One entry per send, failures included:
 | Duration | Total time, plus time to first byte when it was measured. |
 | Size | The full body size. |
 | Headers and content type | All response headers. |
+| Request | The headers and body as sent, with credentials masked: headers with names such as `Authorization` or `Cookie`, and the values of secret variables. Also the request as it was in the editor, with its `{{variables}}`, unless its body is over 1 MB. |
 | Body | Up to the first 1 MB. Text bodies are stored as text, binary bodies as Base64. A cut body shows `(body kept: 1 MB)` after its size. |
 
 Test results and console output are not recorded.
@@ -61,6 +62,7 @@ Each row shows when the response was received (the time for today, date and time
 | Action | How |
 | --- | --- |
 | View | Click one entry. |
+| Restore the request | Select one entry, then **Restore request**. |
 | Compare | Ctrl+click two entries, then **Compare**. |
 | Delete | Select one or more entries, then **Delete** (or the Delete key). |
 | Clear | **Clear history** deletes every recorded response of this request. |
@@ -68,6 +70,10 @@ Each row shows when the response was received (the time for today, date and time
 ## Viewing a past response
 
 A viewed entry replaces the body, headers, cookies, status, time and size in the response pane. A banner reads "Viewing history from 14:32 (read-only)" (with the date when it's not from today) and has a **Back to latest** button. The JSONPath filter, if open, re-runs against the entry being viewed. Copy, save and open-in-editor actions act on the entry being viewed.
+
+The **Request** tab shows the request that got this response. **Restore request**, in the banner, puts that request back in the editor: method, URL, params, headers, body, auth, scripts and settings. It comes back as unsaved edits, so nothing in the workspace changes until you save. PostFree asks first if the tab already has unsaved edits. The description, examples and response schemas stay as they are now.
+
+Responses recorded by version 0.9.0 or earlier have only the method and URL, so their request can't be restored.
 
 ## Comparing two responses
 

@@ -114,17 +114,27 @@
                         <!-- Viewing a past response. -->
                         <Border Grid.Row="1" Margin="4,0,0,4" Padding="8,4" CornerRadius="{StaticResource RadiusSmall}"
                                 Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}" IsVisible="{Binding Response.IsViewingHistory}">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Command="{Binding Response.BackToLatestCommand}" ToolTip.Tip="Show the latest response again">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowHookUpLeft" />
-                                        <TextBlock Text="Back to latest" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </Button>
-                                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" Margin="{StaticResource Gap8R}" />
-                                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" />
-                                <TextBlock Text=" (read-only)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            </DockPanel>
+                            <WrapPanel ItemSpacing="12" LineSpacing="4">
+                                <StackPanel Orientation="Horizontal">
+                                    <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="History" Margin="{StaticResource Gap8R}" />
+                                    <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Response.HistoryBanner}" VerticalAlignment="Center" />
+                                    <TextBlock Text=" (read-only)" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Button Command="{Binding RestoreRequestCommand}" ToolTip.Tip="Put the request that got this response back in the editor, as unsaved edits">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                                            <TextBlock Text="Restore request" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding Response.BackToLatestCommand}" ToolTip.Tip="Show the latest response again">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowHookUpLeft" />
+                                            <TextBlock Text="Back to latest" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </WrapPanel>
                         </Border>
 
                         <StackPanel Grid.Row="2" Margin="4,0,0,4" Spacing="2">
@@ -483,7 +493,7 @@
                                 </views:LazyContent>
                             </TabItem>
 
-                            <!-- What was actually sent; history entries and restored sessions don't have it. -->
+                            <!-- What was actually sent (history entries: credentials masked); restored sessions don't have it. -->
                             <TabItem views:TabIcon.Symbol="Send" Header="Request" IsVisible="{Binding Response.Shown.HasRequest}" ToolTip.Tip="The request as sent">
                                 <views:LazyContent>
                                     <DataTemplate x:DataType="vm:RequestTabViewModel">

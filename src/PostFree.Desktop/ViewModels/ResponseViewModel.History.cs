@@ -27,6 +27,8 @@ public sealed partial class ResponseViewModel
     public ResponseViewModel Shown => Viewing ?? (ShowOriginal ? Original : null) ?? this;
     /// <summary>When this instance is a history entry being viewed: when it was received (local time).</summary>
     public DateTime? HistoryAt { get; private init; }
+    /// <summary>When this instance is a history entry being viewed: that entry.</summary>
+    public HistoryEntryViewModel? HistoryEntry { get; private init; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Shown), nameof(IsViewingHistory), nameof(HistoryLabel), nameof(HistoryBanner), nameof(FilteredHeaders))]
@@ -44,7 +46,8 @@ public sealed partial class ResponseViewModel
     /// Records this send in the request's response history, off the UI thread. Called once after each send, failures included
     /// (no response: status 0 with the error as the reason).
     /// </summary>
-    public void OnSent(RequestItem request, string resolvedUrl, RunResult result)
+    /// <param name="secrets">Values masked in the recorded request.</param>
+    public void OnSent(RequestItem request, string resolvedUrl, RunResult result, IReadOnlyCollection<string> secrets)
     {
         var data = result.Response ?? new ResponseData(0, result.Error ?? Error ?? "Request failed", [], [], TimeSpan.Zero, null);
         var (root, id, path, method) = (_root, request.Id, request.Path, request.Method);
@@ -60,7 +63,7 @@ public sealed partial class ResponseViewModel
                     var r = root ?? FindWorkspaceRoot(path);
                     if (r is null) return (null, []);
                     var history = new ResponseHistory(r, limit);
-                    history.Add(id, method, resolvedUrl, data);
+                    history.Add(id, method, resolvedUrl, data, HistoryRequest.From(request, result.Response, secrets));
                     return (r, history.List(id));
                 });
                 if (found is null) return;
@@ -154,7 +157,7 @@ public sealed partial class ResponseViewModel
         if (entry is null || entry.IsLatest || _root is null) { Viewing = null; return; }
         var (ui, root, id) = (Thread.CurrentThread, _root, _requestId);
         var viewing = await Task.Run(() => new ResponseHistory(root).Load(id, entry.Entry) is { } full
-            ? new ResponseViewModel(full.ToResponse(), null, [], [], ui) { HistoryAt = entry.Entry.At.LocalDateTime }
+            ? new ResponseViewModel(full.ToResponse(), null, [], [], ui) { HistoryAt = entry.Entry.At.LocalDateTime, HistoryEntry = entry }
             : null);
         if (viewing is null) HistoryStatus = "This response is no longer in the history.";
         else Viewing = viewing;

@@ -125,6 +125,7 @@ Every send of a request is recorded in `responses/<request id>/<UTC ticks>.json`
 | `Body` | Up to the first 1 MB of the body: as text if it is valid UTF-8, otherwise Base64. |
 | `BodyIsBase64` | `true` when `Body` is Base64. |
 | `BodyTruncated` | `true` when the body was over 1 MB. |
+| `Request` | The request behind the response: `Headers` and `Body` as sent, with credentials and secret variable values masked, and `Item`, the request as it was in the editor (variables unresolved; `null` when its body is over 1 MB). Missing in files from version 0.9.0 or earlier. |
 
 The newest 25 responses per request are kept by default (Preferences → Requests → Response history limit); older files are deleted when the next response is recorded. See [Response history](../user-guide/response-history.md).
 

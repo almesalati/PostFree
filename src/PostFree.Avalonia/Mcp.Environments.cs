@@ -12,7 +12,6 @@ namespace PostFree.Desktop;
 /// <summary>The instructions clients give their model, the environment tools, and the guards around secrets.</summary>
 static partial class Mcp
 {
-    const int MinSecretLength = 4;
 
     static string Instructions(bool fullAccess, bool askFirst) =>
         "PostFree is an API client; these tools work on the workspace open in it, and the user sees what you do there.\n\n" +
@@ -212,14 +211,7 @@ static partial class Mcp
         return ws?.MaskSecrets(text) ?? text;
     }
 
-    static HashSet<string> SecretValues(WorkspaceViewModel? ws)
-    {
-        HashSet<string> values = [];
-        foreach (var env in ws?.Workspace.Environments ?? [])
-            foreach (var v in env.Variables.Where(v => v.Secret))
-                if (ws!.State.CurrentValue(env.Id, v.Key) is { Length: >= MinSecretLength } value && !value.StartsWith("{{", StringComparison.Ordinal)) values.Add(value);
-        return values;
-    }
+    static HashSet<string> SecretValues(WorkspaceViewModel? ws) => ws?.SecretValues() ?? [];
 
     /// <summary>Asks the user when <paramref name="names"/> has secrets of <paramref name="env"/> with a value: it is nowhere else to get back from.</summary>
     static async Task AskToReplaceSecretsAsync(McpCall call, EnvironmentModel env, IReadOnlyList<string> names)

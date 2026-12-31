@@ -183,6 +183,7 @@ public sealed partial class MainViewModel
             new("Workspace/Next collection", CycleCollectionCommand, AppShortcuts.NextCollection, 1, "ArrowDown24"),
             new("Workspace/Previous collection", CycleCollectionCommand, AppShortcuts.PreviousCollection, -1, "ArrowUp24"),
             new("Workspace/Sidebar follows the active tab", ToggleSidebarFollowsTabCommand) { IsChecked = () => settings.SidebarFollowsTab },
+            new("Workspace/Only this collection's tabs", ToggleTabsFollowCollectionCommand) { IsChecked = () => settings.TabsFollowCollection },
             new("Workspace/Variables and environments", OpenEnvironmentsCommand, null, null, "Globe24"),
             new("Workspace/Check variables…", CheckVariablesCommand, null, null, "BracesVariable24"),
             new("Workspace/Cookies…", OpenCookiesCommand, null, null, "Cookies24"),
@@ -324,7 +325,7 @@ public sealed partial class MainViewModel
         if (Workspace is { SelectedTab: { } tab } ws) await ws.CloseTabAsync(tab);
     }
 
-    [RelayCommand] Task CloseAllTabs() => CloseTabsAsync(Workspace?.Tabs.Where(t => !t.IsPinned) ?? []);
+    [RelayCommand] Task CloseAllTabs() => CloseTabsAsync(Workspace?.ShownTabs.Where(t => !t.IsPinned) ?? []);
 
     /// <summary>Closes each tab in turn (unsaved ones ask); stops at the first Cancel.</summary>
     public async Task CloseTabsAsync(IEnumerable<TabViewModel> tabs)
@@ -353,10 +354,10 @@ public sealed partial class MainViewModel
     [RelayCommand]
     void CycleTab(bool back)
     {
-        if (Workspace is not { } ws || ws.Tabs.Count < 2) return;
+        if (Workspace is not { ShownTabs: { Count: > 1 } tabs } ws) return;
         if (_cycle is null)
         {
-            _cycle = [.. _mru.Where(ws.Tabs.Contains), .. ws.Tabs.Where(t => !_mru.Contains(t))];
+            _cycle = [.. _mru.Where(tabs.Contains), .. tabs.Where(t => !_mru.Contains(t))];
             _cycleIndex = Math.Max(0, _cycle.IndexOf(ws.SelectedTab!));
         }
         _cycleIndex = (_cycleIndex + (back ? -1 : 1) + _cycle.Count) % _cycle.Count;
@@ -374,17 +375,17 @@ public sealed partial class MainViewModel
     [RelayCommand]
     void StepTab(int step)
     {
-        if (Workspace is not { Tabs.Count: > 1 } ws) return;
-        var at = ws.SelectedTab is { } t ? ws.Tabs.IndexOf(t) : -1;
-        ws.SelectedTab = ws.Tabs[((at + step) % ws.Tabs.Count + ws.Tabs.Count) % ws.Tabs.Count];
+        if (Workspace is not { ShownTabs: { Count: > 1 } tabs } ws) return;
+        var at = ws.SelectedTab is { } t ? tabs.ToList().IndexOf(t) : -1;
+        ws.SelectedTab = tabs[((at + step) % tabs.Count + tabs.Count) % tabs.Count];
     }
 
     /// <summary>Ctrl+1…8: that tab; Ctrl+9: the last one.</summary>
     [RelayCommand]
     void GoToTab(int number)
     {
-        if (Workspace is not { Tabs.Count: > 0 } ws) return;
-        ws.SelectedTab = ws.Tabs[number >= 9 ? ws.Tabs.Count - 1 : Math.Min(number, ws.Tabs.Count) - 1];
+        if (Workspace is not { ShownTabs: { Count: > 0 } tabs } ws) return;
+        ws.SelectedTab = tabs[number >= 9 ? tabs.Count - 1 : Math.Min(number, tabs.Count) - 1];
     }
 
     TabViewModel? TabOrSelected(TabViewModel? tab) => tab ?? Workspace?.SelectedTab;
@@ -429,6 +430,17 @@ public sealed partial class MainViewModel
         else
         {
             settings.SidebarFollowsTab = !settings.SidebarFollowsTab;
+            settings.Save();
+        }
+    }
+
+    [RelayCommand]
+    void ToggleTabsFollowCollection()
+    {
+        if (Workspace is { } ws) ws.Sidebar.ScopeTabs = !settings.TabsFollowCollection;
+        else
+        {
+            settings.TabsFollowCollection = !settings.TabsFollowCollection;
             settings.Save();
         }
     }

@@ -40,6 +40,12 @@ public sealed class AppSettings
     /// <summary>Opening or switching to a tab from another collection switches the sidebar to that collection.</summary>
     public bool SidebarFollowsTab { get; set; } = true;
 
+    /// <summary>The tab strip shows only the sidebar's collection's requests and folders (and the tabs of no collection).</summary>
+    public bool TabsFollowCollection { get; set; }
+
+    /// <summary>The workspace home shows its collections as boxes instead of a list.</summary>
+    public bool CollectionsAsBoxes { get; set; }
+
     /// <summary>The sidebar's Environments section and the Variables tab list every collection's, not only the selected one's.</summary>
     public bool ShowAllEnvironments { get; set; }
 

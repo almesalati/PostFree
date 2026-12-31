@@ -7,7 +7,7 @@
              x:Class="PostFree.Desktop.Views.WorkspaceHomeView"
              x:DataType="vm:WorkspaceHomeViewModel">
     <!--
-        Workspace home: every collection (a virtualized list). Click: show it in the sidebar; double-click / Enter: also open its
+        Workspace home: every collection (a virtualized list, or boxes). Click: show it in the sidebar; double-click / Enter: also open its
         settings; Space: show it; right-click / the context-menu key / Shift+F10: show it and open its sidebar menu (rename, delete…).
         DataContext: WorkspaceHomeViewModel.
     -->
@@ -19,6 +19,56 @@
             <Setter Property="Padding" Value="{StaticResource Space12}" />
             <Setter Property="Margin" Value="{StaticResource Gap4B}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <!-- A row per collection, or boxes (ShowBoxes). -->
+        <Style Selector="ListBox#List">
+            <Setter Property="ItemTemplate">
+                <DataTemplate x:DataType="vm:HomeCollection">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
+                          ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings; right-click for more">
+                        <ic:SymbolIcon Symbol="Box" Classes="cardIcon" Classes.active="{Binding IsActive}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
+                                <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <Border Theme="{StaticResource AccentBadgeTheme}" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
+                                    <TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="In sidebar" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" Text="{Binding Counts}" />
+                    </Grid>
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <!-- NOTE: boxes aren't virtualized (a workspace has dozens of collections); a wrapping virtualizing panel if one has hundreds. -->
+        <Style Selector="ListBox#List.boxes">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </Setter>
+            <Setter Property="ItemTemplate">
+                <DataTemplate x:DataType="vm:HomeCollection">
+                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource Spacing8}" Background="Transparent"
+                          ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings; right-click for more">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Spacing8}">
+                            <ic:SymbolIcon Symbol="Box" Classes="cardIcon" Classes.active="{Binding IsActive}" />
+                            <TextBlock Grid.Column="1" Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Row="2" Theme="{StaticResource CountTextTheme}" Text="{Binding Counts}" HorizontalAlignment="Left" />
+                    </Grid>
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox#List.boxes ListBoxItem">
+            <Setter Property="Width" Value="220" />
+            <Setter Property="Height" Value="124" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="ic|SymbolIcon.cardIcon">
             <Setter Property="FontSize" Value="20" />
@@ -40,7 +90,7 @@
                 <TextBlock Text="All workspaces" />
             </StackPanel>
         </Button>
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="{StaticResource Gap16B}">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="{StaticResource Gap16B}">
             <Border Background="Transparent" Margin="{StaticResource Gap8R}" VerticalAlignment="Center" PointerPressed="House_PointerPressed">
                 <ic:SymbolIcon x:Name="House" Symbol="Home" FontSize="28" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
             </Border>
@@ -48,7 +98,11 @@
                 <TextBlock Theme="{StaticResource TitleTextTheme}" Text="{Binding Owner.Name}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Summary}" />
             </StackPanel>
-            <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" AutomationProperties.Name="New collection"
+            <ToggleButton Grid.Column="2" Theme="{StaticResource IconToggleButtonTheme}" IsChecked="{Binding ShowBoxes}" Margin="{StaticResource Gap8R}"
+                          VerticalAlignment="Center" ToolTip.Tip="Show the collections as boxes" AutomationProperties.Name="Show the collections as boxes">
+                <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="Grid" />
+            </ToggleButton>
+            <Button Grid.Column="3" Classes="accent" VerticalAlignment="Center" AutomationProperties.Name="New collection"
                     ToolTip.Tip="{views:Keys {x:Static sc:AppShortcuts.NewCollection}, Label='New collection'}"
                     Command="{Binding Owner.Sidebar.NewCollectionCommand}">
                 <StackPanel Theme="{StaticResource IconLabelTheme}">
@@ -62,29 +116,9 @@
         <views:LazyContent Grid.Row="2" IsVisible="{Binding !!Collections.Count}">
             <DataTemplate x:DataType="vm:WorkspaceHomeViewModel">
                 <ListBox x:Name="List" Theme="{StaticResource FlatListTheme}" AutomationProperties.Name="Collections"
-                         ItemsSource="{Binding Collections}" SelectedItem="{Binding Current}"
+                         ItemsSource="{Binding Collections}" SelectedItem="{Binding Current}" Classes.boxes="{Binding ShowBoxes}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         Tapped="List_Tapped" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:HomeCollection">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Spacing12}" Background="Transparent"
-                                  ToolTip.Tip="Click to show it in the sidebar; double-click to open its settings; right-click for more">
-                                <ic:SymbolIcon Symbol="Box" Classes="cardIcon" Classes.active="{Binding IsActive}" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing8}">
-                                        <TextBlock Theme="{StaticResource BodyStrongTextTheme}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <Border Theme="{StaticResource AccentBadgeTheme}" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
-                                            <TextBlock Theme="{StaticResource AccentBadgeTextTheme}" Text="In sidebar" />
-                                        </Border>
-                                    </StackPanel>
-                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="{Binding Description}" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                               IsVisible="{Binding Description, Converter={StaticResource NullToBool}}" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="2" Theme="{StaticResource CountTextTheme}" Text="{Binding Counts}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                         Tapped="List_Tapped" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested" />
             </DataTemplate>
         </views:LazyContent>
 

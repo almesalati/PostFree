@@ -167,6 +167,26 @@ public sealed partial class PreferencesViewModel : ObservableObject
         });
     }
 
+    public bool TabsFollowCollection
+    {
+        get => _settings.TabsFollowCollection;
+        set => Set(value, TabsFollowCollection, v =>
+        {
+            if (_main.Workspace is { } ws) ws.Sidebar.ScopeTabs = v;
+            else _settings.TabsFollowCollection = v;
+        });
+    }
+
+    public bool CollectionsAsBoxes
+    {
+        get => _settings.CollectionsAsBoxes;
+        set => Set(value, CollectionsAsBoxes, v =>
+        {
+            _settings.CollectionsAsBoxes = v;
+            foreach (var home in _main.Workspace?.Tabs.OfType<WorkspaceHomeViewModel>() ?? []) home.LayoutChanged();
+        });
+    }
+
     // ---- Fonts and editor ----
 
     /// <summary>Interface sizes; 0 = the density's (13 compact, 14 comfortable).</summary>

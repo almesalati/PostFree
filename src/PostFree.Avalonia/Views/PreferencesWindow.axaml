@@ -178,6 +178,22 @@
                             <Border Theme="{StaticResource SettingDividerTheme}" />
                             <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
                                 <StackPanel>
+                                    <TextBlock Text="Only this collection's tabs" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="Tabs show the requests and folders of the sidebar's collection. Other collections' tabs stay open and come back with it." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding TabsFollowCollection}" AutomationProperties.Name="Only this collection's tabs" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Collections as boxes" />
+                                    <TextBlock Theme="{StaticResource HintTextTheme}" Text="The workspace's Home page shows its collections as boxes instead of a list." />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding CollectionsAsBoxes}" AutomationProperties.Name="Collections as boxes" />
+                            </Grid>
+                            <Border Theme="{StaticResource SettingDividerTheme}" />
+                            <Grid Theme="{StaticResource SettingRowTheme}" Classes="settingRow" ColumnDefinitions="*,Auto">
+                                <StackPanel>
                                     <TextBlock Text="Reopen the last workspace at startup" />
                                     <TextBlock Theme="{StaticResource HintTextTheme}" Text="Off: PostFree starts on the list of your workspaces." />
                                 </StackPanel>

@@ -7,6 +7,12 @@ public sealed partial class WorkspaceViewModel
 {
     public SidebarViewModel Sidebar => field ??= new SidebarViewModel(this);
 
+    /// <summary>The tab is in the tab strip (<see cref="SidebarViewModel.ScopeTabs"/>); the selected one always is.</summary>
+    public bool IsTabShown(TabViewModel tab) => tab == SelectedTab || Sidebar.InTabScope(tab);
+
+    /// <summary>The tabs in the tab strip, in tab order: what stepping through and closing all tabs act on.</summary>
+    public IReadOnlyList<TabViewModel> ShownTabs => Sidebar.ScopeTabs ? [.. Tabs.Where(IsTabShown)] : Tabs;
+
     /// <summary>Search text changed (debounced) or the tree was re-synced while searching (immediate).</summary>
     void ScheduleFilter(string text, bool immediate) => _ = Sidebar.RebuildAsync(debounce: !immediate);
 

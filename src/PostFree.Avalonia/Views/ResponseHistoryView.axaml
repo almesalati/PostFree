@@ -24,8 +24,17 @@
     <Panel>
         <!-- List -->
         <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsComparing}">
-            <DockPanel Margin="{StaticResource Gap4B}">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="4">
+            <!-- The buttons go under the hint in a narrow pane (response beside the request). -->
+            <WrapPanel Margin="{StaticResource Gap4B}">
+                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="4,0,12,0" Text="Click to view, Ctrl+click two to compare." />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button x:Name="RestoreButton" Theme="{StaticResource SubtleButtonTheme}" IsEnabled="False" Click="Restore_Click"
+                            ToolTip.Tip="Put the request that got the selected response back in the editor, as unsaved edits">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ic:SymbolIcon Theme="{StaticResource InlineIconTheme}" Symbol="ArrowUndo" />
+                            <TextBlock Text="Restore request" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="CompareButton" Theme="{StaticResource SubtleButtonTheme}" IsEnabled="False" Click="Compare_Click"
                             ToolTip.Tip="Select two responses (Ctrl+click) to diff their bodies">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -47,8 +56,7 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <TextBlock Theme="{StaticResource HintTextTheme}" VerticalAlignment="Center" Margin="4,0,0,0" Text="Click to view, Ctrl+click two to compare." />
-            </DockPanel>
+            </WrapPanel>
             <TextBlock Grid.Row="1" Theme="{StaticResource HintTextTheme}" Text="{Binding HistoryStatus}" Margin="{StaticResource Space8}"
                        IsVisible="{Binding HistoryStatus, Converter={StaticResource NullToBool}}" />
             <ListBox x:Name="Entries" Grid.Row="1" ItemsSource="{Binding History}" SelectionMode="Multiple"

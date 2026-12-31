@@ -79,6 +79,7 @@ public sealed partial class DockShell
         if (_views.Remove(tab, out var view)) Ui.ForgetFocus(view);
         _cards.Remove(tab);
         _recent.Remove(tab);
+        _order.Remove(tab);
     }
 
     void QueuePrebuild(TabViewModel tab)
